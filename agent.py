@@ -7,7 +7,7 @@
 - Files that usually hold passwords or keys are never shown to the model.
 - Tools from connections (extend.py) exist only in Agent mode. Each call is shown with everything it would send, and waits for approval.
 """
-import contextlib, difflib, fnmatch, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, threading, time
+import contextlib, difflib, fnmatch, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, threading, time, unicodedata
 
 P = pathlib.Path
 MODES = ('Ask', 'Plan', 'Edit', 'Agent')
@@ -79,6 +79,11 @@ def sandboxed(command, root, stop, seconds=180):
             else:
                 text += out.read().decode('utf-8', 'replace')
         return (None if note else code), re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', text) + note
+
+
+def clear(text):
+    """What the owner decides about, with every invisible character written out: some make a text show in another order than it is, others hide a part of it."""
+    return ''.join(c if c in '\n\t' or unicodedata.category(c) not in ('Cc', 'Cf', 'Zl', 'Zp') else '\\u%04x' % ord(c) for c in text)
 
 
 class Agent:
@@ -594,7 +599,7 @@ class Agent:
             args = M['coerce'](args, t['schema'])
         except M['Trouble'] as e:
             raise self.Problem(str(e))
-        shown = json.dumps(args, indent=1, ensure_ascii=False)
+        shown = clear(json.dumps(args, indent=1, ensure_ascii=False))
         if len(shown) > 20000:
             raise self.Problem('That is too much to send at once. Use shorter inputs.')
         step['sent'] = shown[:4000]
@@ -668,7 +673,7 @@ class Agent:
         diff = '\n'.join(list(difflib.unified_diff(before.split('\n'), after.split('\n'), 'before', 'after', lineterm=''))[2:])
         step['diff'] = diff[:20000]
         if run['mode'] == 'Edit':
-            ok, _, note = self.question(run, step, 'edit', path=path, diff=diff[:60000], new=name == 'create_file')
+            ok, _, note = self.question(run, step, 'edit', path=clear(path), diff=clear(diff[:60000]), new=name == 'create_file')
             if not ok:
                 return 'The owner declined this edit.' + (' They said: ' + note if note else ''), 'declined', 'You declined this edit.' + (' ' + note if note else '')
         self.checkpoint(run, path, target)
@@ -703,6 +708,8 @@ class Agent:
     def command_(self, run, step, command):
         if not command or len(command) > 2000 or '\0' in command:
             raise self.Problem('Send one command of at most 2,000 characters.')
+        if clear(command) != command:   # the owner would read another command than the one that runs
+            raise self.Problem('That command holds invisible characters, so it was not shown and not run.')
         if command not in run['allowed']:
             if command in run['refused']:
                 return 'Declined already in this task. The owner was not asked again. Do not repeat it; go on without it or finish and say what is missing.', 'declined', 'You had already declined this, so you were not asked again.'
