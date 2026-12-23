@@ -51,7 +51,7 @@ def answer(m, message, sent, load):
 def worker():
     job = json.loads(sys.stdin.readline()); e = job['entry']; say = lambda v: print(json.dumps(v), flush=True)
     os.environ.update(HARBOR_CONTEXT=str(job['context']), HARBOR_BENCH_LIMIT=str(job['context']), HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1')
-    plain = lambda x: str(x)[:180] if isinstance(x, ValueError) else 'It stopped: %s.' % type(x).__name__
+    plain = lambda x: str(x)[:300] if isinstance(x, ValueError) else 'It stopped: %s.' % type(x).__name__
     try:
         L = runpy.run_path(str(HERE / 'llamacpp.py'))
         started = time.monotonic()

@@ -25,6 +25,12 @@ TOO_NEW=$(grep -l "macosx_1[5-9]\|macosx_2[0-9]" "$SP"/*.dist-info/WHEEL || true
 # Remove what is only needed to build or test, never to run.
 find "$R" -type d \( -name __pycache__ -o -name tests -o -name test \) -prune -exec rm -rf {} + 2>/dev/null || true
 rm -rf "$R/include" "$R/share/man" "$R/lib/python3.12/idlelib" "$R/lib/python3.12/tkinter" "$R/lib/python3.12/turtledemo"
+# Left out on purpose, with the reasons in docs/DEPENDENCIES.md. OpenCV is not installed at all (LEFT_OUT in package/lock.py). Taken out here: reportlab's own fonts (one is under the GPL, 16 are marked "All Rights Reserved"; the app uses the fonts of
+# macOS), Windows files, the web page of mlx-audio, scipy.odr with the GCC libraries that only it needs, and the code for D1 of Liquid AI and for
+# Sapiens2 (licences of their own, or none named), with what works only with it: mlx_vlm/decide.py and tipsv2_dpt.
+rm -rf "$SP/reportlab/fonts" "$SP/mlx_audio/ui" "$SP/scipy/odr" "$SP/scipy/.dylibs" "$SP"/mlx_vlm/{decide.py,models/{d1,d1_omni,d1_lfm3_vl,d1_lfm3_omni,sapiens2}} "$SP"/transformers/models/{sapiens2,tipsv2_dpt}; rm -f "$SP"/_sounddevice_data/portaudio-binaries/*.dll(N)
+[[ -z "$(print -r -- "$SP"/{cv2,opencv*,reportlab/fonts,mlx_audio/ui,scipy/odr,scipy/.dylibs,mlx_vlm/models/d1*,*/models/sapiens2,*/models/tipsv2_dpt}(N))" ]] || { echo "A part that must be left out is still in the runtime"; exit 1 }
+"$R/bin/python3" -I package/gpl.py "$R" || { echo "The runtime holds something under the GPL (above). Nothing may ship with it."; exit 1 }
 "$R/bin/python3" -I -m pip list --format=freeze >"$R/RUNTIME-VERSIONS.txt"
 { "$R/bin/python3" -I package/lock.py licences; "$R/bin/python3" -I -c 'import importlib.metadata as m; print("pip==%s\tMIT" % m.version("pip"))' } >"$R/RUNTIME-LICENSES.txt"
 # The GGUF engine (llama.cpp with Metal), pinned the same way.

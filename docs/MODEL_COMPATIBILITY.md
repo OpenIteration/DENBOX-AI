@@ -40,6 +40,7 @@ Qwen3-VL-4B-Instruct-4bit comes with such an index, left over from the model it 
 | The list of the shards expects more bytes than the files hold | SIZE_DIFFERS (a warning) | the test on this Mac decides |
 | A download is still running (`.part`, `.crdownload`, `.incomplete` …) | DOWNLOAD_UNFINISHED (a note) | let it finish |
 | `auto_map` or `model_file` in a settings file | CUSTOM_CODE | choose another model |
+| A kind of model that needs a part left out because of its licence (docs/DEPENDENCIES.md, "Left out of the packages") | LIBRARY_LEFT_OUT | choose another model |
 | Only `.bin`, `.pt`, `.pkl` | UNSAFE_FORMAT | look for a safetensors version |
 | A link that leads out of the folder | LINK_OUTSIDE | choose the folder with the real files, or copy them |
 | A link to nothing; a pipe or device | LINK_BROKEN, FILE_ODD | as the report says |

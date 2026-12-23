@@ -12,7 +12,7 @@
 - **Fixed:** "Use a model folder already on this Mac" called the recommended Qwen3-VL-4B-Instruct incomplete, because of a list in it that belongs to another packing of the model.
 - **Fixed:** a very narrow picture (a strip of more than 200 to 1) ended with an error of the picture library, and a conversation that is too long is now refused with a picture too.
 - **Fixed:** in tasks in Mac apps, the step under way went on for up to about a second after the Stop button, such as the small moves of a slider. Now it ends at once. A click or a key that has begun is finished.
-- All corrections of 0.16.2 (below) are in this version too. The next lines describe those that both share.
+- All corrections of 0.16.2 and 0.16.3 (below) are in this version too. The next lines describe those of 0.16.2 that both share.
 - **Fixed:** a command you allowed an agent, or a connected program with access to the project, could prepare the project's Git folder so that Git later ran something outside the sandbox, or could read a `.env` or key file under another name. Both are refused now. An agent can therefore no longer commit inside a submodule or a linked worktree; do that yourself in Code.
 - **Fixed:** the window keeps its own page. A web page file dropped on a preview at the wrong moment could take its place.
 - **Fixed:** a page made in a chat could reach the network through the browser technique for calls (WebRTC). It is switched off.
@@ -104,6 +104,18 @@
 - **Fixed:** quitting during a model test left the test running for a while, with the model in memory. Deleting a model during its test left a failed entry in the list, and a second click on "Check again" tested it twice.
 - **Fixed:** the line under an answer always said "Loading Qwen4", whatever model was used. It names the model now, also in a legal case, and says so when an answer waits for a model test instead of blaming the memory.
 - **Fixed:** a file made by a scheduled task whose chat was deleted for good in the meantime stayed on the disk.
+
+## 0.16.3 (developer preview: ad hoc signed, not notarized, pre-release) — unreleased, DATE GOES HERE
+A correction of what the app contains and of its licence notes. Nothing new. It has all security corrections of 0.16.2. Data of 0.16.0, 0.16.1 and 0.16.2 is used as it is.
+- **0.16.0, 0.16.1 and 0.16.2 contained video libraries under the GPL, and our notes named the wrong licence.** They came inside OpenCV (`opencv-python`), a picture library that one of the libraries for models asks for. Our notes said LGPL-2.1. The eight FFmpeg libraries themselves say "GPL version 3 or later", and they were built with x264, x265, vid.stab and Rubber Band, which were inside as well. This version does not contain OpenCV or any of them.
+- **They also contained fonts we found no permission for.** 16 fonts inside the package that makes PDFs (`reportlab`) are marked "Adobe Systems … All Rights Reserved", and the package says nothing about using them. One more font there was under the GPL. All of them are gone; documents use the fonts of macOS.
+- **Some program code for models had licences with conditions of their own,** which our notes did not name: D1 of Liquid AI (LFM Open License v1.0) and Sapiens2 (Sapiens2 License). More code for D1 says that it was taken from its publisher's and names no licence. All of it is gone as well.
+- **Licence texts were missing, and one more licence was named wrongly.** Our notes said that every text was in the app. Texts for the page, for some packages and for many libraries inside packages were not. The fonts of KaTeX, which show formulas, are under the SIL Open Font License 1.1, not MIT. The app now has the texts in `Contents/Resources/licences`, with a list of every part in `LICENCES.txt`, and the build stops when one is missing. Four gaps remain and are named in THIRD_PARTY_NOTICES.md.
+- The release page now also has the source of libiconv, which is under the LGPL and is built into `lxml`, and of `lxml` itself.
+- What no longer works: picture models of the type `multi_modality` (Janus, DeepSeek-VL), MiniCPM-OCR if its settings ask to measure small writing (the published model's do not), D1 models of Liquid AI, and Sapiens2. DENBOX says so when you add such a folder and before it loads a model you added earlier, and for all but MiniCPM-OCR in the catalog too. The recommended models and all other kinds are as before; pictures, screenshots and PDFs are read in the same way, and for videos nothing changes.
+- Also left out, because nothing uses them: Windows files of the sound library, a web page of `mlx-audio`, and one part of `scipy` (`scipy.odr`) with the GCC libraries that only it needed.
+- The versions of all packages are now fixed for the build. In 0.16.2 three of them (`httpcore2`, `httpx2`, `regex`) differed between the image that was tested and the one that was published.
+- The build stops if a library, font or package that plainly says it is under the GPL gets into the app again (`package/gpl.py`). This is a net, not a full review. Tried on the 0.16.2 image, it finds 15 files.
 
 ## 0.16.2 (developer preview: ad hoc signed, not notarized, pre-release) — 2026-12-23
 Corrections only, nothing new. Data of 0.16.0 and 0.16.1 is used as it is.

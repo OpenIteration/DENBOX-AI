@@ -74,8 +74,6 @@ mlx-vlm==0.8.1 --hash=sha256:00e8b08357f6d86a528039cf97392df3c3f950bb1b83494fd3d
 multiprocess==0.70.19 --hash=sha256:3a56c0e85dd5025161bac5ce138dcac1e49174c7d8e74596537e729fd5c53c28
 # BSD License | needs: nothing | numpy-2.3.5-cp312-cp312-macosx_14_0_arm64.whl
 numpy==2.3.5 --hash=sha256:612a95a17655e213502f60cfb9bf9408efdc9eb1d5f50535cc6eb365d11b42b5
-# Apache Software License | needs: numpy | opencv_python-5.0.0.93-cp37-abi3-macosx_13_0_arm64.whl
-opencv-python==5.0.0.93 --hash=sha256:198a75138241810206a17c829dbcc40a7cb1841cda538ca86cbbfc6c7d95f898
 # MIT License | needs: et-xmlfile | openpyxl-3.1.5-py2.py3-none-any.whl
 openpyxl==3.1.5 --hash=sha256:5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2
 # Apache-2.0 | needs: typing-extensions | opentelemetry_api-1.46.2-py3-none-any.whl

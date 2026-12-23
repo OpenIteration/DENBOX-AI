@@ -50,6 +50,9 @@ Limitations:
 - If DENBOX was installed before Harbor on the same Mac, it keeps its own GPU lock file and the two apps would not
   share one lock (the launcher never replaces a real file with a link).
 - Download speed depends on Hugging Face's CDN: 1.6–2 MB/s was observed here, so the 3.1 GB compact model took ~25 min.
+- Since 0.16.3 the app does not contain OpenCV and the parts for D1 and Sapiens2, because of their licences (docs/DEPENDENCIES.md). MLX models of the type
+  `multi_modality` (Janus, DeepSeek-VL), D1 models, Sapiens2, and MiniCPM-OCR with settings that measure small writing are refused with the reason. One
+  added earlier stays in the list as ready until it is used or checked again.
 - Memory estimates are formulas, labelled as estimates; they were checked against one measurement per model on one Mac.
 - Crypto presets ($3–$50) apply to the card option only; the app fetches no prices, so it cannot convert dollars to crypto amounts.
 - The state of the microphone is from the last voice chat or the last "Check now" in Preferences, Setup. macOS does not tell DENBOX when it changes.

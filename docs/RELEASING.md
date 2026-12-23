@@ -18,9 +18,9 @@ disk image into a browser.
 | Job | Checks |
 |---|---|
 | validate | tag is `vMAJOR.MINOR.PATCH` or has a `-suffix`; tag commit is on `main`; released CHANGELOG entry and `docs/RELEASE-<version>.md` exist; no published release for the tag |
-| build | clean Apple silicon runner; unit tests; app and disk image; 37-point image inspection with a real launch; secret and privacy scan of source and app (`package/scan_release.py`); signature decides the channel; `SHA256SUMS.txt`, SBOM, `BUILD_VERIFICATION.md` |
+| build | clean Apple silicon runner; source archives of libiconv and lxml from fixed addresses with a fixed SHA-256 (`package/sources.py`; a missing or different one ends the run); unit tests; app and disk image; 37-point image inspection with a real launch; secret and privacy scan of source and app (`package/scan_release.py`); signature decides the channel; `SHA256SUMS.txt`, SBOM, `BUILD_VERIFICATION.md` |
 | publish | draft release, reused if an earlier run stopped part-way; uploads retried 3 times; a different or unfinished asset in the draft is replaced; every asset's size and SHA-256 compared with GitHub's record before publishing |
-| verify | anonymous download of the public disk image, checksum, `hdiutil verify`, mount, app version, signature; if anything fails the release is turned back into a draft |
+| verify | anonymous download of the public disk image and the two source archives, checksums, `hdiutil verify`, mount, app version, signature; if anything fails the release is turned back into a draft |
 
 ## Channels
 

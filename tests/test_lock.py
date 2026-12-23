@@ -12,7 +12,7 @@ def refused(f, *says):
 
 
 # ---- the real lists
-app, tools = L['lists'](); chosen, build = L['direct'](); assert len(chosen) == 26 and set(chosen) <= set(app) and all(app[n]['version'] == v for n, v in chosen.items()) and set(build) == set(tools)
+app, tools = L['lists'](); chosen, build = L['direct'](); assert len(chosen) == 25 and set(chosen) <= set(app) and all(app[n]['version'] == v for n, v in chosen.items()) and set(build) == set(tools)
 raw = {f: (PACK / f).read_text() for f in FILES}; rows = [l for t in raw.values() for l in t.splitlines() if l and l[0] != '#']; assert len(rows) == len(app) + len(tools) and all(re.fullmatch(r'\S+==\S+ --hash=sha256:[0-9a-f]{64}', l) for l in rows)
 assert len({p['sha256'] for p in [*app.values(), *tools.values()]}) == len(rows) and all('macosx_14_0_arm64' in app[n]['file'] for n in L['APART'])
 print('ok   %d packages in the app and %d build tools: every direct one in its version, one file and one SHA-256 for each, nothing missing and nothing too much' % (len(app), len(tools)))
@@ -25,6 +25,8 @@ with tempfile.TemporaryDirectory() as t:
     entry = lambda n: r'# [^\n]*\n%s==[^\n]*\n' % n
     spoiled(FILES[0], entry('idna'), '', 'missing: idna, needed by anyio')
     spoiled(FILES[0], entry('pillow'), '', 'missing: pillow')
+    spoiled(FILES[0], r'\Z', '# Apache | needs: numpy | opencv_python-5.0.0.93-cp37-abi3-macosx_13_0_arm64.whl\nopencv-python==5.0.0.93 --hash=sha256:%s\n' % ('0' * 64), 'opencv-python is left out of the app on purpose')
+    assert 'opencv-python' in app['mlx-vlm']['needs']   # the list still says that mlx-vlm asks for it
     spoiled(FILES[1], entry('mlx-metal'), '', 'runtime-macos14.lock')
     spoiled(FILES[0], r'(certifi==\S+) --hash=\S+', r'\1', 'without a hash', 'certifi')
     spoiled(FILES[0], r'(certifi==\S+ --hash=sha256:\S{63})\S', r'\1', 'without a hash', 'certifi')
@@ -98,7 +100,7 @@ with tempfile.TemporaryDirectory() as t:
     print('ok   renewing keeps what fits, raises only what was named, names every change and security notice, and stops when PyPI contradicts itself')
 
     # ---- the bill of materials comes from the lists
-    B = runpy.run_path(str(PACK / 'sbom.py')); parts = {c['name']: c for c in B['components']()}; assert {n for n in parts if n != 'pip' and 'CPython' not in n} == set(app) and all(parts[n]['hashes'] == [dict(alg='SHA-256', content=p['sha256'])] and parts[n]['version'] == p['version'] and parts[n]['licenses'] for n, p in app.items())
+    B = runpy.run_path(str(PACK / 'sbom.py')); parts = {c['name']: c for c in B['packages']()}; assert {n for n in parts if n != 'pip' and 'CPython' not in n} == set(app) and all(parts[n]['hashes'] == [dict(alg='SHA-256', content=p['sha256'])] and parts[n]['version'] == p['version'] and parts[n]['licenses'] for n, p in app.items())
     python = next(c for n, c in parts.items() if 'CPython' in n); assert python['hashes'][0]['content'] in script and python['version'] == '3.12.16'
     r = subprocess.run([sys.executable, '-I', str(PACK / 'lock.py'), 'licences'], capture_output=True, text=True); assert len(r.stdout.splitlines()) == len(app) and 'pillow==%s\t' % app['pillow']['version'] in r.stdout, r
     print('ok   the bill of materials and the list of licences are made from the lists, with the SHA-256 of each file')

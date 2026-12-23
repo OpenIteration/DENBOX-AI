@@ -21,6 +21,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 TOOLS = ['dmgbuild==2.0.0', 'ds-store==1.3.4', 'mac-alias==2.2.4']      # build machine only
 APART = ('mlx', 'mlx-metal')                                            # offered for several macOS versions: the app needs the files for the oldest one
 FILES = ('runtime.lock', 'runtime-macos14.lock', 'dmgbuild.lock')
+LEFT_OUT = {'opencv-python': 'mlx-vlm asks for it, but its video libraries are under the GPL (docs/DEPENDENCIES.md); doctor.left_out names the few kinds of model that need it'}
 BROUGHT = {'pip'}                                                       # comes inside the Python archive, whose SHA-256 is in runtime.command
 MAC = list(mac_platforms((14, 0), 'arm64')); ORDER = {t: n for n, t in enumerate([*cpython_tags((3, 12), ['cp312'], MAC), *compatible_tags((3, 12), 'cp312', MAC)])}
 WHERE = dict(default_environment(), python_version='3.12', python_full_version='3.12.16', implementation_version='3.12.16', implementation_name='cpython', platform_python_implementation='CPython',
@@ -61,11 +62,12 @@ def lists(folder=HERE):
     """(what is in the app, what only the build machine uses), checked."""
     a, b, tools = (read(folder / f) for f in FILES); assert not set(a) & set(b) and set(b) == set(APART), 'mlx and mlx-metal belong in runtime-macos14.lock, and nothing else'
     for all_, chosen in zip(({**a, **b}, tools), direct(folder)):
+        for n in LEFT_OUT: assert n not in all_ and n not in chosen, '%s is left out of the app on purpose: %s' % (n, LEFT_OUT[n])
         for n, v in chosen.items(): assert n in all_, 'missing: ' + n; assert all_[n]['version'] == v, '%s is %s in the list and %s among the direct packages' % (n, all_[n]['version'], v)
         reached, todo = set(), list(chosen)
         while todo:
             n = todo.pop()
-            if n in reached: continue
+            if n in reached or n in LEFT_OUT: continue
             assert n in all_, 'missing: %s, needed by %s' % (n, ', '.join(k for k, p in all_.items() if n in p['needs'])); reached.add(n); todo += all_[n]['needs']
         assert reached == set(all_), 'nothing needs ' + ', '.join(sorted(set(all_) - reached))
         for n, p in all_.items():
@@ -133,7 +135,9 @@ def solve(index, chosen, old, newest=()):
             reached.add(n); needs[n] = set()
             for r in index.about(n, picked[n])['wants']:
                 if r.marker and not any(r.marker.evaluate(dict(WHERE, platform_release=mac, extra=e)) for mac in ('23.0.0', '27.0.0') for e in ('', *extras.get(n, ()))): continue
-                k = plain(r.name); needs[n].add(k); rules.setdefault(k, []).append(r.specifier); new = set(r.extras) - extras.get(k, set())
+                k = plain(r.name); needs[n].add(k)
+                if k in LEFT_OUT: continue
+                rules.setdefault(k, []).append(r.specifier); new = set(r.extras) - extras.get(k, set())
                 if new: extras.setdefault(k, set()).update(new); reached.discard(k)
                 todo.append(k)
         now = {}; list(crew.map(index.versions, rules))
