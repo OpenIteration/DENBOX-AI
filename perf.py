@@ -54,7 +54,7 @@ def low():
 def measure():
     """One reading. A value that could not be measured is None, never a guess."""
     vm = out('/usr/bin/vm_stat')
-    page = number(r'page size of (\d+)', vm, int) or 16384
+    page = number(r'page size of (\d+)', vm, int)
     used = [number(r'Pages %s:\s+(\d+)' % k, vm, int) for k in ('active', 'wired down', 'occupied by compressor')]
     total = number(r'(\d+)', out('/usr/sbin/sysctl', '-n', 'hw.memsize'), int)
     level = number(r'(\d+)', out('/usr/sbin/sysctl', '-n', 'kern.memorystatus_vm_pressure_level'), int)
@@ -62,7 +62,7 @@ def measure():
     disk = shutil.disk_usage('.')
     return dict(cpu=round(100 - float(idle[-1])) if len(idle) > 1 else None,
                 gpu=number(r'"Device Utilization %"=(\d+)', out('/usr/sbin/ioreg', '-r', '-d', '1', '-c', 'IOAccelerator'), int),
-                memory=None if None in used else sum(used) * page, total=total, pressure={1: 'normal', 2: 'raised', 4: 'critical'}.get(level),
+                memory=None if None in (page, *used) else sum(used) * page, total=total, pressure={1: 'normal', 2: 'raised', 4: 'critical'}.get(level),
                 swap=number(r'used = ([\d.]+)M', out('/usr/sbin/sysctl', '-n', 'vm.swapusage')), heat=heat(), low=low(), free=disk.free, disk=disk.total, **power())
 
 
@@ -121,7 +121,8 @@ class Policy:
         if kind == 'heat': v = r.get('heat'); return (None if v is None else v >= 2), v == 3
         if kind == 'memory': v = r.get('pressure'); return (None if v is None else v >= 2), v == 4
         if kind == 'low': return r.get('low'), False
-        if r.get('plugged') or r.get('battery') is None: return (False if r.get('plugged') else None), False
+        if r.get('plugged'): return False, False
+        if r.get('plugged') is None or r.get('battery') is None: return None, False
         return r['battery'] <= (self.ENOUGH if kind in self.active else self.LOW), r['battery'] <= 5
 
     def see(self, r, chosen=None):

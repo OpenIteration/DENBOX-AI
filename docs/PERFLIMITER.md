@@ -10,12 +10,14 @@ Performance. Without it DENBOX plans with 80% of the Mac's memory, as before.
   the main thread. It is asked only while connected: about every 5 seconds while a page that shows the limit is open, and
   once when DENBOX starts a model.
 - It never changes a setting, never runs another `plctl` command and never asks for administrator rights. To change the limit you
-  open PerfLimiter yourself. Quitting DENBOX changes nothing in PerfLimiter; a question still open is ended with the app.
+  open PerfLimiter yourself. Quitting DENBOX or choosing Disconnect changes nothing in PerfLimiter; a question still open is ended.
   `.engineering/tests/perflimiter.zsh` runs the real window with a made-up `plctl`, writes down every program the app starts and allows
   only ones that read. It also compares the power settings and the GPU memory limit of the Mac before and after.
 - The answer is one whole number. PerfLimiter calls it MB; it is MiB (`GPUMemory.swift` divides by 1,048,576), so 38338 is 37.4 GB
   of a 48 GB Mac. Anything else (a unit, a decimal, less than 1 GB, more than this Mac's memory) is refused.
 - A reading counts for 60 seconds. It is kept in memory only, never on disk.
+- `tests/test_companion_review.py` follows a whole connection from outside: which programs start, that nothing is written and that no
+  process of another app is ended.
 
 ## Which program is trusted
 
@@ -48,6 +50,7 @@ A program keeps the limit from its start. DENBOX therefore reads the limit once 
 - **An answer or an agent task** is never interrupted. The page says that it may keep the earlier limit, and the next one starts a new process.
   "May", because the reading belongs to the start of the task; its model can load a moment later, after waiting for another one.
 - A process started while PerfLimiter was not connected is not mentioned: its limit was not read.
+- A model that Ollama, LM Studio or the cloud loads is not mentioned either: the limit at the start of DENBOX's own process says nothing about it.
 
 An engine that stays loaded between answers must call `link.born(kind, process)` where it is started, and be ended in `reheat()`.
 
