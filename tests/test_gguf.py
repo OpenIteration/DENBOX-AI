@@ -140,7 +140,9 @@ try:
     assert w(entry) == 8192 and w(dict(entry, context=None)) == 32768 and w(big, 64 * 2**30) == 32768 and 4096 <= w(big, 8 * 2**30) < 15000
     for name, value, want in (('HARBOR_CONTEXT', '4096', 4096), ('HARBOR_BENCH_LIMIT', '2048', 2048), ('HARBOR_CONTEXT', 'x', 8192), ('HARBOR_CONTEXT', '999999', 8192)):
         os.environ[name] = value; assert w(entry) == want, (name, value, w(entry)); del os.environ[name]
-    need = lambda e: B['need'](e)[1]; assert 1.5 < need(entry) < 1.6 and round(need(dict(entry, size=8 * 2**30, kv=2**17, context=32768)), 1) == 14.7
+    need = lambda e: B['need'](e)[1]; pages = os.sysconf; mac = lambda gb: setattr(os, 'sysconf', lambda n: gb * 2**30 // pages('SC_PAGE_SIZE') if n == 'SC_PHYS_PAGES' else pages(n)); large = dict(entry, size=8 * 2**30, kv=2**17, context=32768)
+    try: mac(48); assert 1.5 < need(entry) < 1.6 and round(need(large), 1) == 14.7; mac(16); assert 1.5 < need(entry) < 1.6 and need(large) < 14   # a smaller Mac reserves less for the conversation
+    finally: os.sysconf = pages
     print('ok   the record reaches every worker, damaged ones load nothing, and the context follows the setting, the model and the memory')
 
     llamacpp.window = real

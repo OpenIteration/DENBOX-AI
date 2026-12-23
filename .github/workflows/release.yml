@@ -230,7 +230,12 @@ jobs:
           if [[ -n "$id" && "${id#* }" == false ]]; then echo "::error::$TAG was published meanwhile; nothing changed"; exit 1; fi
           if [[ -z "$id" ]]; then
             gh release create "$TAG" --verify-tag --draft --title "$TITLE" --notes-file RELEASE_NOTES.md $([[ $prerelease == true ]] && echo --prerelease)
-            id=$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] | select(.tag_name == env.TAG) | .id' | head -1)
+            # GitHub lists a new draft a moment later: without waiting, v0.16.1 stopped here once.
+            for try in 1 2 3 4 5 6; do
+              id=$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] | select(.tag_name == env.TAG) | .id' | head -1)
+              [[ -n "$id" ]] && break; sleep $((try * 5))
+            done
+            [[ -n "$id" ]] || { echo "::error::the new draft is not listed; re-run this job, it uses the same draft"; exit 1; }
           else
             id=${id% *}; gh release edit "$TAG" --draft --title "$TITLE" --notes-file RELEASE_NOTES.md --prerelease=$prerelease
           fi

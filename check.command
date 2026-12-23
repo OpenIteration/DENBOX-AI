@@ -40,6 +40,8 @@ PY
 "$P" -I tests/test_repairs.py
 "$P" -I tests/test_erase.py
 "$P" -I tests/test_doctor.py
+"$P" -I tests/test_folder_check.py
+"$P" -I tests/test_own_code.py
 "$P" -I tests/test_redact.py
 "$P" -I tests/test_scan_release.py
 "$P" -I tests/test_lock.py
@@ -72,6 +74,7 @@ PY
 "$P" -I tests/test_upgrade.py
 "$P" -I tests/test_extend.py
 "$P" -I tests/test_cloud.py
+"$P" -I tests/test_older.py
 "$P" -I tests/test_routing.py
 "$P" -I tests/test_datapaths.py
 "$P" -I tests/test_compat.py
@@ -99,5 +102,6 @@ PY
 "$P" -I .engineering/tests/stream/test_stop_retry.py
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc terminal.js tests/test_terminal.js
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc outgoing.js tests/test_outgoing.js
+/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc tests/test_answer_style.js
 "$P" -I bundle.py
 echo 'Built the development copy only.'

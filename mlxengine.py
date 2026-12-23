@@ -1,6 +1,6 @@
 """MLX models behind the interface every engine has (docs/RUNTIMES.md): text models run with mlx_lm, picture models with mlx_vlm.
 What the model reads is made here and nowhere else: the model's own chat template, then its own tokenizer or picture processor."""
-import json, os
+import json, os, pathlib, runpy
 
 
 class Unreadable(ValueError):
@@ -91,6 +91,7 @@ KEEP = 128 * 2**20   # bytes MLX may hold back of memory it no longer uses. With
 
 def load(folder, vision, sees=None, **more):
     """A model folder. sees=False: a picture model that failed its picture test, for text only. Code that comes with a model is never run (more: only the owner's own checkpoint in their oMLX asks for it)."""
+    if not more.get('trust_remote_code'): runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('doctor.py')))['safe_to_load'](folder)   # before the libraries see it: mlx_vlm runs a model_file without asking
     if not more: __import__('mlx.core').core.set_cache_limit(KEEP)   # WORK in models.py counts on it
     if vision:
         import mlx_vlm

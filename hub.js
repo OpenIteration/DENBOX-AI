@@ -14,7 +14,7 @@ function drawDoctor(parent,r,act){
  let list=el(box,'ul','','doctorfind');if(!r.findings.length)el(list,'li','No problems found.')
  for(let x of r.findings){let li=el(list,'li','','doctor-'+x.level);el(li,'b',(x.level==='blocker'?'Problem: ':x.level==='warning'?'Warning: ':'Note: ')+x.text);el(li,'small',' '+x.code);el(li,'p','What to do: '+x.action,'muted')}
  el(box,'p','Checked '+String(r.checked).replace('T',' ').slice(0,16)+' for the '+(r.scope||'built-in runtime')+', by reading the files only. No code from the folder was run and nothing was sent anywhere.','muted')
- let b=el(box,'div','','row');btn(b,'save','Save report…',()=>act('doctorSave',{}));btn(b,'x','Close report',()=>{doctorReport=null;box.remove()})
+ let b=el(box,'div','','row'),bad=r.verdict==='blocked';if(!bad&&!r.adding)btn(b,'check','Use this model',()=>act('import',{again:1})).className='primary';if(bad)btn(b,'refresh-cw','Check again',()=>act(r.adding?'import':'doctor',{again:1})).className='primary';btn(b,'save','Save report…',()=>act('doctorSave',{}));btn(b,'x','Close report',()=>{doctorReport=null;box.remove()})
  icons()
 }
 function doctorShown(){let h=$('doctorhead');if(!h)return;h.scrollIntoView({block:'start'});h.focus();announceText('Compatibility report: '+(DOCTOR_VERDICT[doctorReport?.verdict]||['',''])[1]+'. '+doctorReport.findings.filter(x=>x.level==='blocker').length+' problem(s).')}
@@ -38,7 +38,7 @@ function hubReceive(v){hubProgress[v.key]=v;let row=document.querySelector(`[dat
 // The model in the owner's oMLX: tested only when somebody presses this.
 let controlTesting=false
 function controlTest(box,key,done){let b=btn(box,'refresh-cw',controlTesting?'Testing…':'Test it now',async()=>{if(controlTesting)return;controlTesting=true;b.disabled=true;b.querySelector('span').textContent='Testing…';message('Testing with four questions. The model is loaded as for an answer.');try{let v=await hubAsk('controls',{key});message(v.notice)}catch(e){message(e.message)}finally{controlTesting=false;done()}});b.disabled=controlTesting;b.title='Four questions about working with controls. The model is loaded as for an answer.';return b}
-function progressText(v){let t=STATE_TEXT[v.state]||v.state;if(v.state==='DOWNLOADING'&&v.total)t+=` ${gb(v.done)} of ${gb(v.total)} (${Math.floor(100*v.done/v.total)}%)`+(v.speed?` · ${(v.speed/2**20).toFixed(1)} MB/s`:'')+(v.eta?` · about ${Math.ceil(v.eta/60)} min left`:'');if(v.note)t+=' · '+v.note;if(v.message&&v.state!=='DOWNLOADING')t+=' · '+v.message;if(v.testing)t+=' · testing '+{text:'text',picture:'pictures',structured:'answers as data',tools:'tools',controls:'controls by number'}[v.testing];if(v.check?.ok&&v.state==='READY')t+=` · test answer passed, ${gb1(v.check.peak_gb*1e9)} memory used`;return t}
+function progressText(v){let t=STATE_TEXT[v.state]||v.state;if(v.state==='DOWNLOADING'&&v.total)t+=` ${gb(v.done)} of ${gb(v.total)} (${Math.floor(100*v.done/v.total)}%)`+(v.speed?` · ${(v.speed/2**20).toFixed(1)} MB/s`:'')+(v.eta?` · about ${Math.ceil(v.eta/60)} min left`:'');if(v.note)t+=' · '+v.note;if(v.message&&v.state!=='DOWNLOADING')t+=' · '+v.message.replace(/^\w+Error: /,'');if(v.testing)t+=' · testing '+{text:'text',picture:'pictures',structured:'answers as data',tools:'tools',controls:'controls by number'}[v.testing];if(v.check?.ok&&v.state==='READY')t+=` · test answer passed, ${gb1(v.check.peak_gb*1e9)} memory used`;return t}
 // Memory: what each model needs against what is there (models.py, fit). Ranges, because a conversation differs between models. Every part says where its number comes from.
 let fitNow=null,fitSent=0,fitShown=0,fitOlder=()=>{}
 const FIT_WORD={fits:'Fits.',tight:'May not fit.',over:'Does not fit.',unknown:''},gb1=n=>(n/2**30).toFixed(1)+' GB',fitSpan=(a,b)=>gb1(a)===gb1(b)?gb1(a):gb1(a).slice(0,-3)+' to '+gb1(b)
@@ -103,7 +103,7 @@ PAGES['Model']=async()=>{
   btn(b,'x','Cancel',()=>act('cancel',{key:d.key}))
  }
  let err=el(pane,'p','','toolerror');err.hidden=true;err.setAttribute('role','alert')
- const act=async(op,args)=>{err.hidden=true;try{let v=await hubAsk(op,args);if(v?.doctor)doctorReport=v.doctor;await PAGES.Model();if(v?.notice)message(v.notice);if(v?.doctor)doctorShown();hubRefresh()}catch(e){err.textContent=e.message;err.hidden=false}}
+ const act=async(op,args)=>{err.hidden=true;try{let v=await hubAsk(op,args);if(v?.doctor!==undefined)doctorReport=v.doctor||null;await PAGES.Model();if(v?.notice)message(v.notice);if(v?.doctor)doctorShown();hubRefresh()}catch(e){err.textContent=e.message;err.hidden=false}}
  if(!hubOpen){el(pane,'h3','Browse Hugging Face');el(pane,'p','Find MLX and GGUF models, and see which are recommended for this Mac. DENBOX AI asks huggingface.co only after you open this. It sends the words you type and nothing about you; like any website, huggingface.co sees your internet address.','muted');btn(el(pane,'div','','row'),'search','Open the catalogue',()=>{hubOpen=true;PAGES.Model().then(()=>pane.querySelector('[aria-label="Search models"]')?.focus())})}
  else browseHub(v,err,act)
  if(v.installed.filter(m=>m.state==='READY'&&['bundled','llama'].includes(m.runtime)).length>1)btn(el(list,'div','','row'),'gauge','Measure two models…',()=>benchOpen())

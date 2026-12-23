@@ -149,7 +149,7 @@ def inspect(path):
             m = json.loads(z.read(info))
         except KeyError:
             raise BackupError('This .zip file is not a DENBOX AI backup (it has no backup list). Nothing was changed.')
-        except BROKEN:
+        except (OSError, *BROKEN):   # OSError: a damaged archive can point to a place before its own beginning
             raise BackupError('The backup list cannot be read. Nothing was changed.')
         if not isinstance(m, dict) or m.get('app') != 'DENBOX AI' or not isinstance(m.get('files'), list):
             raise BackupError('This .zip file is not a DENBOX AI backup. Nothing was changed.')

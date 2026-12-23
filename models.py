@@ -540,7 +540,7 @@ def compatibility(info, supported, config=None, ceiling=None):
         return 'incompatible' if blocked else 'unknown', blocked + ['This model comes in several variants. Open it in the catalogue and choose one.'], 'text'
     cfg = config if isinstance(config, dict) else {}
     if info.get('gated'): reasons.append('Needs access approval from its publisher on Hugging Face.')
-    if info.get('custom_code') or cfg.get('auto_map'): reasons.append('Needs program code from the model repository, which DENBOX AI does not run.')
+    if info.get('custom_code') or cfg.get('auto_map') or cfg.get('model_file'): reasons.append('Needs program code from the model repository, which DENBOX AI does not run.')
     mt = cfg.get('model_type') or info.get('model_type')
     vision = isinstance(cfg.get('vision_config'), dict)   # as in doctor.py and modelcheck.py; some text models carry an empty note
     kind = 'vision' if vision else 'text'
@@ -995,14 +995,19 @@ def unpair(key, why):
     update(key, kind='text', mmproj=None, files=keep, size=sum(f['size'] for f in keep), unpaired='The picture part %s is not used. %s' % (e['mmproj'], why))
 
 
+def _still(folder, before, report):
+    """The last look before a folder is added: its files are still the ones that were checked."""
+    if doctor()['mark'](folder) != before: report['findings'].insert(0, doctor()['changed']()); report['verdict'] = 'blocked'; raise DoctorBlocked(report['findings'][0]['text'], report)
+
+
 def import_folder(folder, supported):
     """Uses a model folder (or one .gguf file) already on this Mac without copying or downloading it again (it is linked)."""
     folder = pathlib.Path(folder); folder = folder.parent.resolve() / folder.name if folder.suffix.lower() == '.gguf' and folder.is_file() else folder.resolve()   # a link in a download cache points to a file without a name
     # The compatibility doctor reads the whole folder first (bounded, nothing run) and reports every problem at once.
-    report = doctor()['inspect'](folder, supported, memory_gb())
+    D = doctor(); before = D['mark'](folder); report = D['inspect'](folder, supported, memory_gb(), shutil.disk_usage('.').free)
     if report['verdict'] == 'blocked':
         raise DoctorBlocked(next(f['text'] for f in report['findings'] if f['level'] == 'blocker'), report)
-    if report['facts']['format'] == 'GGUF': return _import_gguf(folder, report)
+    if report['facts']['format'] == 'GGUF': return _still(folder, before, report) or _import_gguf(folder, report)
     cfg = json.loads((folder / 'config.json').read_text())
     tcfg = {}
     if (folder / 'tokenizer_config.json').is_file():
@@ -1016,6 +1021,6 @@ def import_folder(folder, supported):
         if f['name'].endswith('.safetensors'): _check_safetensors(folder / f['name'])
     status, reasons, kind = compatibility(info, supported, cfg)
     if status != 'supported': raise HubError(' '.join(reasons))
-    key = 'import:' + hashlib.sha256(str(folder).encode()).hexdigest()[:12]
+    _still(folder, before, report); key = 'import:' + hashlib.sha256(str(folder).encode()).hexdigest()[:12]
     update(key, repo=info['repo'], commit=None, path=str(folder), runtime='bundled', kind=kind, size=info['size'], state='INSTALLED', imported=True)
     return key

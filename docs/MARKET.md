@@ -32,7 +32,7 @@ Other features seen: MCP tools in LM Studio, Jan, Msty, AnythingLLM and Open Web
 | Observation | Evidence | Where DENBOX AI stands |
 |---|---|---|
 | No product documents download resume or integrity checks; Jan says to retry by hand | docs.jan.ai; open-webui/desktop issue 354 | resume, checksum and refusal of damaged files are built and tested offline (test_transfer, 27 cases). Not yet shown with a real download in this pass |
-| Finding MLX models is weaker than finding GGUF | Jan docs; Hugging Face's Ollama page | the catalogue lists MLX safetensors with size and memory estimates; since 0.16.1 it lists GGUF as well |
+| Finding MLX models is weaker than finding GGUF | Jan docs; Hugging Face's Ollama page | the catalogue lists MLX safetensors with size and memory estimates; the version in development lists GGUF as well |
 | New models outrun bundled runtimes | Jan 9802, LM Studio 1741, GPT4All 3576 | runtime is bundled and pinned; no way to update it without a new app version (RELEASE-05 is open) |
 | Telemetry ranges from none to on by default | privacy pages above | no telemetry; window tests fail on any unexpected connection. A plain list of the connections the app can make is not yet written for users |
 | Apps that write outside their folder draw complaints | LM Studio 656, Ollama 228, AnythingLLM 3087 | one data folder; a user-chosen models folder is missing (SRC-0852) |

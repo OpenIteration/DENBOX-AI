@@ -67,6 +67,7 @@ SUITES = [
     ('WebKit accessible names and announcements', ['/bin/zsh','-f','.engineering/tests/a11y.zsh']),
     ('WebKit picture-making card', ['/bin/zsh','-f','.engineering/tests/making.zsh']),
     ('WebKit keyboard pass over dialogs, menus and Preferences', ['/bin/zsh','-f','.engineering/tests/keysall.zsh']),
+    ('A chat of an older version and a cloud model in the window', ['/bin/zsh','-f','.engineering/tests/olderwin.zsh']),
     ('offline setup and model selection', ['/bin/zsh','-f','.engineering/tests/offline.zsh']),
 ]
 
