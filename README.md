@@ -39,4 +39,4 @@ Bundled web libraries are listed with their licenses in [THIRD_PARTY_NOTICES.md]
 
 ## License
 
-DENBOX AI is released under the [MIT License](LICENSE). Third-party components in `vendor/` and the bundled runtime keep their own licenses, and models keep their publishers' licenses.
+The code of DENBOX AI is released under the [MIT License](LICENSE). Denbo's artwork is not: Copyright (c) 2026 Lochan Pokharel, all rights reserved. You may pass on unchanged copies of DENBOX AI, of its source code and of its website with Denbo in them. Any other use of the artwork needs permission. See [docs/ARTWORK-LICENSE.md](docs/ARTWORK-LICENSE.md). Third-party components in `vendor/` and the bundled runtime keep their own licenses, and models keep their publishers' licenses.

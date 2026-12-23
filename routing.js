@@ -25,6 +25,7 @@ function routeShow(){
   let row=rows.find(r=>r[0]===+b.dataset.retry),a=row&&routeNow(row);if(!a)continue
   let by=row[8]?JSON.parse(row[8]).model:'',small=b.querySelector('small')||el(b,'small');small.textContent=a.name&&(a.why||a.source==='once'||by&&by!==a.name)?'with '+a.name:'';small.hidden=!small.textContent;b.setAttribute('aria-description',a.name?'Asks '+a.name:'')
  }
+ memLook()
 }
 async function routeMenu(e){
  let at={preventDefault(){},stopPropagation(){},currentTarget:e.currentTarget};e.stopPropagation()

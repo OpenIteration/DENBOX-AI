@@ -138,7 +138,7 @@ class Backend:
             threading=ns(Thread=Thread), giveway=lambda: None, subprocess=ns(Popen=popen, TimeoutExpired=subprocess.TimeoutExpired),
             breaker=ns(worked=count('worked'), failed=count('failed', 'OK')),
             attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10), outgoing=ns(**runpy.run_path(str(PROJECT / 'outgoing.py'))), hub=ns(active=lambda: {'runtime': 'local', 'key': 'mock'}, trouble=lambda: '', ENGINE=dict(own=lambda r: r != 'cloud'), SERVER=dict(KINDS={}), TESTED=dict(coded=lambda e: False, look=lambda k, e: dict(can={})), installed=lambda: {}, _record=lambda k, e: dict(e, key=k), fits=lambda *a: {}),
-            agent=ns(busy=lambda: False, sweep=lambda still: None), chatting=lambda: False, link=ns(born=lambda kind, process: None, close=lambda: None), tuned=lambda: dict(HARBOR_POWER='Balanced'), powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None), extend=ns(skill=lambda name: {'text': ''}),
+            agent=ns(busy=lambda: False, sweep=lambda still: None), chatting=lambda: False, link=ns(born=lambda kind, process: None, close=lambda: None), tuned=lambda: dict(HARBOR_POWER='Balanced'), limited=lambda model: {}, powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None), extend=ns(skill=lambda name: {'text': ''}),
             Trouble=type('Trouble', (Exception,), {}), onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f, *a: f(*a), callLater=lambda s, f, *a: None),
             cool=cool, heat=nothing, talkanswer=nothing, companion=nothing, talkstop=nothing)
         g['routes'] = runpy.run_path(str(PROJECT / 'routing.py'))['Routes'](store.db, g['hub'], lambda: store.prefs)

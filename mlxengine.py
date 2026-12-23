@@ -34,6 +34,10 @@ class Model:
         """The exact prompt. more: tools, for the agent."""
         return token_ids(self.tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True, enable_thinking=think, **more))
 
+    def count(self, messages, think=False):
+        """Tokens the model reads for these messages."""
+        return len(self.ids(messages, think))
+
     def run(self, ids, limit, temperature=0.0, **more):
         """MLX's own steps for a prompt without pictures. more: a prompt cache, for the agent."""
         if self.vision:

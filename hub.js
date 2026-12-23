@@ -21,7 +21,7 @@ function doctorShown(){let h=$('doctorhead');if(!h)return;h.scrollIntoView({bloc
 const gb=n=>n==null?'unknown':(n/2**30).toFixed(n<2**30?2:1)+' GB'
 const modelName=a=>!a?'No model chosen':(a.repo||a.model||'').split('/').pop()+(a.variant?' · '+a.variant:'')
 function modelLabel(){let r=routeNow(),a=r?r.model:hubState?.active;return routeWords(r)?routeWords(r)+(r.why?'':' · On this Mac'):!a?'No AI model chosen · Preferences, Models':modelName(a)+(a.runtime==='cloud'?' · Cloud (Hugging Face)':a.address?' · goes to '+serverAt(a)+(serverHere(a)?' on this Mac':', not this Mac · asks each time'):' · On this Mac')}
-function hubRefresh(){return hubAsk('list').then(v=>{hubState=v;statusText.parentElement.classList.toggle('nomodel',!v.active);if(v.route)route=v.route;if(!busy)statusText.textContent=(caseOf(current)?'Case workspace · ':'')+modelLabel();routeShow();setupBar();return v})}
+function hubRefresh(){return hubAsk('list').then(v=>{hubState=v;statusText.parentElement.classList.toggle('nomodel',!v.active);if(v.route)route=v.route;if(!busy)statusText.textContent=(caseOf(current)?'Case workspace · ':'')+modelLabel();routeShow();memLook();setupBar();return v})}
 const STATE_TEXT={BUSY:'Another download is running',DOWNLOADING:'Downloading',VERIFYING:'Checking files',INSTALLED:'Downloaded',LOADING:'Loading','SMOKE TEST':'Test answer',READY:'Ready',FAILED:'Failed',PAUSED:'Paused',CANCELED:'Canceled'}
 function updateTransferBar(bar,v){
  if(!bar)return

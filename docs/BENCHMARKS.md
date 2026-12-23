@@ -80,6 +80,26 @@ Qwen3-0.6B-Q8_0 (GGUF). The same case can differ by up to 0.2 GB between two run
 | Qwen3-0.6B-Q8_0 (real, GGUF) | 16,384 | 3.93 | 2.66 | 1.27 |
 | Qwen3-0.6B-Q8_0 (real, GGUF) | 32,768 | 5.68 | 4.45 | 1.24 |
 
+**The steps of the memory button, with one real small model** (Qwen3-0.6B Q8_0, 0.60 GB; for MLX the same weights under the names MLX uses). Real worker, one
+answer at a time, load of the Mac read before, during and after each run. "Chat": eight long exchanges, 5,445 tokens. "Full": a file that fills the step as well. Highest value
+of the undisturbed runs, their number in brackets. 10 of 44 runs were disturbed by other programs; they are marked in the raw data and not used here. A first pass of 16 GGUF
+runs is not used either: the tool took the app's own engine for another program.
+
+| Engine | Step | The app says | Chat | Full | Tokens read, full |
+|---|---|---|---|---|---|
+| MLX | 4,096 | 3.30 | 2.95 (2) | 3.04 (1) | 2,999 |
+| MLX | 8,192 | 4.17 | 3.63 (1) | 3.66 (2) | 5,866 |
+| MLX | 16,384 | 5.92 | 3.63 (1) | 5.10 (2) | 12,928 |
+| MLX | 32,768 | 9.43 | 3.64 (2) | 8.32 (2) | 28,382 |
+| MLX | no limit | 11.18 | 3.65 (2) | 8.30 (2) | 28,382 |
+| GGUF | 4,096 | 2.62 | 1.30 (2) | 1.30 (3) | 2,999 |
+| GGUF | 8,192 | 3.06 | only disturbed runs | 1.74 (3) | 5,866 |
+| GGUF | 16,384 | 3.94 | 2.62 (2) | 2.63 (2) | 12,928 |
+| GGUF | no limit (32,768) | 5.68 | 4.37 (3) | 4.42 (2) | 28,382 |
+
+Always below what the button says. The step matters at once for GGUF, which reserves its whole context; for MLX when the conversation really gets that long. The amount for GGUF contains the model file, which macOS does not count
+to the process. "No limit" for MLX leaves room for long thinking (Deep), which these answers did not use. Raw data: `evidence/memory-merge/` of the run.
+
 **Where the memory goes.** Weights: as large as the file. Conversation: as the formula says, in 16 bit. Reading the prompt in steps of 2,048 tokens: 0.2 to
 0.8 GB, hardly depending on the model (taken as measured; its parts were not separated further). The program with tokenizer and picture reader: 0.3 to
 0.6 GB. Before this change also up to 5.6 GB that MLX held back: a growing conversation is copied, and MLX keeps the old copy for later use. For A with

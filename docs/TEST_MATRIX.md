@@ -144,6 +144,15 @@ Repairs (card M39, same day, same Mac). The data was made up:
 
 Not tried: "Check now" for the microphone with the real helper and the real answer of macOS.
 
+The new look, Denbo, small windows and the memory control merged with all of the above (same day, same Mac):
+
+| Run | Result | Real or simulated |
+|---|---|---|
+| `./check.command` | PASS in one go, twice | stand-ins |
+| `.engineering/tests/regression.py` | PASS except the two suites with a damaged history file. They failed in 72cf988 too: their made-up model had another key than the one on the page, so the app stopped and asked. With the same key both pass | stand-ins |
+| `.engineering/tests/layoutwin.zsh`, now with the first start, Help, models for projects, GGUF variants, the question before the cloud and removing data | PASS at 760 x 540, at 200 % and in 10 looks. Before the corrections two texts ran out at the side, and "In use" was too weak in 7 looks | the real window, made-up models |
+| budgetwin, charwin, keyswin, a11y, settingsfind, welcome, helpwin, routewin, variants, upgradewin, `./stage.command firstrun` | PASS | stand-ins for models |
+
 2026-12-23, measuring two models merged with the first start, a model per project and the review (card M27):
 
 | What | Result | How real |
@@ -211,3 +220,13 @@ Each boundary was taken out of a copy of the code once, to see whether a test no
 | `tests/test_refused.py` (in check.command) | PASS; it fails with the code of 0.16.3 | the app's own code for chats, Knowledge, cases and imports, and the start of a new process; the refusal by macOS and the recognised words are made up |
 
 `.engineering/film/film.zsh` records one take of Help, an approved action and Stop in DENBOX's own window beside a made-up app (card M44). The recorder (`onlythese.swift`) takes only windows of the programs it is given. SIMULATED: the model and the person. It is not a test, and no clip is kept in the repository.
+
+2026-12-23, one memory rule for the memory button and the check before loading, merged with everything above:
+
+| What | Result | How real |
+|---|---|---|
+| `tests/test_onefigure.py` (in check.command): button, every step and the amount `coordinator.py` asks for, for MLX and GGUF, with pictures and long thinking | PASS, 86 combinations, equal to the last digit. Four errors put in on purpose were all found | the app's own functions and `coordinator.py`; models, free memory and the worker are made up |
+| Memory taken at each step, Qwen3-0.6B in both engines (docs/BENCHMARKS.md) | below the figure of the button in all 44 runs; 10 disturbed runs are marked and not used | real model, real worker, one run at a time |
+| `./check.command` | PASS, twice | stand-ins |
+| budgetwin (now with attached pictures), layoutwin (now with measuring two models), routewin, bench, `./stage.command firstrun` | PASS. Before the corrections the dialog was 4 points too high at 760 x 540, and Send stood in a second line at 200 %. bench failed in one of three runs of the same page: other programs kept the Mac busy, its made-up timings lay more than 20 % apart, and the app refused to compare them, as it should | real windows, stand-ins for models |
+| `.engineering/tests/faultswin.zsh garbage` and `cut`, with the correction of e86d755 | PASS | the damaged file is made up |

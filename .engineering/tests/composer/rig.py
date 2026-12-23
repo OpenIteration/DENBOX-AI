@@ -25,7 +25,7 @@ FAKE_PAGE = r'''
 // ---- stand-ins for the page ------------------------------------------------------------------------------------
 var __posts=[],__notices=[],__timers=[],__now=0,__tid=0
 function E(name){return {name,hidden:false,disabled:false,value:'',title:'',textContent:'',className:'',dataset:{},style:{},children:[],scrollHeight:20,
- replaceChildren(){this.children=[]},append(...c){this.children.push(...c)},setAttribute(k,v){this[k]=v},removeAttribute(){},focus(){},click(){if(!this.disabled&&this.onclick)this.onclick()},
+ replaceChildren(){this.children=[]},append(...c){this.children.push(...c)},setAttribute(k,v){this[k]=v},removeAttribute(){},addEventListener(){},focus(){},click(){if(!this.disabled&&this.onclick)this.onclick()},
  contains(){return false},querySelector(){return this.inner??=E('inner')},querySelectorAll(){return []},classList:{toggle(){},add(){},remove(){}},cloneNode(){return E(name)}}}
 var q=E('q'),go=E('go'),composerBox=E('composerBox'),count=E('count'),clearDraftButton=E('clearDraftButton'),attachButton=E('attachButton'),attachbar=E('attachbar'),
  queueBar=E('queueBar'),editBar=E('editBar'),heading=E('heading'),statusText=E('statusText'),thread=E('thread'),modal=E('modal'),codepane=E('codepane'),notice=E('notice'),
@@ -71,7 +71,7 @@ def page_source(studio_html):
     parts = [line('let current=1,all=[],rows=[]'), line('function saveDraft(){'), line('function setEditing('), line('function fill(v){'),
              span('function receive(v){', 'let queued=null'), span('let queued=null', 'window.onkeydown=')]
     routing = pathlib.Path(studio_html).parent / 'routing.js'   # which model answers: the page's own code too, except its dialog
-    return '\n'.join(parts) + '\n' + routing.read_text() + '\nrouteQuestion=v=>{__asked=v.routeAsk}\n'
+    return '\n'.join(parts) + '\n' + routing.read_text() + routing.with_name('budget.js').read_text() + '\nrouteQuestion=v=>{__asked=v.routeAsk}\n'
 
 
 class Page:
@@ -183,7 +183,7 @@ class Backend:
             dev=ns(shut=nothing, terms={}, unsaved=0), app=ns(terminate_=terminate),
             A=ns(NSTerminateNow=1, NSTerminateCancel=0, NSAlertSecondButtonReturn=1001, NSAlert=Alert),
             extend=ns(skill=lambda name: {'text': ''}), Trouble=type('Trouble', (Exception,), {}),
-            onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f: f()), cool=lambda: None, stop=lambda: None, knowstop=lambda: None, answered_by={}, stayed={}, heard=[], run=lambda *a: None, converse=lambda *a: None)
+            onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f: f()), cool=lambda: None, zoomed=lambda: 1, limited=lambda model: {}, stop=lambda: None, knowstop=lambda: None, answered_by={}, stayed={}, heard=[], run=lambda *a: None, converse=lambda *a: None)
         g['routes'] = runpy.run_path(str(PROJECT / 'routing.py'))['Routes'](store.db, g['hub'], lambda: store.prefs)
         tree = ast.parse(pathlib.Path(release_py).read_text())
         for node in tree.body:

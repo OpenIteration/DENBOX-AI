@@ -150,10 +150,10 @@ with data() as d:
     else:
         (d / 'store016.py').write_bytes(git.stdout); old = types.SimpleNamespace(**runpy.run_path('store016.py'))
         s = opened(); at = lambda r: s.manage(dict(action='select', id=r))
-        at(ids['long']); s.keep_local('voice'); at(ids['nfd']); i = s.rows()[-1][0]; s.db.execute("update turns set pick='made-up__tiny@0123456789ab' where id=?", (i,)); s.manage(dict(action='character', id=ids['nfd'], character='tolly')); s.db.close(); mine = tables()
+        at(ids['long']); s.keep_local('voice'); at(ids['nfd']); i = s.rows()[-1][0]; s.db.execute("update turns set pick='made-up__tiny@0123456789ab' where id=?", (i,)); s.manage(dict(action='character', id=ids['nfd'], character='mascot')); s.db.close(); mine = tables()
         s = opened(old); s.db.close(); check('0.16.0 opens it and changes nothing', differences(mine, tables()) == [], differences(mine, tables()))
         s = opened(old); at(ids['long']); s.manage(dict(action='branch', id=s.rows()[-1][0])); branch = s.current; at(ids['nfd']); s.manage(dict(action='duplicate', id=ids['nfd'])); s.db.close()
         s = opened(); local = lambda r: s.db.execute('select local from rooms where id=?', (r,)).fetchone()[0]
         check('a branch that 0.16.0 made of a chat that stays on this Mac stays here too', local(branch) == 'voice', local(branch))
-        check('the choices of this version are still there', s.character(ids['nfd']) == 'tolly' and s.db.execute('select pick from turns where id=?', (i,)).fetchone()[0].startswith('made-up__tiny')); s.db.close()
+        check('the choices of this version are still there', s.character(ids['nfd']) == 'mascot' and s.db.execute('select pick from turns where id=?', (i,)).fetchone()[0].startswith('made-up__tiny')); s.db.close()
 print('%s upgrade' % ('PASS' if not bad else 'FAIL (%d)' % bad)); sys.exit(1 if bad else 0)

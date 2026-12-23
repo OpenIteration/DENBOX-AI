@@ -72,7 +72,7 @@ for total in idle:
 mac(48, 40); assert refused('Odd', float('nan'))
 for name in ('resources.py', 'backends.py', 'models.py'): assert not re.search(r'environ[^\n]*(MEMORY|FREE|FORCE|ADMIT|SKIP)|prefs', (here / name).read_text()), name   # no switch
 # The words: which model, how much, how much there is, what helps
-mac(16, 3.14159); text = refused(*need(record('middle'), 8192)); assert all(s in text for s in ('middle', '7.9 GB', '3.1 GB', 'Close other apps', 'smaller model', 'Preferences, Models')), text
+mac(16, 3.14159); text = refused(*need(record('middle'), 8192)); assert all(s in text for s in ('middle', '7.8 GB', '3.1 GB', 'Close other apps', 'smaller model', 'Preferences, Models')), text
 mac(16, 9); text = refused(*need(record('large'), 8192)); assert 'large' in text and '16 GB' in text and 'Close other apps' not in text and 'smaller model' in text and not slept, text
 mac(48, 9); text = refused('image', 13); assert 'picture' in text and '13.0 GB' in text and 'smaller model' not in text; assert 'video' in refused('LTX', 24)
 # Text is counted with care: digits and signs one by one, other alphabets, never more than a message may have

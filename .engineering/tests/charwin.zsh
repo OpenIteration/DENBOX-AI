@@ -23,8 +23,10 @@ import subprocess, sys, pathlib, runpy, json
 fixture = runpy.run_path('store.py')['Store'](); fixture.setting('setup.done', '1'); fixture.db.close()
 p = pathlib.Path('stageapp.py'); s = p.read_text()
 needle = 'downloads={};download_gate='
+behind = 'window.orderBack_(None)'   # stage.py keeps the window behind the owner's. A covered page gets no pictures, and this test counts movements, so WebKit is told not to look whether it is covered
+assert behind in s
 assert s.count(needle) == 1 and s.count('   model=hub.active()') == 1 and s.count("  if action=='harness':\n") == 1
-s = s.replace(needle, """def prevent_network(event,args):
+s = s.replace(behind, 'view._setWindowOcclusionDetectionEnabled_(False);' + behind).replace(needle, """def prevent_network(event,args):
  if event in ('socket.connect','socket.getaddrinfo'):
   pathlib.Path('network-attempt').touch()
   raise AssertionError('Unexpected network request')

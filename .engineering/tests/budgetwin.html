@@ -1,0 +1,80 @@
+<script>
+// The memory control at the message box in the real window: real key presses, made-up models and readings, a stand-in for the model that says which length reached it.
+(async()=>{
+ const log=[],wait=ms=>new Promise(r=>setTimeout(r,ms)),check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,600)])
+ const until=async(f,what,ms=9000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what);await wait(40)}await wait(60)}
+ const CODE={'\t':48,'\x1b':53,left:123,right:124,home:115,end:119},CHAR={left:'\uf702',right:'\uf703',home:'\uf729',end:'\uf72b'}
+ const keys=async(k,n=1)=>{for(let i=0;i<n;i++){post('harness',{keys:[[CHAR[k]??k,CODE[k]??0,0]]});await wait(90)}}
+ const size=async(w,h)=>{post('budgetsize',{w,h});await wait(450)},reading=async r=>{post('budgetreading',r);await wait(80)},shot=async f=>{post('snapshot',{file:'shot-'+f});await wait(500)}
+ const seen=e=>e&&e.getClientRects().length>0,inWindow=e=>{let r=e.getBoundingClientRect();return r.width>0&&r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1}
+ const range=()=>$('memRange'),say=()=>range()?.getAttribute('aria-valuetext')||'',text=()=>modal.textContent,use=async key=>{await hubAsk('use',{key});await hubRefresh();await until(()=>memNow?.model.toLowerCase().startsWith(key),'the reading for '+key)}
+ const ask=async s=>{let n=rows.length;fill(s);await until(()=>!go.disabled,'send');go.click();await until(()=>rows.length>n&&!busy&&rows.at(-1)[2],'answer');return rows.at(-1)[2]}
+ try{
+  await until(()=>all.length&&hubState?.active&&memNow,'start');setPref('motion','Reduced');post('harness',{activate:1});await wait(500)
+  // the button
+  await size(1280,820);check('the button shows the amount as text',seen(memButton)&&/^\d+(\.\d)? GB$/.test(memButton.textContent.trim()),memButton.textContent);check('and says it all to VoiceOver',/^Memory for answers: up to .* GB of 48 GB, this model fits$/.test(memButton.getAttribute('aria-label')),memButton.getAttribute('aria-label'))
+  check('without a choice an answer is as before',(await ask('One'))==='context none, depth Auto',rows.at(-1)[2])
+  // the slider, with the keyboard
+  memButton.focus();memButton.click();await until(range,'slider');check('the keyboard starts on the slider',document.activeElement===range(),document.activeElement?.outerHTML.slice(0,80))
+  let steps=memNow.steps.length,words=[say()];check('it starts at no limit',+range().value===steps-1&&/No limit/.test(say()),say())
+  check('its value is a sentence',/^[\d.]+ GB of 48 GB, this model fits\. No limit$/.test(say()),say())
+  await keys('home');check('Home goes to the shortest',+range().value===0&&/4,096 tokens/.test(say()),say());words.push(say())
+  await keys('right');check('the right arrow goes one step on',+range().value===1&&/8,192 tokens/.test(say()),say());words.push(say());await keys('left');check('the left arrow goes one step back',+range().value===0,range().value)
+  await keys('right',2);words.push(say());await keys('end');check('End goes to no limit',+range().value===steps-1,range().value);check('every step names another amount',new Set(words.map(w=>w.split(',')[0])).size===words.length,words.join(' | '))
+  let amounts=memNow.steps.map(s=>s.gb);check('longer needs more, always',amounts.every((a,i)=>!i||a>amounts[i-1]),amounts.join(' '));for(let i=0;i<20&&!document.hasFocus();i++){post('harness',{activate:1});await wait(250)}range().blur();range().focus();await keys('end');let ring=getComputedStyle(range());check('the slider shows the focus',parseFloat(ring.outlineWidth)>=2&&ring.outlineStyle!=='none',ring.outline+' window in front '+document.hasFocus())
+  let r=range().getBoundingClientRect();let thumb=[...document.styleSheets].flatMap(s=>[...s.cssRules]).find(x=>x.selectorText?.startsWith('#memRange::-webkit-slider-thumb'));check('the slider is at least 24 px high, its handle too',r.height>=24&&parseFloat(thumb.style.width)>=24&&parseFloat(thumb.style.height)>=24,r.height+' '+thumb?.cssText)
+  await keys('home');await keys('right');await wait(400);check('the choice is kept as a length',prefs['memory.tokens']==='8192',prefs['memory.tokens']);check('what is seen says the same as what is heard',modal.querySelector('.memhead').textContent.includes(say().split(',')[0])&&text().includes('8,192 tokens'),modal.querySelector('.memhead').textContent)
+  // the reading
+  check('it says when the longer steps matter',/at most the last 8 questions and answers/.test(text())&&/files and long thinking/.test(text()),text().slice(-400));check('the reading shows its age',/In use on this Mac now: 20 GB · free: 24 GB · read (just now|\d+ s ago)/.test(text()),text().slice(-500));await shot('fits')
+  post('budgetreading',{hang:1});await wait(3300);check('the age goes on when no new reading comes',/read [3-9] s ago|read 1\d s ago/.test(modal.querySelector('.memnow').textContent),modal.querySelector('.memnow').textContent)
+  await reading({memory:46,spare:1});memSent=0;await memAsk();check('less free than needed: said in words, not only in colour',/more than is free now/.test(say())&&modal.querySelector('.memhead').dataset.state==='short',say());check('no model is offered when none fits now',memNow.smaller===null&&!/instead/.test(text()),JSON.stringify(memNow.smaller))
+  await reading({memory:40,spare:4});memSent=0;await memAsk();check('the largest model on this Mac that fits now is offered',/Use Brief-model instead, up to [\d.]+ GB/.test(text()),text().slice(-420));await shot('short');check('the button says it too, with words',/short of memory/.test(memButton.textContent)&&memButton.dataset.state==='short',memButton.textContent)
+  await reading({memory:null,spare:null});memSent=0;await memAsk();check('a reading that is missing is called not known',/In use on this Mac now: not known/.test(text())&&/this model fits/.test(say()),text().slice(-400));await shot('unknown')
+  // movement: only when a value changes, none with Reduce Motion
+  await reading({memory:20,spare:24});memSent=0;await memAsk();await wait(100);check('Reduce Motion: nothing moves',getComputedStyle(modal.querySelector('.mine')).transitionDuration.split(',').every(t=>parseFloat(t)===0)&&!modal.getAnimations({subtree:true}).length,getComputedStyle(modal.querySelector('.mine')).transitionDuration)
+  setPref('motion','Full');await wait(300);let moves=0,watch=new MutationObserver(l=>moves+=l.length);watch.observe(modal.querySelector('.membar'),{attributes:true,subtree:true,attributeFilter:['style']});for(let i=0;i<3;i++){memSent=0;await memAsk()}await wait(200)
+  check('the same reading three times moves nothing',!moves&&!modal.querySelector('.membar').getAnimations({subtree:true}).length,moves);await reading({memory:30,spare:16});memSent=0;await memAsk();await wait(60);check('another reading moves the bar',moves>0,moves);watch.disconnect();setPref('motion','Reduced');await reading({memory:20,spare:24})
+  await keys('\x1b');await wait(200);check('Escape closes it and gives the keyboard back to the button',!modal.open&&document.activeElement===memButton,document.activeElement?.id)
+  // the effect
+  check('the length reaches the engine',(await ask('Two'))==='context 8192, depth Auto',rows.at(-1)[2]);setPref('memory.tokens','4096');await wait(200);check('the shortest answers without long thinking',(await ask('Three'))==='context 4096, depth Quick',rows.at(-1)[2])
+  setPref('depth','Deep');await wait(200);check('Deep stays Deep',(await ask('Four'))==='context 4096, depth Deep',rows.at(-1)[2]);setPref('depth','Auto')
+  let o=await ask('Older');check('an answer that left out older messages says so',/The 2 oldest questions and answers were left out here/.test(thread.textContent),thread.textContent.slice(-300))
+  newChat('Case: Made up');await until(()=>caseOf(current),'case');check('a legal case has no such button',memButton.hidden);check('and keeps its own length',/context none/.test(await ask('Case question')),rows.at(-1)[2]);newChat();await until(()=>!caseOf(current),'chat')
+  // a model for one message, or for the project: the button is about the model that answers, not about the usual one
+  let usual=memButton.title;routeOnce='small';routeShow();await until(()=>memNow?.model==='Small-model','the other model');check('a model for this message: the button is about it',memButton.title!==usual&&seen(memButton),memButton.title+' / '+usual)
+  await reading({memory:40,spare:2.5});memSent=0;await memAsk();memButton.click();await until(range,'slider');await keys('end');let b=[...modal.querySelectorAll('button')].find(b=>/instead|for this message/.test(b.textContent));check('another model is then offered for this message only',!b||/ for this message, up to/.test(b.textContent),b?.textContent);modal.close();await reading({memory:20,spare:24})
+  await hubAsk('route',{scope:'',task:'chat',model:'brief'}).catch(()=>0);routeOnce='';await hubRefresh();routeShow();await wait(400)
+  if(route.chat.source==='task'){await until(()=>memNow?.model==='Brief-model','the model of the task');check('a model chosen for all chats: the button is about it',true);check('its length reaches it',/context (none|\d+)/.test(await ask('Six')),rows.at(-1)[2]);await hubAsk('route',{scope:'',task:'chat',model:''});await hubRefresh()}else check('a model chosen for all chats: the button is about it',false,JSON.stringify(route.chat))
+  setPref('memory.tokens','4096');routeShow();await until(()=>memNow?.model==='Big-model','back');check('without a choice it is the usual model again',memNow.model==='Big-model')
+  // models for which there is nothing to choose
+  await use('odd');memButton.click();await wait(500);check('a model of unknown need: no slider, said plainly',!range()&&/is not known/.test(text()),text());check('its button does not claim that it fits',!/fits/.test(memButton.getAttribute('aria-label')),memButton.getAttribute('aria-label'));modal.close()
+  await use('brief');memButton.click();await wait(500);check('a model made for short conversations offers only the steps that differ',!range()||+range().max<4,memNow.steps.map(s=>s.tokens).join());modal.close();await use('big');memButton.click();await until(range,'slider again');check('the choice survived the other models',prefs['memory.tokens']==='4096'&&+range().value===0,prefs['memory.tokens']);modal.close()
+  // pictures: counted as the check before loading counts them, only for a model that sees
+  const picture=n=>{staged=Array.from({length:n},(_,i)=>({id:'p'+i,name:'made-up-'+i+'.png',kind:'image',label:'1 KB'}));drawAttach()},amount=()=>parseFloat(memButton.textContent)
+  await use('eyes');let none=amount();picture(1);await until(()=>amount()>none,'one picture counted');let one=amount();picture(3);await until(()=>amount()>one,'three pictures counted');check('each attached picture adds the same',Math.abs((amount()-none)-3*(one-none))<.25,[none,one,amount()].join(' '))
+  picture(0);await until(()=>amount()===none,'without pictures again');check('taken away again, the amount is as before',amount()===none);await use('big');none=amount();picture(2);await wait(600);check('a model that sees no pictures needs no more for them',amount()===none,none+' '+amount());picture(0);await wait(200)
+  await use('huge');memButton.click();await until(range,'slider');await keys('end');await wait(300);check('more than this Mac can give: does not fit',/does not fit/.test(say()),say());modal.close();await use('big')
+  // sizes
+  for(const [w,h,zoom,name] of [[760,512,'100 %','760 × 540 with its title'],[760,512,'200 %','200 %']]){
+   setPref('zoom',zoom);await size(w,h);await wait(300);let end=thread.querySelector('.empty')?0:chat.clientHeight;check(name+': the button is whole',seen(memButton)&&inWindow(memButton)&&inWindow(go)&&memButton.getBoundingClientRect().height>=24&&memButton.getBoundingClientRect().width>=24,JSON.stringify([memButton.getBoundingClientRect(),go.getBoundingClientRect(),innerWidth]));await shot(zoom==='100 %'?'small':'200')
+   memButton.focus();memButton.click();await until(range,'slider');if(zoom==='100 %')check(name+': the dialog fits without scrolling',modal.scrollHeight<=modal.clientHeight+1,modal.scrollHeight+' '+modal.clientHeight);let cut=[];for(let i=0;i<6;i++){let a=document.activeElement;if(modal.contains(a)&&a!==modal&&!inWindow(a))cut.push(a.outerHTML.slice(0,60));await keys('\t')}
+   check(name+': every control is whole when the keyboard is on it',!cut.length,cut.join(' · '));check(name+': nothing runs out at the side',modal.scrollWidth<=modal.clientWidth+1,modal.scrollWidth+' '+modal.clientWidth);range().focus();await keys('end');check(name+': the slider works',/No limit/.test(say()),say());await shot(zoom==='100 %'?'small-open':'200-open');modal.close()
+   await reading({memory:40,spare:1});memSent=0;await memAsk();await wait(150);check(name+': short of memory, everything is still whole',seen(memButton.querySelector('[data-lucide],svg'))&&/this|more than is free now/.test(memButton.title)&&memButton.innerText.includes(zoom==='100 %'?'short':'GB')&&[memButton,go,...composerBox.querySelectorAll('.bar button')].filter(seen).every(inWindow)&&composerBox.scrollWidth<=composerBox.clientWidth+1,memButton.textContent+' '+composerBox.scrollWidth+' '+composerBox.clientWidth);await shot(zoom==='100 %'?'small-short':'200-short');await reading({memory:20,spare:24});memSent=0;await memAsk()
+  }
+  setPref('zoom','100 %');await size(1100,760)
+  // contrast of the new texts and shapes in every look
+  const lum=c=>{let v=c.map(x=>(x/=255)<=.03928?x/12.92:((x+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]},g=document.createElement('canvas').getContext('2d',{willReadFrequently:true});g.canvas.width=g.canvas.height=1
+  const paint=a=>{g.clearRect(0,0,1,1);for(let c of a){g.fillStyle=c;g.fillRect(0,0,1,1)}return[...g.getImageData(0,0,1,1).data].slice(0,3)},layers=(e,top)=>{let a=[];for(let p=e;p;p=p.parentElement){a.unshift(getComputedStyle(p).backgroundColor);if(p===top)break}return a},ratio=(a,b)=>{let x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
+  for(const th of ['DENBOX Light','DENBOX Dark','Lighthouse Light','Lighthouse Dark','Light','Dark','Black','Deep Forest','Dusk','High Contrast']){
+   setPref('theme',th);let bad=[]
+   for(const [m,sp] of [[20,24],[40,1]]){await reading({memory:m,spare:sp});memSent=0;await memAsk();memOpen();await until(range,'slider');await wait(120)
+    for(let e of modal.querySelectorAll('p,label,button,.memmarks span')){let b=layers(e,modal),c=ratio(paint([...b,getComputedStyle(e).color]),paint(b));if(e.textContent.trim()&&c<4.5)bad.push(e.textContent.slice(0,30)+' '+c.toFixed(2))}
+    let card=paint(layers(modal,modal));for(let k of ['.used','.mine']){let c=ratio(paint([getComputedStyle(modal.querySelector(k))[k==='.mine'?'borderTopColor':'backgroundColor']]),paint([...layers(modal,modal),getComputedStyle(modal.querySelector('.membar')).backgroundColor]));if(c<3)bad.push(k+' '+c.toFixed(2))}
+    let b=layers(memButton,document.body),c=ratio(paint([...b,getComputedStyle(memButton).color]),paint(b));if(c<4.5)bad.push('button '+c.toFixed(2))
+    if(sp===24&&/^DENBOX/.test(th))await shot(th.slice(7).toLowerCase());modal.close()}
+   check(th+': texts 4.5 to 1, shapes 3 to 1',!bad.length,bad.join(' · '))
+  }
+ }catch(e){check('script',false,e.message+' '+(e.stack||'').slice(0,200))}
+ post('test',{result:JSON.stringify(log)})
+})()
+</script>

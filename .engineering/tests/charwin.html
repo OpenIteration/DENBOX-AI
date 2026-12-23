@@ -8,19 +8,39 @@ addEventListener('load',async()=>{
  let done=''
  try{
   await until(()=>all.length,'chats')
-  let plain=await ask('Where are you from?');check('an ordinary chat gets no character text',!plain.includes('Tolly')&&!plain.includes('lamp'),plain)
-  charNew('tolly');await until(()=>charOf(current)==='tolly','his chat')
-  let a=await ask('Where are you from?');check('his chat gets his text, and the safety lines',a.includes('You are an AI')&&a.includes('Fennel Point')&&a.includes('unless it really happened in this chat'),a)
-  check('the bar shows him',!$('charbar').hidden&&$('charbar').textContent.includes('Tolly'),$('charbar').textContent);await snap('chat')
+  check('the window is in view',!document.hidden,document.visibilityState)
+  // The start page: he unfolds once after the app was opened, and never again by himself
+  const start=()=>document.querySelector('.empty .charface'),moving=()=>document.getAnimations().filter(x=>start()?.contains(x.effect?.target)).length
+  check('the app itself started it, without this test',charBegan>1&&Date.now()-charBegan<20000,charBegan);charBegan=0;draw();let first=moving();check('he unfolds when the app was opened',!!start()&&first>10&&start().classList.contains('unfolds'),first);await wait(250);draw();let on=moving(),late=charBegan;check('drawn again meanwhile, he goes on from the same moment',on>0&&charBegan===late,on)
+  await wait(950);check('and then stands still, open',moving()===0&&start().dataset.pose===CHARS.moods.idle.pose,moving());await snap('start');draw();check('not a second time',moving()===0,moving())
+  let plain=await ask('Where are you from?');check('an ordinary chat gets no character text',!plain.includes(CHARS.list.mascot.name)&&!plain.includes('workshop'),plain)
+  charNew('mascot');await until(()=>charOf(current)==='mascot','his chat')
+  let a=await ask('Where are you from?');check('his chat gets his text, and the safety lines',a.includes('You are an AI')&&a.includes('Bracket Lane')&&a.includes('unless it really happened in this chat'),a)
+  check('the bar shows him',!$('charbar').hidden&&$('charbar').textContent.includes(CHARS.list.mascot.name),$('charbar').textContent);await snap('chat')
+  let face=$('charbar').querySelector('.charface svg'),still=$('charbar').innerHTML;check('his drawing is there, named and in his colours',face&&face.innerHTML.includes('#f7b916')&&!/\{\w+\}/.test(face.innerHTML)&&$('charbar').querySelector('.charface').getAttribute('aria-label').startsWith(CHARS.list.mascot.full+', '))
+  await wait(1500);check('still while nothing happens',$('charbar').innerHTML===still&&!document.getAnimations().some(x=>$('charbar').contains(x.effect?.target)))
+  let was=charNow.at;charNow.at-=1000e3;dispatchEvent(new Event('focus'));check('after a long pause he is folded, drawn when the window comes to the front',$('charbar').querySelector('.charface').dataset.pose==='asleep'&&$('charbar').textContent.includes('Resting'),$('charbar').textContent);charNow.at=was;charShow()
+  // How he appears: Full moves once and then stands, Still never moves, Small is the simple drawing, Hidden leaves the words
+  const parts=()=>document.getAnimations().filter(x=>$('charbar').contains(x.effect?.target)).length,bar=()=>$('charbar').querySelector('.charface'),state=async m=>{charNow.mood=m;charNow.at=Date.now();charShow();await Promise.race([new Promise(r=>requestAnimationFrame(r)),wait(4000).then(()=>{throw Error('no picture for 4 seconds; the page is '+document.visibilityState)})])}
+  await wait(1100);await state('happy');await wait(500);let one=bar();await state('error');check('full: he moves to the new state',parts()>0&&bar()===one,parts());await wait(600);check('full: and then stands still',parts()===0,parts());await snap('full')
+  document.body.classList.add('reduce');await state('happy');check('reduce motion: no movement, the state is right',parts()===0&&bar().dataset.pose===CHARS.moods.happy.pose,parts());document.body.classList.toggle('reduce',prefs.motion==='Reduce')
+  await wait(1100);dispatchEvent(new Event('input'));await state('error');check('no movement while he types',parts()===0,parts());await wait(1100)
+  setPref('mascot.figure','Still');charShow();await state('happy');check('still: the same states, no movement',parts()===0&&bar().dataset.pose===CHARS.moods.happy.pose&&bar().dataset.kind==='full',parts())
+  setPref('mascot.figure','Small');charShow();check('small: the simple drawing',bar().dataset.kind==='small'&&bar().getBoundingClientRect().width<=36,bar().dataset.kind);await snap('smallfigure')
+  setPref('mascot.figure','Hidden');charShow();check('hidden: no drawing, the words stay',!bar()&&!$('charbar').hidden&&$('charbar').textContent.includes(CHARS.list.mascot.name),$('charbar').textContent);await snap('hidden');let holder=document.createElement('div');check('hidden: nor on the start page',charStart(holder)===false&&!holder.children.length)
+  setPref('mascot.figure','Full');charShow();check('and back',bar()?.dataset.kind==='full')
   post('update',{id:current,key:'instructions',value:'Use metric units.'});await wait(250)
   let b=await ask('Fix this python code');check('the instructions of the chat stay, after his',b.indexOf('Use metric units.')>b.indexOf('You are an AI')&&b.includes('careful programmer'),b)
   let e=await ask('please fail');check('a failed answer shows as an error',charNow.mood==='error',charNow.mood)
-  setPref('tolly.talk','Voice');await wait(200);await ask('Say hello');await until(()=>charNow.speaking,'speaking');check('he reads aloud when that is chosen',charMood()==='speaking');await until(()=>!charNow.speaking,'finished speaking');check('and says when he is done',!charNow.speaking)
-  setPref('tolly.talk','Text only');await wait(200);await ask('Say hello again');await wait(700);check('text only stays silent',!charNow.speaking)
-  post('window',{});let w=innerWidth;charSmall();await until(()=>innerWidth<500,'small window');check('small window',charNow.small&&innerWidth<500,innerWidth);await snap('small');charSmall();await until(()=>innerWidth===w,'usual window');check('back to the size it had',!charNow.small&&innerWidth===w,innerWidth)
-  for(const k of ['top','menubar'])for(const v of ['On','Off']){post('charprobe',{k,v});setPref('tolly.'+k,v);await wait(250);post('charprobe',{seen:1,k,v});await wait(150)}
-  charOpen('tolly');await wait(400);await snap('profile');modal.close()
-  newChat('Case: Roe');await until(()=>caseOf(current),'case');let c=await ask('Where are you from?');check('never in a legal case',!c.includes('Fennel')&&$('charChip').hidden,c)
+  setPref('mascot.talk','Voice');await wait(200);await ask('Say hello');await until(()=>charNow.speaking,'speaking');check('he reads aloud when that is chosen',charMood()==='speaking');await until(()=>!charNow.speaking,'finished speaking');check('and says when he is done',!charNow.speaking)
+  setPref('mascot.talk','Text only');await wait(200);await ask('Say hello again');await wait(700);check('text only stays silent',!charNow.speaking)
+  post('window',{});let w=innerWidth;charSmall();await until(()=>innerWidth<500,'small window');check('small window',charNow.small&&innerWidth<500,innerWidth);fill('A short draft');await wait(200);check('the send button fits the small window',go.getBoundingClientRect().right<=$('composerBox').getBoundingClientRect().right-8,go.getBoundingClientRect().right);await snap('small');fill('');charSmall();await until(()=>innerWidth===w,'usual window');check('back to the size it had',!charNow.small&&innerWidth===w,innerWidth)
+  for(const k of ['top','menubar'])for(const v of ['On','Off']){post('charprobe',{k,v});setPref('mascot.'+k,v);await wait(250);post('charprobe',{seen:1,k,v});await wait(150)}
+  charOpen('mascot');await wait(400);await snap('profile')
+  let card=()=>modal.querySelector('.charprofile .charface'),fold=[...modal.querySelectorAll('.charprofile button')].find(b=>b.title==='Fold him up'),going=()=>document.getAnimations().filter(x=>card().contains(x.effect?.target)).length
+  fold.click();check('the button folds him up',going()>10&&card().dataset.pose==='asleep'&&fold.title==='Unfold him',going());await wait(700);check('closed, he stands still',going()===0);await snap('folded');fold.click();check('and unfolds him',going()>10&&card().dataset.pose!=='asleep'&&fold.textContent.includes('Fold him up'),going());await wait(1000)
+  document.body.classList.add('reduce');fold.click();check('reduce motion: folded in one step',going()===0&&card().dataset.pose==='asleep',going());document.body.classList.toggle('reduce',prefs.motion==='Reduce');fold.click();await wait(1000);modal.close()
+  newChat('Case: Roe');await until(()=>caseOf(current),'case');let c=await ask('Where are you from?');check('never in a legal case',!c.includes('Bracket')&&$('charChip').hidden,c)
  }catch(x){check('finished',false,x.message+' '+(x.stack||'').slice(0,200))}
  post('test',{result:JSON.stringify(log)})
 })

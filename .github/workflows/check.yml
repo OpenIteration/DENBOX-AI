@@ -15,6 +15,7 @@ on:
       - '!**.md'
       - '!docs/**'
       - THIRD_PARTY_NOTICES.md
+      - docs/ARTWORK-LICENSE.md
       - docs/CHANGELOG.md
       - docs/DATA_PATHS.md
       - docs/DEPENDENCIES.md
@@ -27,6 +28,7 @@ on:
       - '!**.md'
       - '!docs/**'
       - THIRD_PARTY_NOTICES.md
+      - docs/ARTWORK-LICENSE.md
       - docs/CHANGELOG.md
       - docs/DATA_PATHS.md
       - docs/DEPENDENCIES.md

@@ -1,7 +1,9 @@
 # Third-party notices
 
 DENBOX AI's own code is under the [MIT License](LICENSE), Copyright (c) 2026 Lochan Pokharel. That licence covers
-only the project's own work. Everything below keeps its own licence.
+only the project's own code. Denbo's artwork (drawings, pictures, animations, 3D model) is not under it: Copyright (c) 2026
+Lochan Pokharel, all rights reserved. You may pass on unchanged copies of DENBOX AI, of its source code and of its website with Denbo in them. Any other use of the artwork needs permission.
+See [docs/ARTWORK-LICENSE.md](docs/ARTWORK-LICENSE.md). Everything below keeps its own licence.
 
 **Where the texts are.** In this repository: `vendor/` and `licences/`. In the app: `Contents/Resources/licences`
 (in Finder, right-click DENBOX AI, "Show Package Contents"). `LICENCES.txt` there names every part with its version,
