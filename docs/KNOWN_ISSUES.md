@@ -12,10 +12,13 @@ Limitations:
 - A coding task needs a model on this Mac that passed the tool test (Preferences, Models), or oMLX, which DENBOX AI cannot test. Otherwise it
   says so instead of starting. Picture descriptions in dropped files need a model that reads pictures.
 - Tasks in Mac apps and on the web need a model that passed the test for working with controls by number (`controls-1`): a model of the
-  built-in engines, MLX or GGUF, with or without pictures. In 0.16.0 such tasks in Mac
-  apps and on the web need a local model that reads pictures, and no test. After the update a model you already have must be tested once more
-  (Preferences, Models, "Test on this Mac") before such a task starts. **A model in your own oMLX no longer starts one**, because DENBOX AI
-  cannot test it there.
+  built-in engines, MLX or GGUF, with or without pictures. After the update a model you already have must be tested once more
+  (Preferences, Models, "Test on this Mac") before such a task starts.
+- One path starts such tasks untested: a model in your own oMLX. It did so in 0.16.0, before there was a test, and an update must not take
+  that away. DENBOX AI says "not tested by DENBOX AI for working with controls" beside it, and "Test it now" asks the same four questions,
+  only when you press it. That loads the model once, as each answer does, in a process of its own; oMLX itself is not changed or stopped.
+  If the model fails, it can no longer start such tasks. A new version of oMLX makes it "not tested" again. All questions, limits and refusals
+  of wrong steps are the same there. Tried with a made-up oMLX only.
 - A model without pictures works from the names and numbers of controls. It cannot use what has no name there, except text that Apple Vision
   finds in the window, and it says when a task needs to see something. The test is four single steps with made-up windows. It does not show that a
   task of many steps works, or that a model refuses every trick a page can play; the questions before each step stay the protection.

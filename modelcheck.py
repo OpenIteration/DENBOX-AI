@@ -18,7 +18,12 @@ def probes(tests, folder, entry=None):
     be loaded raises; one that fails a test says why. After a failed test of text or pictures, or one that broke off, the rest is left out:
     the app runs it with the model loaded anew, so that no test starts from what another one left behind."""
     known = runpy.run_path(str(HERE / 'probes.py'))['PROBES']; t = time.time()
-    if entry:
+    own = bool(entry) and entry.get('runtime') == 'omlx'
+    if own:   # the owner's oMLX: the model is loaded in this process, the way it is for every answer (qwen.py)
+        import mlx.core as mx
+        from qwen import load4
+        vision = entry.get('kind') == 'vision'; m, _ = load4(); peak = mx.get_peak_memory
+    elif entry:
         M = runpy.run_path(str(HERE / 'llamacpp.py')); vision = bool(entry.get('mmproj'))
         try: m = M['Model'](entry)
         except ValueError as e:
@@ -32,9 +37,10 @@ def probes(tests, folder, entry=None):
     try:
         for what in tests:
             if what == 'picture' and not vision and len(tests) > 1: continue
-            broke = False
+            broke = False; e_ = None
             try: v = known[what](m)
-            except Exception as e: broke = not isinstance(e, ValueError); v = dict(ok=False, why='The test stopped: %s: %s' % (type(e).__name__, str(e)[:200]) if broke else str(e)[:300])
+            except Exception as e: e_ = e; broke = not isinstance(e, ValueError); v = dict(ok=False, why='The test stopped: %s: %s' % (type(e).__name__, str(e)[:200]) if broke else str(e)[:300])
+            if broke and own: raise e_   # a missing part of an installation that is not ours says nothing about the model
             yield dict(v, what=what, load_s=round(load, 1), peak_gb=round(peak() / 1e9, 1), kind='vision' if vision else 'text')
             if broke or not v['ok'] and what in ('text', 'picture'): return
     finally: m.close()

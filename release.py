@@ -271,7 +271,8 @@ def probe(key,e,tests):
     try:admit(*hub.ENGINE['need'](hub._record(key,e),4096,'picture' in left))   # the same limit as before an answer; the tests are short
     except RuntimeError as err:got[first]=dict(ok=False,short=True,error=str(err));break
     say(first)
-    p=mine[0]=subprocess.Popen([RUNTIME,'-I','modelcheck.py','probe',','.join(left),e['path'],*([json.dumps(hub._record(key,e))] if e['runtime']=='llama' else [])],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
+    own=e['runtime']=='omlx';given=json.dumps(hub._record(key,e))   # the owner's oMLX runs in a process of its own, as for an answer
+    p=mine[0]=subprocess.Popen([*(['./q4run'] if own else [RUNTIME,'-I']),'modelcheck.py','probe',','.join(left),e['path'],*([given] if own or e['runtime']=='llama' else [])],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True,env={**os.environ,'HARBOR_MODEL':given} if own else None)
     if quitting.is_set() or mine[1]=='gave way':p.kill()
     stop=lambda:(late.append(1),p.kill());clock=threading.Timer(900,stop);clock.start()
     try:
@@ -294,7 +295,9 @@ def probe(key,e,tests):
   except Trouble as err:error=str(err)   # the window did not answer
   except OSError as err:error='The built-in runtime could not start (%s). Download DENBOX AI again.'%(err.strerror or err)
   except ValueError:pass
-  if left and mine[1]=='gave way':continue
+  if left and mine[1]=='gave way':
+   if e['runtime']=='omlx':break   # only a press of the button starts this one
+   continue
   if left and left[0]==first:   # nothing came for it
    got[left.pop(0)]=dict(ok=False,error='The test took longer than 15 minutes. This Mac may not have enough memory for this model.' if late else error or 'The model check stopped unexpectedly.')
   if 'text' in got and not got['text'].get('ok'):break
@@ -302,6 +305,20 @@ def probe(key,e,tests):
 def abilities(key):
  """The tests of a model that can be used already. A question goes first: see giveway()."""
  if e:=hub.installed().get(key):checking[key][1]='later';probe(key,dict(e,key=key),('structured','tools','controls'))
+def controltest(key):
+ """The button "Test it now": the four questions about controls for the model in the owner's oMLX. Returns what to say. Nothing else calls it."""
+ e=hub.installed().get(key)
+ if not e or e.get('runtime')!='omlx':return 'That model is tested in Preferences, Models.'
+ if job or talk or agent.busy():return 'Wait until the current answer or task has finished.'
+ if not hub.TESTED['identity'](key,e)['version']:return 'The version of your oMLX cannot be read, so a result could not be kept. Nothing was tested.'
+ mine=[None,'later']
+ if checking.setdefault(key,mine) is not mine:return 'This test is already running.'
+ try:got=probe(key,dict(e,key=key),('controls',)).get('controls')
+ finally:
+  gone=mine[1]=='gave way';checking.pop(key,None);AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='READY')})
+ if got is None:return 'The test ended without a result'+(', because you asked something meanwhile.' if gone else '.')+' Press the button again to test it.'
+ if 'why' not in got:return 'Not tested. '+(got.get('error') or 'The test ended without a result.')
+ return 'Passed. This model can work with controls.' if got.get('ok') else 'Failed: '+got['why']+' It can no longer start tasks in Mac apps or on the web. Chats still work.'
 checking={}   # models being tested: key → [the process that tests it now, 'later' if a question goes before it, 'gave way' once one did]
 def giveway():
  """Somebody asked a question. Tests that can wait end now, without a result, and run again after the answer."""
@@ -480,6 +497,7 @@ def modelhub(x):
     if not (e.get('repo') and e.get('commit')):return fail('This download did not start, so there is nothing to resume. Discard it and download the model again.')
     x.update(repo=e['repo'],commit=e['commit'],variant=e.get('variant'));op='download';return work()   # the same revision and files, never newer ones
    elif op=='check':smoke(str(x.get('key')));reply(listing())
+   elif op=='controls':says=controltest(str(x.get('key')));reply(dict(listing(),notice=says))
    elif op=='use':
     if job:return fail('Wait until the current answer has finished.')
     hub.set_active(str(x.get('key')));onmain(cool);reply(listing())

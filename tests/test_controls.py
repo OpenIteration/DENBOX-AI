@@ -15,9 +15,11 @@ for mode in FAR:
         assert 'failed the test' in failed and 'not been tested' in never and all('Preferences, Models' in x for x in (failed, never)), (failed, never)
         assert fit(model(r, k), dict(tools=True), mode) == never == fit(model(r, k), {}, mode), 'without a record it is not known'
         assert 'failed the tool test' in fit(model(r, k), dict(controls=True, tools=False), mode)
-    assert 'cannot test' in fit(model('omlx', 'vision'), {}, mode) and 'cannot test' in fit(model('omlx', 'vision'), passed, mode)
+    for can in ({}, dict(controls=None), dict(controls=True)): assert fit(model('omlx', 'vision'), can, mode) == ''   # it could start before there was a test; tests/test_ownomlx.py
+    assert 'failed the test' in fit(model('omlx', 'vision'), dict(controls=False), mode)
     for r in ('ollama', 'lmstudio', 'cloud', 'none', 'new', None): assert 'DENBOX' in fit(model(r, 'vision'), passed, mode), r
 for mode in A['MODES']: assert fit(model('bundled'), dict(tools=True), mode) == '' == fit(model('bundled'), dict(tools=True, controls=False), mode), 'work in a project does not need it'
+note = A['unproven']; assert 'not tested by DENBOX AI for working with controls' in note(model('omlx'), {}) and not note(model('omlx'), dict(controls=True)) and not note(model('omlx'), dict(controls=False)) and not note(model('bundled'), {}) and not note(model('cloud'), {})
 print('ok   a task in an app or on the web starts only with a model that passed the test for exactly that')
 
 # ---- the form of a step. The names and the inputs are the ones the model is told of

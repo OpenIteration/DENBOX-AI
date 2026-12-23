@@ -137,6 +137,19 @@ def turn(model, messages, tools, limit, think):
     return got, said, False
 
 
+def spoken(text):
+    """What an MLX model that reads pictures wrote, without its reasoning."""
+    return text.rpartition('</think>')[2].replace('<|im_end|>', '')
+
+
+def once(model, messages, tools, limit):
+    """One step outside the project the way a task takes it, for the test in probes.py: ([(name, arguments)], what it says, whether a call cannot be read)."""
+    if not (getattr(model, 'vision', False) and model.sees):
+        return turn(model, messages, tools, limit, False)
+    body = spoken(''.join(r.text for r in model.run(model.ids(messages, False, tools=tools), limit)))
+    return calls(body)[0], body.split('<tool_call>')[0].strip(), calls(body)[1]
+
+
 BLIND = "\n- You read text only. You get no pictures and cannot see the window. Work from the names and numbers in the text, and never guess where something is. If the task needs something the text does not show, say so and finish."
 
 
@@ -241,7 +254,7 @@ def main():
                 if n % 16 == 0:
                     said = text.split('</think>')[-1].split('<tool_call>')[0].strip()
                     emit(status='Step %d' % step, stream=said, tokens=n + 1, context=len(ids), reused=getattr(r, 'cached_tokens', 0))
-            body = text.rpartition('</think>')[2].replace('<|im_end|>', '')
+            body = spoken(text)
             said = body.split('<tool_call>')[0].strip()
             got, broken = calls(body) if far else ([c for c in [parse(body)] if c], '<tool_call>' in body)
         else:

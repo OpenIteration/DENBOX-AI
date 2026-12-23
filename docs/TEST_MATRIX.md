@@ -44,6 +44,7 @@ Health tests updated (no runtime → FAIL; no model → WARN; damaged record →
 | Run | Result | Real or simulated |
 |---|---|---|
 | `tests/test_gate.py` | PASS | app, page, clock and model made up; rules real |
+| `tests/test_ownomlx.py` | PASS | oMLX and its model made up; the test, its process and `q4run` real |
 | `tests/test_controls.py` | PASS | app and model made up, the shop a made-up site in the real browser program; the agent, its process, the gate and the check of each step real |
 | `.engineering/tests/trials.py 30` | 330 of 330 | real helper, made-up app, no model |
 | `.engineering/tests/webtrials.py 20` | 160 of 160 | real browser window, made-up shop, no model |

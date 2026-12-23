@@ -2,7 +2,7 @@
 the settings and the test. Text, pictures, answers as data, tools and controls are tested and kept each by itself (probes.py). If any of them is different now, the old result does not count and the model is shown as “not tested”.
 Results from this Mac are in models/tested.json; the ones that come with DENBOX AI, from the Mac named in them, in tested.json beside
 this file. A listing, a finished download or an estimate is never a result. `python3 tested.py` prints the table for the documentation."""
-import datetime, hashlib, importlib.metadata, json, os, pathlib, platform, re, runpy, subprocess, threading
+import datetime, hashlib, importlib.metadata, json, os, pathlib, platform, plistlib, re, runpy, subprocess, threading
 
 HERE = pathlib.Path(__file__).resolve().parent
 SHIPPED, FILE = HERE / 'tested.json', pathlib.Path('models/tested.json')
@@ -46,7 +46,10 @@ def version(entry):
     if entry.get('runtime') == 'llama':
         try: return pathlib.Path('denbox-runtime/llama/VERSION').read_text().strip()[:300] or None
         except (OSError, ValueError): return None
-    if entry.get('runtime') != 'bundled': return None   # the owner's oMLX, a cloud provider or a connected program: not ours to know
+    if entry.get('runtime') == 'omlx':   # the owner's own installation: its version as the app itself states it. Only this one file is read
+        try: v = plistlib.loads(pathlib.Path('oMLX.app/Contents/Info.plist').read_bytes()); return 'oMLX %s (%s)' % (v['CFBundleShortVersionString'], v['CFBundleVersion'])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, plistlib.InvalidFileException): return None
+    if entry.get('runtime') != 'bundled': return None   # a cloud provider or a connected program: not ours to know
     out = []
     for n in ('mlx', 'mlx-vlm' if sees(entry) else 'mlx-lm', 'transformers'):
         d = next(iter(importlib.metadata.distributions(name=n, path=[SITE])), None)
@@ -135,6 +138,9 @@ def _look(key, entry):
     a test here would help, can: True, False or None (not tested) for each ability by itself)."""
     can = {w: None for w in PROBE if w != 'picture' or sees(entry)}; runtime = entry.get('runtime')
     say = lambda state, text, again=False: dict(state=state, text=text, again=again, can=can)
+    if runtime == 'omlx':   # only the controls test exists for it, and only when the owner presses the button
+        now = identity(key, entry, what='controls'); r = next((r for r in _read(FILE)['rows'][::-1] if all(now.values()) and all(r[k] == now[k] for k in PARTS)), None); can = dict(controls=r and r['ok'])
+        return say('untested', 'Runs with your own oMLX. ' + ('Not tested by DENBOX AI for working with controls.' if not r else 'Tested for working with controls on this Mac on %s with %s: %s Number of questions: %d. Nothing else was tested.' % (r.get('date'), r['version'], 'passed.' if r['ok'] else 'failed (%s).' % str(r.get('why')).rstrip('.'), ASKED['controls'])))
     if runtime not in ('bundled', 'llama'): return say('untested', 'Not tested: DENBOX AI cannot see the exact version of the engine that runs it.')
     now = identity(key, entry); here = _read(FILE)['rows'][::-1]
     if not now['version']: return say('untested', 'Not tested: the version of the built-in engine is unknown.')

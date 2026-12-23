@@ -19,13 +19,20 @@ def fit(model, can, mode):
     """Why this model may not do a task in this mode, for the owner, or ''. can: what its tests showed (tested.py): True, False or None for tools and controls.
     A project needs tools. Apps and web pages need the test for exactly that: naming controls by number and not listening to what a window says."""
     engine, project = model.get('runtime'), mode in MODES
-    if engine == 'omlx': return '' if project else 'DENBOX AI cannot test a model in your own oMLX, and tasks in Mac apps and on the web need a model that passed the test for them. Choose one in Preferences, Models.'   # the owner's own installation
-    if engine not in ('bundled', 'llama'): return 'The coding agent needs a model that DENBOX AI runs itself on this Mac. Choose one in Preferences, Models.'
+    if engine == 'omlx' and (project or can.get('controls') is not False): return ''   # the owner's own installation, as before; see unproven()
+    if engine not in ('bundled', 'llama', 'omlx'): return 'The coding agent needs a model that DENBOX AI runs itself on this Mac. Choose one in Preferences, Models.'
     if can.get('tools') is False: return 'This model failed the tool test on this Mac, so it cannot do tasks that need tools. Chats still work.' + TEST % 'again'
     if project and can.get('tools') is not True: return 'This model has not been tested with tools on this Mac, so it is not known whether it can do coding tasks. Chats still work.' + TEST % 'first'
     if not project and can.get('controls') is False: return 'This model failed the test for working with controls by number, so it cannot do tasks in Mac apps or on the web. Chats still work.' + TEST % 'again'
     if not project and can.get('controls') is not True: return 'This model has not been tested for working with controls by number, so it is not known whether it can do tasks in Mac apps or on the web. Chats still work.' + TEST % 'first'
     return ''
+
+
+def unproven(model, can):
+    """What the owner reads before a task in an app or on the web with the one kind of model that may start it untested: the one in their own oMLX, which did so before there was a test."""
+    return 'This model runs with your own oMLX and is not tested by DENBOX AI for working with controls.' if model.get('runtime') == 'omlx' and can.get('controls') is None else ''
+
+
 SECRET = ('.env', '.env.*', '*.pem', '*.key', '*.p12', '*.pfx', '*.keychain*', 'id_rsa*', 'id_ed25519*', 'id_ecdsa*', '.netrc', '.npmrc', '.pypirc', 'credentials', 'credentials.*', 'secrets.*', '*.mobileprovision')
 CHANGES = ('edit_file', 'create_file')
 ROW, WRONG = 3, 6   # a task outside the project ends after so many steps that cannot be used, one after the other or in all

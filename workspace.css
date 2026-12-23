@@ -49,3 +49,4 @@ dialog:has(.firststart){width:min(680px,90vw);max-height:90vh}
 .firstend button{width:auto;padding:6px 10px;font-size:13px}
 /* What a repair would do, before the yes, and how it ended */
 .plan{margin:0 0 14px;display:grid;gap:3px}.plan dt{font-weight:550;font-size:13px;margin-top:9px}.plan dd{margin:0;font-size:13px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}.repairline{margin:10px 0;font-size:13px;line-height:1.5}.repairline:focus{outline:2px solid var(--accent);outline-offset:2px}.permsaid{margin:4px 0 0;font-size:13px;line-height:1.45}
+#agentdoubt button{display:flex;margin:2px auto 0}

@@ -7,7 +7,7 @@ import json, pathlib, runpy
 TASKS = ('chat', 'documents', 'coding')
 SAY = dict(chat='chats', documents='messages with documents', coding='coding and agent tasks')
 FOLDER = 'folder:'
-FIT = runpy.run_path(str(pathlib.Path(__file__).with_name('agent.py')))['fit']
+_AGENT = runpy.run_path(str(pathlib.Path(__file__).with_name('agent.py'))); FIT, UNPROVEN = _AGENT['fit'], _AGENT['unproven']
 DOUBT = 'This model has not completed a coding task in the tests of DENBOX AI, so check its work with care.'
 
 
@@ -49,6 +49,11 @@ class Routes:
     def doubt(self, task, m):
         """What the owner reads before a task in a project with a model that has not done one in our tests. It stops nothing."""
         return DOUBT if task == 'coding' and m and not self.hub.TESTED['coded'](m) else ''
+
+    def outside(self, task, m):
+        """For tasks in apps and on the web: why this model cannot do them, or what to know before."""
+        can = self.hub.TESTED['look'](m.get('key'), m)['can'] if task == 'coding' and m else {}
+        return dict(outside=FIT(m, can, 'Browse'), unproven=UNPROVEN(m, can)) if task == 'coding' and m else dict(outside='', unproven='')
 
     def all(self, folder=None):
         """The page with the choices: every project, what is chosen there, and which models can be chosen."""
@@ -119,6 +124,6 @@ class Routes:
         def fits(): memo or memo.append(self.fits()); return memo[0]
         def say(task, **k):
             r = self.decide(room, task, app, have=have, fits=fits, **k); m = r['model']
-            return dict({k: r[k] for k in ('source', 'about', 'why', 'key', 'name', 'fit')}, doubt=self.doubt(task, m), outside=FIT(m, self.hub.TESTED['look'](m.get('key'), m)['can'], 'Browse') if task == 'coding' and m else '', model=m and {k: m.get(k) for k in ('key', 'runtime', 'address', 'repo', 'model', 'kind', 'commit')})
+            return dict({k: r[k] for k in ('source', 'about', 'why', 'key', 'name', 'fit')}, doubt=self.doubt(task, m), **self.outside(task, m), model=m and {k: m.get(k) for k in ('key', 'runtime', 'address', 'repo', 'model', 'kind', 'commit')})
         picks = {i: say('chat', once=k) for i, k in self.db.execute("select id,pick from turns where room=? and active=1 and pick<>''", (room,))}
         return dict(room=room, plain=self.kind(room), picks=picks, folder=say('coding', scope=FOLDER + str(folder)) if folder else None, away=say('coding', scope=''), **{t: say(t) for t in TASKS})
