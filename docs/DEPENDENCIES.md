@@ -53,7 +53,11 @@ The app contains the licence texts of its parts. How this is kept true:
   version is known, with its address and SHA-256 in the list. What could not be found is listed there under `incomplete`, and in
   [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 - `package/build.command` runs `package/licences.py`, which copies all texts into the app. It needs no network. It **stops the build** when a package, a
-  native file, a part of the page or a text is new, missing or changed, or when a package with foreign libraries inside has another version than the list.
+  native file or a part of the page is new or missing, when a text is missing or changed, when something that was left out is back, or when a package with
+  foreign libraries inside has another version than the list. The versions of all packages are fixed by `package/runtime-constraints.txt`.
+- **What it does not see:** a native file with other content under the same name; and, inside a package that is on the list, Python code or JavaScript with a
+  licence of its own, a licence file in such a folder, or packed files. D1 and Sapiens2 came in that way. Whoever raises the version of mlx-vlm, mlx-audio or
+  transformers must look through the new version for these.
 - When it stops, look at what is new, find out what is inside and under which licence, take the text from the publisher at that exact version, and
   add it. Do not write a text from memory, and do not guess a licence. `python3 -I package/licences.py check build/runtime` checks without building.
 - `package/gpl.py` is a second, independent net: it reads the files themselves for signs of the GPL.

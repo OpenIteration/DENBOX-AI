@@ -279,10 +279,11 @@ jobs:
           set -euo pipefail
           mkdir pub && cd pub
           base="https://github.com/$REPO/releases/download/$TAG"
-          for f in "$DMG" SHA256SUMS.txt; do
+          for f in "$DMG" libiconv-1.18.tar.gz lxml-6.2.1.tar.gz SHA256SUMS.txt; do
             for try in 1 2 3 4 5; do curl -fsSL --proto '=https' -o "$f" "$base/$f" && break; [[ $try == 5 ]] && exit 1; sleep 30; done
           done
-          grep -F "  $DMG" SHA256SUMS.txt | shasum -a 256 -c -
+          # grep must find a line for each file: a file that SHA256SUMS.txt does not name ends the check.
+          for f in "$DMG" libiconv-1.18.tar.gz lxml-6.2.1.tar.gz; do grep -F "  $f" SHA256SUMS.txt | shasum -a 256 -c -; done
           rel=$(curl -fsS "https://api.github.com/repos/$REPO/releases/tags/$TAG")
           python3 -I -c 'import json,os,sys; r=json.loads(sys.argv[1]); pre=os.environ["CHANNEL"]!="stable"; assert not r["draft"] and r["prerelease"]==pre, (r["draft"], r["prerelease"]); print("public release:", r["html_url"], "pre-release:", r["prerelease"])' "$rel"
           hdiutil verify -quiet "$DMG"
