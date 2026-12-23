@@ -22,5 +22,5 @@ What to do: choose it once more in 0.16.1.
 Who is affected: everybody with such a Mac who uses a model on the Mac, and often those with 32 GB. 0.16.0 always asked for 25 GB of free memory.
 What to do: update, and choose a model that Preferences, Models recommends for your Mac.
 
-Nothing else changed. This build is not signed or notarized by Apple; how to open it and the known limitations are in
+One more correction: on a busy Mac a task in a Mac app no longer ends because DENBOX took the open app for closed. Nothing else changed. This build is not signed or notarized by Apple; how to open it and the known limitations are in
 [RELEASE-0.16.0.md](RELEASE-0.16.0.md). To install, download it, compare its SHA-256 with `SHA256SUMS.txt`, quit DENBOX and replace the app.
