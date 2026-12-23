@@ -176,7 +176,7 @@ with tempfile.TemporaryDirectory() as t:
         def gone():
             i = web(url + '/mcp'); x.remove(i); return not [k for k in vault if k.startswith('connection %d ' % i)]
         check('a removed connection leaves no password behind', gone)
-        check('the Keychain of this Mac is refused in tests', lambda: refuses(lambda: M['Vault'](), 'Keychain'))
+        check('the Keychain of this Mac is refused in tests', lambda: all(refuses(f, 'the Keychain is not used') is True for f in (lambda: M['Vault']().get('x'), lambda: M['Vault']().put('x', 'y'), lambda: M['Vault']().drop('x'), lambda: M['Vault']().find('x'))))
     finally:
         for s in servers: s.terminate(); s.wait(); s.stdout.close()
         db.close(); os.chdir(here)

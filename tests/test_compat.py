@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory() as t:
     servers = lambda **s: plugin({C: me, '.mcp.json': dict(mcpServers=s)})['links']
     row('J1 .mcp.json: a program and its password', lambda: servers(a=dict(command='node', args=['${CLAUDE_PLUGIN_ROOT}/s.js'], env=dict(KEY='${BED_KEY}'))), [dict(name='a', kind='program', target=['node', '${CLAUDE_PLUGIN_ROOT}/s.js'], env=dict(KEY='${BED_KEY}'), secrets=['BED_KEY'])])
     row('J2 .mcp.json: a web address; the header keeps its name, the password is asked for as TOKEN', lambda: servers(a=dict(type='http', url='https://example.com/mcp', headers={'X-Key': '${K}'})), [dict(name='a', kind='web', target='https://example.com/mcp', env={'X-Key': '${TOKEN}'}, secrets=['TOKEN'])])
-    row('J3 .mcp.json: ${NAME:-default} is not understood', lambda: servers(a=dict(command='node', env=dict(LEVEL='${LEVEL:-info}')))[0]['secrets'], [])
+    row('J3 .mcp.json: ${NAME:-default} gives the default', lambda: [servers(a=dict(command='node', env=dict(LEVEL='${LEVEL:-info}')))[0][k] for k in ('secrets', 'env')], [[], dict(LEVEL='info')])
     row('J4 .mcp.json without the outer mcpServers', lambda: [l['name'] for l in plugin({C: me, '.mcp.json': dict(a=dict(command='node'))})['links']], ['a'])
     db.close(); os.chdir(here)
 print('%s MCP versions, transports, access and plugin files as docs/MCP_COMPATIBILITY.md says' % ('PASS' if not bad else 'FAIL (%d)' % bad)); sys.exit(1 if bad else 0)

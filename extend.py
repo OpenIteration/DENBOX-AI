@@ -33,8 +33,6 @@ class Vault:
     SERVICE = b'DENBOX AI connection'
 
     def __init__(self, path=None, password=b'test'):
-        if not path and os.environ.get('DENBOX_NO_KEYCHAIN'):
-            raise Trouble('This is a test, so the Keychain is not used.')
         self.lib = ctypes.CDLL(ctypes.util.find_library('Security'))
         self.free = ctypes.CDLL(ctypes.util.find_library('CoreFoundation')).CFRelease
         self.free.argtypes = [ctypes.c_void_p]
@@ -49,6 +47,8 @@ class Vault:
                 raise Trouble('Test keychain failed (%d).' % code)
 
     def find(self, account, value=False):
+        if not self.chain and os.environ.get('DENBOX_NO_KEYCHAIN'):   # every use of the Keychain begins here
+            raise Trouble('This is a test, so the Keychain is not used.')
         n, data, item, a = ctypes.c_uint32(), ctypes.c_void_p(), ctypes.c_void_p(), account.encode()
         code = self.lib.SecKeychainFindGenericPassword(self.chain, ctypes.c_uint32(len(self.SERVICE)), self.SERVICE, ctypes.c_uint32(len(a)), a, ctypes.byref(n) if value else None, ctypes.byref(data) if value else None, ctypes.byref(item))
         if code == -25300:
@@ -594,7 +594,7 @@ def plainfile(path, limit=200000):
 
 
 def skills_in(folder):
-    """[(name, about, file)] for every <folder>/<any>/SKILL.md."""
+    """[(name, about, only for the owner to choose, file)] for every <folder>/<any>/SKILL.md."""
     found = []
     if not folder.is_dir() or folder.is_symlink():
         return found
@@ -604,7 +604,7 @@ def skills_in(folder):
             top, _ = header(text)
             name = re.sub(r'[^\w -]', '', top.get('name') or d.name).strip()[:60]
             if name:
-                found.append((name, top.get('description', '')[:400], d / 'SKILL.md'))
+                found.append((name, top.get('description', '')[:400], top.get('disable-model-invocation', '').split('#')[0].strip(' "\'').lower() not in ('', 'false', 'no', 'off', 'null', '~'), d / 'SKILL.md'))
     return found
 
 
@@ -624,8 +624,77 @@ def measure(folder):
     return digest.hexdigest()
 
 
+PLACES = ('CLAUDE_PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA', 'CLAUDE_PROJECT_DIR')
+SETS = ('PATH', 'HOME', 'TMPDIR')                 # and DYLD_…, LD_…: set by DENBOX, never by a plugin or a password
+
+
+def reach(n, s):
+    """One entry of a plugin's .mcp.json as a connection, or the reason why it is left out."""
+    if not isinstance(s, dict):
+        return 'it cannot be read'
+    if '${user_config.' in json.dumps(s):
+        return 'it needs settings that cannot be filled in here'
+    given = lambda t: re.sub(r'\$\{(\w+):-([^}]*)\}', lambda m: '${%s}' % m[1] if m[1] in PLACES else m[2], str(t))
+    asks = lambda t: [v for v in re.findall(r'\$\{(\w+)\}', t) if v not in PLACES]
+    if s.get('command'):
+        target, env = [given(a) for a in [s['command'], *(s.get('args') or [])]], {str(k): given(v) for k, v in (s.get('env') or {}).items()}
+        if open_ := asks(' '.join(target)):
+            return 'it puts %s into the command line, where other programs on this Mac can read it' % ', '.join(open_[:5])
+        wanted = sorted(set(asks('\n'.join(env.values()))))
+        if taken := [k for k in [*env, *wanted] if k in SETS or k.startswith(('DYLD_', 'LD_'))]:
+            return 'it changes %s' % ', '.join(taken[:5])
+        if not all(re.fullmatch(r'[A-Za-z_]\w{0,60}', w) for w in wanted):
+            return 'one of its passwords has a name that cannot be used'
+        return dict(name=n, kind='program', target=target, env=env, secrets=wanted)
+    if not s.get('url'):
+        return 'it names neither a program nor an address'
+    if s.get('type') in ('sse', 'ws'):
+        return 'it uses %s, which is not supported' % dict(sse='the old HTTP+SSE way', ws='WebSocket')[s['type']]
+    if s.get('headersHelper') is not None:
+        return 'it runs a command to make its headers'
+    if s.get('oauth') is not None:
+        return 'it needs signing in through a browser'
+    url, env = given(s['url']), heads({str(k): given(v) for k, v in (s.get('headers') or {}).items()})
+    if isinstance(env, str):
+        return env
+    if '${' in url:
+        return 'its address is not complete'
+    try:
+        endpoint(url)
+    except Trouble as e:
+        return 'its address cannot be used. ' + str(e)
+    return dict(name=n, kind='web', target=url, env=env, secrets=['TOKEN'] if '${TOKEN}' in ''.join(env.values()) else [])
+
+
+def hooks(folder, named):
+    """How many commands would run by themselves and when, for the label. They are only counted."""
+    found = {}
+    def count(v):
+        for event, groups in v.items() if isinstance(v, dict) else []:
+            for g in groups if isinstance(groups, list) else []:
+                found[str(event)[:40]] = found.get(str(event)[:40], 0) + len((g.get('hooks') if isinstance(g, dict) else None) or [])
+    with contextlib.suppress(ValueError, AttributeError, TypeError):
+        count(json.loads(plainfile(folder / 'hooks/hooks.json') or '{}').get('hooks'))
+    for v in named if isinstance(named, list) else [named]:
+        with contextlib.suppress(TypeError, AttributeError):
+            count(v.get('hooks', v) if isinstance(v, dict) else None)
+    n = sum(found.values())
+    return 'hooks (%d command%s: %s)' % (n, '' if n == 1 else 's', ', '.join(sorted(found)[:12])) if n else 'hooks'
+
+
+# (a file or folder of the plugin, a name in plugin.json, what it is called, why it is not used)
+UNUSED = (('hooks', 'hooks', 'hooks', 'These commands would run by themselves. DENBOX AI never runs them.'),
+          ('agents', 'agents', 'agents', 'DENBOX AI has its own agent.'),
+          ('.lsp.json', 'lspServers', 'language servers', 'These programs are never started.'),
+          ('output-styles', 'outputStyles', 'output styles', 'Not supported.'), ('workflows', 'workflows', 'workflows', 'Not supported.'), ('themes', 'themes', 'themes', 'Not supported.'),
+          ('monitors', 'monitors', 'monitors', 'These commands would run by themselves. DENBOX AI never runs them.'),
+          ('bin', '', 'programs in bin', 'Never started. Only a connection you allow starts a program.'),
+          ('', 'mcpServers', 'connections named in plugin.json', 'Only the file .mcp.json is read.'), ('', 'skills', 'skill folders named in plugin.json', 'Only the folder “skills” is read.'), ('', 'commands', 'prompts named in plugin.json', 'Only the folder “commands” is read.'),
+          ('', 'userConfig', 'settings to fill in', 'They cannot be filled in here.'), ('', 'channels', 'channels', 'Not supported.'), ('', 'dependencies', 'other plugins it needs', 'They are not added with it.'))
+
+
 def inspect(folder):
-    """What a plugin folder offers. Reads only; runs nothing."""
+    """What a plugin folder offers, and in `skipped` what is not taken over and why. Reads only; runs nothing."""
     folder = P(folder)
     manifest = next((t for f in ('.claude-plugin/plugin.json', 'denbox-plugin.json') if (t := plainfile(folder / f))), None)
     if manifest is None:
@@ -639,34 +708,46 @@ def inspect(folder):
     name = re.sub(r'[^\w-]', '-', name)[:50].strip('-')
     if not name:
         raise Trouble('The plugin has no usable name.')
-    skills = [[n, a] for n, a, _ in skills_in(folder / 'skills')]
+    extra = {**m, **(m['experimental'] if isinstance(m.get('experimental'), dict) else {})}
+    parts = [(key, label, why) for f, key, label, why in UNUSED if f and (folder / f).exists() or key and extra.get(key)]
+    skipped = [[hooks(folder, extra.get(key)) if label == 'hooks' else label, why] for key, label, why in parts]
+    found = skills_in(folder / 'skills')
+    used = {f.parent.name for *_, f in found}
+    if (folder / 'skills').is_dir() and not (folder / 'skills').is_symlink():
+        skipped += [['skill “%s”' % d.name[:60], 'Its SKILL.md is a link, too large or not text.'] for d in sorted((folder / 'skills').iterdir()) if d.name not in used and os.path.lexists(d / 'SKILL.md')][:50]
+    if (folder / 'SKILL.md').is_file():
+        skipped.append(['SKILL.md at the top', 'Only skills in the folder “skills” are read.'])
     prompts = []
     if (folder / 'commands').is_dir() and not (folder / 'commands').is_symlink():
         for f in sorted((folder / 'commands').glob('*.md'))[:100]:
             if text := plainfile(f, 50000):
                 top, body = header(text)
                 prompts.append([f.stem[:60], top.get('description', '')[:300], body.replace('$ARGUMENTS', '').strip()])
+            else:
+                skipped.append(['prompt “%s”' % f.stem[:60], 'It is a link, empty, too large or not text.'])
     links, text = [], plainfile(folder / '.mcp.json')
     if text:
         try:
             servers = json.loads(text)
-            servers = servers.get('mcpServers', servers)
-            for n, s in list(servers.items())[:20]:
-                wanted = sorted(set(re.findall(r'\$\{(\w+)\}', json.dumps([s.get('env'), s.get('headers')]))) - {'CLAUDE_PLUGIN_ROOT'})
-                if s.get('command'):
-                    links.append(dict(name=n, kind='program', target=[str(s['command']), *map(str, s.get('args') or [])], env={str(k): str(v) for k, v in (s.get('env') or {}).items()}, secrets=wanted))
-                elif s.get('url'):
-                    env = heads(s.get('headers') or {})
-                    if isinstance(env, str):
-                        raise Trouble('The plugin’s connection “%s” cannot be used: %s.' % (str(n)[:60], env))
-                    links.append(dict(name=n, kind='web', target=str(s['url']), env=env, secrets=['TOKEN'] if '${TOKEN}' in ''.join(env.values()) else []))
-        except (ValueError, AttributeError, TypeError):
+            servers = list(servers.get('mcpServers', servers).items())
+        except (ValueError, AttributeError):
             raise Trouble('The plugin’s .mcp.json cannot be read.')
-    parts = (('hooks', 'hooks', 'hooks'), ('agents', 'agents', 'agents'), ('.lsp.json', 'lspServers', 'language servers'), ('output-styles', 'outputStyles', 'output styles'), ('workflows', 'workflows', 'workflows'), ('themes', 'themes', 'themes'), ('monitors', 'monitors', 'monitors'), ('bin', '', 'programs in bin'),
-             ('', 'mcpServers', 'connections named in plugin.json'), ('', 'skills', 'skill folders named in plugin.json'), ('', 'commands', 'prompts named in plugin.json'), ('', 'userConfig', 'settings to fill in'), ('', 'channels', 'channels'), ('', 'dependencies', 'other plugins it needs'))
-    extra = {**m, **(m['experimental'] if isinstance(m.get('experimental'), dict) else {})}
-    ignored = [label for f, key, label in parts if f and (folder / f).exists() or key and extra.get(key)]
-    return dict(name=name, version=str(m.get('version', ''))[:30], about=str(m.get('description', ''))[:500], skills=skills, prompts=prompts, links=links, ignored=ignored)
+        names = set()
+        for n, s in servers[:20]:
+            try:
+                l = 'it has no usable name' if not slug(n) else 'another connection has the same name' if slug(n) in names else reach(n, s)
+            except (AttributeError, TypeError, ValueError):
+                l = 'it cannot be read'
+            if isinstance(l, dict):
+                links.append(l)
+                names.add(slug(n))
+            else:
+                skipped.append(['connection “%s”' % n[:60], l[0].upper() + l[1:] + ('' if l.endswith('.') else '.')])
+        if len(servers) > 20:
+            skipped.append(['connections 21 to %d' % len(servers), 'A plugin can bring 20 at most.'])
+    elif os.path.lexists(folder / '.mcp.json'):
+        skipped.append(['.mcp.json', 'It is a link, empty, too large or not text.'])
+    return dict(name=name, version=str(m.get('version', ''))[:30], about=str(m.get('description', ''))[:500], skills=[[n, a] for n, a, *_ in found], manual=[n for n, _, own, _ in found if own], prompts=prompts, links=links, ignored=[label for _, label, _ in parts], skipped=skipped)
 
 
 def slug(text):
@@ -683,6 +764,10 @@ def heads(given):
     if len(set(re.findall(r'\$\{([^}]*)\}', ''.join(given.values())))) > 1:
         return 'it needs more than one password'
     return {k: re.sub(r'\$\{[^}]*\}', '${TOKEN}', v) for k, v in given.items()}
+
+
+def fits(r, project):
+    return r['scope'] is None or bool(project) and str(project) in r['scope']
 
 
 def owner(kind, target):
@@ -704,6 +789,8 @@ class Extend:
         have = {c[1] for c in db.execute('pragma table_info(links)')}
         if 'note' not in have:
             db.execute("alter table links add column note text default '[]'")   # names of tools that cannot be used
+        if 'scope' not in have:
+            db.execute("alter table links add column scope text default ''")    # '' is every project, as before there was a choice; new ones start with none
         db.commit()
 
     @property
@@ -714,10 +801,11 @@ class Extend:
 
     # ---- connections
     def links(self):
-        keys = ('id', 'name', 'kind', 'target', 'env', 'secrets', 'net', 'folder', 'on', 'tools', 'tested', 'plugin', 'left')
-        rows = [dict(zip(keys, r)) for r in self.db.execute('select id,name,kind,target,env,secrets,net,folder,isOn,tools,tested,plugin,note from links order by name')]
+        keys = ('id', 'name', 'kind', 'target', 'env', 'secrets', 'net', 'folder', 'on', 'tools', 'tested', 'plugin', 'left', 'scope')
+        rows = [dict(zip(keys, r)) for r in self.db.execute('select id,name,kind,target,env,secrets,net,folder,isOn,tools,tested,plugin,note,scope from links order by name')]
         for r in rows:
             r['target'], r['env'], r['secrets'], r['tools'], r['left'] = (json.loads(r[k]) for k in ('target', 'env', 'secrets', 'tools', 'left'))
+            r['scope'] = json.loads(r['scope']) if r['scope'] else None      # None: every project. Otherwise the folders it may be used in
             r['account'] = 'connection %d ' % r['id']
         return rows
 
@@ -751,7 +839,7 @@ class Extend:
             if not plugin:
                 program(target[0])
             names = [n for n in x.get('secrets') or [] if n]
-            if not all(re.fullmatch(r'[A-Za-z_]\w{0,60}', n) for n in names) or {'PATH', 'HOME', 'TMPDIR'} & set(names) or any(n.startswith(('DYLD_', 'LD_')) for n in names):
+            if not all(re.fullmatch(r'[A-Za-z_]\w{0,60}', n) for n in names) or set(SETS) & set(names) or any(n.startswith(('DYLD_', 'LD_')) for n in names):
                 raise Trouble('A password name must look like API_KEY.')
         else:
             raise Trouble('Choose a program or a web address.')
@@ -768,11 +856,11 @@ class Extend:
             else:
                 for n in set(old['secrets']) - set(names):
                     self.vault.drop(old['account'] + n)
-            self.db.execute('update links set name=?,kind=?,target=?,secrets=?,net=?,folder=?,isOn=isOn*?,tools=?,tested=? where id=?', (name, kind, json.dumps(target), json.dumps(names), net, folder, same, json.dumps(old['tools'] if same else []), old['tested'] if same else None, i))
+            self.db.execute('update links set name=?,kind=?,target=?,secrets=?,net=?,folder=?,isOn=isOn*?,tools=?,tested=?,scope=? where id=?', (name, kind, json.dumps(target), json.dumps(names), net, folder, same, json.dumps(old['tools'] if same else []), old['tested'] if same else None, '[]' if not same else '' if old['scope'] is None else json.dumps(old['scope']), i))
         else:
             # Never reuse a number: a leftover Keychain item must not reach a new connection.
             i = max(int(time.time()), (self.db.execute('select max(id) from links').fetchone()[0] or 0) + 1)
-            self.db.execute('insert into links(id,name,kind,target,env,secrets,net,folder,plugin) values(?,?,?,?,?,?,?,?,?)', (i, name, kind, json.dumps(target), json.dumps(x.get('env') or {}), json.dumps(names), net, folder, plugin))
+            self.db.execute('insert into links(id,name,kind,target,env,secrets,net,folder,plugin,scope) values(?,?,?,?,?,?,?,?,?,\'[]\')', (i, name, kind, json.dumps(target), json.dumps(x.get('env') or {}), json.dumps(names), net, folder, plugin))
         self.db.commit()
         for n, v in (x.get('values') or {}).items():
             if n in names and str(v).strip():
@@ -796,6 +884,37 @@ class Extend:
             self.intact(r['plugin'])
         self.db.execute('update links set isOn=? where id=?', (bool(on), r['id']))
         self.db.commit()
+        if on and r['scope'] == [] and self.here():
+            self.scope(i, 'add')
+
+    def here(self):
+        """The open project; the agent fills this in."""
+
+    def scope(self, i, where):
+        """In which projects a connection may be used: `add` or `drop` the open one, `all` or `none`."""
+        r, here = self.link(i), str(self.here() or '')
+        if where in ('add', 'drop') and not here:
+            raise Trouble('Open a project folder first.')
+        now = None if where == 'all' else [] if where == 'none' else [p for p in r['scope'] or [] if p != here] + ([here] if where == 'add' else [])
+        self.db.execute('update links set scope=? where id=?', ('' if now is None else json.dumps(now), r['id']))
+        self.db.commit()
+
+    def permit(self, t, project):
+        """Looks again, right before a call, whether everything the owner allowed is still so."""
+        r = next((r for r in self.links() if r['id'] == t['link']), None)
+        if not r or not r['on'] or r['plugin'] and not self.active(r['plugin']):
+            raise Trouble('This connection was switched off.')
+        if not fits(r, project):
+            raise Trouble('This connection is not allowed in this project.')
+        now = next((q for q in r['tools'] if q['name'] == t['tool']), None)
+        if not now or not now.get('on') or now['hash'] != t['hash']:
+            raise Trouble('This tool was switched off or changed.')
+        if r['plugin']:
+            self.intact(r['plugin'])
+
+    def active(self, plugin):
+        row = self.db.execute('select isOn from plugins where name=?', (plugin,)).fetchone()
+        return bool(row and row[0])
 
     def allow(self, i, name, on):
         r = self.link(i)
@@ -836,14 +955,19 @@ class Extend:
         self.db.execute('update links set tools=?,note=?,tested=? where id=?', (json.dumps(tools), json.dumps(getattr(tools, 'left', [])[:50]), time.time(), r['id']))
         self.db.commit()
 
-    def offer(self):
-        """Tools for the agent: {name the model uses: details}. Contacts nothing."""
+    def offer(self, project=None):
+        """Tools for the agent in this project: {name the model uses: details}. Contacts nothing."""
         out, size = {}, 0
         for r in self.links():
-            if not r['on']:
+            if not r['on'] or not fits(r, project):
                 continue
-            if r['plugin'] and not self.db.execute('select isOn from plugins where name=?', (r['plugin'],)).fetchone()[0]:
-                continue
+            if r['plugin']:
+                try:
+                    self.intact(r['plugin'])
+                except Trouble:
+                    continue
+                if not self.active(r['plugin']):
+                    continue
             for t in r['tools']:
                 if t.get('on'):
                     # Descriptions share the model's memory with the task, so there is a limit.
@@ -881,16 +1005,17 @@ class Extend:
                     self.intact(source)
                 except Trouble:
                     continue
-            for n, a, f in skills_in(folder):
+            for n, a, own, f in skills_in(folder):
                 if n.lower() not in seen:
                     seen.add(n.lower())
-                    out.append(dict(name=n, about=a, source=source, file=str(f)))
+                    out.append(dict(name=n, about=a, manual=own, source=source, file=str(f)))
         return out[:60]
 
     def skill(self, name, project=None):
         for s in self.skills(project):
             if s['name'].lower() == str(name).strip().lower():
-                return dict(s, text=header(P(s['file']).read_text('utf-8'))[1][:12000])
+                text = header(P(s['file']).read_text('utf-8'))[1]
+                return dict(s, text=text if len(text) <= 12000 else text[:12000] + '\n\n[The rest of this skill was left out: it is longer than 12,000 characters.]')
         raise Trouble('There is no skill called “%s”.' % str(name)[:60])
 
     def write(self, x):
@@ -899,12 +1024,13 @@ class Extend:
             raise Trouble('A skill needs a name and instructions.')
         old, folder = x.get('old'), P('skills') / slug(name)
         mine = {s['name'].lower(): P(s['file']).parent for s in self.skills() if not s['source']}
+        manual = any(s['manual'] for s in self.skills() if not s['source'] and old and s['name'].lower() == old.lower())
         if old and old.lower() in mine and mine[old.lower()] != folder and not folder.exists():
             mine[old.lower()].rename(folder)
         elif folder.exists() and (not old or mine.get(old.lower()) != folder):
             raise Trouble('You already have a skill with that name.')
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / '.new').write_text('---\nname: %s\ndescription: %s\n---\n%s\n' % (name, about.replace('---', '–'), text), 'utf-8')
+        (folder / '.new').write_text('---\nname: %s\ndescription: %s\n%s---\n%s\n' % (name, about.replace('---', '–'), 'disable-model-invocation: true\n' if manual else '', text), 'utf-8')
         os.replace(folder / '.new', folder / 'SKILL.md')
 
     def erase(self, name):
@@ -930,7 +1056,7 @@ class Extend:
                 self.intact(n)
                 out.append(dict(inspect(P('plugins') / n), on=bool(on), added=added))
             except Trouble as e:
-                out.append(dict(name=n, version=v, about=a, on=False, broken=str(e), skills=[], prompts=[], links=[], ignored=[]))
+                out.append(dict(name=n, version=v, about=a, on=False, broken=str(e), skills=[], manual=[], prompts=[], links=[], ignored=[], skipped=[]))
         return out
 
     def add(self, folder, expect):
@@ -993,7 +1119,7 @@ class Extend:
             r['tools'] = [dict(name=t['name'], about=t['about'], on=bool(t.get('on')), changed=bool(t.get('changed')), inputs=list((t['schema'].get('properties') or {}))[:30]) for t in r['tools']]
             del r['target'], r['account'], r['env']
         logs = [list(r) for r in self.db.execute('select at,link,tool,args,outcome,ms,size from tool_log order by id desc limit 100')]
-        return dict(links=links, plugins=self.plugins(), skills=[{k: s[k] for k in ('name', 'about', 'source')} for s in self.skills()], log=logs)
+        return dict(links=links, plugins=self.plugins(), skills=[{k: s[k] for k in ('name', 'about', 'source', 'manual')} for s in self.skills()], log=logs, project=str(self.here() or ''))
 
 
 def connect(r, stop, project=None):
@@ -1011,9 +1137,11 @@ def connect(r, stop, project=None):
     data = data.resolve()
     (data / 'tmp').mkdir(exist_ok=True)
     root = r.get('root')
-    fill = lambda t: re.sub(r'\$\{(\w+)\}', lambda m: root if root and m[1] == 'CLAUDE_PLUGIN_ROOT' else r['values'].get(m[1], ''), t)
-    env = dict(PATH=PATH, LANG='en_US.UTF-8', **{k: fill(v) for k, v in r['env'].items() if not k.startswith(('DYLD_', 'LD_'))}, **r['values'])
-    env.update(HOME=str(data), TMPDIR=str(data / 'tmp'))
+    known = dict(r['values'], **(dict(CLAUDE_PLUGIN_ROOT=root, CLAUDE_PLUGIN_DATA=str(data), CLAUDE_PROJECT_DIR=str(project if project and r['folder'] != 'No' else data)) if root else {}))
+    fill = lambda t: re.sub(r'\$\{(\w+)\}', lambda m: known.get(m[1], ''), t)
+    env = dict({k: fill(v) for k, v in r['env'].items() if k not in SETS and not k.startswith(('DYLD_', 'LD_'))}, **r['values'])
+    env.setdefault('LANG', 'en_US.UTF-8')
+    env.update(PATH=PATH, HOME=str(data), TMPDIR=str(data / 'tmp'))
     reads, writes = [root] if root else [], []
     if project and r['folder'] != 'No':
         (writes if r['folder'] == 'Change' else reads).append(project)

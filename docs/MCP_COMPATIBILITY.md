@@ -4,7 +4,7 @@ Checked on 2026-12-23 (UTC) against the public documents listed at the end. The 
 
     build/runtime/bin/python3 -I tests/test_compat.py -v
 
-Rows marked "connect" are in `tests/test_connect.py`, against the same server (`build/runtime/bin/python3 -I tests/test_connect.py`).
+Rows marked "connect" are in `tests/test_connect.py`, against the same server (`build/runtime/bin/python3 -I tests/test_connect.py`). Rows marked "import" are in `tests/test_import.py`.
 
 No real outside server, account or published plugin was used. "Read in the code" means there is no example. The model sees and calls a tool only after the owner allowed it; see PERMISSIONS.md.
 
@@ -75,11 +75,11 @@ DENBOX AI is a client for **tools**. It speaks the MCP versions that start with 
 | - | - | - |
 | `plugin.json`: `name`, `version`, `description` | Read | P1, P2 |
 | No `plugin.json` (optional for Claude Code) | Refused: "not a plugin" | P3 |
-| `plugin.json`: `mcpServers`, `skills`, `commands`, `userConfig`, `channels`, `dependencies` | Not used; named before the plugin is added (new in this check) | P4 |
-| `hooks`, `agents`, `.lsp.json`, `output-styles`, `workflows`, `themes`, `monitors`, `bin` | Not used, never run; named before the plugin is added (hooks, agents and language servers were already) | P4, P5 |
+| `plugin.json`: `mcpServers`, `skills`, `commands`, `userConfig`, `channels`, `dependencies` | Not used; named with the reason before the plugin is added | P4, import |
+| `hooks`, `agents`, `.lsp.json`, `output-styles`, `workflows`, `themes`, `monitors`, `bin` | Not used, never run; named with the reason before the plugin is added. For hooks also how many commands there are and when they would run | P4, P5, import |
 | Other `plugin.json` fields (`author`, `license`, `engines`, `network`, …) | Not used and not named | read in the code |
 | `skills/<name>/SKILL.md` | Read | S1 |
-| One `SKILL.md` at the top of the plugin | Not found | S3 |
+| One `SKILL.md` at the top of the plugin | Not used; named | S3, import |
 | `commands/*.md` | Become prompts. `$ARGUMENTS` is removed; `$1` and named arguments stay as text | S5 |
 | Marketplaces, updates, going back to an earlier version | No. Remove the plugin and add the new folder | read in the code |
 
@@ -88,9 +88,9 @@ DENBOX AI is a client for **tools**. It speaks the MCP versions that start with 
 | Part | DENBOX AI today | Example |
 | - | - | - |
 | `name`, `description` | Read from simple lines. Without a name the folder name is used. The description is cut at 400 characters | S1, S2 |
-| Instructions | Given to the model as text, cut at 12,000 characters without a message | S4 |
+| Instructions | Given to the model as text. After 12,000 characters the rest is left out, and the text says so | S4, import |
 | `allowed-tools` | Not used: a skill never gives permissions | S4 |
-| `disable-model-invocation` | **Not respected**: the model may choose the skill | read in the code |
+| `disable-model-invocation` | Respected: the model is not told of the skill and is refused when it asks for it. The owner can choose it. Any value except empty, false, no or off counts as yes | import |
 | `` !`command` ``, `$ARGUMENTS`, `${CLAUDE_SKILL_DIR}` | Stay as text; nothing is run | S4 |
 | Files next to `SKILL.md` | Copied with the plugin, but there is no way for the model to open them | read in the code |
 
@@ -99,15 +99,29 @@ DENBOX AI is a client for **tools**. It speaks the MCP versions that start with 
 | Part | DENBOX AI today | Example |
 | - | - | - |
 | `command`, `args`, `env` | Read. The owner must connect and allow each tool; nothing starts by itself | J1 |
-| `url` | Read; `type` is not looked at, so `sse` and `ws` entries fail later, when connecting or adding | J2, H3, H4 |
-| `headers` | Sent as written, with one password at most | J2 |
-| `headersHelper`, `oauth` | Not used and not named | read in the code |
+| `url` | Read. `type` `sse` and `ws`, an address without https and an incomplete address are left out, with the reason | J2, import |
+| `headers` | Sent as written, with one password at most; a connection that needs more is left out, with the reason | J2, import |
+| `headersHelper`, `oauth` | The connection is left out, with the reason; the command is never run | import |
 | `${NAME}` in `env` | Asked for as a password | J1 |
-| `${NAME}` in `args` | Not asked for. It becomes empty unless the same name is in `env` | read in the code |
-| `${NAME:-default}` | Not understood; stays as text | J3 |
+| `${NAME}` in `args` | The connection is left out: other programs on the Mac could read the password in the list of processes | import |
+| `${NAME:-default}` | The default is used; the owner is not asked | J3, import |
 | `${CLAUDE_PLUGIN_ROOT}` | Yes, in `command`, `args` and `env` | J1; run in `tests/test_extend.py` |
-| `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.…}` | Not supported. In `env` the first two are asked for as passwords | read in the code |
+| `${CLAUDE_PLUGIN_DATA}` | The private folder of the connection | import (kept in the entry); its use is read in the code |
+| `${CLAUDE_PROJECT_DIR}` | The project folder if the owner lets the connection see it, otherwise the private folder | read in the code |
+| `${user_config.…}` | The connection is left out, with the reason | import |
+| `PATH`, `HOME`, `TMPDIR`, `DYLD_…`, `LD_…` in `env` | The connection is left out: DENBOX AI sets these itself | import |
+| More than 20 servers, two with the same name | The others are left out, with the reason | import |
 | Servers listed without the outer `mcpServers` | Accepted | J4 |
+
+## What a new connection may do
+
+| Step | DENBOX AI today | Example |
+| - | - | - |
+| After adding | Plugin off, connection off, every tool off, no project files, in no project, and for programs no internet | import |
+| Tools | Each one is switched on by the owner. A tool that changed is off again | import, `tests/test_extend.py` |
+| Projects | Only the folders the owner allows; a folder inside one of them counts as another project. Switching a connection on allows it in the open project if it is allowed nowhere yet. "In every project" is a choice of its own | import |
+| Before each call | Plugin, its files, connection, tool and project are checked again: before the owner is asked, after the answer, and for each later call of a task that was allowed as a whole | import |
+| Connections from before this version | Keep their settings and stay usable in every project, as they were, until the owner changes it | import |
 
 ## Open points
 
@@ -116,11 +130,10 @@ DENBOX AI is a client for **tools**. It speaks the MCP versions that start with 
 2. Ask for 2025-11-25, after adding reconnection to an ended stream.
 3. Try 2026-07-28 against published servers; resources, prompts and `input_required`.
 
-**M48, import**
-1. Respect `disable-model-invocation`.
-2. Read or refuse by name: `mcpServers`, `skills` and `commands` in `plugin.json`, a missing manifest, a single `SKILL.md`, `type`, `headersHelper`, `oauth`.
-3. Variables: defaults, names in `args`, `${CLAUDE_PLUGIN_DATA}`, `userConfig`.
-4. Say when a skill or description is cut; decide whether files next to `SKILL.md` may be read.
+**Import, after M48**
+1. Read `mcpServers`, `skills` and `commands` in `plugin.json`, a single `SKILL.md` and `userConfig`; today they are named and left out.
+2. Files next to `SKILL.md`: decide whether the model may read them.
+3. Skills have no choice of projects; a skill of a plugin that is on can be used in every project.
 
 **M49, versions**
 1. Replace a plugin with a newer copy, keep the earlier one and go back to it, without bringing back removed permissions.
