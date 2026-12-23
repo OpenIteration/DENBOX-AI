@@ -68,9 +68,14 @@ def artifact(n):
  return None if f.is_symlink() or not f.is_file() else f
 class Pages(A.NSObject, protocols=[objc.protocolNamed('WKURLSchemeHandler')]):
  """Serves HTML made in a chat from its own address. It gets its own rules there instead of the app's, and no network."""
+ scripts=False   # until quiet() has closed the one way out that no page rule covers
+ @objc.python_method
+ def quiet(self,p):
+  """WebRTC, for calls between browsers, asks neither the content policy nor the block rule. Where macOS cannot switch it off, a page made in a chat runs no script."""
+  if p.respondsToSelector_('_setPeerConnectionEnabled:'):p._setPeerConnectionEnabled_(False);self.scripts=True
  def webView_startURLSchemeTask_(self,v,task):
   url=task.request().URL();f=artifact(str(url.lastPathComponent() or ''));raw=f.read_bytes() if f and f.suffix=='.html' else b'Not available.'
-  rules="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; sandbox allow-scripts"
+  rules="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; sandbox"+(" allow-scripts; script-src 'unsafe-inline'" if self.scripts else '')
   task.didReceiveResponse_(A.NSHTTPURLResponse.alloc().initWithURL_statusCode_HTTPVersion_headerFields_(url,200 if f else 404,'HTTP/1.1',{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':rules}))
   task.didReceiveData_(A.NSData.dataWithBytes_length_(raw,len(raw)));task.didFinish()
  def webView_stopURLSchemeTask_(self,v,task):pass
@@ -1644,7 +1649,7 @@ app.setActivationPolicy_(0)
 delegate=Controller.alloc().init();app.setDelegate_(delegate)
 window=A.NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(((0,0),(1230,790)),15,2,False)
 window.setReleasedWhenClosed_(False);window.setDelegate_(delegate);window.setTitle_('DENBOX AI');window.center();window.setMinSize_((760,540));window.setFrameAutosaveName_('HarborStudio');app.setApplicationIconImage_(A.NSImage.alloc().initWithContentsOfFile_(str(pathlib.Path('Harbor.icns').absolute())))
-config=W.WKWebViewConfiguration.new();config.preferences().respondsToSelector_('setTabFocusesLinks:') and config.preferences().setTabFocusesLinks_(True);pages=Pages.alloc().init();config.setURLSchemeHandler_forURLScheme_(pages,'denbox-page');config.userContentController().addScriptMessageHandler_name_(delegate,'bridge')
+config=W.WKWebViewConfiguration.new();config.preferences().respondsToSelector_('setTabFocusesLinks:') and config.preferences().setTabFocusesLinks_(True);pages=Pages.alloc().init();pages.quiet(config.preferences());config.setURLSchemeHandler_forURLScheme_(pages,'denbox-page');config.userContentController().addScriptMessageHandler_name_(delegate,'bridge')
 view=W.WKWebView.alloc().initWithFrame_configuration_(window.contentView().bounds(),config)
 view.setNavigationDelegate_(delegate)
 window.setContentView_(view)
