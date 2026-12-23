@@ -18,8 +18,8 @@ asked, answers, stop = [], [], threading.Event()
 def ask(**q): asked.append(q); a = answers.pop(0) if answers else (_ for _ in ()).throw(AssertionError('unexpected question: ' + json.dumps(q)[:500])); return a() if callable(a) else a
 def ref(text, label, kind='[a-z ]+'): m = re.search(r'\[(\d+) %s "%s"' % (kind, re.escape(label)), text); assert m, (label, text[:1500]); return m[1]
 def kit(c, log):
-    def now(word):
-        f = P(log + '.now'); f.write_text(word); end = time.time() + 6
+    def now(word):   # in one piece: the app and the shop look every 0.1 s, and a file that is there but still empty was read as no command
+        f = P(log + '.now'); P(log + '.new').write_text(word); os.replace(log + '.new', f); end = time.time() + 6
         while f.exists() and time.time() < end: time.sleep(.03)
         assert not f.exists(), 'nobody did ' + word; time.sleep(.35)
     def do(name, *a, **k): answers[:] = a; r = c.act(name, {x: str(y) for x, y in k.items()})[0]; assert not answers, answers; return r

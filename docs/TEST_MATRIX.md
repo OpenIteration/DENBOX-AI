@@ -190,3 +190,12 @@ The same parts after the merge with 0.16.1, the repairs and the checks for tasks
 | `package/lock.py renew`, kept versions and `--newest` | the same 87 and 3 packages as the development runtime | real descriptions from PyPI; no package downloaded |
 | `package/runtime.command`, `package/build.command`, `check.yml` with the lists | not run | open |
 - 2026-12-23: `tests/test_ocr.py` in `check.command` is the short form (smaller pages, each region of a picture asked once). `.engineering/tests/ocrlong.zsh` runs every case on pages of 4400 x 5400 pixels; run it after a change to `ocr.py`.
+
+2026-12-23, Stop in other apps, places and scale factors (card M45, partial: one monitor):
+
+| What | Result | How real |
+|---|---|---|
+| `tests/test_stop.py` (in check.command) | PASS | real Stop and connection, made-up helper with the same timing; 24 moments each for click and key |
+| `.engineering/tests/stopstress.py`, 200 stops with the button | 0 new actions, 0 left pressed | real helper, made-up app; clicks not measured |
+| `.engineering/tests/places.py`, scale factors 1, 1.25, 1.5, 2, 3 | PASS, 45 pictures | SIMULATED: the helper's own picture code on made-up pictures |
+| The same, window at real places on the monitor | not tested: 0 of 40 presses were sent, 0 went to a wrong place | the test app could not come to the front |

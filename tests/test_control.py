@@ -63,6 +63,7 @@ with tempfile.TemporaryDirectory() as t:
             if can['screen']: x = c.act('look', {})[2]; assert P(x['image']).stat().st_size > 5000
             else: note = ' (no Screen Recording here, so the window picture was not tested)'
             stop.set(); no(lambda: c.act('read_app', {}), 'stopped'); stop.clear(); os.kill(pid, 15); time.sleep(.6); no(lambda: c.act('read_app', {}), 'no longer running'); pid = 0
+        kids_ = len(kids); w.ask('status', stop); c.halt(); kids[-1].wait(timeout=1); assert not w.alive() and w.ask('status', stop) and len(kids) == kids_ + 1, 'Stop ends the helper, and the next task starts a new one'
         c.done(); kids[-1].wait(timeout=5); assert not w.alive(); assert w.ask('status', stop)['hotkey'] in (True, False); kids[-1].kill(); time.sleep(.4); assert w.ask('status', stop); w.close(); kids[-1].wait(timeout=5)
     finally:
         w.close()

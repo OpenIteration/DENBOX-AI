@@ -1,5 +1,5 @@
 """Coding agent permissions, checkpoints and sandbox. A script plays the model and asks for things it must not get."""
-import json, os, pathlib, queue, runpy, shutil, sqlite3, subprocess, sys, tempfile, time
+import json, os, pathlib, queue, runpy, shutil, sqlite3, subprocess, sys, tempfile, threading, time
 here = os.getcwd()
 D = runpy.run_path('devspace.py'); Dev, Problem = D['Dev'], D['Problem']; M = runpy.run_path('agent.py'); Agent = M['Agent']
 W = runpy.run_path('agentworker.py'); P = pathlib.Path
@@ -113,6 +113,14 @@ with tempfile.TemporaryDirectory() as t:
         time.sleep(.02)
     res = json.loads(P('results.json').read_text()); run = far.view()['runs'][-1]; assert all('no such tool' in r for r in res[:2]) and res[2] == 'PAGE [1 link "Next"]' and 'declined' in res[3], res
     assert [s['state'] for s in run['steps']] == ['failed', 'failed', 'done', 'declined'] and run['mode'] == 'Browse' and Hand.log == ['busy', 'done'], (run, Hand.log)
+    # Stop also ends what is under way in the other program, at once and not only when the step returns
+    class Long(Hand):
+        halted = threading.Event()
+        def halt(self): self.halted.set()
+        def act(self, name, args): began = time.time(); self.halted.wait(10); self.log.append(time.time() - began); raise type('Trouble', (Exception,), {})('Stopped.')
+    Hand.log.clear(); far.far['Browse'] = Long; far.start('look', 'Browse'); time.sleep(.6); began = time.time(); far.stop(); assert Long.halted.is_set() and time.time() - began < 4
+    while 'ended' not in (v := out.get(timeout=10).get('agent', {})): pass
+    far.finish(*v['ended']); assert far.view()['runs'][-1]['state'] == 'stopped' and Hand.log[1] < 5, Hand.log
     for m in ('Browse', 'Computer'): assert not {t['function']['name'] for t in W['MODES'][m][0]} & {'read_file', 'list_files', 'search', 'edit_file', 'create_file', 'run_command'}
     os.chdir(here)
 print('PASS agent modes, approvals, secrets, checkpoints, undo, stop, crash recovery and command sandbox')

@@ -75,6 +75,18 @@ engine giving up the step that was under way with the real helper; after it noth
 
 The directive's aim is 95% under 250 ms.
 
+**Stop in the middle of a step, 23 December 2026** (`stopstress.py`: real helper, made-up app that notes what reaches it, stopped at random moments). Up to 0.16.1 the
+Stop button did not reach the helper, so the small moves of a slider went on. Now its connection ends with Stop, and the helper with it.
+
+| Stop button | stops | new actions after Stop | latest | engine gave the step up, 95% / worst |
+|---|---|---|---|---|
+| 0.16.1: slider, 20 small moves | 30 | 236 | 1,069 ms | 169 / 178 ms |
+| 0.16.1: scrolling, typing | 60 | 0 | | 192 / 203 ms |
+| now: slider, scrolling, typing, button, menu, 40 each | 200 | 0 (2 were on their way, under 15 ms) | | 0.9 / 1.0 ms |
+
+The stop key and "Stop Agent" on the banner stop the helper itself, on 0.16.1 too: 15 stops each during a slider step, no new move after the helper reported its stop.
+Real clicks were not measured (docs/KNOWN_ISSUES.md).
+
 ## Known limits
 
 - A chat with a running task cannot be left until the task ends or is stopped, as during an answer.
@@ -86,7 +98,7 @@ The directive's aim is 95% under 250 ms.
   be the one the link names.
 - "The same place" means the same neighbours in the list of controls, not the same spot on the screen. A dialog that was already in front when you
   are asked is named in the question; one that comes up later stops the step.
-- A step that is already being carried out when Stop comes can still take effect. The helper refuses every later one.
+- An event that is on its way when Stop comes still takes effect. Stop ends the helper at once, except during a click in the picture or a key: such a step is finished, so that no app is left with a pressed button. The helper refuses every later step.
 - A press by place brings the app to the front, because macOS ignores such clicks in an app behind others.
 - The second look at the result uses the same model. It found a missing note in the real-model test, but it is not a proof.
 - On real sites and apps only a few safe paths were tried: Calculator, Dictionary, Chess, example.com, Wikipedia.
