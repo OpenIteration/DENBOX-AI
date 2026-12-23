@@ -7,7 +7,7 @@ Runs in the app (host side). Only documented Hugging Face HTTPS endpoints are us
 Nothing here runs code from a model repository. Models that need custom code are refused, except an owner's
 already-installed checkpoint that runs through their own oMLX installation (see `local_entries`).
 """
-import fcntl, hashlib, http.client, json, os, pathlib, random, re, shutil, ssl, threading, time, urllib.error, urllib.parse, urllib.request
+import errno, fcntl, hashlib, http.client, json, os, pathlib, random, re, shutil, ssl, threading, time, urllib.error, urllib.parse, urllib.request
 
 HUB = 'https://huggingface.co'
 ENGINE = __import__('runpy').run_path(str(pathlib.Path(__file__).resolve().parent / 'backends.py'))   # engine IDs and what is wrong with one
@@ -269,6 +269,7 @@ def details(repo, revision='main', token=None):
     if not REPO.match(repo or ''): raise HubError('That is not a Hugging Face model name (owner/name).')
     d = _json('%s/api/models/%s/revision/%s?blobs=true' % (HUB, repo, urllib.parse.quote(revision, safe='')), token)
     if not isinstance(d, dict) or not COMMIT.match(str(d.get('sha') or '')): raise HubError('Hugging Face sent model details that could not be read.')
+    if COMMIT.match(revision) and d['sha'] != revision: raise HubError('Hugging Face answered with another revision than the one that was asked for. Nothing was downloaded.')
     part = lambda v: v if isinstance(v, dict) else {}
     files = [dict(name=s['rfilename'], size=s['size'] if type(s.get('size')) is int and s['size'] >= 0 else None, sha256=part(s.get('lfs')).get('sha256'), blob=s.get('blobId'))
              for s in (d.get('siblings') if isinstance(d.get('siblings'), list) else []) if isinstance(s, dict) and isinstance(s.get('rfilename'), str)]
@@ -331,6 +332,15 @@ def variants(info, supported=None, ceiling=None, free=None):
         out.append(dict(id=name, label=l or base(stem), name=base(stem), files=[f['name'] for f in files], parts=total or 1, size=whole, need=need, fits='unknown' if not need else 'over' if need > limit else 'within',
                         storage=download_space(whole, free) if whole and free is not None else None, picture=eye['name'] if eye else None, pictureWhy=why, status='incompatible' if bad else 'unknown' if doubt else 'supported', reasons=bad + doubt))
     return sorted(out, key=lambda v: (v['size'] is None, v['size'] or 0, v['name']))
+
+
+def pick(info, name, supported=None, ceiling=None):
+    """info for Download, with the files of one variant (its id) only. They are kept side by side, whatever folder they have in the repository."""
+    v = next((v for v in variants(info, supported, ceiling) if v['id'] == name), None)
+    if not v: raise HubError('That variant is not in this revision of the model.' if name else 'This model comes in several variants. Open it in the catalogue and choose one.')
+    if v['status'] != 'supported': raise HubError(' '.join(v['reasons']))
+    base = lambda n: n.rsplit('/', 1)[-1]; files = {f['name']: f for f in info['files']}
+    return dict(info, variant=v['id'], label=v['label'], size=v['size'], kind='text', pictureWhy=v['pictureWhy'], download=[dict(files[n], name=base(n), at=n) for n in v['files'] + ([v['picture']] if v['picture'] else [])])
 
 
 def readme(repo, commit, token=None, limit=60000):
@@ -497,7 +507,7 @@ def compatibility(info, supported, config=None, ceiling=None):
     reasons, doubts = [], []
     if info.get('gguf') and not any(f['name'].endswith('.safetensors') for f in info['files']):   # variants() says it for each; the doctor decides once a file is here
         blocked = ['Needs access approval from its publisher on Hugging Face.'] if info.get('gated') else []
-        return 'incompatible' if blocked else 'unknown', blocked + ['DENBOX AI does not download GGUF files yet. Get one from its page on Hugging Face, then add it with “Use a model folder already on this Mac”: it is checked and tested then.'], 'text'
+        return 'incompatible' if blocked else 'unknown', blocked + ['This model comes in several variants. Open it in the catalogue and choose one.'], 'text'
     cfg = config if isinstance(config, dict) else {}
     if info.get('gated'): reasons.append('Needs access approval from its publisher on Hugging Face.')
     if info.get('custom_code') or cfg.get('auto_map'): reasons.append('Needs program code from the model repository, which DENBOX AI does not run.')
@@ -537,7 +547,7 @@ def compatibility(info, supported, config=None, ceiling=None):
 _reg_lock = threading.Lock()
 
 
-def _key(repo, commit): return repo.replace('/', '__') + '@' + commit[:12]
+def _key(repo, commit, variant=None): return repo.replace('/', '__') + ('--' + variant if variant else '') + '@' + commit[:12]   # Hugging Face allows no -- in a name
 
 
 def registry():
@@ -585,7 +595,7 @@ def _adopt():
     for k, e in local_entries().items(): return _write_active(_record(k, e))
 
 
-RECORD = ('runtime', 'path', 'kind', 'repo', 'commit', 'blind', 'file', 'size', 'context', 'kv', 'mmproj')   # the last five are for GGUF models
+RECORD = ('runtime', 'path', 'kind', 'repo', 'commit', 'blind', 'file', 'size', 'context', 'kv', 'mmproj', 'variant')   # the last six are for GGUF models
 
 
 def _record(key, e):
@@ -684,13 +694,18 @@ def discard(key):
 
 
 # ---------- downloads ----------
+CHANGED = 'The files on Hugging Face are no longer the ones this download began with, so it was stopped and nothing was installed. Discard it and download the model again.'
+FULL = 'The disk is almost full. Your progress is kept: free some space, then resume.'
+
+
 class Download:
-    """One model download. Pause keeps verified files and the partial file; resume continues with an HTTP Range
-    request and re-checks every byte against the published SHA-256. States go to `emit`."""
+    """One model download: an MLX model, or one variant of a GGUF model (info from pick()). Pause keeps the files and the partial file;
+    resume continues with an HTTP Range request, only for the revision and files it began with, and re-checks every byte against the
+    published SHA-256. A GGUF model is read by the doctor before it is installed. States go to `emit`."""
 
     def __init__(self, info, emit, token=None):
         self.info, self.emit, self.token = info, emit, token
-        self.key = _key(info['repo'], info['commit'])
+        self.key = _key(info['repo'], info['commit'], info.get('variant'))
         self.stage = STAGING / self.key
         self.final = ROOT / self.key
         self.stop = threading.Event(); self.reason = None
@@ -714,12 +729,14 @@ class Download:
             return self.emit(dict(key=self.key, state='BUSY', message='Another download is running. Wait for it to finish.'))
         try:
             if not COMMIT.match(self.info.get('commit') or ''): raise HubError('No exact revision for this model.')
+            want = [[f['name'], f['size'], f['sha256'] or f['blob']] for f in self.info['download']]; had = registry().get(self.key)
+            if isinstance(had, dict) and (had.get('want') or want) != want: raise HubError(CHANGED)
             free = shutil.disk_usage(ROOT).free
             have = sum((self.stage / f['name']).stat().st_size for f in self.info['download'] if (self.stage / f['name']).exists())
             if download_space(self.total, free, have)['shortfall']:
                 raise HubError('Not enough free disk space: %.1f GB needed, %.1f GB free.' % ((self.total - have) / 2**30 + 2, free / 2**30))
             update(self.key, repo=self.info['repo'], commit=self.info['commit'], state='DOWNLOADING', size=self.total, license=self.info.get('license'),
-                   runtime='bundled', kind=self.info.get('kind', 'text'),
+                   runtime='llama' if self.info.get('variant') else 'bundled', kind=self.info.get('kind', 'text'), variant=self.info.get('variant'), label=self.info.get('label'), want=want,
                    source=self.info.get('source'), path=str(self.final))
             self.done = self.base = have
             for f in self.info['download']:
@@ -731,15 +748,18 @@ class Download:
             for f in self.info['download']: self._verify(f)
             if self.stop.is_set():
                 return self._end('PAUSED' if self.reason == 'paused' else 'CANCELED', 'Paused. Files already received are kept.' if self.reason == 'paused' else 'Canceled.')
+            known = {f['name'] for f in self.info['download']}
+            for p in [p for p in self.stage.rglob('*') if (p.is_symlink() or not p.is_dir()) and str(p.relative_to(self.stage)) not in known]: p.unlink()   # only files that were checked are installed
+            more = self._gguf() if self.info.get('variant') else {}
             if self.final.exists(): shutil.rmtree(self.final)    # same exact revision only; other models are untouched
             os.replace(self.stage, self.final)                    # atomic promotion
             update(self.key, state='INSTALLED', path=str(self.final), installed=time.time(),
-                   files=[dict(name=f['name'], size=f['size'], sha256=f['sha256']) for f in self.info['download']])
+                   want=None, **{**dict(files=[dict(name=f['name'], size=f['size'], sha256=f['sha256']) for f in self.info['download']]), **more})
             self._end('INSTALLED', 'Downloaded and verified.')
         except HubError as e:
             self._end('FAILED', str(e))
         except OSError as e:
-            self._end('FAILED', 'Could not write the model files: %s.' % (e.strerror or e))
+            self._end('FAILED', FULL if e.errno in (errno.ENOSPC, errno.EDQUOT) else 'Could not write the model files: %s.' % (e.strerror or e))
         finally:
             try:
                 if self.stop.is_set() and self.reason == 'canceled': shutil.rmtree(self.stage, ignore_errors=True)
@@ -755,23 +775,46 @@ class Download:
                 message = 'Could not save download status: %s.' % (e.strerror or e)
         self.emit(dict(key=self.key, state=state, message=message, done=self.done, total=self.total))
 
+    def _gguf(self):
+        """What the doctor reads in the verified files, for the record. A model it refuses is not installed; a picture part that does not fit is left out."""
+        report = doctor()['inspect'](self.stage, dict(lm=[], vlm=[], gguf=True))   # whether it fits this Mac was decided before the download
+        if report['verdict'] == 'blocked': raise HubError('The files are as published, but this model cannot be used: ' + next(f['text'] for f in report['findings'] if f['level'] == 'blocker'))
+        r = _gguf_record(self.stage, report); left = [f for f in self.info['download'] if f['name'] not in {x['name'] for x in r['files']}]
+        for f in left: (self.stage / f['name']).unlink()
+        self.info['download'] = [f for f in self.info['download'] if f not in left]
+        sums = {f['name']: f['sha256'] for f in self.info['download']}
+        return dict(r, files=[dict(x, sha256=sums[x['name']]) for x in r['files']], unpaired=r['unpaired'] or (None if r['mmproj'] else self.info.get('pictureWhy')))
+
+    def _begins(self, r, start, size):
+        """Whether the answer is the file of this revision, from the byte asked for. Returns where to write from."""
+        if start and r.status == 206:
+            m = re.fullmatch(r'bytes (\d+)-\d+/(\d+|\*)', r.headers.get('Content-Range') or '')
+            if m and m[2] not in ('*', str(size)): raise HubError(CHANGED)
+            if not m or int(m[1]) != start: raise HubError('Hugging Face sent another part of the file than the one asked for. Your progress is kept; try again later.', retry=True)
+            return start
+        whole = r.headers.get('Content-Length')
+        if whole and whole.isdigit() and int(whole) != size: raise HubError(CHANGED)
+        return 0
+
     def _file(self, f):
         target = self.stage / f['name']; target.parent.mkdir(parents=True, exist_ok=True)
         if f['size'] is None: raise HubError('Hugging Face did not publish the size of %s, so it cannot be checked.' % f['name'])
         if target.exists() and target.stat().st_size == f['size']: return
         if target.exists() and target.stat().st_size > f['size']: self.done -= target.stat().st_size; target.unlink()
-        url = '%s/%s/resolve/%s/%s' % (HUB, self.info['repo'], self.info['commit'], urllib.parse.quote(f['name']))
+        url = '%s/%s/resolve/%s/%s' % (HUB, self.info['repo'], self.info['commit'], urllib.parse.quote(f.get('at') or f['name']))
         for attempt in range(6):
             if self.stop.is_set(): return
             start = target.stat().st_size if target.exists() else 0
             try:
                 with _get(url, self.token, timeout=60, headers={'Range': 'bytes=%d-' % start} if start else None) as r:
-                    if start and r.status != 206: self.done -= start; start = 0   # server ignored the range: start this file again
+                    begin = self._begins(r, start, f['size'])
+                    if begin != start: self.done -= start; start = begin   # server ignored the range: start this file again
                     with open(target, 'r+b' if start else 'wb') as out:
                         out.seek(start); out.truncate()
                         while not self.stop.is_set():
                             chunk = r.read(1 << 20)
                             if not chunk: break
+                            if out.tell() + len(chunk) > f['size']: raise HubError(CHANGED)   # more than this file has
                             out.write(chunk); self.done += len(chunk); self._progress()
                 # A connection can close early without any error. Only a stop or the whole file ends this file;
                 # anything less is an interruption like the ones below and continues from the bytes received.
@@ -779,6 +822,7 @@ class Download:
                 if attempt == 5: raise HubError('The connection kept dropping. Your progress is kept; try again later.')
             except HubError as e:
                 if self.stop.is_set(): return
+                if e.status == 416: raise HubError(CHANGED)   # it has no such part: a shorter file
                 if not e.retry or attempt == 5: raise
             except (TimeoutError, ConnectionError, ssl.SSLError, urllib.error.URLError, http.client.HTTPException):
                 if self.stop.is_set(): return
@@ -789,6 +833,7 @@ class Download:
 
     def _progress(self):
         if time.time() - getattr(self, '_shown', 0.0) < 0.4: return
+        if shutil.disk_usage(ROOT).free < 2**30: raise HubError(FULL)   # leaves macOS some room
         self._shown = time.time(); took = max(0.1, time.time() - self.started); speed = (self.done - self.base) / took
         self.emit(dict(key=self.key, state='DOWNLOADING', done=self.done, total=self.total, speed=speed,
                        eta=(self.total - self.done) / speed if speed > 0 else None))
@@ -800,7 +845,9 @@ class Download:
             raise HubError('%s is incomplete.' % f['name'])
         h = hashlib.sha256() if f['sha256'] else hashlib.sha1(b'blob %d\0' % p.stat().st_size)
         with open(p, 'rb') as r:
-            for chunk in iter(lambda: r.read(1 << 22), b''): h.update(chunk)
+            for chunk in iter(lambda: r.read(1 << 22), b''):
+                if self.stop.is_set(): return   # pause or cancel: nothing is installed, and a later run checks again
+                h.update(chunk)
         want = f['sha256'] or f['blob']
         if h.hexdigest() != want:
             p.unlink(missing_ok=True)
@@ -888,15 +935,21 @@ class DoctorBlocked(HubError):
     def __init__(self, text, report): super().__init__(text); self.report = report
 
 
-def _import_gguf(at, report):
-    """Links a GGUF file, or all parts of a split one, that the doctor passed. at: the folder or the file that was chosen."""
-    folder = at if at.is_dir() else at.parent; f = report['facts']; n = f['gguf']; first = f['file']
+def _gguf_record(folder, report):
+    """What the engine must know about a GGUF model the doctor passed: its files, context, memory for a token, picture part."""
+    f = report['facts']; n = f['gguf']; first = f['file']
     eye = f.get('projector'); parts = [folder / x for x in doctor()['_parts'](first)] + ([folder / eye['file']] if eye else [])   # with its picture part, if that fits
     # memory of one token of context: a key and a value for every layer, 16-bit numbers. None if the file does not say.
     kv = 4 * n['layers'] * n['kv_heads'] * n['head_size'] if n.get('layers') and n.get('kv_heads') and n.get('head_size') else None
+    return dict(file=first, runtime='llama', kind='text',
+           size=sum(p.stat().st_size for p in parts), files=[dict(name=p.name, size=p.stat().st_size, sha256=None) for p in parts], context=n.get('context'), kv=kv, mmproj=eye['file'] if eye else None, unpaired=None if eye else report['capabilities'].get('pictures', {}).get('why'))
+
+
+def _import_gguf(at, report):
+    """Links a GGUF file, or all parts of a split one, that the doctor passed. at: the folder or the file that was chosen."""
+    folder = at if at.is_dir() else at.parent; r = _gguf_record(folder, report); first = r['file']
     key = 'import:' + hashlib.sha256(str(folder / first).encode()).hexdigest()[:12]
-    update(key, repo='local/' + re.sub(r'[^A-Za-z0-9._-]', '-', re.sub(r'(-00001-of-\d{5})?\.gguf$', '', first, flags=re.I))[:90], commit=None, path=str(folder), file=first, runtime='llama', kind='text',
-           size=sum(p.stat().st_size for p in parts), files=[dict(name=p.name, size=p.stat().st_size, sha256=None) for p in parts], context=n.get('context'), kv=kv, mmproj=eye['file'] if eye else None, unpaired=None if eye else report['capabilities'].get('pictures', {}).get('why'), state='INSTALLED', imported=True)
+    update(key, repo='local/' + re.sub(r'[^A-Za-z0-9._-]', '-', re.sub(r'(-00001-of-\d{5})?\.gguf$', '', first, flags=re.I))[:90], commit=None, path=str(folder), **r, state='INSTALLED', imported=True)
     return key
 
 

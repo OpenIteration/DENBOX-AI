@@ -71,7 +71,7 @@ Only the last one says that a model works, and only for what was tried.
 A result (`tested.py`) belongs to one combination of model revision, engine, engine version, settings and test. If one of them
 is different now, the page says "Not tested as it is now" with the reason, and offers a new test. The model can still be used.
 
-- Revision: the commit of a download; for the owner's own files the SHA-256 of their content, made when a test starts.
+- Revision: the commit of a download, for GGUF with the names of its files, because one commit holds many; for the owner's own files the SHA-256 of their content, made when a test starts.
 - Engine version: the packages `mlx`, `mlx-lm` or `mlx-vlm`, and `transformers`; for GGUF the record of the packaged llama.cpp.
 - Settings: text or pictures; for GGUF also the context and the fixed options of `llama-server`.
 - Models run by oMLX, a cloud provider, Ollama or LM Studio are always "not tested": the app cannot see their exact version.

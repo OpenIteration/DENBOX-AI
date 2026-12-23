@@ -19,7 +19,7 @@ function drawDoctor(parent,r,act){
 }
 function doctorShown(){let h=$('doctorhead');if(!h)return;h.scrollIntoView({block:'start'});h.focus();announceText('Compatibility report: '+(DOCTOR_VERDICT[doctorReport?.verdict]||['',''])[1]+'. '+doctorReport.findings.filter(x=>x.level==='blocker').length+' problem(s).')}
 const gb=n=>n==null?'unknown':(n/2**30).toFixed(n<2**30?2:1)+' GB'
-const modelName=a=>!a?'No model chosen':(a.repo||a.model||'').split('/').pop()
+const modelName=a=>!a?'No model chosen':(a.repo||a.model||'').split('/').pop()+(a.variant?' · '+a.variant:'')
 function modelLabel(){let a=hubState?.active;return !a?'No AI model chosen · Preferences, Models':modelName(a)+(a.runtime==='cloud'?' · Cloud (Hugging Face)':a.address?' · '+serverAt(a):' · On this Mac')}
 function hubRefresh(){return hubAsk('list').then(v=>{hubState=v;statusText.parentElement.classList.toggle('nomodel',!v.active);if(!busy)statusText.textContent=(caseOf(current)?'Case workspace · ':'')+modelLabel();return v})}
 const STATE_TEXT={BUSY:'Another download is running',DOWNLOADING:'Downloading',VERIFYING:'Checking files',INSTALLED:'Downloaded',LOADING:'Loading','SMOKE TEST':'Test answer',READY:'Ready',FAILED:'Failed',PAUSED:'Paused',CANCELED:'Canceled'}
@@ -88,7 +88,7 @@ PAGES['Model']=async()=>{
  for(let m of v.paused){let r=el(list,'div','','check model warn');r.dataset.model=m.key;icon(r,m.state==='FAILED'?'triangle-alert':'pause');let t=el(r,'div');el(t,'b',modelName(m)||m.key.split('@')[0].split('__').pop());el(t,'small',(m.state==='FAILED'?'Failed: '+(m.error||''):'Paused')+(m.size==null?'':' · '+gb(m.size)),'mstate');let b=el(t,'div','','row');if(m.repo&&m.commit)btn(b,'play','Resume',()=>act('resume',{key:m.key}));btn(b,'x','Discard',()=>confirmBox('Discard this download?',m.size==null?'This download is removed from the list. You can download the model again later.':'The partly downloaded files ('+gb(m.size)+' model) are deleted. You can download it again later.','Discard',()=>act('discard',{key:m.key})))}
  for(let d of v.downloads){
   const r=el(list,'div','','check model');r.dataset.model=d.key;icon(r,'download')
-  const t=el(r,'div'),name=d.key.split('@')[0].split('__').pop(),previous=hubProgress[d.key]
+  const t=el(r,'div'),name=d.key.split('@')[0].split('__').pop().replace('--',' · '),previous=hubProgress[d.key]
   const state=previous?.state==='VERIFYING'?previous:d
   el(t,'b',name);el(t,'small',progressText(state),'mstate')
   const bar=el(t,'progress');bar.setAttribute('aria-label','Download progress for '+name)
@@ -220,16 +220,18 @@ function browseHub(v,err,act){
  kind.onchange=sort.onchange=form.onchange=()=>find()
  find()
 }
-async function startDownload(repo,commit,size,err){try{await hubAsk('download',{repo,commit});message('Downloading '+repo.split('/').pop()+' ('+gb(size)+'). You can keep chatting meanwhile.');if(pane?.dataset.page==='Model')PAGES.Model()}catch(e){if(err){err.textContent=e.message;err.hidden=false}else message(e.message)}}
+async function startDownload(repo,commit,size,err,variant){try{await hubAsk('download',{repo,commit,variant});message('Downloading '+repo.split('/').pop()+(variant?' · '+variant:'')+' ('+gb(size)+'). You can keep chatting meanwhile.');if(pane?.dataset.page==='Model')PAGES.Model()}catch(e){if(err){err.textContent=e.message;err.hidden=false}else message(e.message)}}
 const diskText=t=>!t?'unknown':gb(t.required)+' with 2 GB of reserve'+(t.shortfall?'; '+gb(t.shortfall)+' too little is free':'')
 // The GGUF models of one repository. A split one is one entry. What stands here is from the repository; the files themselves are checked once they are on this Mac.
 function drawVariants(box,d){
- el(box,'h3','Variants (GGUF)');el(box,'p','The same model, compressed more or less: smaller files need less memory and answer less well. DENBOX AI does not download them yet: get one from its page, then add it with “Use a model folder already on this Mac”.','muted');let list=el(box,'div','','checks');list.setAttribute('role','list');list.setAttribute('aria-label','Variants')
+ el(box,'h3','Variants (GGUF)');el(box,'p','The same model, compressed more or less: smaller files need less memory and answer less well.','muted');let list=el(box,'div','','checks');list.setAttribute('role','list');list.setAttribute('aria-label','Variants')
  for(let m of d.variants){let r=el(list,'div','','check variant '+(m.status==='supported'?'ok':m.status==='unknown'?'warn':'fail'));r.dataset.variant=m.id;r.dataset.status=m.status;r.setAttribute('role','listitem');icon(r,m.status==='supported'?'circle-check':m.status==='unknown'?'info':'circle-x');let t=el(r,'div')
   el(t,'b',m.label);el(t,'span',' · '+(m.size==null?'size unknown':'download '+gb(m.size))+(m.parts>1?' in '+m.parts+' parts':'')+(m.picture?' · with its picture part':''))
   el(t,'small',m.need==null?'Memory: not known':'Memory: about '+m.need.toFixed(1)+' GB, and more for the conversation (estimate)'+({within:' · should fit',over:' · too large for this Mac'}[m.fits]||''))
   if(m.storage)el(t,'small','Free disk space needed: '+diskText(m.storage));if(m.pictureWhy)el(t,'small',m.pictureWhy)
-  el(t,'small',m.status==='supported'?'Not tested. The files are checked and the model is tested once they are on this Mac.':(m.status==='unknown'?'Compatibility unverified. ':'Cannot run here: ')+m.reasons.join(' ')).dataset.why=m.status}
+  el(t,'small',m.status==='supported'?'Not tested. The files are checked and the model is tested once they are on this Mac.':(m.status==='unknown'?'Compatibility unverified. ':'Cannot run here: ')+m.reasons.join(' ')).dataset.why=m.status
+  if(m.here)el(t,'small',m.here==='installed'?'On this Mac. '+(m.tested||''):m.here==='paused'?'Partly downloaded: resume or discard it in Preferences, Models.':'Downloading now.').dataset.here=m.here
+  else if(m.status==='supported'&&!m.storage?.shortfall){let b=btn(el(t,'div','','row'),'download','Download '+gb(m.size),()=>{modal.close();startDownload(d.repo,d.commit,m.size,null,m.id)});b.setAttribute('aria-label','Download '+m.label+', '+gb(m.size)+', licence '+(d.license||'not stated'))}}
 }
 const SIZES=[['Up to 2 GB',2],['2 to 5 GB',5],['5 to 10 GB',10],['10 to 20 GB',20],['More than 20 GB',1/0]],dated=t=>new Date(t*1000).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})
 async function showModel(repo){modalStart(repo.split('/').pop());let box=el(modal,'div');el(box,'p','Reading the model’s details from Hugging Face…','muted');icons()

@@ -281,11 +281,13 @@ def modelhub(x):
   hub.look(i,cfg);return hub.compatibility(i,supported(),cfg,link.mb())
  def start_download():
   i=hub.details(str(x.get('repo','')),str(x.get('commit') or 'main'),token())
-  try:cfg=json.loads(hub._get('%s/%s/resolve/%s/config.json'%(hub.HUB,i['repo'],i['commit'])).read(200000))
-  except (hub.HubError,ValueError):cfg=None
-  st,why,kind=judge(i,cfg)
-  if st!='supported':return fail(' '.join(why) or 'This model cannot be used.')
-  i['kind']=kind
+  if x.get('variant'):i=hub.pick(i,str(x['variant']),supported(),link.mb())   # one GGUF model of the repository
+  else:
+   try:cfg=json.loads(hub._get('%s/%s/resolve/%s/config.json'%(hub.HUB,i['repo'],i['commit'])).read(200000))
+   except (hub.HubError,ValueError):cfg=None
+   st,why,kind=judge(i,cfg)
+   if st!='supported':return fail(' '.join(why) or 'This model cannot be used.')
+   i['kind']=kind
   def emit(v):
    AppHelper.callAfter(send,{'modelProgress':v})
    if v['state'] in ('INSTALLED','FAILED','PAUSED','CANCELED','BUSY'):
@@ -327,10 +329,11 @@ def modelhub(x):
     nested=config.get('text_config') or {}
     context=config.get('max_position_embeddings') or (nested.get('max_position_embeddings') if isinstance(nested,dict) else None)
     known=all(f['size'] is not None for f in i['download']) and any(f['name'].endswith('.safetensors') for f in i['download'])
-    free=shutil.disk_usage(hub.ROOT if hub.ROOT.exists() else '.').free;mine=hub.installed().get(hub._key(i['repo'],i['commit']))
+    free=shutil.disk_usage(hub.ROOT if hub.ROOT.exists() else '.').free;have=hub.installed();mine=have.get(hub._key(i['repo'],i['commit']));kinds=hub.variants(i,supported(),link.mb(),free);known_here=hub.registry()
+    for v in kinds:k=hub._key(i['repo'],i['commit'],v['id']);v.update(here='installed' if k in have else 'paused' if (known_here.get(k) or {}).get('state') in ('PAUSED','FAILED') else 'downloading' if k in downloads else '',tested=hub.TESTED['look'](k,have[k])['text'] if k in have else None)
     reply(dict(i,files=i['download'],size=i['size'] if known else None,status=st,reasons=why,kind=kind,
                need=hub.estimate(i,config) if config and known else None,context=context if type(context) is int and context>0 else i['context'],card=card[:20000],
-               variants=hub.variants(i,supported(),link.mb(),free),storage=hub.download_space(i['size'],free) if known else None,tested=hub.TESTED['look'](hub._key(i['repo'],i['commit']),mine)['text'] if mine else None))
+               variants=kinds,storage=hub.download_space(i['size'],free) if known else None,tested=hub.TESTED['look'](hub._key(i['repo'],i['commit']),mine)['text'] if mine else None))
    elif op=='download':
     with download_gate:
      if downloads:return fail('One download at a time. Wait for the current one or pause it.')
@@ -347,7 +350,7 @@ def modelhub(x):
     e=hub.registry().get(x.get('key'))
     if not isinstance(e,dict):return fail('Nothing to resume.')
     if not (e.get('repo') and e.get('commit')):return fail('This download did not start, so there is nothing to resume. Discard it and download the model again.')
-    x.update(repo=e['repo'],commit=e['commit']);op='download';return work()
+    x.update(repo=e['repo'],commit=e['commit'],variant=e.get('variant'));op='download';return work()   # the same revision and files, never newer ones
    elif op=='check':smoke(str(x.get('key')));reply(listing())
    elif op=='use':
     if job:return fail('Wait until the current answer has finished.')
@@ -1260,7 +1263,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if model['runtime'] in hub.SERVER['KINDS']:env['HARBOR_SERVER_TOKEN']=servertoken(model['runtime'])
    if model['runtime']=='cloud':env['HARBOR_CLOUD_TOKEN']=hubvault.get('huggingface') or ''
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin)
-   answered_by[i]=str(model.get('repo') or model.get('model') or model.get('key') or '').split('/')[-1][:80]
+   answered_by[i]=(str(model.get('repo') or model.get('model') or model.get('key') or '').split('/')[-1]+(' · '+model['variant'] if model.get('variant') else ''))[:80]
    x['_stored']=i
    # Only a committed message supersedes pending input. Regeneration has no composer room.
    if type(x.get('room')) is int:typed.pop(x['room'],None)

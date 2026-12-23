@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory() as t:
     print('ok   tested, too large and blocked are said only where that is known; everything else is “unknown”')
 
     # Opened: a GGUF repository names its files and stays unknown; nothing here downloads it
-    i = M['details'](LIST['gguf'][0]['id']); assert [f['size'] // GB for f in i['gguf']] == [4, 8]; state, why, _ = M['compatibility'](i, dict(lm={'llama'}, vlm=set()), None); assert state == 'unknown' and 'does not download GGUF files yet' in why[0]
+    i = M['details'](LIST['gguf'][0]['id']); assert [f['size'] // GB for f in i['gguf']] == [4, 8]; state, why, _ = M['compatibility'](i, dict(lm={'llama'}, vlm=set()), None); assert state == 'unknown' and 'several variants' in why[0]
     assert M['compatibility'](dict(i, gated='auto'), dict(lm=set(), vlm=set()))[0] == 'incompatible'; M['look'](i, None); assert i['repo'] not in M['fits']()
     i = M['details'](LIST['mlx'][0]['id']); assert i['gguf'] == []
 

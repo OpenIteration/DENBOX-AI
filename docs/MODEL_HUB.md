@@ -8,7 +8,7 @@ the first-run screen), and `modelhub()`/`smoke()` in `release.py`.
 
 | Path | What |
 |---|---|
-| `models/<owner>__<name>@<commit12>/` | One installed model, pinned to a commit |
+| `models/<owner>__<name>@<commit12>/` | One installed model, pinned to a commit; a GGUF variant is `<owner>__<name>--<variant>@<commit12>/` |
 | `models/.partial/<same>/` | A download in progress or paused; promoted with one atomic rename when verified |
 | `models/registry.json` | State of every model (written atomically under a lock) |
 | `models/catalog.json` | The last pages of the catalogue, for use without a connection |
@@ -40,7 +40,8 @@ checked and the first page is loaded. (The first-run screen checks the recommend
   missing parts, unsupported kind, too large; or *unverified* if size, checksum or kind is not published.
 - **Picture part.** It is offered with a variant only where the repository holds one model and one picture part, of a kind the app can pair. In every
   other case the variant is text only and says why. The doctor still checks the two files against each other once they are here.
-- **GGUF** files are not downloaded by the app yet: get one from its page and add it with "Use a model folder already on this Mac".
+- **Download.** Each variant that can run here has its own button. Only its files are fetched, for exactly the revision shown
+  (docs/DOWNLOAD_INTEGRITY.md). It is then tested like any other model.
 
 ## Model states
 

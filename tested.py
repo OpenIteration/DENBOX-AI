@@ -72,7 +72,8 @@ def revision(key, entry, read=False):
     """The commit of a download, whose files were checked against it. For the owner's own files the SHA-256 of their content (of a list of
     such sums if there is more than one file): it is made when a test starts (read=True) and holds until a file changes."""
     c = entry.get('commit')
-    if isinstance(c, str) and re.fullmatch('[0-9a-f]{40}', c) and not entry.get('imported'): return 'commit ' + c
+    if isinstance(c, str) and re.fullmatch('[0-9a-f]{40}', c) and not entry.get('imported'):
+        return 'commit ' + c + (' ' + ' + '.join(n for n in (entry.get('file'), entry.get('mmproj')) if n) if entry.get('runtime') == 'llama' else '')   # one commit holds many GGUF models
     if not entry.get('path'): return None
     try:
         stamp = _stamp(entry); had = _read(FILE)['prints'].get(key)
@@ -103,7 +104,7 @@ def record(key, entry, before, result):
     not known what was tested, and nothing is kept. Returns the row, or None."""
     now = identity(key, entry, what=_ability(before))
     if any(before[k] != now[k] for k in ('revision', 'runtime', 'version')) or not all(now.values()): return None
-    row = dict(now, ok=result.get('ok') is True, why=str(result.get('why') or '')[:300], key=key, name=str(entry.get('repo') or '').split('/')[-1], date=datetime.date.today().isoformat(),
+    row = dict(now, ok=result.get('ok') is True, why=str(result.get('why') or '')[:300], key=key, name=str(entry.get('repo') or '').split('/')[-1] + (' · ' + entry['variant'] if entry.get('variant') else ''), date=datetime.date.today().isoformat(),
                mac='%s, %d GB, macOS %s' % (_sysctl('machdep.cpu.brand_string'), round(int(_sysctl('hw.memsize') or 0) / 2 ** 30), platform.mac_ver()[0]), **{k: result.get(k) for k in ('load_s', 'tokens_per_s', 'peak_gb')})
     with _lock:
         v = _read(FILE); v['rows'] = [r for r in v['rows'] if any(r[k] != row[k] for k in PARTS)][-799:] + [row]; _keep(v)
