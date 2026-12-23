@@ -62,7 +62,8 @@ def profile(root, temp):
         '(deny signal)', '(allow signal (target same-sandbox))',
         '(deny file-write*)', f'(allow file-write* (subpath {q(root)}) (subpath {q(temp)}) (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))',
         *xcrun_cache(),
-        f'(deny file-write* (regex #"/\\.git/(hooks|config)"))',
+        '(deny file-write* (regex #"/\\.[gG][iI][tT]($|/(hooks|config|commondir|modules|worktrees))"))',   # also not by renaming the folder: DENBOX runs Git outside this sandbox
+        '(deny file-write-unlink file-link (regex #"/(\\.env(\\.(local|production|development|staging|test))*|\\.netrc|\\.npmrc|\\.pypirc|id_rsa|id_ed25519|id_ecdsa)$") (regex #"\\.(pem|p12|pfx)$"))',   # nor read under another name
         f'(deny file-read* (subpath {q(home)}))', f'(allow file-read-metadata (subpath {q(home)}))',
         *(f'(allow file-read* (subpath {q(home / d)}))' for d in ('.cargo', '.rustup', '.nvm', '.pyenv', '.rbenv', '.local/bin', '.local/share/uv')),
         f'(allow file-read* (subpath {q(pathlib.Path(sys.base_prefix).resolve())}))',  # DENBOX's own Python runtime, read-only
@@ -108,6 +109,11 @@ NOTED, CLAIM = 'Recorded by DENBOX AI, not written by the AI model:', 'The AI mo
 MISSING = 'The record of the steps is missing, so it is not known what %swas done'
 RUNNERS = r'(pytest|py\.test|tox|nox|jest|vitest|mocha|rspec|phpunit|ctest)'
 SUITE = r'(.*[/_.-])?(tests?|checks?|specs?|verify)([_.-].*|\d*)?'
+
+
+def clear(text):
+    """What the owner decides about, with every invisible character written out: some make a text show in another order than it is, others hide a part of it."""
+    return ''.join(c if c in '\n\t' or unicodedata.category(c) not in ('Cc', 'Cf', 'Zl', 'Zp') else '\\u%04x' % ord(c) for c in text)
 
 
 def tidy(name):
@@ -800,6 +806,7 @@ class Agent:
                 step['state'] = 'done' if reply[0] else 'declined'
             return reply
         run['hand'] = self.far[run['mode']](self.stopping, ask)
+        run['hand'].task = run['task']
         if self.gate:
             run['hand'].gate = self.gate(self.stopping, self.journal, run['id'], self.holding, engine={'Browse': 'DENBOX Browser window', 'Computer': 'macOS Accessibility'}.get(run['mode'], run['mode']))
         run['hand'].busy('The agent is using this window. Press Stop Agent or ⌘. to end it.')
@@ -858,7 +865,7 @@ class Agent:
             args = M['coerce'](args, t['schema'])
         except M['Trouble'] as e:
             raise self.Problem(str(e))
-        shown = json.dumps(args, indent=1, ensure_ascii=False)
+        shown = clear(json.dumps(args, indent=1, ensure_ascii=False))
         if len(shown) > 20000:
             raise self.Problem('That is too much to send at once. Use shorter inputs.')
         step['sent'] = shown[:4000]
@@ -933,7 +940,7 @@ class Agent:
         diff = '\n'.join(list(difflib.unified_diff(before.split('\n'), after.split('\n'), 'before', 'after', lineterm=''))[2:])
         step['diff'] = diff[:20000]
         if run['mode'] == 'Edit':
-            ok, _, note = self.question(run, step, 'edit', path=path, diff=diff[:60000], new=name == 'create_file')
+            ok, _, note = self.question(run, step, 'edit', path=clear(path), diff=clear(diff[:60000]), new=name == 'create_file')
             if not ok:
                 return 'The owner declined this edit.' + (' They said: ' + note if note else ''), 'declined', 'You declined this edit.' + (' ' + note if note else '')
         self.checkpoint(run, path, target)
@@ -980,6 +987,8 @@ class Agent:
     def command_(self, run, step, command):
         if not command or len(command) > 2000 or '\0' in command:
             raise self.Problem('Send one command of at most 2,000 characters.')
+        if clear(command) != command:   # the owner would read another command than the one that runs
+            raise self.Problem('That command holds invisible characters, so it was not shown and not run.')
         if command not in run['allowed']:
             if command in run['refused']:
                 return 'Declined already in this task. The owner was not asked again. Do not repeat it; go on without it or finish and say what is missing.', 'declined', 'You had already declined this, so you were not asked again.'

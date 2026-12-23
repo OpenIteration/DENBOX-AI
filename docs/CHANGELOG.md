@@ -12,6 +12,14 @@
 - **Fixed:** "Use a model folder already on this Mac" called the recommended Qwen3-VL-4B-Instruct incomplete, because of a list in it that belongs to another packing of the model.
 - **Fixed:** a very narrow picture (a strip of more than 200 to 1) ended with an error of the picture library, and a conversation that is too long is now refused with a picture too.
 - **Fixed:** in tasks in Mac apps, the step under way went on for up to about a second after the Stop button, such as the small moves of a slider. Now it ends at once. A click or a key that has begun is finished.
+- **Fixed:** a command you allowed an agent, or a connected program with access to the project, could prepare the project's Git folder so that Git later ran something outside the sandbox, or could read a `.env` or key file under another name. Both are refused now. An agent can therefore no longer commit inside a submodule or a linked worktree; do that yourself in Code.
+- **Fixed:** the window keeps its own page. A web page file dropped on a preview at the wrong moment could take its place.
+- **Fixed:** a page made in a chat could reach the network through the browser technique for calls (WebRTC). It is switched off.
+- **Browse asks about addresses the agent made up.** On a site you allowed, an address that is neither in your task nor on a page it read is shown to you first, because an address can carry text to the site.
+- **What you approve is what happens.** Invisible characters in a command are refused; in the inputs of a connected tool and in the changes of a file they are written out.
+- **Fixed:** a web lookup in a legal case also holds back names that stand only at the start of a sentence or in capitals in the case documents.
+- **Fixed:** web search and law lookup used the settings file of your own `curl`, if there was one. They ignore it now, as reading a web page already did.
+- **Fixed:** a GGUF model that states an impossible context length is refused with that reason. Until now it was added, and its test answer failed as if memory were short.
 - **Repairs show first what they change.** In Preferences → Diagnostics each repair says what changes, where, what stays and whether it can be undone, before anything happens. Afterwards the same check runs again: solved, still there, or not known. New: "Undo the last repair", "Give up the restore…" and "Keep the data…" for a restore or removal that waits for the next start, and "Check now" for the microphone.
 - **Fixed:** a repair that failed in the middle, for example on a full disk, left part of the old copies moved. Now everything is put back, also after a crash.
 - **Fixed:** "Remove data from this Mac" left old copies of attached files that an earlier repair had set aside. They now go to the Trash with your chats.

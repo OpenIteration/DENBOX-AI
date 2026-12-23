@@ -201,3 +201,10 @@ The same parts after the merge with 0.16.1, the repairs and the checks for tasks
 | The same with real clicks: button 40, key 15, banner 15 | 16, 0 and 1 clicks after Stop, 0 left pressed: a known limit | the same |
 | `.engineering/tests/places.py`, scale factors 1, 1.25, 1.5, 2, 3 | PASS, 45 pictures | SIMULATED: the helper's own picture code on made-up pictures |
 | The same, window at 10 real places and sizes on the monitor | 36 of 40, then 80 of 80 and 160 of 160 reached the right button, 0 a wrong one | real helper, made-up app; why 4 reached nothing is not known |
+
+## 2026-12-23 · privacy and action boundaries (P22)
+Each boundary was taken out of a copy of the code once, to see whether a test notices. Made-up data, listeners on this Mac only.
+
+| Test | Result | What is real |
+|---|---|---|
+| `tests/test_boundaries.py` (in check.command) | PASS; it fails without each of the boundaries it names | the real sandbox, Git and WebKit; no window is shown; the agent's questions, sites and apps are made up |

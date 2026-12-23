@@ -81,6 +81,7 @@ print('ok   how strongly a file is compressed is taken from its weights where it
 REFUSED = dict(twice=dict(again=[('llama.block_count', 1)]), twice2=dict(again=[('tokenizer.ggml.pre', 'default')]), other=dict(again=[('general.architecture', 'qwen3')]), align=dict(meta={'general.alignment': 0}), align3=dict(meta={'general.alignment': 3}), cut=dict(cut=1), cut2=dict(cut=4000), version=dict(start=b'GGUF\1\0\0\0'), swapped=dict(start=b'GGUF\0\0\0\3'),
                kind=dict(meta={'general.architecture': 'bert'}), unknown=dict(meta={'general.architecture': 'nothing'}), words=dict(meta={'tokenizer.ggml.model': None}), part=dict(meta={'split.count': 2}))
 for n, k in REFUSED.items(): assert look(gguf(**k))['verdict'] == 'blocked', n
+for n in (0, 2**31): r = look(gguf(meta={'llama.context_length': n})); assert r['verdict'] == 'blocked' and 'context length' in texts(r), n   # the engine loads these and ends in the first answer, as if memory were short
 print('ok   %d damaged or lying GGUF files are refused before the engine sees them' % len(REFUSED))
 
 # What only the engine notices, and what it writes then (llama.cpp 1.2.0, its own lines, the path made up). The owner has to learn the reason, without the path
