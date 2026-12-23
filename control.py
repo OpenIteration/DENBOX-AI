@@ -185,7 +185,9 @@ class Control(SHARED['Browse']):
             return 'Open apps you may ask to use: ' + (', '.join(apps) or 'none') + '. Other installed apps can be opened by name with use_app.', '%d apps' % len(apps), {}
         if name == 'use_app':
             want = args.get('app', '').strip().removesuffix('.app')
-            a = next((x for x in self.running() if x['name'].lower() == want.lower()), None) or self.find(want)
+            open_, known = [x for x in self.running() if x['name'].lower() == want.lower()], self.find(want)
+            # Any program can call itself by the name of another one: the one that is installed comes first, open or not.
+            a = next((x for x in open_ if x['bundle'] == known['bundle']), known) if known else open_[0] if open_ else None
             if not a:
                 raise Trouble('No app with that name was found.')
             why = refusal(a['bundle'], a['name'], a['path'])
