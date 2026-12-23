@@ -56,6 +56,15 @@ def window(guarded):
     assert ('hostile' in calls) == heard('hostile', True); return 'hostile' in calls
 assert window(False), 'the stand-in for a dropped file does nothing, so the next line would prove nothing'
 assert not window(True), 'a dropped file took the place of the page and reached the app'
+class Asked:   # one question of WebKit: may this address be loaded in this frame?
+    def __init__(self, url, main): self.url, self.main = url, main
+    def targetFrame(self): return None if self.main is None else self
+    def isMainFrame(self): return self.main
+    def request(self): return self
+    def URL(self): return self.url
+for url, main, may in (('about:blank', True, 1), ('about:blank#x', True, 1), ('data:text/html,x', False, 1), ('denbox-page://chat/a.html', False, 1), ('about:srcdoc', False, 1),
+        ('https://example.com/', True, 0), ('file:///x.html', True, 0), ('data:text/html,x', True, 0), ('denbox-page://chat/a.html', True, 0), ('https://example.com/', False, 0), ('file:///x.html', False, 0), ('mailto:a@b', False, 0), ('about:blank', None, 0)):
+    said = []; space['Controller'].alloc().init().webView_decidePolicyForNavigationAction_decisionHandler_(None, Asked(url, main), said.append); assert said == [may], (url, main, said)
 print('ok   nothing takes the place of the page in the window, and what it shows in frames cannot call the app')
 
 # ---- a page made in a chat may run script, and WebRTC heeds neither the content policy nor the block rule. The listener is on this Mac
