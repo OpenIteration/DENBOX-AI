@@ -272,16 +272,65 @@ def details(repo, revision='main', token=None):
     part = lambda v: v if isinstance(v, dict) else {}
     files = [dict(name=s['rfilename'], size=s['size'] if type(s.get('size')) is int and s['size'] >= 0 else None, sha256=part(s.get('lfs')).get('sha256'), blob=s.get('blobId'))
              for s in (d.get('siblings') if isinstance(d.get('siblings'), list) else []) if isinstance(s, dict) and isinstance(s.get('rfilename'), str)]
-    card = part(d.get('cardData'))
-    cfg = part(d.get('config'))
+    card = part(d.get('cardData')); some = lambda v: [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x.strip()]
+    cfg = part(d.get('config')); gguf = part(d.get('gguf')); arch, context = gguf.get('architecture'), gguf.get('context_length')
     info = dict(repo=d.get('id', repo), commit=d.get('sha'), gated=d.get('gated') or False, private=d.get('private', False),
-                license=card.get('license'), pipeline=d.get('pipeline_tag'), updated=d.get('lastModified'), downloads=d.get('downloads'),
+                license=', '.join(x[:80] for x in some(card.get('license_name') if card.get('license') == 'other' and some(card.get('license_name')) else card.get('license'))[:3]) or None, pipeline=d.get('pipeline_tag'), updated=d.get('lastModified'), downloads=d.get('downloads'),
                 files=files, source='%s/%s/tree/%s' % (HUB, repo, d.get('sha')), model_type=cfg.get('model_type'),
                 custom_code=bool(cfg.get('auto_map')) or any(f['name'].endswith('.py') for f in files))
     info['download'] = [f for f in files if NEEDED.search(f['name']) and SAFE_FILE.match(f['name']) and not f['name'].startswith('.')]
     info['size'] = sum(f['size'] or 0 for f in info['download'])
-    info['gguf'] = [dict(name=f['name'], size=f['size']) for f in files if f['name'].lower().endswith('.gguf')] if not any(f['name'].endswith('.safetensors') for f in files) else []
+    info['gguf'] = [f for f in files if f['name'].lower().endswith('.gguf')]
+    # Who made it, as the repository says: nobody has checked that
+    info.update(publisher=info['repo'].split('/')[0], made_from=[x for x in some(card.get('base_model')) if REPO.fullmatch(x)][:3], context=context if type(context) is int and 0 < context < 10**9 else None,
+                architecture=arch if isinstance(arch, str) and re.fullmatch(r'[\w.-]{1,60}', arch) else None)
     return info
+
+
+LABEL = re.compile(r'(?:^|[-_.])((?:UD-|i1-)?(?:I?Q\d(?:_[A-Z0-9]+)*|TQ\d_\d|BF16|F16|F32|MXFP4))(?=$|[-_.])', re.I)   # how strongly a GGUF file is compressed, as its name says
+
+
+def variants(info, supported=None, ceiling=None, free=None):
+    """The GGUF models a repository holds, smallest first. Each is one entry, also if it is split into parts: dict(id, label, files, parts,
+    size (all files that would be downloaded), need (GB of memory without the conversation, an estimate), fits, storage, picture (its picture
+    part or None), pictureWhy, status supported | incompatible | unknown, reasons). info: from details(). Nothing is downloaded for this;
+    whether the files are what they seem is checked once they are here."""
+    D = doctor(); arch, sets, eyes, base = info.get('architecture'), {}, {}, lambda n: n.rsplit('/', 1)[-1]
+    for f in info.get('gguf') or []:
+        if 'imatrix' in base(f['name']).lower() or not SAFE_FILE.match(f['name']): continue   # a help for making variants; a name that is not used
+        m = D['GGUF_SHARD'].match(f['name']); (eyes if 'mmproj' in base(f['name']).lower() else sets).setdefault((m[1], int(m[3])) if m else (f['name'][:-5], 0), {})[int(m[2]) if m else 1] = f
+    label = lambda stem: ([m[1].upper() for m in LABEL.finditer(base(stem))] or [None])[-1]; plain = lambda stem: LABEL.sub('', base(stem)).lower().replace('mmproj', '').strip('-_.')
+    # Which picture part belongs to a model is only certain where a repository holds one model and one part (in any number of formats)
+    eye, why = None, None
+    if arch in D['PROJECTORS'] or arch and eyes:
+        if arch not in D['PROJECTORS']: why = 'Text only: DENBOX AI knows no picture part for models of type %s.' % arch
+        elif not eyes: why = 'Text only: this kind of model can read pictures, but its picture part is not in this repository.'
+        elif len({plain(s) for s, _ in sets}) > 1 or len({plain(s) for s, _ in eyes}) > 1: why = 'Text only: it is not certain which picture part belongs to which model here.'
+        else:
+            order = ['F16', 'BF16', 'F32']; good = sorted((order.index(label(s)) if label(s) in order else 9, x[1]['name'], x[1]) for (s, total), x in eyes.items() if not total and x[1]['size'] and x[1]['sha256'])
+            if good: eye = good[0][2]
+            else: why = 'Text only: its picture part has no size or checksum here, so it cannot be checked.'
+    elif eyes: why = 'Whether its picture part belongs to it is not known.'
+    common = ['Needs access approval from its publisher on Hugging Face.'] if info.get('gated') else []
+    if (supported or {}).get('gguf') is False: common.append('This copy of DENBOX AI is missing the built-in llama.cpp engine. Download the app again.')
+    if arch in D['GGUF_NOT_CHAT']: common.append('A model of type %s does not answer messages.' % arch)
+    elif arch and arch not in D['GGUF_ARCHS']: common.append('The built-in llama.cpp engine does not support this kind of model (%s).' % arch)
+    labels = [label(s) for s, _ in sets]; out = []
+    for (stem, total), parts in sets.items():
+        l, files, bad, doubt = label(stem), [parts[i] for i in sorted(parts)], list(common), [] if arch else ['The repository does not say what kind of model it is, so whether it runs here is not known.']
+        gone = (total or 1) - len([i for i in parts if 1 <= i <= (total or 1)])
+        if gone: bad.append('%d of its %d parts are not in the repository.' % (gone, total))
+        if any(not 1 <= i <= (total or 1) for i in parts): bad.append('A part has a number that cannot be right.')
+        if any(f['size'] == 0 for f in files): bad.append('One of its files is empty.')
+        if any(f['size'] is None for f in files): doubt.append('Its size is not published.')
+        if any(not re.fullmatch('[0-9a-f]{64}', str(f['sha256'])) for f in files): doubt.append('No checksum is published for it, so a download could not be checked.')
+        size = sum(f['size'] for f in files) if files and not any(f['size'] is None for f in files) and not gone else None; whole = size + (eye['size'] if eye else 0) if size else None
+        need = round(estimate(dict(size=whole)) + (llama()['PICTURE'] / 2**30 if eye else 0), 1) if whole else None; limit = room(ceiling) / 2**30; most = max(memory_gb() * 0.8, limit)   # a limit that was lowered refuses nothing, because it can be raised again
+        if need and need > most: bad.append('Needs about %.1f GB while answering, and more for the conversation; DENBOX plans with %.1f GB for a model.' % (need, most))
+        name = l if l and labels.count(l) == 1 else '%s-%s' % (l or 'file', hashlib.sha256(stem.encode()).hexdigest()[:8])
+        out.append(dict(id=name, label=l or base(stem), name=base(stem), files=[f['name'] for f in files], parts=total or 1, size=whole, need=need, fits='unknown' if not need else 'over' if need > limit else 'within',
+                        storage=download_space(whole, free) if whole and free is not None else None, picture=eye['name'] if eye else None, pictureWhy=why, status='incompatible' if bad else 'unknown' if doubt else 'supported', reasons=bad + doubt))
+    return sorted(out, key=lambda v: (v['size'] is None, v['size'] or 0, v['name']))
 
 
 def readme(repo, commit, token=None, limit=60000):
@@ -341,7 +390,7 @@ seen = {}               # repository → (size in bytes or None, config): models
 
 def look(info, config):
     """Remembers what fit() needs to know about a model on Hugging Face. The last 60 are enough."""
-    if info.get('gguf'): return   # the size depends on which file is chosen
+    if info.get('gguf') and not any(f['name'].endswith('.safetensors') for f in info['files']): return   # the size depends on which file is chosen
     known = all(f.get('size') is not None for f in info.get('download', []))
     seen.pop(info['repo'], None); seen[info['repo']] = (info['size'] if known else None, config)
     while len(seen) > 60: seen.pop(next(iter(seen)))
@@ -446,7 +495,7 @@ def compatibility(info, supported, config=None, ceiling=None):
     that would be installed are ones the runtime reads, and their size and config are known. A raised memory limit (see room()) lets a
     larger model through; a lowered one never refuses one, because it can be raised again: the page then says that it does not fit."""
     reasons, doubts = [], []
-    if info.get('gguf'):   # nothing is known before the file itself is here and the doctor has read it
+    if info.get('gguf') and not any(f['name'].endswith('.safetensors') for f in info['files']):   # variants() says it for each; the doctor decides once a file is here
         blocked = ['Needs access approval from its publisher on Hugging Face.'] if info.get('gated') else []
         return 'incompatible' if blocked else 'unknown', blocked + ['DENBOX AI does not download GGUF files yet. Get one from its page on Hugging Face, then add it with “Use a model folder already on this Mac”: it is checked and tested then.'], 'text'
     cfg = config if isinstance(config, dict) else {}

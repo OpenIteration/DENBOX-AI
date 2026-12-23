@@ -326,9 +326,11 @@ def modelhub(x):
     config=cfg if isinstance(cfg,dict) else {}
     nested=config.get('text_config') or {}
     context=config.get('max_position_embeddings') or (nested.get('max_position_embeddings') if isinstance(nested,dict) else None)
-    known=all(f['size'] is not None for f in i['download']) and not i['gguf']
+    known=all(f['size'] is not None for f in i['download']) and any(f['name'].endswith('.safetensors') for f in i['download'])
+    free=shutil.disk_usage(hub.ROOT if hub.ROOT.exists() else '.').free;mine=hub.installed().get(hub._key(i['repo'],i['commit']))
     reply(dict(i,files=i['download'],size=i['size'] if known else None,status=st,reasons=why,kind=kind,
-               need=hub.estimate(i,config) if config and known else None,context=context if type(context) is int and context>0 else None,card=card[:20000]))
+               need=hub.estimate(i,config) if config and known else None,context=context if type(context) is int and context>0 else i['context'],card=card[:20000],
+               variants=hub.variants(i,supported(),link.mb(),free),storage=hub.download_space(i['size'],free) if known else None,tested=hub.TESTED['look'](hub._key(i['repo'],i['commit']),mine)['text'] if mine else None))
    elif op=='download':
     with download_gate:
      if downloads:return fail('One download at a time. Wait for the current one or pause it.')

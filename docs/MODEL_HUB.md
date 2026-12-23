@@ -32,6 +32,14 @@ checked and the first page is loaded. (The first-run screen checks the recommend
   always the size, because one repository holds many.
 - **Saved copy.** The last 40 pages are in `models/catalog.json` on this Mac, each with its date. Without a connection the page searched before is
   shown again with that date; new words are looked up in all saved pages. What is known about a model is worked out anew each time.
+- **Details of a model.** Before any download: repository, publisher and origin (as the repository says; nobody checked them), exact revision,
+  licence ("not stated by the publisher" if there is none), context, access, and the free disk space needed.
+- **Variants.** A GGUF repository holds the same model in several strengths of compression (`models.variants()`). Each is one entry with its own
+  download size, disk space and memory estimate; a split model is one entry. *Can run here* needs a public repository, all parts, a size and a
+  SHA-256 for every file, an architecture the engine has, and enough memory. Otherwise the reason stands beside that variant: access approval,
+  missing parts, unsupported kind, too large; or *unverified* if size, checksum or kind is not published.
+- **Picture part.** It is offered with a variant only where the repository holds one model and one picture part, of a kind the app can pair. In every
+  other case the variant is text only and says why. The doctor still checks the two files against each other once they are here.
 - **GGUF** files are not downloaded by the app yet: get one from its page and add it with "Use a model folder already on this Mac".
 
 ## Model states
