@@ -9,11 +9,13 @@ and settings stay as they are. It has all security corrections of 0.16.2.
   picture library that DENBOX did not need for the models it recommends. Our notes called it LGPL-2.1. That was wrong.
 - **Fonts we found no permission for.** 16 fonts inside the package that makes PDFs are marked "Adobe Systems … All Rights Reserved", and the package says nothing
   about using them. One more font there was under the GPL.
-- **Model code under licences with conditions of their own:** D1 of Liquid AI (LFM Open License v1.0) and Sapiens2 (Sapiens2 License).
+- **Model code under licences with conditions of their own:** D1 of Liquid AI (LFM Open License v1.0) and Sapiens2 (Sapiens2 License). More code for D1 was
+  taken from its publisher's and names no licence.
 - Texts of several other licences were missing in the app.
 
 **What is different now**
-- The app does not contain OpenCV, these video libraries, these fonts or this model code. A new check stops our build if a file that says it is under the GPL gets in again.
+- The app does not contain OpenCV, these video libraries, these fonts or this model code. A new check stops our build if
+  a library, font or package that plainly says it is under the GPL gets in again.
 - The licence notes are corrected.
 
 **What it means for you**
@@ -24,7 +26,7 @@ and settings stay as they are. It has all security corrections of 0.16.2.
 - Picture models of the type `multi_modality` (Janus, DeepSeek-VL), D1 models of Liquid AI, and Sapiens2.
 - MiniCPM-OCR, only if its settings ask to measure small writing. The published model's settings do not.
 
-DENBOX says so when you look at such a model, add it or use one you added earlier. The recommended models and all other kinds work as before.
+DENBOX says so when you add such a model or use one you added earlier. The recommended models and all other kinds work as before.
 
 ## Install
 

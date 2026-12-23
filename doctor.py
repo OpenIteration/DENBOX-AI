@@ -87,8 +87,8 @@ def left_out(cfg, folder=None):
     (multi_modality) cannot load without OpenCV. MiniCPM-OCR needs it for every picture, but only if its settings ask to measure small writing, which they do not as published."""
     if not isinstance(cfg, dict): return None
     kind, text = str(cfg.get('model_type') or '').lower(), lambda v: v if isinstance(v, str) else ''; auto = cfg.get('auto_map'); archs = cfg.get('architectures')
-    if kind in ('d1_lfm3_vl', 'd1_lfm3_omni', 'sapiens2', 'tipsv2_dpt') or kind in ('lfm3_vl', 'lfm3_omni') and ('D1Model' in (archs if isinstance(archs, list) else ()) or text(auto.get('AutoModel') if isinstance(auto, dict) else '').endswith('D1Model')):
-        return 'Models of type %s need program parts which DENBOX AI does not contain.' % (kind if '_vl' not in kind and 'omni' not in kind else kind.removeprefix('d1_') + ' (D1)')
+    if kind in ('d1', 'd1_omni', 'd1_lfm3_vl', 'd1_lfm3_omni', 'sapiens2', 'tipsv2_dpt') or kind in ('lfm2_vl', 'lfm3_vl', 'lfm3_omni') and ('D1Model' in (archs if isinstance(archs, list) else ()) or text(auto.get('AutoModel') if isinstance(auto, dict) else '').endswith('D1Model')):
+        return 'Models of type %s need program parts which DENBOX AI does not contain.' % (kind.removeprefix('d1_') + ' (D1)' if 'lfm' in kind else kind)
     needs = kind == 'multi_modality'
     for name in ('preprocessor_config.json', 'processor_config.json') if kind == 'minicpm_ocr' and folder is not None else ():
         v = _read_json(pathlib.Path(folder) / name)[0]; needs |= isinstance(v, dict) and any(isinstance(d, dict) and bool(d.get('adaptive_small_image_upsize')) for d in (v, v.get('image_processor')))
