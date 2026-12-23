@@ -6,7 +6,7 @@ def questions():   # names of programs that show a question or a notice of macOS
     ask = {'UserNotificationCenter', 'SecurityAgent', 'CoreServicesUIAgent', 'universalAccessAuthWarn', 'Notification Center', 'NotificationCenter', 'coreautha'}
     return sorted({w['kCGWindowOwnerName'] for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, 0) if w.get('kCGWindowOwnerName') in ask})
 if questions(): sys.exit('STOPPED before the take: %s has a window on the screen' % questions())
-runpy.run_path('store.py')['Store']().setting('setup.done', '1'); place = P(os.environ.get('FILM_APP') or 'appbox'); place.name == 'appbox' or place.mkdir(mode=0o700); made = runpy.run_path('makeapp.py')['make'](str(place), 'garden.swift')   # the first question shows this folder. A new one is made, never one that is there; P('fakeapp.json').write_text(json.dumps(made))
+runpy.run_path('store.py')['Store']().setting('setup.done', '1'); place = P(os.environ.get('FILM_APP') or 'appbox'); place.name == 'appbox' or place.mkdir(mode=0o700); made = runpy.run_path('makeapp.py')['make'](str(place), 'garden.swift'); P('fakeapp.json').write_text(json.dumps(made))   # the first question shows this folder. A new one is made, never one that is there
 P('agentworker.py').write_text(r'''import json,re,sys
 job=json.loads(sys.stdin.readline())   # SIMULATED model: always asks for the same steps
 def do(name,**a):
