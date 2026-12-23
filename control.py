@@ -52,7 +52,37 @@ class Window(SHARED['Window']):
         self.link, self.p = link, Pipe(link, self)
         threading.Thread(target=self.read, args=(self.p,), daemon=True).start()
 
+    # The helper ends as soon as its connection does, in the middle of a step. A click and a key are two events, press and release, and an app must not
+    # be left with only the first: these two are let finish.
+    PAIRS = 'click', 'key'
+    pair = None   # True while such a step is under way; after Stop its number, until the helper has answered
+
+    def ask(self, op, stop, **k):
+        if op not in self.PAIRS:
+            return super().ask(op, stop, **k)
+        self.pair = True
+        try:
+            v = super().ask(op, stop, **k)
+        except Trouble as e:
+            self.pair = None if getattr(e, 'nothing', False) else self.n
+            raise
+        self.pair = None
+        return v
+
+    def whole(self):
+        """Nothing is half done in the helper."""
+        return self.pair is None or self.pair in self.replies or not self.alive()
+
+    def halt(self):
+        """Stop: ends the helper at once, with whatever it is doing. During a click or key the task itself closes it right afterwards."""
+        if self.whole():
+            self.close()
+
     def close(self):
+        end = time.time() + 5
+        while not self.whole() and time.time() < end:
+            time.sleep(.01)
+        self.pair = None
         link, self.link = self.link, None
         if link:
             with contextlib.suppress(OSError):
@@ -452,6 +482,9 @@ class Control(SHARED['Browse']):
         if text or self.w.alive():
             with contextlib.suppress(Trouble):
                 self.w.ask('busy', threading.Event(), text=text)
+
+    def halt(self):
+        getattr(self.w, 'halt', self.w.close)()
 
     def done(self):
         super().done()

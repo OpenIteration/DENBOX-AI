@@ -59,6 +59,7 @@ PY
 "$P" -I tests/test_takeover.py
 "$P" -I tests/test_controls.py
 "$P" -I tests/test_ownomlx.py
+"$P" -I tests/test_stop.py
 "$P" -I tests/test_goal.py
 "$P" -I tests/test_video.py
 "$P" -I tests/test_perf.py
