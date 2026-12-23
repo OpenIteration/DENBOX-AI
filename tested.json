@@ -1,0 +1,63 @@
+{
+ "rows": [
+  {
+   "revision": "sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
+   "runtime": "llama",
+   "version": "llama.cpp 1.2.0 (b13368), llama-b13368-bin-macos-arm64.tar.gz, SHA-256 615d610946ca893197d29d6fe4fced29db4a65aafc06c6883617902cdf8b066c",
+   "config": {
+    "kind": "text",
+    "context": 32768,
+    "options": "--parallel 1 --cache-ram 0 --no-ui --no-slots --offline --no-warmup --cors-origins localhost --no-cors-credentials --log-colors off --log-verbosity 3"
+   },
+   "probe": "text-2",
+   "ok": true,
+   "name": "Qwen3-0.6B-Q8_0 (GGUF)",
+   "date": "2026-12-23",
+   "mac": "Apple M4 Max, 48 GB, macOS 27.3",
+   "load_s": 0.5,
+   "tokens_per_s": 263.0,
+   "peak_gb": 4.7
+  },
+  {
+   "revision": "sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
+   "runtime": "llama",
+   "version": "llama.cpp 1.2.0 (b13368), llama-b13368-bin-macos-arm64.tar.gz, SHA-256 615d610946ca893197d29d6fe4fced29db4a65aafc06c6883617902cdf8b066c",
+   "config": {
+    "kind": "text",
+    "context": 32768,
+    "options": "--parallel 1 --cache-ram 0 --no-ui --no-slots --offline --no-warmup --cors-origins localhost --no-cors-credentials --log-colors off --log-verbosity 3"
+   },
+   "probe": "structured-1",
+   "ok": true,
+   "name": "Qwen3-0.6B-Q8_0 (GGUF)",
+   "date": "2026-12-23",
+   "mac": "Apple M4 Max, 48 GB, macOS 27.3",
+   "load_s": 0.5,
+   "tokens_per_s": 336.8,
+   "peak_gb": 4.7
+  },
+  {
+   "revision": "sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
+   "runtime": "llama",
+   "version": "llama.cpp 1.2.0 (b13368), llama-b13368-bin-macos-arm64.tar.gz, SHA-256 615d610946ca893197d29d6fe4fced29db4a65aafc06c6883617902cdf8b066c",
+   "config": {
+    "kind": "text",
+    "context": 32768,
+    "options": "--parallel 1 --cache-ram 0 --no-ui --no-slots --offline --no-warmup --cors-origins localhost --no-cors-credentials --log-colors off --log-verbosity 3"
+   },
+   "probe": "tools-1",
+   "ok": true,
+   "name": "Qwen3-0.6B-Q8_0 (GGUF)",
+   "date": "2026-12-23",
+   "mac": "Apple M4 Max, 48 GB, macOS 27.3",
+   "load_s": 0.5,
+   "peak_gb": 4.7
+  }
+ ],
+ "coding": [{"runtime": "omlx", "name": "Qwen4-35B-A3B-Uncensored-MLX-oQ4e-MTP", "test": "tests/agent.html (stage.command agent): find the mistake in a made-up project, correct it, run its tests"}],
+ "untested": [
+  "GGUF models with a picture part: tested only with a stand-in and with a picture part of random numbers, never with a real one.",
+  "MLX picture models in the built-in engine: with this version only a tiny model of random numbers was run, which shows that a picture reaches the model, not that it is understood. The last record of a run with a real one is from 0.10.0 (2026-12-14).",
+  "MLX text models: with this version none that can be downloaded was run. The weights of Qwen3-0.6B-Q8_0 (GGUF), packed for MLX by tests/qualify_mlx.py, passed all its lines on 2026-12-23."
+ ]
+}

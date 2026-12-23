@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory() as d:
     assert M['compatibility'](dict(base, model_type=None), SUP, None)[0] == 'unknown'
     # Memory estimate counts every weight (also for mixture-of-experts) plus the attention cache
     cfg = dict(num_hidden_layers=36, num_key_value_heads=8, head_dim=128)
-    assert M['estimate'](dict(size=10 * 2**30), cfg, 8192) > 10 and M['estimate'](dict(size=10 * 2**30), None) == 25   # a config that says nothing counts as a large model
+    assert M['estimate'](dict(size=10 * 2**30), cfg, 8192) > 10 and M['estimate'](dict(size=10 * 2**30), None) == 25 and M['estimate'](dict(size=40 * 2**30), None) > 40   # a config that says nothing counts as a large model
 
     # Only huggingface.co over HTTPS; names are validated
     for bad in ('http://huggingface.co/api/models', 'https://evil.example/x', 'https://huggingface.co.evil.example/x'):

@@ -105,7 +105,7 @@ def fill(runtime, target, root=ROOT):
     root, target = pathlib.Path(root), pathlib.Path(target); index, rust = load(root); here = packages(runtime)
     if target.exists(): shutil.rmtree(target)
     shutil.copytree(root / 'licences/texts', target / 'texts', ignore=shutil.ignore_patterns('.DS_Store'))
-    for n in ('LICENSE', 'THIRD_PARTY_NOTICES.md'): shutil.copyfile(root / n, target / n)
+    for n in ('LICENSE', 'docs/ARTWORK-LICENSE.md', 'THIRD_PARTY_NOTICES.md'): shutil.copyfile(root / n, target / pathlib.Path(n).name)     # beside MIT at the top GitHub would no longer name MIT
     for e in index['page'].values():
         for t in e['texts']:
             if t.startswith('vendor:'): (target / 'page').mkdir(exist_ok=True); shutil.copyfile(root / 'vendor' / t[7:], target / 'page' / t[7:])
@@ -119,7 +119,7 @@ def fill(runtime, target, root=ROOT):
 
     def where(texts, name=''):
         return ', '.join('page/' + t[7:] if t.startswith('vendor:') else folder.get(name, '') + '/' if t == 'own' else folder[t[4:]] + '/' if t.startswith('own:') else 'texts/' + t for t in texts)
-    lines = ['Licences in DENBOX AI', '', "DENBOX AI's own code: MIT (LICENSE). Everything below keeps its own licence. Each line: name, version, licence, and the file with the text.",
+    lines = ['Licences in DENBOX AI', '', "DENBOX AI's own code: MIT (LICENSE). The artwork of the character: Copyright (c) 2026 Lochan Pokharel, all rights reserved (ARTWORK-LICENSE.md). Everything below keeps its own licence. Each line: name, version, licence, and the file with the text.",
              'What each part is for, and where the source of some parts can be found: THIRD_PARTY_NOTICES.md.', '', '== The page', '']
     row = lambda e, tx, name='': '%s %s | %s | %s' % (e['name'], e['version'], e['licence'], where(tx, name)) + (' | source: ' + e['source'] if e.get('source') else '')
     lines += [row(e, e['texts']) for e in index['page'].values()] + ['', '== Python and what comes with it', '']

@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as tmp:
         if text: write(at / ('%s-%s.dist-info/licenses/LICENSE' % (name, version)), text)
     package(sp, 'Alpha_One', '1.0', 'alpha text'); package(sp, 'beta', '2.0'); write(sp / 'beta/core.so', b'\xcf\xfa\xed\xfe code'); write(app / 'lib/python3.12/LICENSE.txt', 'python text'); write(app / 'bin/python3.12', b'\xcf\xfa\xed\xfe python')
     for n in ('beta', 'zlib', 'crate', 'python'): write(base / ('licences/texts/%s.txt' % n), n + ' text')
-    write(base / 'vendor/page.js', 'code'); write(base / 'vendor/page.license', 'page text'); write(base / 'vendor/page.npm', '{"name":"page","version":"3.0"}'); write(base / 'LICENSE', 'own text'); write(base / 'THIRD_PARTY_NOTICES.md', 'notices')
+    write(base / 'vendor/page.js', 'code'); write(base / 'vendor/page.license', 'page text'); write(base / 'vendor/page.npm', '{"name":"page","version":"3.0"}'); write(base / 'LICENSE', 'own text'); write(base / 'docs/ARTWORK-LICENSE.md', 'artwork text'); write(base / 'THIRD_PARTY_NOTICES.md', 'notices')
     write(base / 'licences/index.json', json.dumps(dict(
         packages={'alpha-one': dict(licence='MIT'), 'beta': dict(licence='MIT', texts=['beta.txt'], version='2.0', parts=['beta/zlib', 'rust/beta'])},
         parts={'python': dict(name='Python', version='3.12', licence='PSF-2.0', texts=['python.txt'], own='lib/python3.12/LICENSE.txt'), 'beta/zlib': dict(name='zlib', version='1.4', licence='Zlib', texts=['zlib.txt'], source='https://example.org/zlib')},
@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert problems(app, base) == [], problems(app, base)
 
     out = fill(app, tmp / 'out', base); text = (out / 'LICENCES.txt').read_text()
-    for f, t in (('LICENSE', 'own text'), ('THIRD_PARTY_NOTICES.md', 'notices'), ('packages/alpha-one-1.0/LICENSE', 'alpha text'), ('page/page.license', 'page text'), ('texts/zlib.txt', 'zlib text'), ('packages/python/LICENSE.txt', 'python text')): assert (out / f).read_text() == t, f
+    for f, t in (('LICENSE', 'own text'), ('ARTWORK-LICENSE.md', 'artwork text'), ('THIRD_PARTY_NOTICES.md', 'notices'), ('packages/alpha-one-1.0/LICENSE', 'alpha text'), ('page/page.license', 'page text'), ('texts/zlib.txt', 'zlib text'), ('packages/python/LICENSE.txt', 'python text')): assert (out / f).read_text() == t, f
     for line in ('Alpha_One 1.0 | MIT | packages/alpha-one-1.0/', 'beta 2.0 | MIT | texts/beta.txt', '    zlib 1.4 | Zlib | texts/zlib.txt | source: https://example.org/zlib', 'crate 0.1.0 | MIT | in beta | texts/crate.txt', 'Page 3.0 | ISC | page/page.license', 'beta: made up', 'Python 3.12 | PSF-2.0'): assert line in text, line
     write(tmp / 'out/old.txt', 'x'); fill(app, tmp / 'out', base); assert not (tmp / 'out/old.txt').exists(), 'the folder keeps old files'
 
@@ -79,6 +79,6 @@ with tempfile.TemporaryDirectory() as tmp:
 index, rust = L['load'](); assert all(t['from'].startswith(('https://', 'the notice inside')) for t in index['texts'].values()) and all(e['texts'] for e in rust['crates'].values())
 mail = re.compile(runpy.run_path(str(ROOT / 'package/scan_release.py'))['TEXT_RULES']['e-mail address'])   # the release scan lets listed texts hold an address: these texts, and no others
 named = sorted(n + ' ' + e['sha256'] for n, e in index['texts'].items() if mail.search((ROOT / 'licences/texts' / n).read_bytes()))
-assert (len(named), sha('\n'.join(named))) == (43, '11cfa4a77f609d9f2cd31ebb47f7d338095416775ea85572837527885360b6e8'), 'other texts hold an address than those looked at. Look at every new address; if it is the public one of an author, change the two values here'
+assert (len(named), sha('\n'.join(named))) == (43, 'f94c70097a8256490cfc228af4d6a2a9033bbe13dc8caa3e3e64f98d4d15a774'), 'other texts hold an address than those looked at. Look at every new address; if it is the public one of an author, change the two values here'
 built = (ROOT / 'package/build.command').read_text(); assert 'package/licences.py fill "$A/Contents/Resources/runtime"' in built, 'the build does not run the check'
 print('PASS licences: %d ways to miss one stop the build, and the %d texts of the real list are there and unchanged' % (len(cases), len(index['texts'])))

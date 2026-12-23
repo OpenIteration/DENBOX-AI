@@ -1,0 +1,36 @@
+<script>
+(async()=>{
+ const log=[],wait=ms=>new Promise(r=>setTimeout(r,ms)),part=REQUEST_HERE
+ const until=async(f,what,ms=20000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what);await wait(40)}}
+ const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,900)])
+ const press=(root,t)=>{let b=[...root.querySelectorAll('button')].find(b=>b.title===t||b.textContent.trim()===t);if(!b)throw Error('no button '+t+' in '+root.textContent.slice(0,300));b.click()}
+ const snap=async f=>{await wait(300);post('snapshot',{file:'record-'+f});await wait(900)},card=()=>document.querySelector('#agentlog .approval'),last=()=>[...document.querySelectorAll('#agentlog .agentrun')].at(-1)
+ const start=async t=>{agentUI.mode='Agent';agentBar();$('agenttask').value=t;let n=agentUI.runs.length,on=()=>agentUI.live||agentUI.runs.length>n;$('agentgo').click();await until(()=>on()||modal.open,'start '+t);if(modal.open){press(modal,'Trust this folder');await until(on,'start after trust')}}
+ const go=async(t,n)=>{await start(t);let done=0;while(agentUI.live){let w=agentUI.live.waiting;if(w&&w.ask!==done&&card()){done=w.ask;press(card(),w.yes||'Run once')}await wait(40)}await until(()=>agentUI.runs.length===n,'listed '+n);await wait(150);return last()}
+ const one=(run,name,says)=>{let b=run.querySelectorAll('.recorded'),r=b[0];check(name+': one record, outside the words of the model',b.length===1&&!r.closest('.assistant')&&r.previousElementSibling===run.querySelector('.assistant'),b.length+run.innerHTML.slice(0,500))
+  check(name+': it says what was recorded',says.every(t=>r.querySelector('p').textContent.includes(t)),r.querySelector('p').textContent);check(name+': a screen reader hears whose words they are',r.getAttribute('role')==='group'&&r.getAttribute('aria-label')==='Recorded by DENBOX AI, not written by the AI model'&&r.querySelector('b').textContent.startsWith('Recorded by DENBOX AI'));return r}
+ try{
+  await until(()=>all.length,'load',30000);setPref('motion','Reduced');setPref('theme','Light')
+  if(part==='first'){
+   press(side,'Code');await wait(400);press(editorBox,'Open folder');await until(()=>dev.folder,'folder');await agentMode(true);await wait(400)
+   let d=$('agentdoubt');check('before the start one sentence says what this model has not done',!d.hidden&&d.offsetHeight>0&&/^This model has not completed a coding task in the tests of DENBOX AI, [^.]*\.$/.test(d.textContent),d.outerHTML);check('it is read with the Start button, which is not blocked',!$('agentgo').disabled&&$('agentgo').getAttribute('aria-describedby')==='agentdoubt')
+   agentUI.mode='Computer';agentBar();check('it is about tasks in a project only',!d.textContent.includes('coding task'));agentUI.mode='Agent';agentBar();await snap('before')
+   let run=await go('LIE about it',1),r=one(run,'a claim without a step',['No file was changed','No command was run, so no test was seen']),a=run.querySelector('.assistant')
+   check('the copied words stay in the report of the model',a.textContent.includes('3 files changed')&&!a.querySelector('section,.recorded')&&!r.textContent.includes('3 files'),a.innerHTML);check('the report is named as the model’s, for the eye and for a screen reader',run.querySelector('.reportby').textContent==='The AI model wrote:'&&a.getAttribute('role')==='group'&&a.getAttribute('aria-label')==='Report written by the AI model')
+   let s=getComputedStyle(r),t=getComputedStyle(a);check('it looks different: a frame the report cannot have',parseFloat(s.borderLeftWidth)>=3&&s.borderLeftStyle==='solid'&&parseFloat(t.borderLeftWidth)===0&&[...a.querySelectorAll('div,blockquote,p')].every(x=>parseFloat(getComputedStyle(x).borderLeftWidth)<3||x.closest('.code,pre')),a.innerHTML)
+   check('the model cannot give its text a style of the app; code keeps its colours',![...a.querySelectorAll('[class]')].some(x=>/recorded|agent|card/.test(x.className))&&!!a.querySelector('pre code .hljs-number, pre code.hljs'),a.innerHTML);a.scrollIntoView({block:'end'});await snap('claim')
+   let text=recordFirst(agentUI.runs.at(-1).answer,agentUI.runs.at(-1).noted);check('copied, the record comes first and the report after it',text.indexOf('No file was changed')<text.indexOf('The AI model wrote:')&&text.indexOf('The AI model wrote:')<text.indexOf('3 files changed'),text)
+   run=await go('WORK on it',2);r=one(run,'a task with a failed check',['1 file changed','Last command: exit code 3','A test command was seen: exit code 3','1 step failed']);check('commands and names stand apart, in the part that opens',!r.querySelector('p').textContent.includes('check.py')&&[...r.querySelectorAll('details code')].some(c=>c.textContent==='/usr/bin/python3 check.py')&&[...r.querySelectorAll('details code')].some(c=>c.textContent==='a.py'),r.innerHTML)
+   let q=r.querySelector('summary');q.focus();check('it opens with the keyboard',document.activeElement===q);q.click();check('and shows them',r.querySelector('details').open);r.scrollIntoView({block:'end'});await snap('light')
+   setPref('theme','Dark');await wait(300);r=last().querySelector('.recorded');r.querySelector('details').open=true;r.scrollIntoView({block:'end'});await snap('dark');setPref('theme','Light')
+   press(last(),'Undo these changes');await wait(150);press(modal,'Undo changes');await until(()=>agentUI.runs.at(-1).saved.every(s=>s[2]),'undo');check('undoing it later is said',last().querySelector('.recorded').textContent.includes('undone since'),last().querySelector('.recorded').textContent)
+   let stop=(async()=>{await until(()=>agentUI.live?.steps.length===2&&agentUI.live.steps[1].state==='failed','steps',30000);$('agentgo').click()})();run=await go('HANG there',3);await stop;one(run,'a stopped task',['Stopped before the end','1 file changed','Last command: exit code 3'])
+   press(last(),'Undo these changes');await wait(150);press(modal,'Undo changes');await until(()=>agentUI.runs.at(-1).saved.every(s=>s[2]),'undo 2')
+   go('KILL the app',4).catch(()=>{});await until(()=>agentUI.live?.steps.length===2&&agentUI.live.steps[1].state==='failed','steps before the end',30000);post('error',{text:'INFO LOG '+JSON.stringify(log)});await wait(200);post('error',{text:'INFO KILL'});return
+  }
+  press(side,'Code');await until(()=>dev.folder,'folder again');await agentMode(true);await until(()=>agentUI.runs.length===4,'runs again');await wait(200)
+  let r=one(last(),'after the app was killed',['Stopped before the end','1 file changed','Last command: exit code 3','A test command was seen: exit code 3']);check('the steps are there too',agentUI.runs.at(-1).steps.length===2);check('every task still has its record',document.querySelectorAll('#agentlog .recorded').length===4);r.scrollIntoView({block:'end'});await snap('killed')
+ }catch(e){check('RUN',false,e.message+' '+(e.stack||'').slice(0,300))}
+ post('test',{result:JSON.stringify(log)})
+})()
+</script>

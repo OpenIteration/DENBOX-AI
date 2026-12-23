@@ -1,0 +1,121 @@
+<script>
+// The real window from wide to very small, and with everything at twice the size: enough of the chat list visible, nothing cut
+// off, every control reachable with real Tab presses, the unsent text kept, long text inside its frame. Made-up chats only.
+(async()=>{
+ const log=[],wait=ms=>new Promise(r=>setTimeout(r,ms)),check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,700)])
+ const until=async(f,what,ms=9000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what);await wait(50)}await wait(80)}
+ const CODE={'\t':48,'\r':36,'\x1b':53,down:125,up:126,left:123,right:124,'+':24,'-':27,'0':29},CHAR={down:'\uf701',up:'\uf700',left:'\uf702',right:'\uf703'},CMD=1<<20,SHIFT=1<<17
+ const keys=async(k,n=1,flags=0)=>{for(let i=0;i<n;i++){post('harness',{keys:[[CHAR[k]??k,CODE[k]??0,flags]]});await wait(55)}}
+ const size=async(w,h)=>{post('layoutsize',{w,h});await wait(450)}
+ const seen=e=>e.getClientRects().length&&e.checkVisibility()&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('[inert]')
+ const label=e=>!e||e===document.body?'(nothing)':e.tagName.toLowerCase()+':'+(e.getAttribute('aria-label')||e.title||e.placeholder||e.textContent.trim().slice(0,26)||e.id)
+ const controls=root=>[...root.querySelectorAll('button,a[href],input:not([type=hidden]),select,textarea,[tabindex]:not([tabindex="-1"])')].filter(e=>seen(e)&&!e.disabled&&e.tabIndex>=0)
+ // a control counts as shown when, with the keyboard on it, its middle is in the window, its sides are not outside, and nothing lies over it
+ const shown=e=>{let r=e.getBoundingClientRect(),x=(r.left+r.right)/2,y=Math.min(r.bottom,innerHeight)/2+Math.max(r.top,0)/2,top=document.elementFromPoint(x,y);return r.width>0&&r.left>=-1&&r.right<=innerWidth+1&&(r.height>innerHeight||r.top>=-3&&r.bottom<=innerHeight+3)&&!!top&&(e===top||e.contains(top)||top.contains(e)||top.closest('label')?.contains(e))}
+ async function round(view,root){
+  let want=controls(root),got=new Set(root.contains(document.activeElement)?[document.activeElement]:[]),cut=new Set();if(!want.length)return check(view+': has controls',false)
+  for(let i=0;i<Math.min(want.length+14,150);i++){await keys('\t');let a=document.activeElement;got.add(a);if(a!==document.body&&root.contains(a)&&!shown(a))cut.add(label(a)+' '+JSON.stringify(a.getBoundingClientRect().toJSON(),['left','top','right','bottom']))}
+  let missed=want.filter(e=>!got.has(e)&&e.isConnected)
+  check(view+': Tab reaches every control ('+want.length+')',!missed.length,missed.map(label).join(' · ')+' || visited: '+[...got].map(label).join(' > '));check(view+': none is cut off or covered when the keyboard is on it',!cut.size,[...cut].join(' · '))
+ }
+ const rowsSeen=()=>{let b=rooms.getBoundingClientRect(),low=Math.min(b.bottom,innerHeight);return[...rooms.querySelectorAll('.room')].filter(r=>{let c=r.getBoundingClientRect();return c.height&&c.top>=Math.max(0,b.top)-1&&c.bottom<=low+1}).length}
+ const inside=()=>{let w=chat.getBoundingClientRect().right+1;return[...thread.querySelectorAll('.bubble,.assistant>*,.files,.tools')].filter(e=>e.getBoundingClientRect().right>w).map(label)}
+ const open=async id=>{if(current!==id){post('select',{id});await until(()=>current===id,'chat '+id)}await wait(250)}
+ const LOOKS=['DENBOX Light','DENBOX Dark','Lighthouse Light','Lighthouse Dark','Light','Dark','Black','Deep Forest','Dusk','High Contrast']
+ // The pages of the first start, the routes, Help, the GGUF variants and removing data, each in the states it can be in. open returns where to look.
+ const press=async t=>{let b=[...modal.querySelectorAll('button')].find(b=>b.textContent.trim().includes(t));if(!b)throw Error('no button '+t);b.click();await wait(250)}
+ const line=(state,more={})=>{hubState.first={key:'made@up',repo:'made-up/A-model-with-a-rather-long-name-4bit',state,size:4e9,done:12e8,total:4e9,...more};delete hubProgress['made@up'];firstLook='';setupBar();return $('setupBar')}
+ const NEW=[
+  ['first start',async()=>{getStarted();await until(()=>modal.querySelector('#firstcard button'),'first start');return modal}],
+  ['first start, own model',async()=>{getStarted();await until(()=>modal.querySelector('#firstcard button'),'first start');modal.querySelector('[data-purpose=own]').click();await wait(200);return modal}],
+  ['line: download',async()=>line('DOWNLOADING')],
+  ['line: failed test',async()=>line('FAILED',{installed:true,message:'There was not enough memory for it'})],
+  ['Help',async()=>{helpOpen();await until(()=>helpSeen&&pane.querySelector('.helpstate')&&![...pane.querySelectorAll('button')].find(b=>b.textContent==='Look again').disabled,'what Help sees');pane.querySelector('details').open=true;return modal}],
+  ['Help, needs attention',async()=>{helpOpen();await until(()=>helpSeen&&pane.querySelector('.helpstate')&&![...pane.querySelectorAll('button')].find(b=>b.textContent==='Look again').disabled,'what Help sees');let box=pane.querySelector('details').parentElement;helpRows(box,[{key:'x',name:'Free storage on this Mac',state:'problem',text:'Only 3 GB are free. A model needs more than that, and macOS becomes slow.',article:HELP.articles[0].id}]);icons();return modal}],
+  ['Help, one article',async()=>{helpOpen('no-model');await wait(200);return modal}],
+  ['models for projects',async()=>{settings('Model');await until(()=>$('routes')&&pane.querySelector('.routes select'),'the choices');$('routes').scrollIntoView({block:'start'});return pane.querySelector('.routes').parentElement}],
+  ['GGUF variants',async()=>{showModel('made-up/Tiny-GGUF');await until(()=>modal.querySelector('.variant'),'variants');return modal}],
+  ['measure two models',async()=>{await benchOpen();await until(()=>modal.dataset.bench&&modal.querySelectorAll('select').length===2,'the choice of two models');return modal}],
+  ['two models measured',async()=>{modalStart('Measure two models');modal.classList.add('wide','sidebyside');let names=['made-up/First-model-with-a-long-name-Q8_0','Second-Q4_K_M'],line=(...c)=>c;benchShow(el(modal,'section','','bench'),{names,at:'2026-12-23T04:05:06Z',ok:true,verdict:'6 undisturbed runs of each model. Speed says nothing about how good the answers are.',
+   table:[line('First word after','0.21 s (0.20 to 0.25)','0.19 s (0.18 to 0.22)'),line('Tokens per second','181.3 (170.2 to 188.8)','92.4 (90.1 to 95.0)')],lines:['Both were asked the same. '+'Rindfleischetikettierung'.repeat(4)],runs:[{name:names[0],kind:'first',numbers:'181 tokens per second',marks:'This Mac was hot'}],texts:['An answer. '.repeat(20),'Another. '+'Wort'.repeat(60)]},0);for(let d of modal.querySelectorAll('details'))d.open=true;command('x','Close',()=>{});icons();return modal}],
+  ['question before the cloud',async()=>{cloudQuestion({cloudAsk:{mark:'m',model:'made-up/Large',provider:'Hugging Face',program:'',parts:[{title:'Your message',text:'A made-up question '+'Rindfleischetikettierung'.repeat(6)},{title:'Earlier messages',text:'More text'}],left:['Your notes are not sent.'],secrets:[{id:'s',kind:'password',where:'your message',hint:'ab…yz'}]}});return modal}],
+  ['removing data',async()=>{receive({removeInfo:[{group:'chats',label:'Chats, files made in them, legal cases and notes',items:['a'],bytes:12e6},{group:'models',label:'AI models downloaded by DENBOX AI',items:['b'],bytes:5e9},{group:'logs',label:'Diagnostic records',items:[],bytes:0}]});let c=modal.querySelector('input');c.checked=true;c.onchange();return modal}]]
+ const away=async()=>{if(modal.open)modal.close();delete hubState.first;firstKey=null;firstReady=null;setupBar();await wait(120)}
+ const sticks=root=>{let edge=Math.min(innerWidth,root.getBoundingClientRect().right)+1;return[...root.querySelectorAll('button,input,select,p,h2,h3,b,small,span,li')].filter(e=>seen(e)&&!e.closest('pre,.sr')&&e.getBoundingClientRect().right>edge).map(label)}
+ async function pages(size){for(const [name,show] of NEW){let root=await show();await wait(150);let out=sticks(name.startsWith('Help')?pane:root);if(root!==modal){let c=controls(root)[0];c.focus();check(size+', '+name+': its first control is whole',shown(c),label(c))}check(size+', '+name+': nothing runs out at the side',!out.length,out.slice(0,8).join(' · '));post('snapshot',{file:'shot-'+size.replace(/\W+/g,'')+'-'+name.replace(/\W+/g,'-')});await wait(400);if(root===modal&&name!=='Help')check(size+', '+name+': no Denbo here',!modal.querySelector('.charface'));await round(size+', '+name,root);await away()}
+  await open(200);fill('Words, so that the button to clear them is there too');await wait(200);let line=[...composerBox.querySelectorAll('.bar button')].filter(seen).map(b=>{let r=b.getBoundingClientRect();return Math.round((r.top+r.bottom)/2)});check(size+': the buttons below the message box, with Send, stand in one line',line.length>8&&Math.max(...line)-Math.min(...line)<8,line.join(' ')+' | '+innerWidth);post('snapshot',{file:'shot-'+size.replace(/\W+/g,'')+'-bar'});await wait(400);fill('')}
+ const solid=c=>{let g=document.createElement('canvas').getContext('2d');g.fillStyle=c;g.fillRect(0,0,1,1);return g.getImageData(0,0,1,1).data[3]===255}
+ try{
+  await until(()=>all.length>8,'chats');setPref('motion','Reduced');post('harness',{activate:1});await wait(600)
+  // the unsent text through everything below
+  await open(202);fill('An unsent sentence that must stay.');const kept=()=>q.value==='An unsent sentence that must stay.'
+  for(const [w,h,least] of [[1280,820,4],[1230,790,4],[1024,700,4],[760,560,4],[760,512,4]]){await size(w,h);if(!right.hidden)workspace(false);await wait(150);check(w+' × '+h+': at least '+least+' chats in the list',rowsSeen()>=least,rowsSeen())}
+  check('the unsent text is still there after resizing',kept(),q.value)
+  await open(200);check('another chat has its own message box',!q.value,q.value);await open(202);check('the unsent text is there after coming back',kept(),q.value)
+  // the panel on the right: keyboard width, and the whole width in a narrow window without losing the text
+  await size(1280,820);await open(200);if(right.hidden)workspace(true);await wait(300);let was=right.getBoundingClientRect().width;handle.focus();await keys('left',3);await wait(200)
+  let now=right.getBoundingClientRect().width;check('the arrow keys change the width of the file panel',now>was+40&&+handle.getAttribute('aria-valuenow')===Math.round(now),was+' > '+now);await keys('right',3);workspace(false)
+  await size(760,512);await open(200);await wait(300);check('long words, tables and code stay inside the chat',!inside().length,inside().join(' · '))
+  let wide=[...thread.querySelectorAll('.assistant [tabindex]')];check('a wide table and a long line of code can be reached and are named',wide.length>=2&&wide.every(e=>e.getAttribute('aria-label')),wide.length)
+  if(!right.hidden)workspace(false);q.focus();await round('760 × 512',document.body)
+  await open(202);await wait(200)
+  // twice the size, chosen with the keyboard
+  q.focus();for(let i=0;i<5;i++)await keys('+',1,CMD);await wait(600);check('Command + reaches 200 %, and the page is laid out for the room that is left',prefs.zoom==='200 %'&&innerWidth===380,prefs.zoom+' '+innerWidth)
+  check('200 %: the unsent text is still there',kept(),q.value);check('200 %: the list is folded away, its button is not',side.hidden&&!reveal.hidden)
+  await until(()=>notice.hidden,'the short notice about the size');post('snapshot',{file:'shot-200-chat'});await wait(500)
+  q.focus();await round('200 %, chat',document.body)
+  await keys('b',1,CMD);await wait(300);check('200 %: Command B opens the list with the keyboard in it',!side.hidden&&side.contains(document.activeElement),label(document.activeElement))
+  let glass=[];for(const th of LOOKS){setPref('theme',th);await wait(80);if(!solid(getComputedStyle(side).backgroundColor))glass.push(th+' '+getComputedStyle(side).backgroundColor)}setPref('theme','DENBOX Light');await wait(150);check('200 %: the chat does not show through the list in any look',!glass.length,glass.join(' · '))
+  post('snapshot',{file:'shot-200-list'});await wait(500);await round('200 %, list',side);await keys('\x1b');await wait(200);check('200 %: Escape closes the list and gives the keyboard back',side.hidden&&document.activeElement===reveal,label(document.activeElement))
+  reveal.click();await wait(200);rooms.querySelector('.room[data-id="200"] button').click();await until(()=>current===200,'chosen');await wait(300);check('200 %: choosing a chat closes the list; no file panel covers the chat by itself',side.hidden&&right.hidden,side.hidden+' '+right.hidden)
+  check('200 %: long text stays inside',!inside().length,inside().join(' · '))
+  loadFile('Harbor-501.md');await wait(500);check('200 %: the file panel has the keyboard and shows the text',right.contains(document.activeElement)&&preview.textContent.includes('24 seedlings'),label(document.activeElement));post('snapshot',{file:'shot-200-panel'});await wait(400);await round('200 %, file panel',right)
+  right.querySelector('[title=Close]').focus();await keys(' ');await wait(200);check('200 %: closing it puts the keyboard in the message box',right.hidden&&document.activeElement===q,label(document.activeElement))
+  options(current,{currentTarget:reveal,clientX:20,clientY:200,preventDefault(){},stopPropagation(){}});await wait(200);let m=document.getElementById('menu'),items=[...m.querySelectorAll('button')],hid=[];for(let b of items){if(!shown(document.activeElement))hid.push(label(document.activeElement));await keys('down')}
+  check('200 %: a long menu scrolls to every item',items.length>9&&!hid.length,hid.join(' · '));await keys('\x1b')
+  settings('General');await wait(400);await round('200 %, Preferences',modal);post('snapshot',{file:'shot-200-settings'});await wait(400);modal.close()
+  let wideOnes=[];for(const page of Object.keys(PAGES)){settings(page);await wait(page==='Model'?900:350);let edge=pane.getBoundingClientRect().right+2;for(let e of pane.querySelectorAll('button,input,select,textarea,p,h3,b,small,span'))if(seen(e)&&e.getBoundingClientRect().right>edge&&!e.closest('pre,table'))wideOnes.push(page+' '+label(e)+' '+Math.round(e.getBoundingClientRect().right-edge))}
+  check('200 %: no page of Preferences runs out of the window at the side',!wideOnes.length,wideOnes.slice(0,12).join(' · '));modal.close()
+  await open(200);await pages('200 %')
+  await codeMode(true);await wait(500);post('snapshot',{file:'shot-200-code'});await wait(400);await round('200 %, code workspace',document.body);await size(1520,1024);await wait(300);await size(760,512);await codeMode(false);await wait(300)
+  await open(202);q.focus();check('200 %: the unsent text survived it all',kept(),q.value)
+  await size(640,512);await wait(200);await round('320 × 256, chat',document.body)
+  // Commands
+  await size(760,512);q.focus();await keys('k',1,CMD);await wait(300);let f=modal.querySelector('input'),marked=()=>modal.querySelector('[aria-selected=true]')
+  check('Commands: the first entry is marked',marked()?.textContent.includes('New chat')&&f.getAttribute('aria-activedescendant')===marked().id,marked()?.textContent)
+  await keys('down',9);check('Commands: arrows move the mark, it stays in view, the keyboard stays in the box',marked()===modal.querySelectorAll('#cmds button')[9]&&shown(marked())&&document.activeElement===f,label(marked()))
+  await keys('up',10);check('Commands: up from the first goes to the last',marked()===[...modal.querySelectorAll('#cmds button')].at(-1)&&shown(marked()),label(marked()))
+  f.value='chat temporary';f.oninput();check('Commands: words in any order',marked()?.textContent.includes('New temporary chat')&&[...modal.querySelectorAll('#cmds button')].filter(seen).length===1,label(marked()))
+  f.value='zzzz';f.oninput();await keys('\r');check('Commands: no match says so and Return does nothing',modal.open&&modal.textContent.includes('No command matches.')&&!marked())
+  post('snapshot',{file:'shot-200-commands'});await wait(400);await keys('\x1b');await wait(200);check('Commands: Escape gives the keyboard back, the unsent text is there',!modal.open&&document.activeElement===q&&kept(),label(document.activeElement))
+  await keys('0',1,CMD);await wait(500);check('Command 0 goes back to the usual size',prefs.zoom==='100 %'&&innerWidth===760,prefs.zoom+' '+innerWidth)
+  await pages('760 × 512')
+  // the button that says which model answers, and its menu
+  await open(200);check('760 × 512: the model that answers is named at the message box',seen(modelChip)&&shown(modelChip)&&/Big-model/.test(modelChip.title),modelChip.title);modelChip.click();await until(()=>document.getElementById('menu')?.querySelector('button'),'its menu');check('its menu is inside the window',[...document.querySelectorAll('#menu button')].every(b=>{let r=b.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1}));await keys('\x1b');await wait(150)
+  // the start page follows his switch
+  await size(1024,700);await open(207);let him=()=>!!thread.querySelector('.empty .charface'),boat=()=>!!thread.querySelector('.empty>img')
+  check('start page: Denbo while he is switched on',him()&&!boat()&&thread.textContent.includes('What shall we make?')&&charOf(current)==='');setPref('mascot.on','Off');draw();await wait(200);check('start page: the app icon when he is off',!him()&&boat())
+  setPref('mascot.on','On');setPref('mascot.place','Hidden');draw();await wait(200);check('start page: the app icon when he is hidden',!him()&&boat());setPref('mascot.place','Left');draw()
+  // every text on the pages other work added, in every look
+  const lum=c=>{let v=c.map(x=>(x/=255)<=.03928?x/12.92:((x+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]},g=document.createElement('canvas').getContext('2d',{willReadFrequently:true});g.canvas.width=g.canvas.height=1
+  const paint=(stack)=>{g.clearRect(0,0,1,1);for(let c of stack){g.fillStyle=c;g.fillRect(0,0,1,1)}return[...g.getImageData(0,0,1,1).data].slice(0,3)}
+  const layers=e=>{let a=[];for(let p=e;p;p=p.parentElement){a.unshift(getComputedStyle(p).backgroundColor);if(p===modal)break}return a}
+  const poor=root=>{let bad=new Set(),n=0,w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);while(w.nextNode()){let e=w.currentNode.parentElement,t=w.currentNode.textContent.trim();if(!t||!seen(e)||e.closest(':disabled,option,.sr'))continue;n++;let b=layers(e),fg=paint([...b,getComputedStyle(e).color]),bg=paint(b),x=lum(fg),y=lum(bg),r=(Math.max(x,y)+.05)/(Math.min(x,y)+.05);if(r<4.5)bad.add(t.slice(0,34)+' '+r.toFixed(2))}return[n,[...bad]]}
+  const report={folder:'My-model',verdict:'blocked',facts:{},capabilities:{text:{status:'declared',why:'It has a text model.'}},findings:[{level:'blocker',text:'A file is missing',code:'missing',action:'Copy the folder again.'},{level:'warning',text:'It is large',code:'size',action:'Close other apps.'}]}
+  for(const th of LOOKS){
+   setPref('theme',th);await wait(120);let bad=[],n=0
+   for(const page of ['Model','Performance','General']){settings(page);await wait(page==='Model'?900:500);if(page==='Performance'){[...pane.querySelectorAll('button')].find(b=>b.textContent.trim()==='Let DENBOX adapt')?.click();await wait(500)}
+    if(page==='Model'&&!modal.querySelector('[data-server]'))bad.push('no card for connected programs');if(page==='Performance'&&!$('adaptabout'))bad.push('no part about adapting')
+    // the states a new page can be in: asking before another computer is used, connected with a model that cannot be used, the report about a model folder, a change DENBOX made
+    if(page==='Performance'){let l=pane.querySelector('.adapted'),r=el(l,'div','','shortcut');el(r,'span','Power saving, because this Mac is hot');el(r,'small','12:40');l.hidden=false}
+    if(page==='Model'){let c=modal.querySelector('[data-server]'),s=hubState.servers[0];c.querySelector('button').click();await wait(200);if(!c.querySelector('[role=alert]:not([hidden])'))bad.push('no question before connecting')
+     let d=el(pane,'section','','linkcard servercard');drawServer(d,{...s,address:'http://127.0.0.1:11434',local:true,token:true},hubState);drawDoctor(pane,report,()=>{});await wait(250);if(!d.querySelector('.check.warn'))bad.push('no list of its models')}
+    let r=poor(modal);n+=r[0];bad.push(...r[1].map(x=>page+': '+x));if(page==='Model')modal.querySelector('.servercard:last-of-type')?.scrollIntoView();if(/^DENBOX/.test(th)){post('snapshot',{file:'shot-'+th.slice(7).toLowerCase()+'-'+page.toLowerCase()});await wait(500)}}
+   modal.close();message('Backup restored. Your data from before is kept.','OK',()=>{});let nt=poor(notice);if(!nt[0]||nt[1].length)bad.push('notice: '+nt[1].join(' · '));notice.hidden=true
+   for(const [name,open] of NEW){let root=await open();await wait(120);let r=poor(root);n+=r[0];bad.push(...r[1].map(x=>name+': '+x));if(name==='first start'||name==='Help'){for(let e of root.querySelectorAll('[aria-pressed=true]')){let b=layers(e),x=lum(paint(b)),y=lum(paint(layers(e.parentElement)));if(getComputedStyle(e).borderTopWidth==='0px'&&(Math.max(x,y)+.05)/(Math.min(x,y)+.05)<1.1)bad.push(name+': the choice is not visible')}if(/^DENBOX/.test(th)){post('snapshot',{file:'shot-'+th.slice(7).toLowerCase()+'-'+name.replace(/\W+/g,'-')});await wait(400)}}await away()}
+   check(th+': every text on Models, Performance, General, the new pages and in a notice reaches 4.5 to 1 ('+n+')',n>60&&!bad.length,bad.join(' · '))
+  }
+ }catch(e){check('script',false,e.message+' | focus '+label(document.activeElement)+(e.stack||'').slice(0,200))}
+ post('test',{result:JSON.stringify(log)})
+})()
+</script>

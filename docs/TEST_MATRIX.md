@@ -44,6 +44,10 @@ Health tests updated (no runtime → FAIL; no model → WARN; damaged record →
 | Run | Result | Real or simulated |
 |---|---|---|
 | `tests/test_gate.py` | PASS | app, page, clock and model made up; rules real |
+| `tests/test_ownomlx.py` | PASS | oMLX and its model made up; the test, its process and `q4run` real |
+| `tests/test_takeover.py` | PASS | model, app, helper and the times of mouse and keyboard made up; rules, gate, task loop, record and the model's process real |
+| `tests/test_targets.py` | PASS | a made-up app and shop that rename, switch off, move, swap or cover a control between the yes and the press, and change for other reasons; helper and browser program real |
+| `tests/test_controls.py` | PASS | app and model made up, the shop a made-up site in the real browser program; the agent, its process, the gate and the check of each step real |
 | `.engineering/tests/trials.py 30` | 330 of 330 | real helper, made-up app, no model |
 | `.engineering/tests/webtrials.py 20` | 160 of 160 | real browser window, made-up shop, no model |
 | `.engineering/tests/gatewin.zsh` | PASS | real window and helper, scripted model, then no model; save panel replaced |
@@ -89,3 +93,140 @@ Health tests updated (no runtime → FAIL; no model → WARN; damaged record →
 | Independent review of the diff | 11 findings, all fixed, 10 with an automatic check | by a second model instance with no part in writing the code, read-only |
 
 The check that is missing is for a dialog that comes up between the question about a key and the key itself: the comparison is built in, but no test opens such a dialog.
+
+## 2026-12-23 · Help (M37)
+
+| Check | Result | Conditions |
+|---|---|---|
+| `tests/test_help.py` | passed | labels and claims compared with the source and the documents, search in JavaScriptCore, states made up |
+| `.engineering/tests/helpwin.zsh` | passed | real window, no model, network connections refused, faults made up; PerfLimiter, Ollama, the disk and the microphone themselves were not touched |
+
+Not checked: a packaged app, VoiceOver, and the real programs behind the made-up faults.
+
+## The first start (2026-12-23, M4 Max with 48 GB, macOS 27.3)
+
+| Run | Result | Real or simulated |
+|---|---|---|
+| `tests/test_firstrun.py` (in check.command) | PASS. Eight of its guards taken out one at a time in a copy: each was noticed | made-up models |
+| `./stage.command firstrun` | PASS after two failed runs: Regenerate had deleted the saved text of the next message (fixed), and the page did not fit the window | the real window; Hugging Face, the model, its failed load and the full disk are stand-ins |
+| `./stage.command newcomer` | PASS | no connection |
+| `python tests/onboarding_facts.py` | 2 presses from Get started to the first question, 4 before | the page alone, in a test browser |
+| First answer with a model file from this Mac, through “I have a model already” | about 6 s from choosing the file to ready, about 1 s from Send to the end of the answer; one run | real Qwen3 0.6B (GGUF) and llama.cpp; the window had no connection |
+| `keysall.zsh` | 129 checks passed, twice. One run before failed from the middle on, when the test window had lost the keyboard | synthetic profile |
+
+Not run: a first start with a real download, a Mac with 8 or 16 GB, a disk that is really full.
+
+After Help, GGUF variants, a model per project and task, interrupted voice and media, and the review of the parts that meet were added (same day, same Mac):
+
+| Run | Result | Real or simulated |
+|---|---|---|
+| `./check.command`, 16 suites of `.engineering/tests` | PASS | stand-ins |
+| 17 window tests, one after the other: firstrun, helpwin, routewin, variants, catalog, offline, welcome, settingsfind, a11y, toolswin, perflimiter, voicewin, gatewin, chatagent, sigterm, savewin, keysall | PASS; `gatewin` failed in its first run, when its made-up app ended in the middle of a task, and passed twice after that. The reason was not found | real windows, stand-ins for models |
+
+A question that ends the later model tests (`tests/test_together.py`) was tried with made-up test processes only, not with a real model.
+
+Data of 0.16.0 in this version, and back (card M54, same day, same Mac). The data was written by the code of 0.16.0 (chats, versions, branches, projects, assistants, prompts, files, archived, deleted and temporary chats, a plugin, a connection); the words in it are made up:
+
+| Run | Result | Real or simulated |
+|---|---|---|
+| `tests/test_upgrade.py` (in check.command) | PASS. Before the corrections nine of its checks failed. The part that goes back to 0.16.0 runs only where the version history is present | the real history code of both versions |
+| the first start ended by force before each of its 190 database statements, with documents and a legal case, then started again | nothing lost; before the correction, skills of a plugin were no longer allowed after 10 of them | not a power cut |
+| `.engineering/tests/upgradewin.zsh`: the window, with real key and mouse events, after its start was ended by force at 8 moments | PASS | the model and its answers are stand-ins |
+| 0.16.0 in its own window with data this version had used | opens; every chat shows its messages | the Keychain was replaced by a stand-in |
+
+Repairs (card M39, same day, same Mac). The data was made up:
+
+| Run | Result | Real or simulated |
+|---|---|---|
+| `tests/test_repairs.py` (in check.command): preview and Cancel compared file by file, undo, twice in a row, old previews, two at the same time | PASS | real files in a throwaway folder; the model processes are stand-ins |
+| in the same test: a call that changes the disk refused 95 times, once or from there on as on a full disk; the process ended by force at 70 points | each time the state from before, or the finished repair | the full disk is a refused call, not a full disk; not a power cut |
+| `.engineering/tests/repairwin.zsh`: the window, with real key presses only, also after the app was ended by force in the middle of a repair | PASS | the worker, and what macOS says about the microphone and Accessibility, are stand-ins |
+
+Not tried: "Check now" for the microphone with the real helper and the real answer of macOS.
+
+The new look, Denbo, small windows and the memory control merged with all of the above (same day, same Mac):
+
+| Run | Result | Real or simulated |
+|---|---|---|
+| `./check.command` | PASS in one go, twice | stand-ins |
+| `.engineering/tests/regression.py` | PASS except the two suites with a damaged history file. They failed in 72cf988 too: their made-up model had another key than the one on the page, so the app stopped and asked. With the same key both pass | stand-ins |
+| `.engineering/tests/layoutwin.zsh`, now with the first start, Help, models for projects, GGUF variants, the question before the cloud and removing data | PASS at 760 x 540, at 200 % and in 10 looks. Before the corrections two texts ran out at the side, and "In use" was too weak in 7 looks | the real window, made-up models |
+| budgetwin, charwin, keyswin, a11y, settingsfind, welcome, helpwin, routewin, variants, upgradewin, `./stage.command firstrun` | PASS | stand-ins for models |
+
+2026-12-23, measuring two models merged with the first start, a model per project and the review (card M27):
+
+| What | Result | How real |
+|---|---|---|
+| `./check.command` | PASS on the second run. The first stopped at `test_firstrun.py`, whose stand-ins did not know the names of the measurement yet | stand-ins |
+| 7 window tests, one after the other: bench, variants, catalog, routewin, sigterm, servers, firstrun | PASS | real windows, stand-ins for models |
+
+2026-12-23, ended by force, a killed or hanging engine and a full disk, between the parts tested before (card M56, same Mac):
+
+| What | Result | How real |
+|---|---|---|
+| `tests/test_guard.py` (in check.command) | PASS; without the guard four of its checks failed | real processes, one of them stopped so that it ignores the request to end |
+| `.engineering/tests/stream/test_faults.py` (in check.command) | PASS; every gap failed first | engines ended with the signal macOS uses, memory never really short; a full disk image of 6 MB |
+| `.engineering/tests/killwin.zsh`: the window ended by force in an answer, a dropped file, Knowledge, a backup, a removal, a model test, a comparison and a step of the agent, and opened again each time | PASS; without the guard, programs went on after six of the eight | the real window and a real SIGKILL, stand-ins for engines |
+| `.engineering/tests/faultswin.zsh`, all four faults | PASS after two corrections. The stand-in model had another key than the model on show, so the app rightly sent nothing; and the notice about a damaged history really did go away when another notice came | the real window |
+
+Not run: a real shortage of memory, a full start disk, a power cut.
+
+The same parts after the merge with 0.16.1, the repairs and the checks for tasks in apps (same day, same Mac): `./check.command` and the window tests killwin (now also with "Test it now" for a made-up oMLX), faultswin, perflimiter, repairwin, recordwin, healthwin, olderwin, gatewin, chatagent, routewin, savewin, sigterm, bench, voicewin, upgradewin and firstrun: PASS. Four of them needed a corrected stand-in first: routewin and firstrun still had the rules of before for coding tasks, killwin had no model that passed the tool test, and upgradewin could stumble over the keychain made for tests, half made when the start was cut off.
+
+2026-12-23, MLX in the built-in engine (card M36). What each line proves is in docs/MODEL_COMPATIBILITY.md:
+
+| What | Result | How real |
+|---|---|---|
+| `tests/qualify_mlx.py`, on the processor and with `--gpu` | 20 of 20 lines. Before the corrections 6 failed: two only because of the check itself, four because of the app (thinking, limit with a picture, narrow picture, one token counted too many) | real libraries, tiny models of random numbers |
+| `tests/qualify_mlx.py --text Qwen3-0.6B-Q8_0.gguf --rounds 20` | 7 of 7 lines; text 20, long conversation 20, data 20 and tools 19 of 20 | real libraries, real small model packed for MLX from a GGUF file |
+| `tests/qualify_mlx.py --pictures …` | not run: no picture model on this Mac, and none was to be downloaded | open |
+
+2026-12-23, review of what is said about MLX and GGUF (card P20):
+
+| What | Result | How real |
+|---|---|---|
+| `tests/test_lying.py` | PASS. Before the corrections it failed at 8 places, one after the other | made-up files; real MLX for the number formats, real llama.cpp for 20 files |
+| 600 GGUF files damaged at random in the header | engine refuses 526; the check refuses 450 of them and none that runs | made-up tiny model, real llama.cpp |
+| 60 MLX folders that say something untrue, through import and test | two broke the check off before the correction, none after it; no file is changed. One with an endless chat template was ended by the review after 60 s (the app waits 15 minutes). That none passed the test proves nothing: these models of random numbers cannot pass it, lying or not | made-up tiny models, real MLX on the processor |
+| `tests/qualify_mlx.py --text Qwen3-0.6B-Q8_0.gguf --rounds 14` | 7 of 7 lines, 14 of 14 rounds each | real libraries, real small model packed for MLX |
+| Text, data and tools with the GGUF file, 20 rounds each | 20, 19 and 20 of 20 | real |
+| The same file in the workers for voice chat, an attached text and a legal case | voice 2 of 2, text 1 of 1, legal: 1 of 4 questions answered properly; an analysis ran to its end and found no incident | real model, made-up texts; Knowledge not run |
+
+2026-12-23, the lists of Python packages (runtime lock):
+
+| What | Result | How real |
+|---|---|---|
+| `tests/test_lock.py` (in check.command) | PASS | the real lists and the real pip; packages, finished runtime and PyPI's answers are made up |
+| `package/lock.py renew`, kept versions and `--newest` | the same 87 and 3 packages as the development runtime | real descriptions from PyPI; no package downloaded |
+| `package/runtime.command`, `package/build.command`, `check.yml` with the lists | not run | open |
+- 2026-12-23: `tests/test_ocr.py` in `check.command` is the short form (smaller pages, each region of a picture asked once). `.engineering/tests/ocrlong.zsh` runs every case on pages of 4400 x 5400 pixels; run it after a change to `ocr.py`.
+
+2026-12-23, Stop in other apps, places and scale factors (card M45, partial: one monitor):
+
+| What | Result | How real |
+|---|---|---|
+| `tests/test_stop.py` (in check.command) | PASS | real Stop and connection, made-up helper with the same timing; 24 moments each for click and key |
+| `.engineering/tests/stopstress.py`, 200 stops with the button | 0 new actions, 0 left pressed | real helper, made-up app |
+| The same with real clicks: button 40, key 15, banner 15 | 16, 0 and 1 clicks after Stop, 0 left pressed: a known limit | the same |
+| `.engineering/tests/places.py`, scale factors 1, 1.25, 1.5, 2, 3 | PASS, 45 pictures | SIMULATED: the helper's own picture code on made-up pictures |
+| The same, window at 10 real places and sizes on the monitor | 36 of 40, then 80 of 80 and 160 of 160 reached the right button, 0 a wrong one | real helper, made-up app; why 4 reached nothing is not known |
+
+## 2026-12-23 · privacy and action boundaries (P22)
+Each boundary was taken out of a copy of the code once, to see whether a test notices. Made-up data, listeners on this Mac only.
+
+| Test | Result | What is real |
+|---|---|---|
+| `tests/test_boundaries.py` (in check.command) | PASS; it fails without each of the boundaries it names | the real sandbox, Git and WebKit; no window is shown; the agent's questions, sites and apps are made up |
+| `tests/test_refused.py` (in check.command) | PASS; it fails with the code of 0.16.3 | the app's own code for chats, Knowledge, cases and imports, and the start of a new process; the refusal by macOS and the recognised words are made up |
+
+`.engineering/film/film.zsh` records one take of Help, an approved action and Stop in DENBOX's own window beside a made-up app (card M44). The recorder (`onlythese.swift`) takes only windows of the programs it is given. SIMULATED: the model and the person. It is not a test, and no clip is kept in the repository.
+
+2026-12-23, one memory rule for the memory button and the check before loading, merged with everything above:
+
+| What | Result | How real |
+|---|---|---|
+| `tests/test_onefigure.py` (in check.command): button, every step and the amount `coordinator.py` asks for, for MLX and GGUF, with pictures and long thinking | PASS, 86 combinations, equal to the last digit. Four errors put in on purpose were all found | the app's own functions and `coordinator.py`; models, free memory and the worker are made up |
+| Memory taken at each step, Qwen3-0.6B in both engines (docs/BENCHMARKS.md) | below the figure of the button in all 44 runs; 10 disturbed runs are marked and not used | real model, real worker, one run at a time |
+| `./check.command` | PASS, twice | stand-ins |
+| budgetwin (now with attached pictures), layoutwin (now with measuring two models), routewin, bench, `./stage.command firstrun` | PASS. Before the corrections the dialog was 4 points too high at 760 x 540, and Send stood in a second line at 200 %. bench failed in one of three runs of the same page: other programs kept the Mac busy, its made-up timings lay more than 20 % apart, and the app refused to compare them, as it should | real windows, stand-ins for models |
+| `.engineering/tests/faultswin.zsh garbage` and `cut`, with the correction of e86d755 | PASS | the damaged file is made up |

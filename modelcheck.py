@@ -1,7 +1,8 @@
 """Runs inside the bundled runtime. `supported`: which model types this runtime can load.
-`smoke <folder>`: loads the model with its own tokenizer and chat template and asks for one short answer.
-Prints one JSON line. Never imports code from the model folder (trust_remote_code stays off)."""
+`probe <ability,ability> <folder> [record of a GGUF model]`: loads the model with its own tokenizer and chat template for these tests
+(probes.py). Prints one JSON line for each. Never imports code from the model folder (trust_remote_code stays off)."""
 import json, os, pathlib, runpy, sys, time
+HERE = pathlib.Path(__file__).resolve().parent
 os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1')
 
 
@@ -12,37 +13,46 @@ def supported():
     return dict(lm=sorted(lm), vlm=sorted(vlm))
 
 
-def token_ids(x):
-    if hasattr(x, 'keys') and 'input_ids' in x.keys(): x = x['input_ids']
-    if hasattr(x, 'tolist'): x = x.tolist()
-    if x and isinstance(x[0], list): x = x[0]
-    return list(x)
-
-
-def smoke(folder):
-    runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('doctor.py')))['safe_to_load'](folder)   # before the libraries see it
-    import mlx.core as mx
-    cfg = json.loads((pathlib.Path(folder) / 'config.json').read_text())
-    t = time.time()
-    if 'vision_config' in cfg:
-        import mlx_vlm
-        model, proc = mlx_vlm.load(folder, trust_remote_code=False); tok = proc.tokenizer
-        ids = token_ids(tok.apply_chat_template([dict(role='user', content='Reply with exactly the word: ready')], tokenize=True, add_generation_prompt=True, enable_thinking=False))
-        stream = mlx_vlm.stream_generate(model, proc, '', input_ids=mx.array([ids]), max_tokens=24, temperature=0.0)
+def probes(tests, folder, entry=None):
+    """Tests of several abilities with the model loaded once, one result after another. entry: the record of a GGUF model. A model that cannot
+    be loaded raises; one that fails a test says why. After a failed test of text or pictures, or one that broke off, the rest is left out:
+    the app runs it with the model loaded anew, so that no test starts from what another one left behind."""
+    known = runpy.run_path(str(HERE / 'probes.py'))['PROBES']; t = time.time()
+    own = bool(entry) and entry.get('runtime') == 'omlx'
+    if own:   # the owner's oMLX: the model is loaded in this process, the way it is for every answer (qwen.py)
+        import mlx.core as mx
+        from qwen import load4
+        vision = entry.get('kind') == 'vision'; m, _ = load4(); peak = mx.get_peak_memory
+    elif entry:
+        M = runpy.run_path(str(HERE / 'llamacpp.py')); vision = bool(entry.get('mmproj'))
+        try: m = M['Model'](entry)
+        except ValueError as e:
+            if not vision: raise
+            yield dict(what=tests[0], ok=False, unpaired=str(e)); return   # tried again without the picture part
+        peak = lambda: M['footprint'](m.pid) + entry['size']
     else:
-        import mlx_lm
-        model, tok = mlx_lm.load(folder)
-        ids = token_ids(tok.apply_chat_template([dict(role='user', content='Reply with exactly the word: ready')], tokenize=True, add_generation_prompt=True, enable_thinking=False))
-        stream = mlx_lm.stream_generate(model, tok, ids, max_tokens=24)
-    load = time.time() - t; out = ''; tps = 0
-    for r in stream: out += r.text; tps = r.generation_tps
-    ok = 'ready' in out.lower()
-    return dict(ok=ok, answer=out.strip()[:80], load_s=round(load, 1), tokens_per_s=round(tps, 1), peak_gb=round(mx.get_peak_memory() / 1e9, 1),
-                kind='vision' if 'vision_config' in cfg else 'text')
+        import mlx.core as mx
+        vision = isinstance(json.loads((pathlib.Path(folder) / 'config.json').read_text()).get('vision_config'), dict); m = runpy.run_path(str(HERE / 'mlxengine.py'))['load'](folder, vision); peak = mx.get_peak_memory
+    load = time.time() - t
+    try:
+        for what in tests:
+            if what == 'picture' and not vision and len(tests) > 1: continue
+            broke = False; e_ = None
+            try: v = known[what](m)
+            except Exception as e: e_ = e; broke = not isinstance(e, ValueError); v = dict(ok=False, why='The test stopped: %s: %s' % (type(e).__name__, str(e)[:200]) if broke else str(e)[:300])
+            if broke and own: raise e_   # a missing part of an installation that is not ours says nothing about the model
+            yield dict(v, what=what, load_s=round(load, 1), peak_gb=round(peak() / 1e9, 1), kind='vision' if vision else 'text')
+            if broke or not v['ok'] and what in ('text', 'picture'): return
+    finally: m.close()
+
+
+def probe(what, folder, entry=None): return list(probes([what], folder, entry))[0]
 
 
 if __name__ == '__main__':
     try:
-        print(json.dumps(supported() if sys.argv[1] == 'supported' else smoke(sys.argv[2])), flush=True)
+        if sys.argv[1] == 'supported': print(json.dumps(supported()), flush=True)
+        else:
+            for v in probes(sys.argv[2].split(','), sys.argv[3], *map(json.loads, sys.argv[4:])): print(json.dumps(v), flush=True)   # at once: a crash later cannot take it back
     except Exception as e:
         print(json.dumps(dict(ok=False, error='%s: %s' % (type(e).__name__, str(e)[:300]))), flush=True); sys.exit(1)

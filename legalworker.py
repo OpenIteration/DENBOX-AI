@@ -132,7 +132,15 @@ def fact_line(f):
     for key in ('date', 'place', 'actor'):
         if f[key]:
             parts.append(f'{key}: {f[key]}')
+    if cs.marked(f):
+        parts.append(cs.marked(f))
     return ' | '.join(parts) + ' | ' + f['summary']
+
+
+def doubt(facts):
+    """Said below a list of assertions when some of them were read from a picture."""
+    return ('\n\nSingle letters or digits in text read from a picture can be wrong or missing. Do not treat such a number, name or date as certain; '
+            'a difference of a letter or digit may come from that.') if any(map(cs.marked, facts)) else ''
 
 
 def valid_ids(values, known):
@@ -172,7 +180,7 @@ def contradictions(db, cid):
     if len(labels) >= 2:
         batches = [facts[i:i + 90] for i in range(0, len(facts), 90)] if len(facts) > 110 else [facts]
         for number, batch in enumerate(batches, 1):
-            found = ask_json(CONTRA, '\n'.join(fact_line(f) for f in batch), 2600, list,
+            found = ask_json(CONTRA, '\n'.join(fact_line(f) for f in batch) + doubt(batch), 2600, list,
                              f'Cross-checking documents · part {number} of {len(batches)}')
             if found is None:
                 failed += 1
@@ -250,7 +258,7 @@ def nexus(db, cid):
         shown.update({i: by_id[i] for i in incident['facts']})
         body = ('Incident: ' + incident['label'] + '\nAssertions about this incident:\n' +
                 '\n'.join(fact_line(by_id[i]) + ' | quote: "' + by_id[i]['quote'] + '"' for i in incident['facts']) +
-                '\n\nBackground assertions about the applicant:\n' + ('\n'.join(fact_line(f) for f in context) or 'None indexed.'))
+                '\n\nBackground assertions about the applicant:\n' + ('\n'.join(fact_line(f) for f in context) or 'None indexed.') + doubt(shown.values()))
         raw = ask_json(NEXUS, body, 2200, dict, f'Analysing nexus · incident {number} of {len(incidents)}')
         if raw is None:
             failed += 1
@@ -307,7 +315,7 @@ def adversarial(db, cid):
     body = ('Indexed assertions:\n' + '\n'.join(fact_line(f) for f in facts[:140]) +
             '\n\nDiscrepancies between documents:\n' + ('\n'.join(f'- F{c["a"]} vs F{c["b"]}: {c["difference"]}' for c in contra['items']) or 'None identified.') +
             '\n\nIncident notes:\n' + ('\n'.join(f'- {i["label"]}: ground {", ".join(i["analysis"]["grounds"])} ({i["analysis"]["inference_level"]}); unproven: {"; ".join(i["analysis"]["unproven"][:4])}'
-                                                   for i in nex['incidents'] if i.get('analysis')) or 'None.'))
+                                                   for i in nex['incidents'] if i.get('analysis')) or 'None.') + doubt(facts[:140]))
     views, failed, removed = [], 0, 0
     for number, (who, focus) in enumerate(PERSPECTIVES, 1):
         raw = ask_json(ADVERSARIAL.format(who=who, focus=focus), body, 1500, dict, f'Adversarial review · {number} of {len(PERSPECTIVES)} · {who}')
@@ -432,12 +440,18 @@ def question(db, cid, q, past):
     hits = cs.search(db, cid, q, 12)
     if not hits:
         total = db.execute('select count(*) from passages p join documents d on d.id=p.doc_id where d.case_id=?', (cid,)).fetchone()[0]
-        return ('No documents have been added to this case yet. Use Attach to import evidence, then ask again.' if not total else
+        return ('No text could be read yet from the documents of this case, so there is nothing to answer from.' if not total and cs.documents(db, cid) else
+                'No documents have been added to this case yet. Use Attach to import evidence, then ask again.' if not total else
                 'I searched the imported documents and found no passage matching this question. Try naming the person, place, date or document involved.')
     hits = sorted(hits, key=lambda r: (r['label'], r['page'], r['para']))
     allowed = {cs.ref(r) for r in hits}
-    context = '\n\n'.join(f'[{cs.ref(r)}] ({r["filename"]}; {r["category"]})\n{r["text"]}' for r in hits)
+    context = '\n\n'.join(f'[{cs.ref(r)}] ({r["filename"]}; {r["category"]}{"; " * bool(cs.marked(r)) + cs.marked(r)})\n{r["text"]}' for r in hits)
+    if any(map(cs.marked, hits)):
+        context += '\n\n' + cs.TOLD
     recent = ''.join(f'\nEarlier question: {a[:300]}\nEarlier answer: {b[:600]}' for a, b, _ in past[-2:] if not a.startswith('Read '))
+    part = cs.partly(db, cid)
+    if part:
+        context += '\n\nThese parts could not be read and are missing above; say so when the answer could be there:\n' + '\n'.join(part)
     text = generate(ANSWER, 'Passages:\n' + context + (('\n\nConversation so far:' + recent) if recent else '') + '\n\nQuestion: ' + q,
                     1500, 'Answering from case documents', stream=True)
     good = bad = 0
@@ -475,7 +489,8 @@ def main():
     case_name = os.environ['HARBOR_CASE']
     db = cs.connect()
     cid = cs.case_id(db, case_name)
-    emit(status='Loading Qwen4 · Metal')
+    from backends import chosen, loading
+    emit(status=loading(chosen()))
     from qwen import load4
     model, processor = load4()
     choice = ask_json(CLASSIFY, q[:1500], 40, dict, 'Understanding request') or {}

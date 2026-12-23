@@ -1,7 +1,9 @@
 # Third-party notices
 
 DENBOX AI's own code is under the [MIT License](LICENSE), Copyright (c) 2026 Lochan Pokharel. That licence covers
-only the project's own work. Everything below keeps its own licence.
+only the project's own code. Denbo's artwork (drawings, pictures, animations, 3D model) is not under it: Copyright (c) 2026
+Lochan Pokharel, all rights reserved. You may pass on unchanged copies of DENBOX AI, of its source code and of its website with Denbo in them. Any other use of the artwork needs permission.
+See [docs/ARTWORK-LICENSE.md](docs/ARTWORK-LICENSE.md). Everything below keeps its own licence.
 
 **Where the texts are.** In this repository: `vendor/` and `licences/`. In the app: `Contents/Resources/licences`
 (in Finder, right-click DENBOX AI, "Show Package Contents"). `LICENCES.txt` there names every part with its version,
@@ -54,6 +56,12 @@ https://github.com/publicsuffix/list, https://crates.io/crates/colored/3.1.1, ht
 
 The code for NVIDIA's Nemotron models in mlx-vlm and mlx-audio. The text is included: `licences/texts/mlx_vlm/openmdw-1.1.txt`.
 
+## The engine for GGUF models
+
+GGUF models run in `llama-server` from [llama.cpp](https://github.com/ggml-org/llama.cpp) 1.2.0, Copyright (c) 2023-2026 The ggml
+authors, MIT (`vendor/llama.license`), added unmodified by `package/llama.command`. It contains cpp-httplib, nlohmann/json, BoringSSL,
+Wuffs, miniaudio and other parts, and llama.cpp's web page, under their own licences. Their texts are not in the app yet (docs/DEPENDENCIES.md).
+
 ## Known gaps
 
 - **objc2, block2, dispatch2** (ten Rust libraries by one publisher, inside hf-xet and kernels): the publisher gives a note that names the licences
@@ -73,6 +81,17 @@ The notices of these versions were wrong in these points:
   the page, for some packages and for many libraries inside packages were missing.
 - They gave the MIT licence for KaTeX's fonts. The fonts say that they are under the SIL Open Font License 1.1.
 - They did not name the fonts inside reportlab, or the code for D1 and Sapiens2. All of these are left out from 0.16.3 on.
+
+## Correction for 0.16.3
+
+Four licence texts in 0.16.3 were not those of the versions it contains. They came from the publisher of the Python build, who keeps older copies:
+
+- **libffi 3.8.3** and **Expat 2.11.0**: the text had an older year in the copyright line (2019 instead of 2026, 2022 instead of 2025).
+- **mpdecimal 4.0.0**: the same (2020 instead of 2024), and two small differences in layout and quotation marks.
+- **bzip2 1.0.8**: the text of version 1.0.6, with an older year (2010 instead of 2019), address and version line.
+
+The conditions are the same in both. The next version has the text of exactly the version inside, and names the versions of libffi and mpdecimal,
+which 0.16.3 called "not stated".
 
 ## AI models
 

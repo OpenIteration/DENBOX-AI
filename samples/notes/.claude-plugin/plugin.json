@@ -1,0 +1,10 @@
+{
+  "name": "notes",
+  "version": "1.0",
+  "description": "A sample: keeps short notes in a private folder on this Mac.",
+  "access": {
+    "reads": ["only the notes it wrote itself, in its own folder"],
+    "writes": ["new notes in its own folder"],
+    "sends": ["nothing over the network"]
+  }
+}

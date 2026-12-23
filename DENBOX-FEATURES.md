@@ -151,6 +151,8 @@ Rows group related features, so counts are not a percentage: Verified 59, Implem
 | Verified | Log of calls; remove a connection | tools test |
 | Verified | Skills: write, edit, delete, use for one chat message; project skills in trusted folders | test_extend, tools test |
 | Verified | Plugins from a folder: look inside, add switched off, switch on, remove; blocked if files change | test_extend, tools test |
+| Verified | Plugins: what is not taken over and why, update beside the earlier version, going back, connections and skills for chosen projects | test_import, test_versions, toolswin.zsh; made-up plugins only |
+| Verified | Two sample plugins as source: private notes, one git repository on this Mac | test_samples, toolswin.zsh |
 | Implemented | Web service over https with a token; permission for internet or project files in the page | the token and the permissions were tested, but not together with a real service or by clicking |
 | Not started | Connected tools in normal chats; signing in through a browser (OAuth); plugin hooks and agents; workflow templates; a plugin catalogue | skills do not affect file requests or legal cases |
 

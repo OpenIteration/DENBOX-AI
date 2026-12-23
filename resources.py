@@ -1,4 +1,4 @@
-import subprocess,os,runpy,time,json,re,pathlib,shutil,contextlib,tempfile
+import subprocess,os,time,math,json,re,pathlib,shutil,contextlib,tempfile
 def sample(label):
  def read(*cmd):return subprocess.check_output(cmd,text=True,timeout=5)
  pressure=int(read('/usr/sbin/sysctl','-n','kern.memorystatus_vm_pressure_level'))
@@ -10,27 +10,18 @@ def sample(label):
  record=dict(stage=label,epoch=time.time(),pressure=pressure,free_inactive_bytes=free,swap=swap,available_disk=shutil.disk_usage('.').free,total=total)
  with open('resources.jsonl','a') as f:f.write(json.dumps(record)+'\n')
  return record
-def need(request=None):
- """Who and how many GB, for the chosen model: weights, the memory of a conversation as long as this one (request) with its answer, working space and
- pictures. The figure is the estimate of Preferences, Models. What is not known, and the owner's own oMLX, counts as a large model: 25 GB."""
- try:e=json.loads(os.environ.get('HARBOR_MODEL') or pathlib.Path('active-model.json').read_text())
- except (OSError,ValueError):e={}
- name=str(e.get('repo') or '').split('/')[-1] or 'The chosen model'
- if e.get('runtime')=='cloud':return 'DENBOX AI',1
- if e.get('runtime')!='bundled':return name,25
- try:
-  folder=pathlib.Path(e['path']);size=sum(f.stat().st_size for f in folder.glob('*.safetensors'));c=json.loads((folder/'config.json').read_text())
-  tokens=32768 if request is None else min(32768,1500+sum(len(x)//3+len(re.findall(r'[^\w\s]|\d',x)) for x in (request,*(os.environ.get('HARBOR_'+k) or '' for k in ('INSTRUCTIONS','MEMORY','SKILL')))))+(16384 if os.environ.get('HARBOR_THINK')=='16384' else 8192)
-  M=runpy.run_path('models.py');gb=M['estimate'](dict(size=size),c,tokens)+M['PICTURE']*max(0,len(json.loads(os.environ.get('HARBOR_IMAGES') or '[]'))-1)   # the first picture is in the estimate
-  if size and M['conversation'](c,1):return name,gb
- except (OSError,ValueError,KeyError,TypeError,AttributeError):gb=25
- return 'How much memory %s takes is not known, so it counts as a large model and'%name,max(25,gb)
-def admit(label,amount,request=None):
- G=1024**3;model=label=='Qwen4';who=label
- if model:who,amount=need(request)
+OTHER={'image':'Making a picture','LTX':'Making a video'}
+def admit(label,amount):
+ """The safety limit before anything large is loaded. label: who needs it, amount: how many GB, for a model as backends.need() says. It cannot be
+ switched off. Refuses with a RuntimeError in words for the owner: when the amount is more than this Mac can ever give (part of the memory always
+ stays with macOS, as in room() of models.py), when macOS reports pressure, and when too little memory or disk space is free after 15 seconds."""
+ G=1024**3;who=OTHER.get(label,label);smaller='' if label in OTHER else 'hoose a smaller model in Preferences, Models.'
  for wait in (0,1,2,4,8):
-  time.sleep(wait)
-  r=sample(label);most=max(r['total']*.8,r['total']-max(4*G,r['total']*.1))   # the rest always stays with macOS
-  if amount*G>most:raise RuntimeError('%s needs about %.1f GB of memory, more than this Mac with %.0f GB can give.%s'%(who,amount,r['total']/G,' Choose a smaller model in Preferences, Models.' if model else ''))
+  time.sleep(wait) if wait else None
+  r=sample(label);total=r['total'];most=max(total*.8,total-max(4*G,total*.1))
+  if not amount*G<=most:raise RuntimeError('%s needs about %.1f GB of memory, more than this Mac with %.0f GB can give.%s'%(who,amount,total/G,smaller and ' C'+smaller))
   if r['pressure']==1 and r['free_inactive_bytes']>=amount*G:break
- if r['pressure']>1 or r['free_inactive_bytes']<amount*G or r['available_disk']<5*G:raise RuntimeError('%s needs about %.1f GB of free memory, and %.1f GB is free now%s. Close other apps and try again%s'%(who,amount,r['free_inactive_bytes']/G,', macOS reports that memory is short' if r['pressure']>1 else ', with less than 5 GB of disk space' if r['available_disk']<5*G else '',', or choose a smaller model in Preferences, Models.' if model else '.'))
+ help=' Close other apps and try again'+(', or c'+smaller if smaller else '.')
+ if r['pressure']>1:raise RuntimeError('%s needs about %.1f GB of memory, and macOS reports that memory is short now.%s'%(who,amount,help))
+ if r['free_inactive_bytes']<amount*G:raise RuntimeError('%s needs about %.1f GB of free memory, and %.1f GB is free now.%s'%(who,amount,max(0,min(math.floor(r['free_inactive_bytes']/G*10)/10,round(amount,1)-.1)),help))   # the figure of the memory button; what is free never reads as enough
+ if r['available_disk']<5*G:raise RuntimeError('Less than 5 GB of disk space is free, so nothing was started. Free some space and try again.')

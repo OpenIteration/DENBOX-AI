@@ -14,9 +14,14 @@ touch gpu.lock
 "$PY" -I stage.py
 "$PY" -IB - <<'PY'
 import subprocess,sys,pathlib,runpy
+# An answer from a scan and a picture in Knowledge, for the note about text read from pictures.
+from PIL import Image,ImageDraw,ImageFont
+im=Image.new('RGB',(1000,300),'white');ImageDraw.Draw(im).text((60,100),'The made-up quay closes at nine.',fill='black',font=ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial.ttf',44));im.save('quay.png')
+know=runpy.run_path('knowledge.py');kdb=know['connect']();know['add'](kdb,pathlib.Path('quay.png'));kdb.close()
+NOTE='\n\n'+know['cs'].careful(['“tides.pdf”, page 2'])
 st=runpy.run_path('store.py')['Store']();st.setting('setup.done','1')
 # Two made-up chats with answers, so the chat list and the messages have something to show.
-for q,a in [('Plan a weekend in a made-up town','**Day one:** walk the harbour.\n\n| Time | Plan |\n|---|---|\n| 9:00 | Breakfast |'),('Explain tides simply','Tides follow the moon.')]:
+for q,a in [('Plan a weekend in a made-up town','**Day one:** walk the harbour.\n\n| Time | Plan |\n|---|---|\n| 9:00 | Breakfast |'),('Explain tides simply','Tides follow the moon.'+NOTE)]:
  i=st.insert(q);st.db.execute('update turns set response=? where id=?',(a,i));st.db.commit()
 st.db.close()
 p=pathlib.Path('stageapp.py');s=p.read_text()

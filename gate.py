@@ -10,7 +10,7 @@ the window shows, never from what the model says:
   declined   the owner said no
 The record holds no typed text, only its length. It stays on this Mac.
 """
-import contextlib, hashlib, json, os, pathlib, re, threading, time
+import contextlib, hashlib, json, os, pathlib, re, threading, time, unicodedata
 
 P = pathlib.Path
 FOLDER = 'agent-journal'
@@ -24,6 +24,12 @@ class Refused(Exception):
     """The step was not sent."""
 
 
+def nothing(says):
+    e = Refused(says)
+    e.nothing = True
+    return e
+
+
 def plain(text):
     return re.sub(r'\W+', ' ', str(text)).strip().lower()
 
@@ -35,6 +41,92 @@ def shape(text):
 
 def mark(text):
     return hashlib.sha256(shape(text).encode()).hexdigest()[:16]
+
+
+# ---- what a step from the model must look like. It is used exactly as it came or not at all: nothing is guessed, cut short or corrected
+class Malformed(Exception):
+    """The step is not used. Says why, in words for the model and the owner."""
+
+
+TURNS = re.compile('[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]')   # invisible marks that make text show in another order than it is
+
+
+def _whole(low, high):
+    def take(v):
+        if type(v) is not int and not (isinstance(v, str) and re.fullmatch(r'[0-9]{1,6}|\[[0-9]{1,6}\]', v)):
+            raise Malformed('has to be one whole number, like 12')
+        v = int(v.strip('[]')) if isinstance(v, str) else v
+        if not low <= v <= high:
+            raise Malformed('has to be a number from %d to %d' % (low, high))
+        return str(v)
+    return take
+
+
+def _percent(v):
+    if type(v) not in (int, float) and not (isinstance(v, str) and re.fullmatch(r'[0-9]{1,3}(\.[0-9]{1,4})?%?', v)) or not 0 <= float(v.rstrip('%') if isinstance(v, str) else v) <= 100:
+        raise Malformed('has to be a number from 0 to 100')
+    return v.rstrip('%') if isinstance(v, str) else str(v)
+
+
+def _text(most, free=False):
+    """free: what is typed into a field. It may be empty and have several lines."""
+    def take(v):
+        if not isinstance(v, str):
+            raise Malformed('has to be text')
+        if len(v) > most:
+            raise Malformed('is too long. It can have {:,} characters at most'.format(most))
+        if TURNS.search(v) or any(unicodedata.category(c) in ('Cc', 'Cs', 'Zl', 'Zp') and not (free and c in '\n\t') for c in v):
+            raise Malformed('holds control characters')
+        if not free and not v.strip():
+            raise Malformed('is empty')
+        return v
+    return take
+
+
+def _one(*words):
+    def take(v):
+        if not isinstance(v, str) or v.lower() not in words:
+            raise Malformed('has to be one of these: ' + ', '.join(words))
+        return v.lower()
+    return take
+
+
+NUMBER, PART, SKILL, LOOK = (True, _whole(0, 999999)), (False, _whole(1, 999999)), dict(name=(True, _text(200))), dict(question=(True, _text(500)))
+STEPS = dict(   # the tools of agentworker.py: {input: (needed, check)}
+    Browse=dict(open_page=dict(address=(True, _text(2000))), read_page=dict(part=PART), click=dict(number=NUMBER), type_text=dict(number=NUMBER, text=(True, _text(5000, True))), press_enter=dict(number=NUMBER), go_back={}, look=LOOK),
+    Computer=dict(list_apps={}, use_app=dict(app=(True, _text(200))), read_app=dict(part=PART), press=dict(number=NUMBER), type_text=dict(number=NUMBER, text=(True, _text(20000, True))),
+                  scroll=dict(number=NUMBER, direction=(True, _one('up', 'down', 'left', 'right', 'top', 'bottom'))), adjust=dict(number=NUMBER, direction=(True, _one('up', 'down')), times=(False, _whole(1, 20))),
+                  read_menu=dict(menu=(False, _text(300))), choose_menu=dict(menu=(True, _text(300))), press_key=dict(key=(True, _one('return', 'escape', 'tab', 'space', 'up', 'down', 'left', 'right', 'page up', 'page down', 'home', 'end'))),
+                  look=LOOK, read_picture={}, press_place=dict(across=(True, _percent), down=(True, _percent), what=(True, _text(120)))))
+EYES = ('look', 'press_place')   # tools for a model that reads pictures. Without it, where something is would be a guess
+
+
+def wellformed(mode, call, sees=True, given=None):
+    """The inputs of one step outside the project, checked. given: the numbers in the newest text the model got. Raises Malformed."""
+    count, name, args = call.get('count', 1), call.get('name'), call.get('args')
+    if count != 1:
+        raise Malformed('Send one step at a time, then wait for its result.' if count else 'The step could not be read. Send it again in the form of a tool call.')
+    form = SKILL if name == 'use_skill' else STEPS[mode].get(name) if isinstance(name, str) else None
+    if form is None:
+        raise Malformed('There is no such tool here.')
+    if not sees and name in EYES:
+        raise Malformed('This model reads text only, so it gets no pictures and cannot point at a place in one. Use the names and numbers in the text.')
+    if not isinstance(args, dict):
+        raise Malformed('The inputs of this tool could not be read.')
+    if more := [k for k in args if k not in form]:
+        raise Malformed('This tool has no input “%s”.' % re.sub(r'[^\w-]', '?', str(more[0]))[:40])
+    out = {}
+    for k, (needed, check) in form.items():
+        if k in args:
+            try:
+                out[k] = check(args[k])
+            except Malformed as e:
+                raise Malformed('“%s” %s.' % (k, e))
+        elif needed:
+            raise Malformed('The input “%s” is missing.' % k)
+    if given is not None and 'number' in out and out['number'] not in given:
+        raise Malformed('“number” is not in the newest text you got. Read it again and use a number from there.')
+    return out
 
 
 class Journal:
@@ -96,27 +188,40 @@ class Journal:
                     p.unlink()
 
 
+class Hold(threading.Event):
+    """Pauses a task. Counts the pauses, so that one which is already over is noticed too: what was allowed before it counts no more."""
+    n = 0
+
+    def set(self):
+        self.n += not self.is_set()
+        super().set()
+
+
+PAUSED = 'The owner paused the task here and may have changed something, so this was not done. Look at the window again before going on.'
+
+
 class Gate:
     """Guards one task. `stop` is the event that ends it, `hold` the one that pauses it."""
     def __init__(self, stop, journal=None, run=0, hold=None, actions=ACTIONS, seconds=SECONDS, clock=time.monotonic, engine=''):
-        self.stop, self.hold = stop, hold or threading.Event()
+        self.stop, self.hold = stop, hold or Hold()
+        self.at, self.person = self.hold.n, lambda: False   # person(): pauses the task if somebody has just used the app by hand
         self.journal, self.run, self.engine, self.clock = journal, run, engine, clock
         self.actions, self.seconds, self.began, self.waited = actions, seconds, clock(), 0
         self.used, self.n, self.grant, self.receipt, self.tried, self.doubts, self.held = 0, 0, None, None, {}, {}, 0
 
     # ---- before a step
     def check(self):
+        """Before anything is done, and once more in the last moment before it is sent. Waits while the task is paused and refuses afterwards."""
+        self.person()
         if self.stop.is_set():
-            raise Refused('Stopped.')
-        if self.hold.is_set():
+            raise nothing('Stopped.')
+        if self.hold.is_set() or self.hold.n != self.at:
             began = self.clock()
             while self.hold.is_set() and not self.stop.is_set():
                 self.stop.wait(.05)
             self.waited += self.clock() - began
-            self.grant, self.held = None, self.held + 1
-            if self.stop.is_set():
-                raise Refused('Stopped.')
-            raise Refused('The owner paused the task here and may have changed something, so this was not done. Look at the window again before going on.')
+            self.grant, self.held, self.at = None, self.held + 1, self.hold.n
+            raise nothing('Stopped.' if self.stop.is_set() else PAUSED)
 
     def limits(self):
         if self.used >= self.actions:
@@ -165,7 +270,7 @@ class Gate:
         self.note(what='intent', key=key, op=op, title=g['title'], where=g['where'], risk=g['risk'], engine=self.engine, seen=mark(before) if before else '')
         times = last['times'] + 1 if last and last['before'] == mark(before) else 1
         self.tried[spot] = dict(before=mark(before), times=times, state='unknown')
-        began, state, evidence = self.clock(), 'unknown', 'No answer came, so it is not known whether this happened.'
+        began, state, evidence, moved = self.clock(), 'unknown', 'No answer came, so it is not known whether this happened.', False
         try:
             if self.stop.is_set():
                 state, evidence = 'canceled', 'Stopped before it was sent.'
@@ -174,7 +279,8 @@ class Gate:
             answer = send()
             state, evidence = 'unknown', 'It was sent. Nothing visible shows whether it worked.'
             if judge:
-                state, evidence = judge(answer)
+                state, evidence, *more = judge(answer)
+                moved = state == 'verified' or bool(more)
             return answer
         except Exception as e:
             if getattr(e, 'nothing', False):   # the window was checked and nothing was pressed
@@ -183,8 +289,8 @@ class Gate:
             raise
         finally:
             self.tried[spot]['state'] = state
-            self.doubts[spot] = self.doubts.get(spot, 0) + (state == 'unknown')
-            self.receipt = dict(key=key, title=g['title'], state=state, evidence=evidence, took=round(self.clock() - began, 3))
+            self.doubts[spot] = self.doubts.get(spot, 0) + (state == 'unknown' and not moved)
+            self.receipt = dict(key=key, title=g['title'], state=state, evidence=evidence, moved=moved, took=round(self.clock() - began, 3))
             with contextlib.suppress(OSError):
                 self.note(what='result', **self.receipt)
 
@@ -202,9 +308,10 @@ class Gate:
 
 
 def changed(before, after):
-    """(state, evidence) for a step that should change what the window shows."""
+    """What a look at the window can say about a step without a result of its own to look for. That something is different is never proof: a clock, a
+    message or another program changes a window too. The third value says that something did change: such a step is not counted as one without any effect."""
     if not before:
         return 'unknown', 'There was no earlier reading to compare with.'
     if mark(before) != mark(after):
-        return 'verified', 'The window looks different from before.'
+        return 'unknown', 'The window looks different from before, but nothing shows that this step did it.', True
     return 'unknown', 'The window looks the same as before.'

@@ -1,0 +1,175 @@
+"""The rules for .github/workflows, tested on the real files and on copies with one thing spoiled. Reads files only, no network.
+Read-only permissions, no secret where a pull request can reach it, one run per branch, no run for each worker's branch, nothing paid,
+pinned actions, time limits. And check.yml still runs everything, skips only documents no test reads, and shows what failed."""
+import os, pathlib, re, subprocess, sys, tempfile
+ROOT = pathlib.Path(__file__).resolve().parents[1]; FOLDER = ROOT / '.github/workflows'
+
+# ---- YAML, only what workflows need. What it does not know is an error, so nothing can hide behind it.
+def scalar(t):
+    t = t.strip()
+    if t[:1] == '[':
+        assert t[-1] == ']' and not re.search(r'[\[\]{}]', re.sub(r"'[^']*'|\"[^\"]*\"", '', t[1:-1])), 'list: ' + t
+        return [scalar(x) for x in re.findall(r"'[^']*'|\"[^\"]*\"|[^,]+", t[1:-1]) if x.strip()]
+    if t == '{}': return {}
+    if t[:1] in ("'", '"'):
+        assert len(t) > 1 and t[-1] == t[0] and t[0] not in t[1:-1] and '\\' not in t, 'quotes: ' + t
+        return t[1:-1]
+    assert t[:1] not in tuple('{&*!|>%@`') and t[:3] not in ('---', '...') and ': ' not in t, 'not supported: ' + t
+    return {'true': True, 'false': False, '': None, 'null': None, '~': None}.get(t, int(t) if re.fullmatch(r'\d+', t) else t)
+def yaml(text):
+    assert '\t' not in text, 'a tab'
+    rows = []; lines = text.split('\n'); n = 0
+    indent = lambda l: len(l) - len(l.lstrip())
+    while n < len(lines):
+        line = lines[n]; n += 1
+        bare = re.sub(r'''^((?:[^'"#]|'[^']*'|"[^"]*"|(?<! )#)*?)(?:(?<= )|^)#.*''', r'\1', line).rstrip()
+        if not bare: continue
+        block = re.search(r'(?:^|[ :])([|>])[-+]?$', bare)
+        if block:
+            body = []
+            while n < len(lines) and (not lines[n].strip() or indent(lines[n]) > indent(bare)): body.append(lines[n]); n += 1
+            deep = min(indent(l) for l in body if l.strip())
+            rows.append((indent(bare), bare[:block.start(1)].strip(), '\n'.join(l[deep:] for l in body).rstrip('\n') + '\n'))
+        else: rows.append((indent(bare), bare.strip(), None))
+    def node(i, deep):
+        out = None
+        while i < len(rows) and rows[i][0] == deep:
+            _, t, block = rows[i]
+            if t == '-' or t.startswith('- '):
+                assert out is None or isinstance(out, list), 'list and names mixed: ' + t
+                out = out if out is not None else []; rest = t[1:].strip()
+                if re.match(r'''[\w-]+:( |$)''', rest):
+                    rows[i] = (deep + len(t) - len(rest), rest, block); v, i = node(i, rows[i][0]); out.append(v); continue
+                assert rest and block is None, 'list: ' + t; out.append(scalar(rest)); i += 1; continue
+            m = re.match(r'''("[^"]+"|'[^']+'|[\w./-]+):(?: +(.*))?$''', t); assert m, 'not supported: ' + t
+            if isinstance(out, list): break      # a list may stand as far left as its name
+            out = {} if out is None else out; k = m[1].strip('\'"'); assert k not in out, 'twice: ' + k
+            i += 1
+            if block is not None: out[k] = block
+            elif m[2]: out[k] = scalar(m[2])
+            elif i < len(rows) and (rows[i][0] > deep or rows[i][0] == deep and rows[i][1].startswith('- ')): out[k], i = node(i, rows[i][0])
+            else: out[k] = None
+        assert i >= len(rows) or rows[i][0] < deep or isinstance(out, list) and rows[i][0] == deep, 'indentation: ' + rows[i][1]
+        return out, i
+    whole, end = node(0, 0); assert end == len(rows), 'not supported: ' + rows[end][1]
+    return whole
+
+# ---- the rules
+FREE = re.compile(r'(ubuntu|macos|windows)-[\d.]+|(ubuntu|macos|windows)-latest')     # the larger ones, which cost money even here, have a longer name
+def texts(x):
+    if isinstance(x, dict):
+        for k, v in x.items(): yield str(k); yield from texts(v)
+    elif isinstance(x, list):
+        for v in x: yield from texts(v)
+    elif x is not None: yield str(x)
+def problems(w):
+    on, out = w.get('on'), []
+    on = on if isinstance(on, dict) else dict.fromkeys(on if isinstance(on, list) else [on]); jobs = w['jobs']; push = on.get('push') or {}
+    if set(on) - {'push', 'pull_request', 'workflow_dispatch'}: out.append('starts on ' + ', '.join(sorted(set(on) - {'push', 'pull_request', 'workflow_dispatch'})))
+    if 'push' in on and not push.get('tags') and push.get('branches') != ['main'] or push.get('tags') and 'branches' in push: out.append('starts for every worker branch')
+    if [b for b in push.get('branches', []) if '*' in b]: out.append('starts for every worker branch')
+    released = 'pull_request' not in on and 'branches' not in push      # started by a person or by a version tag
+    for where, p in [('the workflow', w.get('permissions', 'missing')), *[('job ' + n, j['permissions']) for n, j in jobs.items() if 'permissions' in j]]:
+        if not isinstance(p, dict): out.append('permissions of %s: %s' % (where, p))
+        elif [v for v in p.values() if v not in ('read', 'none')] and not (released and where != 'the workflow' and p == {'contents': 'write'}): out.append('permissions of %s: %s' % (where, p))
+    c = w.get('concurrency'); group, cancel = (c.get('group', ''), c.get('cancel-in-progress')) if isinstance(c, dict) else (c or '', None)
+    if not re.search(r'\$\{\{[^}]*github\.ref(_name)?\b', group) or not group.startswith(str(w.get('name'))): out.append('two runs of one branch at the same time')
+    if 'head_ref' in group: out.append('a foreign branch of the same name could cancel this run')
+    if not released and cancel is not True: out.append('older runs are not cancelled')
+    if 'pull_request' in on and [t for t in texts(w) if re.search(r'\bsecrets\b|github\.token|github\[|GITHUB_TOKEN|toJSON\(\s*github\s*\)', t, re.I)]: out.append('a secret within reach of a pull request')
+    if [j for j in jobs.values() if 'secrets' in j]: out.append('secrets handed on')
+    for name, j in jobs.items():
+        if not isinstance(j.get('timeout-minutes'), int) or j['timeout-minutes'] > 90: out.append('no time limit: ' + name)
+        if not isinstance(j.get('runs-on'), str) or not FREE.fullmatch(j['runs-on']): out.append('runner that is not free: %s' % j.get('runs-on'))
+        for s in [j, *j.get('steps', [])]:
+            uses = s.get('uses')
+            if uses and not re.fullmatch(r'actions/[\w-]+@[0-9a-f]{40}', uses): out.append('not pinned, or not from GitHub: ' + uses)
+            if uses and uses.startswith('actions/checkout@') and (s.get('with') or {}).get('persist-credentials') is not False: out.append('checkout keeps the token')
+            if re.search(r'\$\{\{[^}]*(github\.event|head_ref|inputs)\b', s.get('run') or ''): out.append('text from outside becomes part of a command')
+    return out
+
+def starts(paths, changed):
+    """Whether GitHub starts the workflow: for each file the last pattern that fits decides."""
+    fits = lambda p, f: re.fullmatch(''.join({'**': '.*', '*': '[^/]*'}.get(x, re.escape(x)) for x in re.split(r'(\*\*|\*)', p)), f)
+    def one(f):
+        yes = False
+        for p in paths: yes = yes if not fits(p.lstrip('!'), f) else p[0] != '!'
+        return yes
+    return any(map(one, changed))
+
+files = {f.name: f.read_text('utf-8') for f in sorted(FOLDER.iterdir())}; assert set(files) >= {'check.yml', 'build.yml', 'release.yml'} and all(f.endswith('.yml') for f in files)
+for name, text in files.items(): assert problems(yaml(text)) == [], (name, problems(yaml(text)))
+
+# ---- each rule finds what it is for
+check, release, spoiled = files['check.yml'], files['release.yml'], []
+def bad(text, old, new, *expect):
+    assert text.count(old) >= 1, old; found = problems(yaml(text.replace(old, new, 1)))
+    assert len(found) == len(expect) and all(any(f.startswith(e) for f in found) for e in expect), (new, found)
+    spoiled.append(new)
+bad(check, 'contents: read', 'contents: write', 'permissions of the workflow')
+bad(check, 'permissions:\n  contents: read', 'permissions: write-all', 'permissions of the workflow: write-all')
+bad(check, 'permissions:\n  contents: read\n', '', 'permissions of the workflow: missing')
+bad(check, '    runs-on:', '    permissions:\n      pull-requests: write\n    runs-on:', 'permissions of job check')
+bad(check, 'cancel-in-progress: true', 'cancel-in-progress: false', 'older runs are not cancelled')
+bad(check, 'concurrency:\n  group: check-${{ github.ref }}\n  cancel-in-progress: true\n', '', 'older runs are not cancelled', 'two runs of one branch')
+bad(check, 'github.ref }}', 'github.run_id }}', 'two runs of one branch')
+bad(check, 'github.ref }}', 'github.head_ref || github.ref }}', 'a foreign branch')
+bad(check, 'DENBOX_PY: ${{ env.pythonLocation }}', 'KEY: ${{ secrets.SIGNING_KEY }}\n          DENBOX_PY: ${{ env.pythonLocation }}', 'a secret within reach')
+bad(check, 'DENBOX_PY: ${{ env.pythonLocation }}', "KEY: ${{ secrets['SIGNING_KEY'] }}\n          DENBOX_PY: ${{ env.pythonLocation }}", 'a secret within reach')
+bad(check, 'DENBOX_PY: ${{ env.pythonLocation }}', 'GH_TOKEN: ${{ github.token }}\n          DENBOX_PY: ${{ env.pythonLocation }}', 'a secret within reach')
+bad(check, '  pull_request:', '  pull_request_target:', 'starts on pull_request_target')
+bad(check, '    branches: [main]\n', "    branches: ['**']\n", 'starts for every worker branch', 'starts for every worker branch')
+bad(check, '    branches: [main]\n', '', 'starts for every worker branch')
+bad(check, '    timeout-minutes: 45\n', '', 'no time limit')
+bad(check, 'runs-on: macos-15', 'runs-on: macos-15-xlarge', 'runner that is not free')
+bad(check, 'runs-on: macos-15', 'runs-on: [self-hosted, macOS]', 'runner that is not free')
+bad(check, '@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1', '@v7', 'not pinned')
+bad(check, 'persist-credentials: false', 'fetch-depth: 1', 'checkout keeps the token')
+bad(check, 'set +e', 'echo "${{ github.event.pull_request.title }}"', 'text from outside')
+bad(release, 'permissions:\n  contents: read', 'permissions:\n  contents: write', 'permissions of the workflow')
+bad(release, "    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-*']\n", '    branches: [main]\n', 'permissions of job publish', 'permissions of job verify', 'older runs are not cancelled')
+for odd in ('a: &x 1', 'a: *x', 'a: 1\na: 2', 'a:\n  b: 1\n c: 2', 'a: {b: 1}', '\ta: 1', 'a: b: c', '- a\nb: 1'):
+    try: yaml(odd)
+    except AssertionError: continue
+    raise SystemExit('read without understanding it: ' + odd)
+
+# ---- check.yml: everything is run, and only documents that no test reads start nothing
+w = yaml(check); on, steps = w['on'], w['jobs']['check']['steps']; paths = on['push']['paths']
+assert set(on) == {'push', 'pull_request', 'workflow_dispatch'} and paths == on['pull_request']['paths'] and set(on['pull_request']) == {'paths'} and list(w['jobs']) == ['check']
+run = next(s for s in steps if 'check.command' in s.get('run', '')); assert 'if' not in run and not [x for x in (w['jobs']['check'], *steps) if 'continue-on-error' in x] and 'if' not in w['jobs']['check']
+assert [s['if'] for s in steps if 'if' in s] == ['failure()'] and steps[-1]['if'] == 'failure()'
+assert not starts(paths, ['README.md', 'docs/INSTALL.md', 'shared/records/README.md', '.engineering/DEXTER.md'])
+for f in ('studio.py', 'check.command', 'tests/test_store.py', 'shared/visual/states.json', 'vendor/llama.license', 'package/runtime-requirements.txt', '.github/workflows/check.yml', 'q4run'): assert starts(paths, ['README.md', f]) and starts(paths, [f]), f
+read = {f for t in [*ROOT.glob('*.py'), *ROOT.glob('tests/*.py'), *ROOT.glob('shared/**/*.py')] for f in re.findall(r'''(?:/ ?|\()['"]([\w./-]+\.md)['"]''', t.read_text('utf-8')) if (ROOT / f).is_file() and f != 'README.md'}
+assert read >= {'docs/DEPENDENCIES.md', 'docs/MODEL_COMPATIBILITY.md', 'docs/PERFLIMITER.md', 'THIRD_PARTY_NOTICES.md'} and all(starts(paths, [f]) for f in read), sorted(f for f in read if not starts(paths, [f]))
+
+# ---- a stand-in server of a test does not look up the name of this Mac when it starts: that took 35 s each time on GitHub, 15 minutes for test_gguf.py
+slow = [str(f.relative_to(ROOT)) for d in ('tests', '.engineering', 'shared') for f in (ROOT / d).rglob('*.py') if re.search(r'HTTPServer\(', t := f.read_text('utf-8')) and 'getfqdn = str' not in t]; assert not slow, slow
+
+# ---- the step itself, run with a made-up check.command: the exit code stays, the failing test and its own output are named
+with tempfile.TemporaryDirectory() as t:
+    t = pathlib.Path(t); (t / 'step.sh').write_text(run['run']); (t / 'temp').mkdir()
+    (t / 'good.py').write_text('print("PASS good one")'); (t / 'bad.py').write_text('print("100% sure: this broke")\nfor i in range(60): print("line", i)\nraise SystemExit(3)')
+    def step(second):
+        (t / 'check.command').write_text('#!/bin/zsh\nset -eu\nP="%s"\n"$P" -I good.py\n"$P" -I %s.py\necho done\n' % (sys.executable, second))
+        return subprocess.run(['/bin/bash', '-e', 'step.sh'], cwd=t, env=dict(PATH=os.environ['PATH'], RUNNER_TEMP=str(t / 'temp')), capture_output=True, text=True)
+    r = step('good'); assert r.returncode == 0 and '::error' not in r.stdout and 'done' in r.stdout, r
+    r = step('bad'); note = [l for l in r.stdout.split('\n') if l.startswith('::error')]
+    assert r.returncode == 3 and len(note) == 1 and note[0].startswith('::error title=check.command failed at bad.py (exit 3)::line 20%0A') and note[0].endswith('line 59%0A') and 'good' not in note[0], (r.returncode, note, r.stderr)
+    (t / 'bad.py').write_text('raise SystemExit("100% sure: this broke")'); r = step('bad'); assert r.returncode == 1 and '::error title=check.command failed at bad.py (exit 1)::100%25 sure: this broke%0A\n' in r.stdout, r
+    assert '+./check.command:5> ' in (t / 'temp/check.log').read_text()
+    # A test in which macOS refused to read pictures: tried three times, the others still run, and in the end it is neither a pass nor called a failure of that test. A real failure stays one.
+    real = (ROOT / 'check.command').read_text(); a = real.index('REFUSED=()\n'); b = real.index('\n}\n', a) + 3; ending = re.search(r'(?m)^if \(\( \$#REFUSED .*\n', real)[0]
+    def pictures(body):
+        (t / 'count').write_text(''); (t / 'eye.py').write_text("n = len(open('count').read()); open('count', 'a').write('x')\n" + body)
+        (t / 'check.command').write_text('#!/bin/zsh\nset -eu\nP="%s"\nsleep() { echo "pause $1" }\n%svision eye.py\n"$P" -I good.py\n%secho done\n' % (sys.executable, real[a:b], ending))
+        r = subprocess.run(['/bin/bash', '-e', 'step.sh'], cwd=t, env=dict(PATH=os.environ['PATH'], RUNNER_TEMP=str(t / 'temp')), capture_output=True, text=True); return r, len((t / 'count').read_text()), [l for l in r.stdout.split('\n') if l.startswith('::error')]
+    r, n, note = pictures('raise SystemExit(75)'); assert r.returncode == 75 and n == 3 and r.stdout.count('\npause 20') == 2 and 'PASS good one' in r.stdout and 'done' not in r.stdout.split('\n') and len(note) == 1 and 'failed' not in note[0] and 'macOS refused to read pictures (exit 75)::NOT CHECKED' in note[0] and '1 of the tests (eye.py)' in note[0], (r, n)
+    r, n, note = pictures('raise SystemExit(75 if n == 0 else 0)'); assert r.returncode == 0 and n == 2 and not note and 'done' in r.stdout, (r, n)
+    for code in (1, 'a wrong reading'): r, n, note = pictures('raise SystemExit(75 if n == 0 else %r)' % code); assert r.returncode == 1 and n == 2 and 'failed at eye.py (exit 1)' in note[0] and 'good one' not in r.stdout, (r, n)
+    # every test that has macOS read pictures says so by this way, and is run by it
+    others = {f.name: f.read_text('utf-8') for f in (ROOT / 'tests').glob('test_*.py') if f.name not in ('test_workflows.py', 'test_refused.py')}   # the second has made-up refusals only
+    users = {n for n, text in others.items() if "tests/real_vision.py'" in text}; assert users == set(re.findall(r'(?m)^vision tests/(\S+)$', real)) and len(users) == 7, users
+    assert [n for n in users if "['put'](" not in others[n]] == ['test_ocr.py'], 'one of them has no ocr.py that says when macOS refuses'
+    loose = [n for n, text in others.items() if re.search(r"'ocr\.py'[^\n]*(?:\n[^\n]*)?copy", text)]; assert not loose, loose
+print('PASS workflows: %d files keep the rules, %d spoiled ones are refused, %d documents start the check because a test reads them, a failing test is named' % (len(files), len(spoiled), len(read)))

@@ -1,27 +1,84 @@
 # Dependencies
 
 Everything DENBOX AI needs is inside the app: `Contents/Resources/runtime`, built by `package/runtime.command`
-from pinned sources. `RUNTIME-VERSIONS.txt` in that folder names the exact versions of all packages. The licence of every part, with
+from pinned sources: every Python package is listed with its version, its exact file and the SHA-256 of that file in `package/runtime.lock`
+and `package/runtime-macos14.lock`. `RUNTIME-VERSIONS.txt` in that folder names the exact versions. The licence of every part, with
 its text, is in `Contents/Resources/licences`; start with `LICENCES.txt` there. Nothing is installed on the customer's Mac outside the app and its data folder.
 
 ## Sources and checks
 
 | Component | Version | Source and check | Licence | Why |
 |---|---|---|---|---|
-| CPython (python-build-standalone, `aarch64-apple-darwin`, install_only) | 3.12.16, release 20261211 | github.com/astral-sh/python-build-standalone; SHA-256 checked against the release's `SHA256SUMS` before extraction | PSF-2.0; the libraries inside it (OpenSSL Apache-2.0, SQLite public domain, Tcl/Tk and others) are listed in `licences/index.json` | Relocatable Python that needs nothing installed; 3.12 because `authority.py`/`render.py` need 3.12 syntax |
+| CPython (python-build-standalone, `aarch64-apple-darwin`, install_only) | 3.12.16, release 20261211 | github.com/astral-sh/python-build-standalone; SHA-256 pinned in `package/runtime.command` and checked before extraction (on 2026-12-23 the release's `SHA256SUMS` and the digest GitHub gives for the file were the same) | PSF-2.0; the libraries inside it (OpenSSL Apache-2.0, SQLite public domain, Tcl/Tk and others) are listed in `licences/index.json` | Relocatable Python that needs nothing installed; 3.12 because `authority.py`/`render.py` need 3.12 syntax |
 | mlx, mlx-metal | 0.32.5 (macOS 14 wheels) | PyPI, binary wheels only | MIT | Apple's array framework for Apple silicon |
 | mlx-lm | 0.32.2 | PyPI | MIT | Loads and runs text models |
 | mlx-vlm | 0.8.1 | PyPI | MIT | Loads and runs text-and-picture models; brings scipy, datasets, fastapi and others |
 | transformers / tokenizers / safetensors / sentencepiece / tiktoken | 5.25.1 / 0.23.3 / 0.8.0 / 0.2.3 / 0.14.0 | PyPI | Apache-2.0 / Apache-2.0 / Apache-2.0 / Apache-2.0 / MIT | Tokenizers and chat templates; `trust_remote_code` is never enabled |
 | huggingface-hub | 2.7.0 | PyPI | Apache-2.0 | Used by the MLX loaders for local folders only; the catalog and downloads use DENBOX's own HTTPS code (`models.py`) |
+| llama.cpp (`llama-server` and its libraries, Metal) | 1.2.0, binaries b13368 | github.com/ggml-org/llama.cpp; size and SHA-256 pinned in `package/llama.command` | MIT (+ parts below) | Runs GGUF models |
 | pyobjc-core and frameworks (Cocoa, Quartz, Vision, WebKit) | 13.1 | PyPI | MIT | The native window, menus, OCR |
 | pillow, pypdf, defusedxml, python-docx, openpyxl, python-pptx, reportlab, xlsxwriter | see RUNTIME-VERSIONS.txt | PyPI | permissive (HPND, BSD, PSF, MIT) | Reading attachments, making documents |
 | lxml | 6.2.1 | PyPI | BSD-3-Clause; contains GNU libiconv 1.18, LGPL-2.1 or later (see below) | Needed by python-docx and python-pptx to read and write Word and PowerPoint files |
 | certifi, tqdm | see list | PyPI | MPL-2.0, tqdm partly MIT (unmodified files) | TLS roots / progress, pulled in by dependencies |
 | dmgbuild, ds-store, mac-alias | 2.0.0 / 1.3.4 / 2.2.4 | PyPI; github.com/dmgbuild | MIT | Build machine only (disk image layout); not in the app |
 
-All packages were installed with `--only-binary=:all:` (no source builds, no setup scripts run). The build refuses
-any wheel tagged for a macOS newer than 14.
+Packages are installed with `--require-hashes --no-deps --only-binary=:all:`: only the listed files, nothing brought along, no source builds, no setup
+scripts run. The build refuses any wheel tagged for a macOS newer than 14, and a runtime that does not hold exactly the lists.
+
+## The lists of packages (added 2026-12-23)
+
+| File | Holds |
+|---|---|
+| `package/runtime-requirements.txt` | the 25 packages chosen by hand, with the reason |
+| `package/runtime.lock` | these and everything they need, 84 packages, one file and one SHA-256 for each; without the two below, and without OpenCV, which is left out on purpose |
+| `package/runtime-macos14.lock` | `mlx` and `mlx-metal` in the files for macOS 14. They are offered for several macOS versions, and the app needs the oldest |
+| `package/dmgbuild.lock` | `dmgbuild` and the two packages it needs. Build machine only |
+
+- **State:** the runtime of 0.16.3 holds exactly these packages, from exactly these files (`package/lock.py runtime`). This version's own runtime has
+  not been built from the lists yet. Before a release: run `package/runtime.command`, which stops at the first file that differs, then the whole of
+  `check.command` with that runtime. Versions, dependencies, hashes and licences come from pypi.org (JSON) and the `.metadata` files beside the packages.
+- **Versions:** those of the runtime DENBOX AI was developed with. Letting pip choose on 2026-12-23 would have given the same, and OpenCV with them. They are also the versions in 0.16.3. Two files differ:
+  the development runtime has `mlx` and `mlx-metal` for macOS 27. The published 0.16.0 had 17 packages in an older version: fastapi 0.168.1, filelock 4.6.1,
+  kernels 0.19.1, llguidance 1.9.1, markdown-it-py 4.3.0, mlx-audio 0.6.11, opentelemetry-api 1.46.1, protobuf 7.37.0, pyarrow 26.0.1, pygments 2.21.0,
+  python-multipart 0.0.34, regex 2026.12.10, starlette 1.10.0, tqdm 4.70.1, typer 0.29.3, urllib3 2.8.0, uvicorn 0.57.0.
+- **Public security notices** (pypi.org and osv.dev, 2026-12-23), for the 90 packages of that day (OpenCV among them): one. **pillow 13.0.0**, CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, moderate): dividing in
+  `ImageMath` can end the program. No corrected version was out. Nothing in DENBOX AI or in the other packages of the runtime uses `ImageMath`.
+  Not covered by this search: libraries inside packages, Python itself and llama.cpp.
+- `pip` comes inside the Python archive and is covered by the SHA-256 of that archive.
+
+### Renewing the lists
+
+Not in passing: a new list is a commit of its own.
+
+1. To change a package chosen by hand, change its version in `runtime-requirements.txt` (for `dmgbuild` and its parts: `TOOLS` in `package/lock.py`).
+2. `build/runtime/bin/python3 -I package/lock.py renew` writes the lists. It keeps every version that still fits. `--raise urllib3 idna` takes the newest
+   that fits for these; `--newest` does so for everything that is brought along. It asks only pypi.org and files.pythonhosted.org, for descriptions, never for packages.
+   A new Python: change `TAG`, `PY` and `WANT` in `runtime.command`, with the SHA-256 from two places (`SHA256SUMS` of the release, and the digest GitHub shows).
+3. It prints every changed version and every public security notice. Read the change notes of what changed. A notice is a reason to look, not to raise a version unread.
+4. `python3 -I tests/test_lock.py`, then `package/runtime.command` (this downloads the packages) and `check.command` with the new runtime.
+5. Commit `package/*.lock` alone with what changed them, and **paste the printed list into the message**, so that the history says what came in and when.
+
+## llama.cpp (added 2026-12-22)
+
+Added to the runtime as `runtime/llama` by `package/llama.command`, which `package/runtime.command` calls.
+
+- **Pinned:** the stable release v1.2.0 (2026-12-16). It publishes its binaries under the tag b13368; both tags are commit
+  `7b923e60af99239b876f33c192b736623ab573cf`. Asset `llama-b13368-bin-macos-arm64.tar.gz`, 17,629,551 bytes, SHA-256
+  `615d610946ca893197d29d6fe4fced29db4a65aafc06c6883617902cdf8b066c`, equal to the digest GitHub publishes for it. The builds that
+  llama.cpp publishes several times a day are pre-releases, so they are not used.
+- **Kept:** `llama-server` and the ten libraries it links to (33 MB). The command line tools, benchmarks and converters are left out.
+- **Minimum macOS:** 13.3 in every file (`vtool -show-build`), below the macOS 14 this app needs. The script refuses anything newer than 14,
+  any file that is not arm64, and any library that is neither beside it nor part of macOS.
+- **Licence:** MIT, `vendor/llama.license`, shipped as `runtime/llama/LICENSE`. The script stops if the licence in a release differs.
+  Compiled into it: cpp-httplib (MIT), nlohmann/json (MIT), BoringSSL (Apache-2.0), Wuffs (Apache-2.0 or MIT), miniaudio (public domain or
+  MIT-0). Found on 2026-12-23 in the source at that commit and in the files: also xxHash (BSD-2-Clause), rotate-bits (MIT), SHA-1 and SHA-256
+  code and sheredom/subprocess.h (public domain), matrix code from llamafile (MIT, Mozilla Foundation), and llama.cpp's web page: about 300
+  files with their npm packages, two fonts (SIL OFL 1.1). DENBOX AI starts the server with `--no-ui`, but the page is in the file. This list
+  comes from reading and may not be complete. The release carries no texts for any of these. **Open: add them to the app before a public release.**
+- **Read on 2026-12-22, at v1.2.0:** github.com/ggml-org/llama.cpp/releases/tag/v1.2.0, `tools/server/README.md` (options and HTTP API),
+  `.github/workflows/release.yml` (built with `CMAKE_OSX_DEPLOYMENT_TARGET=13.3` and the Metal library embedded), `docs/build.md`,
+  `SECURITY.md` ("always execute untrusted models within a sandbox", which `llamacpp.py` does), `src/llama-arch.cpp`,
+  `ggml/src/gguf.cpp` and `ggml/include/ggml.h` (what `doctor.py` checks).
 
 ## Not included
 
@@ -32,11 +89,11 @@ any wheel tagged for a macOS newer than 14.
 
 ## Left out of the packages (since 0.16.3)
 
-`package/runtime.command` takes these out after installing. `package/licences.py` stops the build if one of them is in the app again.
+OpenCV is not installed: `LEFT_OUT` in `package/lock.py` names it, and the lists refuse it. `package/runtime.command` takes the others out after installing. `package/licences.py` stops the build if one of them is in the app again.
 
 | Left out | Why | What no longer works |
 |---|---|---|
-| opencv-python 5.0.0.93 | It contains FFmpeg, x264, x265, vid.stab and Rubber Band. These libraries say of themselves that they are under the GPL (FFmpeg: "GPL version 3 or later") | Models of the type `multi_modality` (Janus, DeepSeek-VL); MiniCPM-OCR only if its settings turn on `adaptive_small_image_upsize`, which the published model does not. mlx-vlm still names it as required, on purpose we do not follow that |
+| opencv-python 5.0.0.93 | It contains FFmpeg, x264, x265, vid.stab and Rubber Band. These libraries say of themselves that they are under the GPL (FFmpeg: "GPL version 3 or later") | Models of the type `multi_modality` (Janus, DeepSeek-VL); MiniCPM-OCR only if its settings turn on `adaptive_small_image_upsize`, which the published model does not. mlx-vlm still names it as required; on purpose we do not follow that |
 | reportlab's own fonts | One is under the GPL; 16 are marked "Adobe Systems … All Rights Reserved" without a permission in the package | Nothing: the app uses the fonts of macOS |
 | scipy.odr with libgfortran, libquadmath and libgcc_s | libquadmath is under the LGPL, the GCC libraries under the GPL 3 with GCC's exception; only `scipy.odr` uses them | Curve fitting with `scipy.odr`, which nothing in the app uses |
 | D1 of Liquid AI in mlx-vlm (`d1`, `d1_omni`, `d1_lfm3_vl`, `d1_lfm3_omni`, `decide.py`) | `d1_lfm3_vl` is under the LFM Open License v1.0, which licenses commercial use only below a yearly revenue of 10 million US dollars; `d1` and `d1_omni` say they were taken from the publisher's code and name no licence; the others need these | D1 models. Other LFM models work: their code is under Apache-2.0 |
@@ -54,7 +111,7 @@ The app contains the licence texts of its parts. How this is kept true:
   [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 - `package/build.command` runs `package/licences.py`, which copies all texts into the app. It needs no network. It **stops the build** when a package, a
   native file or a part of the page is new or missing, when a text is missing or changed, when something that was left out is back, or when a package with
-  foreign libraries inside has another version than the list. The versions of all packages are fixed by `package/runtime-constraints.txt`.
+  foreign libraries inside has another version than the list. The versions of all packages are fixed by `package/runtime.lock` and `package/runtime-macos14.lock`.
 - **What it does not see:** a native file with other content under the same name; and, inside a package that is on the list, Python code or JavaScript with a
   licence of its own, a licence file in such a folder, or packed files. D1 and Sapiens2 came in that way. Whoever raises the version of mlx-vlm, mlx-audio or
   transformers must look through the new version for these.
@@ -72,6 +129,6 @@ different. When lxml changes its version, change this file too; `tests/test_sour
 
 ## Bill of materials
 
-`build/runtime/bin/python3 -I package/sbom.py [output.json]` writes a CycloneDX 1.5 JSON list: Python itself, its packages, the libraries inside
-them and the parts of the page, with version and licence. `package/build.command` calls it, and the release page has the file. For
-0.16.3 it lists 109 components with 1,033 more inside them. The licences are those the publishers name, not a legal review.
+`build/runtime/bin/python3 -I package/sbom.py [output.json]` writes a CycloneDX 1.5 JSON list: Python itself, its packages with the file and its SHA-256,
+llama.cpp, the libraries inside them and the parts of the page, with version and licence. It refuses a runtime that differs from the lists. `package/build.command`
+calls it, and the release page has the file. The licences are those the publishers name, not a legal review.

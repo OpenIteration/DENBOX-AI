@@ -74,8 +74,9 @@ with tempfile.TemporaryDirectory() as d:
 
 # Search limited to an assistant's documents.
 with tempfile.TemporaryDirectory() as folder:
-    for name in ('knowledge.py', 'caseingest.py', 'casestore.py', 'ocr.py'):
+    for name in ('knowledge.py', 'caseingest.py', 'casestore.py'):
         shutil.copy(source / name, folder)
+    runpy.run_path(str(source / 'tests/real_vision.py'))['put'](folder, source)
     os.chdir(folder); os.mkdir('own'); fx['make']('own')
     k = types.SimpleNamespace(**runpy.run_path('knowledge.py')); db = k.connect()
     ids = {n: k.add(db, 'own/' + n)[0]['id'] for n in ('handbook.pdf', 'bakery-notes.md', 'telescope.txt')}

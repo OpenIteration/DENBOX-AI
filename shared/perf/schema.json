@@ -1,0 +1,55 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "One performance measurement",
+ "description": "One computer, one build of the app, one model, one prompt, one set of settings, and all runs that were made. docs/PERFORMANCE_PROTOCOL.md says how to measure, check.py what makes a run or the whole record invalid. null: could not be measured, never a guess.",
+ "type": "object", "additionalProperties": false,
+ "required": ["v", "data", "note", "at", "app", "machine", "os", "power", "model", "runtime", "settings", "prompt", "runs", "summary", "verdict"],
+ "properties": {
+  "v": {"const": 1},
+  "data": {"enum": ["measured", "example"], "description": "example: made-up numbers that show the form. Never quote them"},
+  "note": {"type": "string", "maxLength": 600},
+  "at": {"type": "string", "pattern": "^20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]Z$", "description": "Start of the first run, UTC"},
+  "app": {"type": "object", "additionalProperties": false, "required": ["platform", "version", "commit", "changed", "build"], "properties": {
+   "platform": {"enum": ["mac", "windows"]}, "version": {"$ref": "#/$defs/name"}, "commit": {"type": ["string", "null"], "pattern": "^[0-9a-f]{40}$"},
+   "changed": {"type": "boolean", "description": "There were changes that are not in the commit"}, "build": {"enum": ["packaged", "development"]}}},
+  "machine": {"type": "object", "additionalProperties": false, "required": ["model", "processor", "cores", "memory", "gpu", "gpu_memory", "driver"], "properties": {
+   "model": {"$ref": "#/$defs/name"}, "processor": {"$ref": "#/$defs/name"}, "cores": {"$ref": "#/$defs/whole"}, "memory": {"$ref": "#/$defs/size"}, "gpu": {"$ref": "#/$defs/maybe"},
+   "gpu_memory": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/size"}], "description": "Memory of its own. null: it shares the main memory"}, "driver": {"$ref": "#/$defs/maybe"}}},
+  "os": {"type": "object", "additionalProperties": false, "required": ["name", "version", "build"], "properties": {"name": {"$ref": "#/$defs/name"}, "version": {"$ref": "#/$defs/name"}, "build": {"$ref": "#/$defs/maybe"}}},
+  "power": {"type": "object", "additionalProperties": false, "required": ["source", "saving", "app_mode"], "properties": {
+   "source": {"enum": ["mains", "battery", null]}, "saving": {"type": ["boolean", "null"], "description": "Low Power Mode, battery saver or a saving power plan"}, "app_mode": {"enum": ["Balanced", "Maximum performance", "Battery saver"]}}},
+  "model": {"type": "object", "additionalProperties": false, "required": ["name", "repository", "revision", "format", "quantization", "files"], "properties": {
+   "name": {"$ref": "#/$defs/name"}, "repository": {"$ref": "#/$defs/maybe"}, "revision": {"type": ["string", "null"], "pattern": "^[0-9a-f]{40}$"}, "format": {"enum": ["mlx", "gguf"]}, "quantization": {"$ref": "#/$defs/name"},
+   "files": {"type": "array", "minItems": 1, "items": {"type": "object", "additionalProperties": false, "required": ["name", "bytes", "sha256"], "properties": {"name": {"$ref": "#/$defs/name"}, "bytes": {"$ref": "#/$defs/whole"}, "sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"}}}}}},
+  "runtime": {"type": "object", "additionalProperties": false, "required": ["name", "version", "backend", "layers_on_gpu"], "properties": {
+   "name": {"$ref": "#/$defs/name"}, "version": {"$ref": "#/$defs/maybe"}, "backend": {"enum": ["metal", "cuda", "vulkan", "cpu"]}, "layers_on_gpu": {"enum": ["all", "some", "none"], "description": "What the runtime reported, not what was asked for"}}},
+  "settings": {"type": "object", "additionalProperties": false, "required": ["context_tokens", "answer_limit_tokens", "temperature", "reasoning"], "properties": {
+   "context_tokens": {"$ref": "#/$defs/whole"}, "answer_limit_tokens": {"$ref": "#/$defs/whole"}, "temperature": {"type": "number", "minimum": 0}, "reasoning": {"type": "boolean"}}},
+  "prompt": {"type": "object", "additionalProperties": false, "required": ["id", "sha256", "tokens"], "properties": {"id": {"$ref": "#/$defs/name"}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "tokens": {"$ref": "#/$defs/whole"}}},
+  "runs": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"$ref": "#/$defs/run"}},
+  "summary": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["kind", "runs", "first_text_ms", "total_ms", "write_tokens_per_s"], "properties": {
+   "kind": {"$ref": "#/$defs/kind"}, "runs": {"$ref": "#/$defs/whole"}, "first_text_ms": {"$ref": "#/$defs/spread"}, "total_ms": {"$ref": "#/$defs/spread"}, "write_tokens_per_s": {"$ref": "#/$defs/spread"}}}},
+  "verdict": {"type": "object", "additionalProperties": false, "required": ["valid", "why", "not_measured"], "properties": {"valid": {"type": "boolean"}, "why": {"$ref": "#/$defs/words"}, "not_measured": {"$ref": "#/$defs/words"}}}
+ },
+ "$defs": {
+  "name": {"type": "string", "minLength": 1, "maxLength": 120},
+  "maybe": {"type": ["string", "null"], "minLength": 1, "maxLength": 120},
+  "whole": {"type": "integer", "minimum": 1},
+  "words": {"type": "array", "items": {"type": "string", "pattern": "^[a-z_]+$"}},
+  "kind": {"enum": ["cold", "warm", "kept"]},
+  "size": {"type": "object", "additionalProperties": false, "required": ["value", "unit"], "properties": {"value": {"type": "number", "exclusiveMinimum": 0}, "unit": {"enum": ["GB", "GiB"], "description": "GB: 1,000,000,000 bytes. GiB: 1,073,741,824 bytes"}}},
+  "spread": {"type": "object", "additionalProperties": false, "required": ["median", "lowest", "highest"], "properties": {"median": {"type": "number"}, "lowest": {"type": "number"}, "highest": {"type": "number"}}},
+  "sample": {"type": "object", "additionalProperties": false, "required": ["cpu_percent", "gpu_percent", "memory_pressure", "swap_mb", "heat", "mains"], "properties": {
+   "cpu_percent": {"type": ["number", "null"], "minimum": 0, "maximum": 100, "description": "Of all cores together"}, "gpu_percent": {"type": ["number", "null"], "minimum": 0, "maximum": 100}, "memory_pressure": {"enum": ["normal", "raised", "critical", null]},
+   "swap_mb": {"type": ["number", "null"], "minimum": 0, "description": "1 MB: 1,000,000 bytes"}, "heat": {"enum": ["normal", "warm", "hot", "too hot", null]}, "mains": {"type": ["boolean", "null"]}}},
+  "run": {"type": "object", "additionalProperties": false, "required": ["n", "kind", "read_before", "ms", "tokens", "tokens_per_s", "peak_memory", "cut", "before", "after", "error", "why"], "properties": {
+   "n": {"$ref": "#/$defs/whole"}, "kind": {"$ref": "#/$defs/kind"}, "read_before": {"type": "boolean", "description": "The model file was read since the computer started"},
+   "ms": {"type": "object", "additionalProperties": false, "required": ["load", "first_token", "first_text", "total"], "properties": {"load": {"$ref": "#/$defs/ms"}, "first_token": {"$ref": "#/$defs/ms"}, "first_text": {"$ref": "#/$defs/ms"}, "total": {"$ref": "#/$defs/ms"}}},
+   "tokens": {"type": "object", "additionalProperties": false, "required": ["reasoning", "answer"], "properties": {"reasoning": {"type": "integer", "minimum": 0}, "answer": {"type": "integer", "minimum": 0}}},
+   "tokens_per_s": {"type": "object", "additionalProperties": false, "required": ["read", "write"], "properties": {"read": {"type": ["number", "null"], "exclusiveMinimum": 0}, "write": {"type": ["number", "null"], "exclusiveMinimum": 0}}},
+   "peak_memory": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["how", "size"], "properties": {"how": {"enum": ["footprint", "resident", "private", "gpu_own", "gpu_shared"]}, "size": {"$ref": "#/$defs/size"}}}},
+   "cut": {"type": "boolean", "description": "The answer ended at the limit"}, "before": {"$ref": "#/$defs/sample"}, "after": {"$ref": "#/$defs/sample"},
+   "error": {"type": ["string", "null"], "maxLength": 200}, "why": {"$ref": "#/$defs/words", "description": "Why this run does not count, [] if it does"}}},
+  "ms": {"type": ["integer", "null"], "minimum": 0, "description": "Milliseconds after Send, except load: how long loading took"}
+ }
+}

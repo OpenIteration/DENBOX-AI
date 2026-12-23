@@ -27,7 +27,7 @@ These problems are in 0.16.0 and 0.16.1. Please update.
 
 ## Corrected in 0.16.1
 
-These problems are in 0.16.0. Please update.
+These problems are in 0.16.0. Please update. The version in development does not have them either.
 
 - **Program code from a model folder.** Affected: you added a picture model from a folder you got from someone else. Its `config.json` could name a
   Python file (`model_file`) that then ran with your rights as soon as the model was added. If you find `model_file` in the `config.json` of such
@@ -39,10 +39,8 @@ These problems are in 0.16.0. Please update.
 
 ## What the app is designed to do
 
-- Language models run on your Mac. Cloud models are off until you choose one and agree to what will be sent. A cloud model gets your message,
-  what a cloud model was asked earlier in the same chat, your saved notes and your instructions. It does not get files, answers of models on
-  this Mac, legal cases, Knowledge, agent reports or spoken words.
-- Code shipped inside a model folder is never run: such a model is refused when it is added and before every load. Model downloads are checked against their published checksums.
+- Language models run on your Mac. Cloud models are off until you choose one, and you see the exact text and agree before each answer. Older messages from 0.16.0 and 0.16.1 stay on this Mac, unless 0.16.1 asked a cloud model.
+- Code shipped inside a model folder is never run: a model that asks for it is refused when it is added and before every load. Model downloads are checked against their published checksums.
 - A command of the agent runs only after your yes, in a sandbox: it can change files in the project, but not Git's settings there, and has no network and
   no access to files with passwords and keys. DENBOX runs Git for the Code page outside of this sandbox.
 - A page made in a chat has no network and cannot call the app. The window never shows another page than its own.

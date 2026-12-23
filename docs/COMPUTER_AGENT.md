@@ -25,7 +25,7 @@ journal (a file per task is simpler to erase, export and survive a crash).
 | Task | `agent.py` run: id, text, mode, stop and pause events, limits | works; no list of files or cost, because these modes have neither |
 | Observation | last reading of the window (`seen`), its mark, numbered controls re-checked by the helper (`expect`) at the moment of the step | works; no time stamp shown |
 | ActionProposal | tool name and arguments; risk is set by `control.py` and `browse.py`, never by the model | works |
-| Approval | question with exact text, target and destination; `Gate.permit` binds it to the step and expires it | works |
+| Approval | question with exact text, target and destination; `Gate.permit` binds it to the step and expires it. A pause, a crash of the helper, browser, model process or app, and a changed target end every approval given before, also "for the rest of this task"; Continue names the one app or site that stays allowed | works |
 | Receipt | state (verified, unknown, failed, canceled, declined), evidence, time taken | works |
 | Capability, Worker, version | fixed engine names and a version number in each record line | partial; no registry |
 
@@ -33,7 +33,7 @@ journal (a file per task is simpler to erase, export and survive a crash).
 
 | Directive | Status | Where, and what is missing |
 |---|---|---|
-| §1 Off by default, explicit mode, owner can watch, pause, stop, take over | works | Agent panel; Pause holds the next step and drops it, because the owner may have changed something |
+| §1 Off by default, explicit mode, owner can watch, pause, stop, take over | works | Agent panel. Pause holds the next step and drops it, because the owner may have changed something. A click, scroll or key in the app or page in use, while it is in front, pauses too (`Person` in `browse.py`: macOS tells how long ago the last one was, not what it was). Until Continue nothing is sent; a step that was already sent still reads its result |
 | §1 Without a model: explain, and repeat approved steps | works | "Keep these steps", "Repeat". Same questions each time. Stops at the first step that is missing, ambiguous, or had an effect before and has none now |
 | §1 Start from chat | works | A choice in the message box, for one message only: Mac apps or the web. Steps, questions, Pause, Stop and the report are in the chat. A normal message never starts it. Not in temporary chats or legal cases, not with attachments |
 | §1 Start by voice | works | "Computer, …", "Agent, …", "Browser, …" or "Web, …" at the start, with a pause after it, ends voice chat and starts the task. Every step is still approved on screen, never by voice |
@@ -75,12 +75,37 @@ engine giving up the step that was under way with the real helper; after it noth
 
 The directive's aim is 95% under 250 ms.
 
+**Stop in the middle of a step, 23 December 2026** (`stopstress.py`: real helper, made-up app that notes what reaches it, stopped at random moments). Up to 0.16.1 the
+Stop button did not reach the helper, so the small moves of a slider went on. Now its connection ends with Stop, and the helper with it.
+
+| Stop button | stops | new actions after Stop | latest | engine gave the step up, 95% / worst |
+|---|---|---|---|---|
+| 0.16.1: slider, 20 small moves | 30 | 236 | 1,069 ms | 169 / 178 ms |
+| 0.16.1: scrolling, typing | 60 | 0 | | 192 / 203 ms |
+| now: slider, scrolling, typing, button, menu, 40 each | 200 | 0 (2 were on their way, under 15 ms) | | 0.9 / 1.0 ms |
+
+The stop key and "Stop Agent" on the banner stop the helper itself, on 0.16.1 too: 15 stops each during a slider step, no new move after the helper reported its stop.
+
+| Real clicks in the picture, another app in front | stops | clicks after Stop | latest |
+|---|---|---|---|
+| 0.16.1, Stop button | 15 | 4 | 460 ms |
+| now, Stop button | 40 | 16 | 483 ms |
+| now, stop key / banner | 15 / 15 | 0 / 1 | 24 ms |
+
+No button was left pressed in these 85 stops. Closing this gap needs a change in the helper itself.
+
 ## Known limits
 
 - A chat with a running task cannot be left until the task ends or is stopped, as during an answer.
 - With the real model, after Terminal was refused by the rules the model asked to use Finder for the same request. The owner is asked and can decline; nothing opens without a yes.
-- "Confirmed" for a press means that the window looks different from when it was last read. Another change at the same moment would count too.
-- A step that is already being carried out when Stop comes can still take effect. The helper refuses every later one.
+- "Done" stands only beside a result that was seen: the text in the field, the box ticked, the slider moved, its window or dialog closed, another page
+  opened. Everything else is "Sent, result not seen", also when the window looks different, because a clock or a message changes a window too. So
+  many ordinary presses that worked are not called done.
+- A page that goes to another address by itself in the same second as a press of a button there is taken for its result. For a link the address must
+  be the one the link names.
+- "The same place" means the same neighbours in the list of controls, not the same spot on the screen. A dialog that was already in front when you
+  are asked is named in the question; one that comes up later stops the step.
+- An event that is on its way when Stop comes still takes effect. Stop ends the helper at once, except during a click in the picture or a key: such a step is finished, so that no app is left with a pressed button. The helper refuses every later step.
 - A press by place brings the app to the front, because macOS ignores such clicks in an app behind others.
 - The second look at the result uses the same model. It found a missing note in the real-model test, but it is not a proof.
 - On real sites and apps only a few safe paths were tried: Calculator, Dictionary, Chess, example.com, Wikipedia.

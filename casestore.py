@@ -100,6 +100,115 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+def state(doc):
+    """'' when the kept original is the file that was imported, else 'missing' or 'changed'."""
+    path = Path(doc['stored'])
+    if path.is_symlink() or not path.is_file():
+        return 'missing'
+    return '' if path.stat().st_size == doc['bytes'] and sha256_file(path) == doc['sha256'] else 'changed'
+
+
+def lost(db, cid):
+    """{document id: (label, file name, 'missing' or 'changed')} for originals that can no longer back a citation."""
+    return {d['id']: (d['label'], d['filename'], s) for d in documents(db, cid) if (s := state(d))}
+
+
+# ---- macOS itself refuses to read a picture now and then, for seconds or minutes (ocr.py). That says nothing about the page, and it is read when it is tried again.
+AGAIN = 'That does not mean that there is no text.'
+
+
+def refused(pages=None, parts=False):
+    """'macOS could not read pages 2, 5 just now', or with `parts` 'macOS could not read parts of …'; without pages it is about a picture. later() finds it again."""
+    return 'macOS could not read %s%s just now' % ('parts of ' * parts, 'page%s %s' % ('s' * (len(pages) > 1), ', '.join(map(str, pages))) if pages else 'this picture')
+
+
+def _pages(said):
+    return sorted({n for pages in said for n in (map(int, pages.split(', ')) if pages else [1])})
+
+
+def later(note):
+    """The pages that macOS refused to read, all or in part, from the note caseingest.py wrote; a picture is page 1."""
+    return _pages(re.findall(r'macOS could not read (?:parts of )?(?:pages? (\d+(?:, \d+)*)|this picture) just now', note or ''))
+
+
+def gaps(note):
+    """The pages of which parts could not be read, for any reason; a picture is page 1."""
+    return _pages(re.findall(r'Parts of (?:pages? (\d+(?:, \d+)*)|this picture) could not be read', note or '') + [str(n) for n in later(note)])
+
+
+def partly(db, cid):
+    """One line for each document of the case with pages that could not be read completely."""
+    out, pages = [], lambda g: f"page{'s' * (len(g) > 1)} {', '.join(map(str, g))}"
+    for d in documents(db, cid):
+        name, wait = f"{d['label']} ({d['filename']}): ", later(d['note'])
+        if g := [n for n in gaps(d['note']) if n not in wait]: out.append(name + 'parts of ' + pages(g))
+        if wait: out.append(name + 'macOS could not read ' + ('it' if d['filename'].lower().endswith(PICTURES) else pages(wait)) + ' when the file was added. Import the same file again to read it')
+    return out
+
+
+# ---- text read from a picture. One wording for attachments, Knowledge and cases: a lost or wrong character often cannot be noticed (ocr.py)
+CAREFUL = 'This text was read from a picture. Single letters or digits can be wrong or missing, even without a warning. Compare important numbers with the original.'
+TOLD = ('Single letters or digits in text read from a picture can be wrong or missing, even without a warning. Do not present numbers, names or '
+        'dates from it as certain: say that they were read from a picture and should be compared with the original.')
+PICTURES = ('.png', '.jpg', '.jpeg', '.webp')
+
+
+def pictured(note, pages):
+    """The pages whose text was read from a picture, from the note caseingest.py wrote. [0]: some, but a note of an older version does not say which."""
+    note = note or ''
+    if said := re.search(r'text recognition \(OCR\) was used on pages? (\d[\d, -]*)', note):
+        return [n for a, b in re.findall(r'(\d+)(?:-(\d+))?', said[1]) for n in range(int(a), int(b or a) + 1)]
+    if said := re.search(r'text recognition \(OCR\) was used on (\d+) page\(s\)', note):
+        return list(range(1, pages + 1)) if int(said[1]) >= pages else [0]
+    return [1] if note.startswith('image; only text recognised') else []
+
+
+def spans(pages):
+    """'page 3', 'pages 1-3, 7' or 'some pages'."""
+    runs = []
+    for n in sorted(set(pages)):
+        if runs and n == runs[-1][1] + 1: runs[-1][1] = n
+        else: runs.append([n, n])
+    return 'some pages' if 0 in pages else 'page%s %s' % ('s' * (len(set(pages)) > 1), ', '.join('%d-%d' % (a, b) if b > a else str(a) for a, b in runs))
+
+
+def named(name, pages, label=''):
+    """'“scan.pdf”, page 3' or, in a case, 'D1 (scan.pdf), page 3'. A picture has no pages."""
+    return ('%s (%s)' % (label, name) if label else '“%s”' % name).replace('*', '') + ('' if name.lower().endswith(PICTURES) else ', ' + spans(pages))
+
+
+def careful(names, most=5):
+    """The note below an answer, or '' when nothing in it was read from a picture."""
+    names = list(dict.fromkeys(names))
+    return '*%s: %s*' % ('; '.join(names[:most]) + (' and %d more' % (len(names) - most) if len(names) > most else ''), CAREFUL) if names else ''
+
+
+def marked(row):
+    """What the model is told beside one passage (or fact) of a page."""
+    pages = pictured(row['note'], row['pages'])
+    return 'read from a picture' if row['page'] in pages else 'may have been read from a picture' if 0 in pages else ''
+
+
+def scans(db, cid, answer=None):
+    """The documents of a case read from pictures, for careful(). With `answer`: only the pages it cites, or all of them when it cites none."""
+    cited = {}
+    for label, page in re.findall(r'\b(D\d+) p\.(\d+)', answer or ''): cited.setdefault(label, set()).add(int(page))
+    found = {d['label']: (d['filename'], pages) for d in documents(db, cid) if (pages := pictured(d['note'], d['pages']))}
+    if cited: found = {label: (name, use) for label, (name, pages) in found.items() if label in cited and (use := pages if 0 in pages else [n for n in pages if n in cited[label]])}
+    return [named(name, pages, label) for label, (name, pages) in found.items()]
+
+
+def keep(source, stored, digest):
+    """Copy an original into the case, read-only, and check the copy."""
+    stored.parent.mkdir(parents=True, exist_ok=True)
+    if os.path.lexists(stored):
+        stored.unlink()   # never through a link
+    shutil.copyfile(source, stored)
+    os.chmod(stored, 0o400)
+    if sha256_file(stored) != digest:
+        raise IOError('Stored copy does not match the original')
+
+
 def add_document(db, cid, source, filename, pages, note='', category=None):
     """Copy `source` into the case as an immutable original and index its text.
 
@@ -110,16 +219,15 @@ def add_document(db, cid, source, filename, pages, note='', category=None):
     digest = sha256_file(source)
     existing = db.execute('select * from documents where case_id=? and sha256=?', (cid, digest)).fetchone()
     if existing:
+        if state(existing):   # the kept original was lost or altered: this identical file takes its place
+            keep(source, Path(existing['stored']), digest)
+            log(db, cid, 'original put back', existing['label'])
+            db.commit()
         return existing, False
     number = db.execute('select count(*) from documents where case_id=?', (cid,)).fetchone()[0] + 1
     label = f'D{number}'
-    folder = ROOT / str(cid) / 'originals'
-    folder.mkdir(parents=True, exist_ok=True)
-    stored = folder / f'{label}-{digest[:12]}{source.suffix.lower()}'
-    shutil.copyfile(source, stored)
-    os.chmod(stored, 0o400)
-    if sha256_file(stored) != digest:
-        raise IOError('Stored copy does not match the original')
+    stored = ROOT / str(cid) / 'originals' / f'{label}-{digest[:12]}{source.suffix.lower()}'
+    keep(source, stored, digest)
     text = '\n'.join(p for page in pages for p in page)
     filename = Path(filename).name[:160]
     doc_id = db.execute(
@@ -127,14 +235,36 @@ def add_document(db, cid, source, filename, pages, note='', category=None):
         'values(?,?,?,?,?,?,?,?,?,?)',
         (cid, label, filename, digest, source.stat().st_size, category or guess_category(filename, text), len(pages),
          time.time(), str(stored), note)).lastrowid
+    _index(db, doc_id, pages)
+    log(db, cid, 'document added', f'{label} {filename} sha256={digest}')
+    db.commit()
+    return db.execute('select * from documents where id=?', (doc_id,)).fetchone(), True
+
+
+def read_again(db, doc, pages, note):
+    """Put a new reading in the place of one that macOS had refused, unless the new one lacks a page that is there now. Returns whether it did."""
+    if not set(later(note)) < set(later(doc['note'])) or len(pages) != doc['pages']:
+        return False
+    text = '\n'.join(p for page in pages for p in page)
+    empty = not db.execute('select 1 from passages where doc_id=?', (doc['id'],)).fetchone()
+    for row in passages(db, doc['id']):   # an index beside its table has to be told what it forgets
+        db.execute("insert into passage_index(passage_index,rowid,text) values('delete',?,?)", (row['id'], row['text']))
+    db.execute('delete from facts where doc_id=?', (doc['id'],))   # they are found anew: facts_version says so
+    db.execute('delete from passages where doc_id=?', (doc['id'],))
+    _index(db, doc['id'], pages)
+    db.execute("update documents set note=?, facts_version='', category=? where id=?",
+               (note, guess_category(doc['filename'], text) if empty else doc['category'], doc['id']))
+    log(db, doc['case_id'], 'document read again', f"{doc['label']} {doc['filename']}")
+    db.commit()
+    return True
+
+
+def _index(db, doc_id, pages):
     for page_number, page in enumerate(pages, 1):
         for para_number, para in enumerate(page, 1):
             pid = db.execute('insert into passages(doc_id,page,para,text) values(?,?,?,?)',
                              (doc_id, page_number, para_number, para)).lastrowid
             db.execute('insert into passage_index(rowid,text) values(?,?)', (pid, para))
-    log(db, cid, 'document added', f'{label} {filename} sha256={digest}')
-    db.commit()
-    return db.execute('select * from documents where id=?', (doc_id,)).fetchone(), True
 
 
 def documents(db, cid):
@@ -162,7 +292,7 @@ def search(db, cid, query, limit=12):
         return []
     match = ' OR '.join('"' + w.replace('"', '') + '"' for w in dict.fromkeys(words))
     return db.execute(
-        'select p.id,p.page,p.para,p.text,d.label,d.filename,d.category from passage_index '
+        'select p.id,p.page,p.para,p.text,d.label,d.filename,d.category,d.note,d.pages from passage_index '
         'join passages p on p.id=passage_index.rowid join documents d on d.id=p.doc_id '
         'where passage_index match ? and d.case_id=? order by bm25(passage_index) limit ?',
         (match, cid, limit)).fetchall()
@@ -170,7 +300,7 @@ def search(db, cid, query, limit=12):
 
 def facts(db, cid):
     return db.execute(
-        'select f.*,d.label,d.filename,d.category,p.page,p.para,p.text as passage from facts f '
+        'select f.*,d.label,d.filename,d.category,d.note,d.pages,p.page,p.para,p.text as passage from facts f '
         'join documents d on d.id=f.doc_id join passages p on p.id=f.passage_id '
         'where f.case_id=? order by f.id', (cid,)).fetchall()
 

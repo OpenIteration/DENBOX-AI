@@ -1,0 +1,53 @@
+<script>
+const part=REQUEST_HERE,[BROKEN,MINE]=FOLDERS_HERE,log=[],wait=ms=>new Promise(r=>setTimeout(r,ms))
+const until=async(f,what,ms=30000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what+' | '+(modal.open?modal.innerText:$('setupBar').innerText).slice(0,300));await wait(60)}await wait(120)}
+const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,500)])
+const snap=async f=>{await wait(300);document.getAnimations().forEach(a=>{try{a.finish()}catch{}});await wait(80);post('snapshot',{file:'first-'+f});await wait(800)}
+const button=(root,t)=>[...root.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith(t)),press=(root,t)=>{let b=button(root,t);if(!b||b.disabled)throw Error('no button '+t);b.click()}
+const write=async(f,t)=>{post('harness',{write:f,text:t});await wait(250)},say=t=>{q.value=t;q.dispatchEvent(new Event('input'))},bar=()=>$('setupBar'),text=()=>modal.innerText
+const opened=()=>until(()=>modal.open&&$('firstcard')&&button(modal,'Coding'),'get started')
+const seen=n=>{let r=n.getBoundingClientRect();return r.width>0&&r.height>0},TYPED='Why is there a tide twice a day?'
+async function own(){
+ await opened();check('the message box says that no model is chosen',statusText.textContent.includes('No AI model chosen'),statusText.textContent);press(modal,'I have a model already');await wait(200);await snap('own')
+ check('a model of one’s own needs no internet, and Ollama and LM Studio are named',/no internet is needed/.test(text())&&/Ollama or LM Studio/.test(text())&&!button(modal,'Download'),text())
+ post('harness',{pick:''});await wait(300);press(modal,'Choose a model folder');await until(()=>!button(modal,'Choose a model folder').disabled,'nothing picked');check('picking nothing changes nothing',modal.open&&!hubState.first&&bar().hidden)
+ post('harness',{pick:BROKEN});await wait(300);press(modal,'Choose a model folder');await until(()=>$('doctor'),'report');check('a folder that cannot be used is explained in the same place, with what to do',modal.open&&/Problem: /.test(text())&&/What to do: /.test(text()),text());await snap('own-report')
+ post('harness',{pick:MINE});await wait(300);press(modal,'Choose a model folder');await until(()=>!modal.open&&!bar().hidden,'step 3');check('the test answer is shown above the message box',/step 3 of 3/.test(bar().innerText),bar().innerText)
+ let gone=0,since=0,eye=setInterval(()=>{if(!bar().hidden)since=0;else if(!since)since=Date.now();else gone=Math.max(gone,Date.now()-since)},20);await until(()=>!bar().hidden&&bar().dataset.step==='ready','ready');clearInterval(eye)
+ check('the line stays until the model is ready, and does not wait for the tests that come after the test answer',!gone&&Object.values(hubProgress).some(v=>v.testing),gone+' ms without a line, '+JSON.stringify(hubProgress));check('the model from the folder is used',hubState.active?.repo==='local/My-model'&&/On this Mac/.test(statusText.textContent),statusText.textContent);await snap('own-ready')
+ say(TYPED);go.click();await until(()=>!busy&&rows.at(-1)?.[2],'answer');check('it answers',/tide follows the moon/.test(rows.at(-1)[2]),rows.at(-1)[2]);check('the line is gone after the first question',bar().hidden)
+}
+async function start(){
+ await opened();let t=text()
+ check('four purposes, a suggestion with its reason, the memory of this Mac and an alternative',['Everyday questions','My documents','Coding','I have a model already'].every(p=>button(modal,p))&&/Your Mac has \d+ GB of memory\. This model needs about [\d.]+ GB/.test(t)&&/Download about [\d.]+ GB/.test(t)&&modal.querySelectorAll('.firstother').length===2,t)
+ check('what was tested is said honestly',/No passed test yet with this version of DENBOX AI/.test(t)&&!/Passed our/.test(t),t)
+ check('it says that nothing was asked yet, and offers a way without internet',/Nothing has been asked or downloaded yet/.test(t)&&/No internet, or a model on a disk/.test(t)&&button(modal,'Choose a model folder'),t)
+ check('the keyboard starts at the purposes, and everything fits in the window',document.activeElement===button(modal,'Everyday')&&[...modal.querySelectorAll('button')].every(seen)&&modal.scrollWidth<=modal.clientWidth+1&&modal.scrollHeight<=modal.clientHeight+1,document.activeElement?.textContent+' '+[modal.scrollHeight,modal.clientHeight,innerHeight])
+ for(let theme of ['Light','Dark','Lighthouse']){setPref('theme',theme);await snap('start-'+theme.toLowerCase())}
+ let name=()=>$('firstcard').querySelector('b').textContent,had=name();press(modal,'Coding');check('coding names what the coding agent needs',/has to pass a test on this Mac first/.test(text()),text());await snap('coding')
+ press(modal,'My documents');check('another purpose, another suggestion',name()!==had&&button(modal,'My documents').getAttribute('aria-pressed')==='true',name());let sug=name();press(modal,'Choose this one');check('the alternative can be chosen with one press',name()!==sug&&/Your choice for: My documents/.test(text()),name());press(modal,'My documents');await snap('documents')
+ await write('hub','offline');log.push(['pressed',true,Date.now()]);press(modal,'Download and set up');await until(()=>modal.querySelector('[role=alert]'),'no connection');check('without a connection: said in place, nothing downloaded, the folder is named',/No connection/.test(text())&&/model folder from a disk/.test(text())&&!button(modal,'Download and set up').disabled&&modal.open,text());await snap('offline')
+ await write('hub','');press(modal,'Download and set up');await until(()=>!modal.open&&!bar().hidden,'download');check('after one press the message box is ready to type',document.activeElement===q&&/step 1 of 3/.test(bar().innerText),bar().innerText)
+ check('nowhere it says that one can chat now',!/keep chatting/.test(document.body.innerText));say('Why is there');await until(()=>/\d+%/.test(bar().innerText)&&bar().querySelector('progress').value>2e6,'progress');await snap('downloading')
+ go.click();await until(()=>q.value==='Why is there','given back');await wait(900);check('sent too early: the text comes back and the reason is said',!modal.open&&rows.length===0&&/No model is ready yet/.test(notice.innerText),notice.innerText+modal.open)
+ press(bar(),'Pause');await until(()=>bar().dataset.step==='pause','paused');check('a pause keeps what was received and offers the way on',/What was received is kept/.test(bar().innerText)&&button(bar(),'Go on')&&button(bar(),'Choose another'),bar().innerText);await snap('paused')
+ say(TYPED)   // and the window is closed at once
+}
+async function again(){
+ await until(()=>!bar().hidden,'the line after a restart');check('after the restart the typed text is there, also what was typed last',q.value===TYPED,q.value);check('no dialog; the paused download is shown with the way on',!modal.open&&bar().dataset.step==='pause',bar().innerText);await snap('restarted')
+ await write('load-fails','1');press(bar(),'Go on');await until(()=>bar().dataset.step==='test','step 3');await snap('testing');await until(()=>bar().dataset.step==='bad','failed load')
+ check('a load that failed: the reason, what to do, and the text is still there',/a made-up failure of the load/.test(bar().innerText)&&/Close other apps and try again, or choose a smaller model/.test(bar().innerText)&&q.value===TYPED&&!hubState.active,bar().innerText);await snap('load-failed')
+ press(bar(),'Choose another');await opened();check('another model is one press away',button(modal,'Download and set up'));modal.close();await wait(200)
+ await write('load-fails','');press(bar(),'Try again');await until(()=>bar().dataset.step==='ready','ready');check('tested again without a new download, and used',hubState.active?.repo==='mlx-community/Qwen3-8B-4bit'&&q.value===TYPED&&document.activeElement===q&&/press Send/.test(bar().innerText),bar().innerText);await snap('ready')
+ { let was=route;route={...was,picks:{},[was.plain]:{source:'project',about:'chosen for chats in the project “Boat”',why:'',key:'other@1',name:'Other model',model:{}}};setupBar();check('a model chosen for this project stays, and the line does not promise another one',/In this chat Other model answers, chosen for chats in the project “Boat”/.test(bar().innerText)&&!/press Send/.test(bar().innerText),bar().innerText);route=was;setupBar() }
+ // The answer itself cannot load the model once: the question stays in the chat, and what is typed meanwhile in the box.
+ await write('answer-fails','1');go.click();await until(()=>busy,'asked');say('And in the Baltic Sea?');await until(()=>!busy&&rows.at(-1)[2],'failed answer');check('a load that fails while answering: the question is in the chat, the next text in the box',rows.at(-1)[1]===TYPED&&/Could not finish: a made-up failure/.test(rows.at(-1)[2])&&q.value==='And in the Baltic Sea?',rows.at(-1)[2]+' | '+q.value);await snap('answer-failed')
+ await write('answer-fails','');let b=[...thread.querySelectorAll('button')].filter(b=>b.title==='Regenerate').at(-1);b.click();await until(()=>!busy&&/tide follows/.test(rows.at(-1)[2]||''),'answer');check('one press later it is answered, and the next text is untouched',q.value==='And in the Baltic Sea?'&&rows.at(-1)[1]===TYPED,q.value);await snap('answered')
+}
+async function full(){
+ await until(()=>all.length&&hubState,'load');check('the text typed during the answer is there',q.value==='And in the Baltic Sea?',q.value);await write('full','1');say('Typed while the disk was full');await until(()=>/disk is full/.test(notice.innerText)&&!notice.hidden,'said');check('a full disk is said, and the text stays in the box',q.value==='Typed while the disk was full',notice.innerText);await snap('disk-full');await write('full','')
+}
+async function kept(){await until(()=>all.length&&hubState,'load');check('with room again it was saved when the window closed',q.value==='Typed while the disk was full',q.value);check('no dialog and no line once a model answers',!modal.open&&bar().hidden)}
+async function lost(){await until(()=>all.length&&hubState,'load');await write('full','1');say('This cannot be saved');await until(()=>/disk is full/.test(notice.innerText),'said');check('said while typing',true)}
+setTimeout(async()=>{try{await ({own,start,again,full,kept,lost})[part]()}catch(e){check('RUN',false,e.message+' '+(e.stack||'').slice(0,200))}if(document.querySelector('i[data-lucide]'))check('every icon is drawn',false);post('test',{result:JSON.stringify(log)})},900)
+</script>

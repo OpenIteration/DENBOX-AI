@@ -20,7 +20,7 @@ disk image into a browser.
 | validate | tag is `vMAJOR.MINOR.PATCH` or has a `-suffix`; tag commit is on `main`; released CHANGELOG entry and `docs/RELEASE-<version>.md` exist; no published release for the tag |
 | build | clean Apple silicon runner; source archives of libiconv and lxml from fixed addresses with a fixed SHA-256 (`package/sources.py`; a missing or different one ends the run); unit tests; app and disk image; 37-point image inspection with a real launch; secret and privacy scan of source and app (`package/scan_release.py`); signature decides the channel; `SHA256SUMS.txt`, SBOM, `BUILD_VERIFICATION.md` |
 | publish | draft release, reused if an earlier run stopped part-way; uploads retried 3 times; a different or unfinished asset in the draft is replaced; every asset's size and SHA-256 compared with GitHub's record before publishing |
-| verify | anonymous download of the public disk image and the two source archives, checksums, `hdiutil verify`, mount, app version, signature; if anything fails the release is turned back into a draft |
+| verify | anonymous download of the public disk image and the two source archives, checksums, `hdiutil verify`, mount, app version, signature; if something is wrong the release is turned back into a draft. If GitHub only gives no answer (after 5 minutes of tries for the files), the job ends in red and the release stays public |
 
 ## Channels
 
@@ -43,7 +43,8 @@ approves each publication.
 
 - **Upload failed or a run stopped:** re-run the failed jobs. The draft is reused, uploaded files with the
   right SHA-256 are kept, and the rest are uploaded again.
-- **Post-publication check failed:** the release is already a draft again. Fix the cause and release a
+- **Post-publication check could not be finished** ("stays public" in its error): nothing wrong was found. Run the verify job again.
+- **Post-publication check found something wrong:** the release is already a draft again. Fix the cause and release a
   new version. A published version is never overwritten.
 - **Secret found:** the run stops before anything is uploaded. The log names the file and the kind of
   secret, never the value. Remove it, rotate it if it was real, and tag a new version.

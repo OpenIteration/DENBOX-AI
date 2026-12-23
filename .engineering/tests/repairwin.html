@@ -1,0 +1,68 @@
+<script>
+const log=[],wait=ms=>new Promise(r=>setTimeout(r,ms)),part=REQUEST_HERE
+const until=async(f,what,ms=9000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what+' | '+(modal.open?modal.innerText:rooms.innerText).slice(-400));await wait(50)}await wait(150)}
+const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,500)])
+const snap=async f=>{await wait(250);post('snapshot',{file:'repair-'+f});await wait(600)}
+const front=async()=>{for(let n=0;!document.hasFocus()&&n<10;n++){post('harness',{front:1});await wait(250)}}
+const SHIFT=1<<17,CMD=1<<20,CODE={'\t':48,'\r':36,'\x1b':53,' ':49,',':43}
+const press=async(c,flags=0,times=1)=>{await front();post('harness',{keys:Array(times).fill([c==='\t'&&flags?'\x19':c,CODE[c],flags])});await wait(110)}
+const label=e=>(e?.getAttribute('aria-label')||e?.textContent||'').trim(),text=e=>(e?.textContent||'').trim(),at=()=>document.activeElement
+// Only keys: Tab until the control is reached, then Space.
+async function go_(name,flags=0){for(let i=0;i<90;i++){if((text(at())===name||label(at())===name)&&at().tagName==='BUTTON')return;await press('\t',flags)}throw Error('Tab does not reach '+name+', now at '+label(at()))}
+const hit=async name=>{await go_(name);await press(' ')},button=t=>[...modal.querySelectorAll('button')].find(b=>text(b)===t&&b.getClientRects().length)
+const picture=()=>new Promise((ok,no)=>{let id=dev.next++;dev.waiting.set(id,[ok,no]);post('harness',{picture:id})})
+const same=(a,b,skip=/^$/)=>[...new Set([...Object.keys(a),...Object.keys(b)])].filter(k=>!skip.test(k)&&JSON.stringify(a[k])!==JSON.stringify(b[k]))
+const NOTES=/health\.(jsonl|tmp)|repair-undo|history\.db/   // what DENBOX writes about itself: its journal, and the time of the last check
+const quiet=()=>until(()=>pane?.querySelector('.check:not(.repairline)')&&!pane.textContent.includes('Checking…'),'the checks',30000)
+const page=async name=>{if(!modal.open||!pane?.isConnected)await press(',',CMD);await until(()=>modal.open&&pane?.isConnected,'Preferences');await hit(name);await until(()=>settingsPage===name,name);if(name==='Diagnostics')await quiet()}
+const plan=()=>modal.querySelector('.plan'),asks=async(name,title)=>{await hit(name);await until(()=>plan()&&modal.querySelector('h2').textContent===title,title)}
+const yes=async name=>{await go_(name,SHIFT);await press(' ')},said=()=>$('repairline')?.textContent||'',ended=async t=>{await until(()=>said().includes(t),'said: '+t);await quiet()}
+async function first(){
+ await until(()=>all.length,'load');await wait(500);await page('Diagnostics');await wait(400)
+ let before=await picture()
+ await asks('Repair Recoverable Issues','Repair the data folder?')
+ check('the preview has all four parts',[...plan().querySelectorAll('dt')].map(text).join('|')==='What changes|Where|What stays|Can it be undone?',plan().innerText)
+ check('it says how many copies are moved, and names none',plan().innerText.includes('6 leftover copies')&&!/copy-|Zebra/.test(modal.innerText),plan().innerText)
+ check('Cancel has the focus',text(at())==='Cancel',label(at()));await snap('preview')
+ await press(' ');await until(()=>!modal.open,'cancelled');let d=same(before,await picture());check('Cancel with the keyboard: every file is as it was',!d.length,d)
+ await page('Diagnostics');before=await picture();await asks('Repair Recoverable Issues','Repair the data folder?');await press('\x1b');await until(()=>!modal.open,'escaped');d=same(before,await picture());check('Escape: every file is as it was',!d.length,d)
+ // a full disk in the middle
+ await page('Diagnostics');post('harness',{put:{'test-full':'1'}});await wait(150);before=await picture();await asks('Repair Recoverable Issues','Repair the data folder?');await yes('Repair');await ended('as it was before')
+ d=same(before,await picture(),NOTES);check('a full disk in the middle: said, and every file is as it was',!d.length&&said().includes('No space left')&&!/Solved/.test(said()),d+said());check('the result has the focus',at()===$('repairline'),label(at()));check('nothing to undo',!button('Undo the last repair'));await snap('failed')
+ // the repair, with the key pressed twice at once
+ post('harness',{put:{'test-full':null}});await wait(150);await asks('Repair Recoverable Issues','Repair the data folder?');await go_('Repair',SHIFT);await press(' ',0,2);await ended('Solved');let after=await picture()
+ check('all six are set aside, once',Object.keys(after).filter(k=>/repair-holding\/.*\.pdf$/.test(k)).length===6&&!Object.keys(after).some(k=>/^\.\/(drafts|imports)\/.*pdf$/.test(k)),Object.keys(after).filter(k=>/pdf/.test(k)))
+ check('it says that it looked again',said().includes('Checked again: Solved'),said());await snap('solved')
+ await hit('Repair Recoverable Issues');await until(()=>modal.innerText.includes('Nothing needs repair'),'twice in a row');check('a second time there is nothing to do',!plan()&&text(at())==='OK',modal.innerText);await press(' ');await until(()=>!modal.open,'OK')
+ // undo
+ await page('Diagnostics');await hit(label(button('Undo the last repair')));await until(()=>plan(),'undo?');check('undo is shown first too',plan().innerText.includes('Moves 6 copies back'),plan().innerText);await snap('undo');await yes('Undo');await ended('undone');d=same(before,await picture(),/health\.|history\.db|test-full/)
+ check('undo: every file is as it was, also its date',!d.length,d);check('and the same check finds it again',said().includes('Still there'),said());check('it is offered once',!button('Undo the last repair'))
+ // something changed between the preview and the yes
+ await asks('Repair Recoverable Issues','Repair the data folder?');post('harness',{put:{'drafts/late.pdf':'late'}});await wait(150);before=await picture();await yes('Repair');await until(()=>modal.innerText.includes('Something has changed'),'asked again');d=same(before,await picture());check('one more file since: shown anew, nothing done',!d.length&&plan().innerText.includes('7 leftover copies')&&text(at())==='Cancel',d+plan()?.innerText);await press(' ')
+ // safe mode, a restore and a removal that wait
+ await page('Diagnostics');await asks('Enter safe mode','Use safe mode?');await yes('Use safe mode');await ended('Not known');check('safe mode: not called solved before it was used',!said().includes('Solved'),said())
+ await asks('Leave safe mode','Leave safe mode?');await yes('Leave safe mode');await ended('Solved')
+ post('harness',{put:{'restore-pending/ready.json':'{}','restore-pending/history.db':'x','remove-pending.json':'{"format":1,"groups":["chats"],"at":1}'}});await wait(150);await page('General');await page('Diagnostics')
+ await asks('Keep the data…','Keep the data?');check('the waiting removal is described',plan().innerText.includes('legal cases'),plan().innerText);await yes('Keep the data');await ended('No removal is waiting')
+ await asks('Give up the restore…','Give up the restore?');check('no undo, and said before',/No, but you can choose the backup again/.test(plan().innerText),plan().innerText);await snap('restore');await yes('Give up the restore');await ended('No restore is waiting');let now=await picture()
+ check('both are gone',!Object.keys(now).some(k=>/^\.\/(restore-|remove-)/.test(k))&&!button('Keep the data…')&&!button('Give up the restore…'),Object.keys(now).filter(k=>/restore|remove/.test(k)))
+ // the engine, while an answer is written
+ modal.close();fill('A question');go.click();await until(()=>busy,'an answer');await page('Diagnostics');await asks('Restart AI Engine','Restart the AI engine?');await snap('restart');await yes('Restart');await ended('Not known');await until(()=>!busy,'the answer ended');check('the question is kept',rows.at(-1)[1]==='A question',rows.at(-1))
+ // macOS: explained and looked at, never pressed
+ for(let [name,file,no,ok] of [['Microphone','mic-allowed','denied','allowed'],['Accessibility','hands-allowed','{"access":false,"screen":false}','{"access":true,"screen":false}']]){
+  post('harness',{put:{[file]:no}});await wait(150);await page('Setup');await until(()=>pane.querySelector('.perm'),'permissions',30000);let card=()=>[...pane.querySelectorAll('.perm')].find(c=>c.querySelector('b').textContent===name)
+  await hit('Check now: '+name);await until(()=>card().innerText.includes('Still there'),name);check(name+': still there, with where to go',card().innerText.includes('System Settings')&&card().querySelector('.pill').textContent!=='Granted',card().innerText);check(name+': the focus stays',label(at())==='Check now: '+name,label(at()));if(file[0]==='m')await snap('permission')
+  post('harness',{put:{[file]:ok}});await wait(150);await press(' ');await until(()=>card().innerText.includes('Solved'),name+' allowed');check(name+': solved after looking again',card().querySelector('.pill').textContent==='Granted',card().innerText)}
+ post('harness',{put:{'mic-allowed':'notasked'}});await wait(150);await hit('Check now: Microphone');await until(()=>pane.innerText.includes('Not known: macOS was not asked yet'),'not asked');check('not asked yet: not known, and not asked from here',true)
+ post('harness',{put:{'mic-allowed':''}});await wait(150);await press(' ');await until(()=>pane.innerText.includes('there was no answer'),'no answer');check('no answer: not known',true)
+ // ended by force in the middle
+ setPref('theme','Dark');await page('Diagnostics');post('harness',{put:{'test-kill':'1'}});await wait(150);await asks('Repair Recoverable Issues','Repair the data folder?');await snap('dark')
+ post('error',{text:JSON.stringify(log)});await wait(300);await yes('Repair');await wait(4000);log.push(['the app should have ended here',false,said()])
+}
+async function second(){
+ await until(()=>all.length,'load');await wait(500);if(modal.open){await press('\x1b');await wait(200)}
+ await page('Diagnostics');check('the start put it back and noted it',pane.textContent.includes('put back after an interruption'),pane.textContent.slice(-300));check('undo is offered for the repair before, not for the one that was cut off',label(button('Undo the last repair')).includes('Waiting removal given up'),label(button('Undo the last repair')))
+ await asks('Repair Recoverable Issues','Repair the data folder?');check('the repair is offered as before',plan().innerText.includes('7 leftover copies'),plan().innerText);await press(' ')
+}
+setTimeout(async()=>{try{await ({first,second})[part]()}catch(e){check('RUN',false,e.message)}post('test',{result:JSON.stringify(log)})},700)
+</script>

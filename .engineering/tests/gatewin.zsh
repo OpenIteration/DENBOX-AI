@@ -29,6 +29,11 @@ def at(text,label):
 r=do('use_app',app='Garden Notes')
 if 'TIDY' in task:
     r=do('type_text',number=at(r,'Title'),text='Tulips');r=do('type_text',number=at(r,'Note'),text='Plant in October');r=do('press',number=at(r,'Show details'));do('press',number=at(r,'Add note'))
+if 'BADLY' in task:
+    n=at(r,'Delete all')
+    for call in (dict(name='press',args=dict(number=n,sure=True)),dict(name='press',args=dict(number=n),count=2),dict(name='press',args=dict(number=99999)),dict(name='press',args=dict(number=n))):
+        print(json.dumps(dict(call=call)),flush=True)
+        if not sys.stdin.readline():sys.exit()
 if 'LOOP' in task:
     for i in range(300):r=do('read_app');do('press',number=at(r,'Remind me'))
 if 'DELETE' in task:
@@ -38,7 +43,7 @@ print(json.dumps(dict(answer='Finished.')),flush=True)
 P('q4run').write_text('#!/bin/zsh\nexec ./denbox-runtime/bin/python3 -IB "$@"\n');os.chmod('q4run',0o755)
 s=P('stageapp.py').read_text()
 line=" m=hub.active() or {}\n";a="  m=hub.active() or {}\n";assert s.count(a)==1
-P('stageapp-model.py').write_text(s.replace(a,"  m=dict(runtime='omlx')\n"))
+P('stageapp-model.py').write_text(s.replace(a,"  m=dict(runtime='bundled',kind='vision',key='fixture');hub.TESTED['look']=lambda k,e:dict(state='passed',text='',again=False,can=dict(tools=True,controls=True))\n"))
 for f in ('stageapp.py','stageapp-model.py'):
  t=P(f).read_text();old="     panel=A.NSSavePanel.savePanel();panel.setNameFieldStringValue_('DENBOX actions.json')\n     if panel.runModal()==A.NSModalResponseOK:store.save_export(panel.URL().path(),text);return True\n"
  assert t.count(old)==1;P(f).write_text(t.replace(old,"     store.save_export('record.json',text);return True\n"))
