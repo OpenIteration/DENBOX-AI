@@ -30,12 +30,13 @@ if __name__=='__main__':
    if im.width*im.height>26000000:raise ValueError()
    im=ImageOps.exif_transpose(im).convert('RGB');im.thumbnail((2500,2500))
    target=Path('artifacts')/f'Harbor-{i}.png';im.save(target);files.append(target.name)
-   try:written=runpy.run_path('ocr.py')['read'](target)
-   except Exception:written=''
+   try:written,missing=runpy.run_path('ocr.py')['reading'](target)
+   except Exception:written,missing='',True
    fcntl.flock(gate,fcntl.LOCK_UN)
    print(json.dumps(dict(status='Reading image')),flush=True)
    s=subprocess.check_output(['./q4run','visual.py',str(target)],timeout=180,text=True).strip()
    if written:s+='\n\nRecognized text\n'+written
+   if missing:s+='\n\n[Parts of this picture could not be read as text.]'
   else:
    try:s=extract(p)
    except Exception:
