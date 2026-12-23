@@ -117,9 +117,12 @@ class Store:
         update turns set response=partial || char(10) || char(10) || '*Stopped before this answer was finished.*',
                          partial=null where response is null and length(partial)>0;
         update turns set response='Interrupted. Send the request again to retry.' where response is null;""")
-        if unmarked: self.mark_local()
         self.limit = 36
         self.prefs = dict(db.execute('select k,v from settings'))
+        # Messages since the last start are looked at again: 0.16.0 can have written them, and it knows no marks.
+        seen = 0 if unmarked else whole(self.prefs.get('local.seen'), 0)
+        self.mark_local(None if not seen else [r for r, in db.execute('select distinct room from turns where id>?', (seen,))])
+        self.setting('local.seen', db.execute('select coalesce(max(id),0) from turns').fetchone()[0])
         self.current = whole(self.prefs.get('current'), 1)   # a damaged setting must not stop the app from opening
         self.drop_temporary()
         self.ensure_current()
@@ -317,7 +320,7 @@ class Store:
         self.db.commit()
 
     def mark_local(self, rooms=None):
-        """Marks chats that carry no mark yet by what is in them: all, when the history is from before the mark, or imported ones."""
+        """Marks chats that carry no mark yet by what is in them: all, or the given ones (imported, or written to since the last start)."""
         turn = 'exists(select 1 from turns t where t.room=rooms.id and (%s))'
         for why, test in (('case', "project like 'Case: %' or " + turn % "t.response like 'Added to case “%' or t.response like 'Already in case “%'"),
                           ('knowledge', turn % "t.extract like '%Numbered passages from the owner''s own documents%' or t.response like '%**Sources**%- [%' or t.response like '%*This answer cites no passage.%'"),

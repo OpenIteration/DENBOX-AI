@@ -179,7 +179,7 @@ def diagnose(x):
     reply(dict(state(),done=health.repair(files)))
    elif op=='restart':
     def go():
-     stop();cool();breaker.restarting()
+     stop();cool();endtest();breaker.restarting()
     onmain(go);reply(dict(state(),done=['Model processes started by DENBOX AI were stopped. The next message starts the model fresh.']))
    elif op=='export':
     text=health.report(VERSION,health.check(VERSION),breaker.state)
@@ -232,13 +232,21 @@ def probe(key,e,tests):
   state='SMOKE TEST' if what in ('text','picture') else 'READY'
   if state!='READY':hub.update(key,state=state)
   AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=state,testing=what)})
- while left and hub.installed().get(key):
-  first=left[0];late=[];error=None
+ while left and hub.installed().get(key) and not quitting.is_set():
+  first=left[0];late=[];error=None;mine=checking[key]
+  if mine[1]:
+   while job and not quitting.wait(.2):pass
+   mine[1]='later'
   try:
    before={w:hub.TESTED['identity'](key,as_(w),True,w) for w in left}   # reads the owner's own model files once, before the engine is taken
    with open('gpu.lock','a') as gate:
-    fcntl.flock(gate,fcntl.LOCK_EX);say(first)
-    p=subprocess.Popen([RUNTIME,'-I','modelcheck.py','probe',','.join(left),e['path'],*([json.dumps(hub._record(key,e))] if e['runtime']=='llama' else [])],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
+    fcntl.flock(gate,fcntl.LOCK_EX)
+    if quitting.is_set() or not hub.installed().get(key):break   # it may have waited for a long answer
+    if mine[1] and job:continue
+    if warm:onmain(lambda:job is warm or cool())   # voice chat keeps a model loaded: never two at once
+    say(first)
+    p=mine[0]=subprocess.Popen([RUNTIME,'-I','modelcheck.py','probe',','.join(left),e['path'],*([json.dumps(hub._record(key,e))] if e['runtime']=='llama' else [])],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
+    if quitting.is_set() or mine[1]=='gave way':p.kill()
     stop=lambda:(late.append(1),p.kill());clock=threading.Timer(900,stop);clock.start()
     try:
      for line in p.stdout:
@@ -257,25 +265,46 @@ def probe(key,e,tests):
       try:p.wait(30)
       except subprocess.TimeoutExpired:pass
      p.kill();p.wait();p.stdout.close()
+  except Trouble as err:error=str(err)   # the window did not answer
   except OSError as err:error='The built-in runtime could not start (%s). Download DENBOX AI again.'%(err.strerror or err)
   except ValueError:pass
+  if left and mine[1]=='gave way':continue
   if left and left[0]==first:   # nothing came for it
    got[left.pop(0)]=dict(ok=False,error='The test took longer than 15 minutes. This Mac may not have enough memory for this model.' if late else error or 'The model check stopped unexpectedly.')
   if 'text' in got and not got['text'].get('ok'):break
  return got
 def abilities(key):
- if e:=hub.installed().get(key):probe(key,dict(e,key=key),('structured','tools'))
+ """The tests of a model that can be used already. A question goes first: see giveway()."""
+ if e:=hub.installed().get(key):checking[key][1]='later';probe(key,dict(e,key=key),('structured','tools'))
+checking={}   # models being tested: key → [the process that tests it now, 'later' if a question goes before it, 'gave way' once one did]
+def giveway():
+ """Somebody asked a question. Tests that can wait end now, without a result, and run again after the answer."""
+ for c in list(checking.values()):
+  if c[1]=='later':c[1]='gave way';quell(c[0],1)
+def endtest(key=None):
+ """Ends the test of one model, or of all."""
+ for k,c in list(checking.items()):
+  if key in (None,k):quell(c[0],1)
 def smoke(key):
+ """Tests a model, once at a time: a second click changes nothing."""
+ mine=[None,'']
+ if checking.setdefault(key,mine) is not mine:return
+ try:
+  while trial(key):pass
+ finally:checking.pop(key,None)
+def trial(key):
  """LOADING, SMOKE TEST, then READY only after the model really answered on this Mac. Pictures are on only after their own test. Answers as
- data and tools are tested, with the model loaded once more, while it can already be used; a failure there changes nothing but what the record says about them."""
+ data and tools are tested, with the model loaded once more, while it can already be used; a failure there changes nothing but what the record says about them.
+ Returns True if it has to be tested once more."""
  hub.repair(key);e=hub.installed().get(key)
  if not e:return
  e=dict(e,key=key);hub.update(key,state='LOADING');AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='LOADING')})
  got=probe(key,e,('text','picture'));v=got.get('text') or dict(ok=False);eye=got.get('picture')
+ if quitting.is_set() or not hub.installed().get(key):return   # ended by Quit, or deleted meanwhile: that says nothing about the model
  off=v.get('unpaired') or eye and not eye.get('ok') and (eye.get('why') or eye.get('error') or eye.get('unpaired') or 'The picture test did not finish.')
  if off:
   hub.unpair(key,off)
-  if e['runtime']=='llama':return smoke(key)   # once more, without the picture part
+  if e['runtime']=='llama':return True   # once more, without the picture part
  if v.get('ok'):
   hub.update(key,state='READY',check=v,error=None,first=None,**(dict(kind='text') if off or not eye else dict(kind='vision',blind=None,unpaired=None)))
   if (hub.active() or {}).get('key')==key:hub.set_active(key)   # the workers read whether it takes pictures
@@ -283,20 +312,10 @@ def smoke(key):
   if e.get('first'):
    # The model of the first start answers from now on, unless one was chosen meanwhile or it is not known which was (trouble).
    if not hub.active() and not hub.trouble():hub.set_active(key)
-   # The other tests load the model again. The first question goes before them.
-   def later():
-    asked=False
-    for _ in range(warmup*2):
-     if quitting.wait(.5):return
-     if job:asked=True
-     elif asked:break
-    abilities(key)
-   threading.Thread(target=later,daemon=True).start()
-  else:abilities(key)
+  abilities(key)
  else:
   hub.update(key,state='FAILED',error=v.get('error') or v.get('why') or 'It loaded but did not give a usable answer.',check=v);health.record('model_failed',key.split('@')[0])
  AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=(now:=hub.installed().get(key,{})).get('state'),message=now.get('error'),check=v)})
-warmup=120   # seconds the other tests of the first model wait for the first question
 suggested=[]   # the recommended models as last checked, so a new memory limit needs no new request
 def servertoken(kind):
  """The key of another AI program, if the owner gave one. It is kept in the Keychain."""
@@ -337,7 +356,7 @@ def modelhub(x):
    st,why,kind=judge(i,cfg)
    if st!='supported':return fail(' '.join(why) or 'This model cannot be used.')
    i['kind']=kind
-   about=x.get('about')
+  about=x.get('about')
   if type(about) in (int,float) and i['size']>about*1.2:return reply(dict(larger=i['size']))   # more than the first screen said: the owner decides again
   def emit(v):
    AppHelper.callAfter(send,{'modelProgress':v})
@@ -417,7 +436,7 @@ def modelhub(x):
     hub.set_active(str(x.get('key')));onmain(cool);reply(listing())
    elif op=='remove':
     if job:return fail('Wait until the current answer has finished.')
-    was=hub.remove(str(x.get('key')));reply(dict(listing(),notice='That was the model in use. No model is chosen now: pick another before sending a message.' if was else None))
+    was=hub.remove(str(x.get('key')));endtest(str(x.get('key')));reply(dict(listing(),notice='That was the model in use. No model is chosen now: pick another before sending a message.' if was else None))
    elif op=='routes':reply(onmain(lambda:routes.all(dev.root)))
    elif op=='route':
     try:onmain(lambda:routes.set(x.get('scope'),x.get('task'),x.get('model')))
@@ -814,7 +833,7 @@ def talkheard(session,v):
    # An explicit call ("Computer, ...") is a task for the agent. Voice ends first: both need the model. Every step is still asked on screen.
    auto=store.prefs.get('talksend')!='Let me check first';talkstop('task')
    return send({'talk':{'task':{'mode':'Browse' if spoken[1].lower() in ('browser','web') else 'Computer','text':spoken[2].strip(),'send':auto}}})
-  if store.prefs.get('talksend')=='Let me check first':send({'talk':{'draft':text}});return talkstate('listening')
+  if store.prefs.get('talksend')=='Let me check first':store.keep_local('voice');send({'talk':{'draft':text}});return talkstate('listening')
   talk['hold']=True;talkstate('thinking');delegate.act({'action':'ask','q':text,'style':'Spoken'})
   if job:talk['turn']=store.prefs.get('lastturn')
   else:talk['hold']=False;talkstate('listening')
@@ -937,7 +956,12 @@ def finish(p,i,result):
  by=answered_by.pop(i,'')
  if by and isinstance(result.get('stats'),dict):result['stats']['model']=by   # which model wrote it, for versions and side by side
  elif by and not result.get('stats'):result['stats']=dict(model=by)
- db.execute('update turns set partial=null,response=?,files=?,stats=? where id=?',(result['answer'],json.dumps(kept+[f for f in result.get('files',[]) if f not in kept]),json.dumps(result['stats']) if result.get('stats') else '',i));db.commit();history();talkanswer(i,result['answer'])
+ there=db.execute('update turns set partial=null,response=?,files=?,stats=? where id=?',(result['answer'],json.dumps(kept+[f for f in result.get('files',[]) if f not in kept]),json.dumps(result['stats']) if result.get('stats') else '',i)).rowcount;db.commit()
+ if not there:   # deleted for good while a scheduled task wrote it: what was made for it goes as well
+  for f in result.get('files',[]):
+   if pathlib.Path(f).name==f and f.startswith('Harbor-%d.'%i):(pathlib.Path('artifacts')/f).unlink(missing_ok=True)
+  return history()
+ history();talkanswer(i,result['answer'])
  try:companion(i,result,done)
  except Exception:traceback.print_exc()   # his bell or voice must never cost the answer
  if done:send({'finished':done})
@@ -1229,6 +1253,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     elif x['op']=='remove':plans.remove(int(x['id']))
     elif x['op']=='run':
      if job or agent.busy():return send({'notice':'The model is busy. Try again when it has finished.'})
+     if talk:return send({'notice':'End voice chat first. Both use the same model.'})
      perform(plans.get(int(x['id'])),True)
    except ValueError as e:send({'notice':str(e)})
    send({'schedules':routes.planned(plans.view(),hub.active())})
@@ -1440,6 +1465,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     job=warm;threading.Thread(target=converse,args=(job,i,dict(q=q,past=past,instructions=instructions,notes=store.notes())),daemon=True).start();return
    cool()
    job=subprocess.Popen([sys.executable,'-I','coordinator.py'],env=env,stdin=-1,stdout=-1,text=True,start_new_session=True)
+   threading.Thread(target=giveway,daemon=True).start()   # the answer waits for the engine either way, the window for nothing
    if ours(model):link.born('answer',job)
    if env['HARBOR_POWER']=='Maximum performance':perf.awake(job.pid)
    threading.Thread(target=run,args=(job,i,[i,q,past],*([grant] if grant else [])),daemon=True).start()
@@ -1467,7 +1493,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
   def hush():
    if voice and voice.poll() is None:voice.terminate()
   def forget():store.current=-1;store.drop_temporary()
-  for end in (link.close,health.end,quitting.set,talkstop,agent.stop,webwin.close,appwin.close,stop,knowstop,cool,dev.shut,hush,sweep,forget,db.commit,db.close):
+  for end in (link.close,health.end,quitting.set,talkstop,agent.stop,webwin.close,appwin.close,stop,endtest,knowstop,cool,dev.shut,hush,sweep,forget,db.commit,db.close):
    try:end()   # one that fails must not keep the others from ending what they started
    except Exception:traceback.print_exc()
  def windowWillClose_(self,n):stop();app.terminate_(None)

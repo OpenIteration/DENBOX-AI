@@ -13,7 +13,7 @@ How DENBOX AI finds, downloads, checks and runs AI models. Code: `models.py` (ca
 | `models/registry.json` | State of every model (written atomically under a lock) |
 | `models/catalog.json` | The last pages of the catalogue, for use without a connection |
 | `models/.lock` | One download at a time across processes (`flock`) |
-| `active-model.json` | The model answers come from: `{key, runtime, path, kind, repo, commit}` |
+| `active-model.json` | The model answers come from: `{key, runtime, path, kind, repo, commit}`, more for a GGUF model, a connected program or the cloud (docs/RUNTIMES.md) |
 | Keychain, service "DENBOX AI connection", account `huggingface` | The customer's own Hugging Face token, if given |
 
 ## The catalogue
@@ -56,8 +56,10 @@ test of pictures, data or tools takes away that ability only (docs/MODEL_COMPATI
 
 | `runtime` | Used for | Interpreter |
 |---|---|---|
-| `bundled` | Every downloaded or imported model | The app's own Python 3.12 + MLX (`Contents/Resources/runtime`) |
+| `bundled` | Every downloaded or imported MLX model | The app's own Python 3.12 + MLX (`Contents/Resources/runtime`) |
+| `llama` | Every downloaded or imported GGUF model | The packaged `llama-server`, in a sandbox without internet |
 | `omlx` | The owner's Qwen4-35B-A3B oQ4e MTP checkpoint, only where oMLX is already installed | oMLX's Python 3.11 |
+| `ollama`, `lmstudio` | A model of Ollama or LM Studio, only after the owner connected the program | None of ours: that program loads the model |
 | `cloud` | Hugging Face Inference Providers, only after the customer turns it on | No local model; text only |
 
 `q4run` picks the interpreter from `active-model.json`. With no choice made, an existing installation keeps using

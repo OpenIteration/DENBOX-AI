@@ -59,7 +59,7 @@ loses('text', 'did not repeat', word=lambda w: 'ready')
 print('ok   a text model that claims to see, a model that only talks about a tool, and JSON with words around it are found out')
 
 # In the app: a process loads the model for two tests, each result is a row of its own, and only a missing picture ability changes the model
-src = P('studio.py').read_text(); tree = ast.parse(src); code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('probe', 'abilities', 'smoke')], []), 'studio.py', 'exec')
+src = P('studio.py').read_text(); tree = ast.parse(src); code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('probe', 'abilities', 'trial', 'smoke')], []), 'studio.py', 'exec')
 CHECK = '''import json, os, pathlib, sys
 what, folder = sys.argv[2:4]; how = json.loads(pathlib.Path('how.json').read_text()); entry = json.loads(sys.argv[4]) if len(sys.argv) > 4 else None
 kind = 'vision' if (entry['mmproj'] if entry else how['kind'] == 'vision') else 'text'
@@ -76,7 +76,7 @@ with tempfile.TemporaryDirectory() as t:
     os.chdir(t); P('tested.json').write_text('{"rows": []}'); P('modelcheck.py').write_text(CHECK); hub = types.SimpleNamespace(**runpy.run_path('models.py')); sent = []
     for n in ('mlx', 'mlx-lm', 'mlx-vlm', 'transformers'): d = P(hub.TESTED['SITE'], n.replace('-', '_') + '-1.0.dist-info'); d.mkdir(parents=True); (d / 'METADATA').write_text('Metadata-Version: 2.1\nName: %s\nVersion: 1.0\n' % n)
     P('denbox-runtime/llama').mkdir(); P('denbox-runtime/llama/VERSION').write_text('llama.cpp 1 (b1)'); P('denbox-runtime/llama/llama-server').touch(); P('denbox-runtime/bin').mkdir(); P('denbox-runtime/bin/python3').touch()
-    app = dict(hub=hub, RUNTIME=sys.executable, json=json, subprocess=subprocess, threading=__import__('threading'), fcntl=__import__('fcntl'), send=None, AppHelper=types.SimpleNamespace(callAfter=lambda f, v: sent.append(v['modelProgress'])), health=types.SimpleNamespace(record=lambda *a: None)); exec(code, app)
+    app = dict(checking={}, warm=None, job=None, Trouble=RuntimeError, quitting=__import__('threading').Event(), hub=hub, RUNTIME=sys.executable, json=json, subprocess=subprocess, threading=__import__('threading'), fcntl=__import__('fcntl'), send=None, AppHelper=types.SimpleNamespace(callAfter=lambda f, v: sent.append(v['modelProgress'])), health=types.SimpleNamespace(record=lambda *a: None)); exec(code, app)
 
     loads = []
     def check(kind='text', gguf=False, **how):

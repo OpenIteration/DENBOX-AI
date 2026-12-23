@@ -16,7 +16,7 @@ recommended models with rounded sizes (`firstrun.py`) and the results in `tested
 
 The screen closes and a line above the message box shows the three steps: download, check of the files, test answer. The question can be typed meanwhile.
 When the test answer has passed and no model was chosen, this model answers from then on; a choice made by hand is never replaced, and a model chosen for a project or a kind of task still answers there. So it takes
-two presses: Download and set up, then Send. The tests of answers as data and of tools wait until the first question is answered, or two minutes.
+two presses: Download and set up, then Send. The tests of answers as data and of tools come after it. They end when a question is asked and run again after the answer.
 
 | What happens | What the line says and offers |
 |---|---|

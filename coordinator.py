@@ -8,8 +8,8 @@ def late(*_):
   subprocess.run(['/usr/bin/pkill','-KILL','-P',str(os.getpid())]);os._exit(1)
 signal.signal(signal.SIGALRM,late);signal.alarm(720)
 lock=open("gpu.lock","w")
-print(json.dumps(dict(status='Waiting for available memory')),flush=True)
-fcntl.flock(lock,fcntl.LOCK_EX)
+try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+except BlockingIOError:print(json.dumps(dict(status='Waiting until the model is free: it is being tested, or another task uses it')),flush=True);fcntl.flock(lock,fcntl.LOCK_EX)
 request=input()
 i,question,past,*rest=json.loads(request);request=json.dumps([i,question,past])
 grant=rest[0] if rest else None   # only for a cloud model or another program: where to, the key, and the text the owner said yes to (outgoing.py). It goes on through a pipe, never into an environment
@@ -88,7 +88,7 @@ if os.environ.get('HARBOR_CASE'):
   print(json.dumps(legal),flush=True);sys.exit(0)
  signal.alarm(720)
 needs_model();needs_yes()
-try:resources['admit'](str(chosen.get('repo') or 'the model').split('/')[-1],runpy.run_path('backends.py')['need'](chosen))
+try:resources['admit'](str(chosen.get('repo') or 'this model').split('/')[-1],runpy.run_path('backends.py')['need'](chosen))
 except RuntimeError as e:
  print(json.dumps(dict(answer=str(e))),flush=True);sys.exit(0)
 plan=None

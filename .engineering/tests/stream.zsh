@@ -41,7 +41,7 @@ s=s.replace("class Controller(", """class FixturePanel:
  def path(self):return str(pathlib.Path(self.name).resolve())
  def setAllowedFileTypes_(self,types):pass
 class Controller(""")
-p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='local',key='fixture')"))
+p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='bundled',key='fixture')"))
 r=subprocess.run([sys.executable,'-IB','stageapp.py','stream.html',''],timeout=22,capture_output=True,text=True)
 print(r.stdout,r.stderr[-500:])
 assert r.returncode==0 and 'PASS streaming stop and retry' in r.stdout.splitlines()
