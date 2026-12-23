@@ -2,10 +2,12 @@
 
 Endpoint (OpenAI-compatible, documented at huggingface.co/docs/inference-providers/tasks/chat-completion):
   POST https://router.huggingface.co/v1/chat/completions   with  Authorization: Bearer <the owner's own token>
-The token comes from the macOS Keychain through the app (environment of this one worker), never from a file.
-Only text is sent: the message, the recent conversation and any text read from attachments. Pictures are not sent.
+The token comes from the macOS Keychain through the app and a pipe to this one worker: never from a file, an environment or an
+argument. Only text is sent, and only the text the owner saw and said yes to for this one answer (outgoing.py): without that
+yes, `allow` was not called and nothing is sent, whichever worker asks. Pictures are not sent.
 """
 import json, os, ssl, time, urllib.error, urllib.request
+import outgoing, redact
 
 ROUTER = 'https://router.huggingface.co/v1/chat/completions'
 
@@ -31,6 +33,17 @@ def _text(content):
     return '\n'.join(p.get('text', '') for p in content if isinstance(p, dict) and p.get('type') == 'text')
 
 
+_yes = {}   # what the owner allowed for this one worker
+
+
+def allow(grant, mark, check=None):
+    """Opens the way for one answer. `mark` is computed by the worker from what it is about to send; `check` looks into the history again
+    before every single request (outgoing.before)."""
+    if not isinstance(grant, dict) or grant.get('mark') != mark:
+        raise CloudError('What would be sent is not what you were shown, so nothing was sent. Send the message again to see it.')
+    _yes.clear(); _yes.update(grant, check=check)
+
+
 def request(model, messages, limit, temperature, token, stream=True):
     body = json.dumps(dict(model=model, messages=[dict(role=m['role'], content=_text(m['content'])) for m in messages],
                            max_tokens=int(limit), temperature=float(temperature), stream=stream)).encode()
@@ -44,14 +57,17 @@ def request(model, messages, limit, temperature, token, stream=True):
                           402: 'Your Hugging Face account has no credit left for this provider. Add credit on huggingface.co or choose a model on this Mac.',
                           403: 'Your token is not allowed to use Inference Providers, or this model needs access approval.',
                           404: 'This model is not available from any inference provider right now.',
-                          429: 'The provider is limiting requests. Wait a moment and try again.'}.get(e.code, 'The provider answered %d: %s' % (e.code, detail[:160])))
+                          429: 'The provider is limiting requests. Wait a moment and try again.'}.get(e.code, 'The provider answered %d: %s' % (e.code, redact.redact(detail.replace(token, '[removed]'))[:160])))
     except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
         raise CloudError('The connection to Hugging Face failed, so no answer arrived. Check your connection and try again.')
 
 
 class Model:
     def __init__(self, a):
-        self.model = a['model']; self.token = os.environ.pop('HARBOR_CLOUD_TOKEN', '')   # not passed on to any program this worker starts
+        self.model = a['model']; self.token = _yes.get('token')
+        if os.environ.get('HARBOR_CASE'): raise CloudError('Legal cases stay on this Mac, so nothing was sent to the cloud model.')
+        if os.environ.get('HARBOR_KNOWLEDGE'): raise CloudError('Knowledge answers stay on this Mac, so nothing was sent to the cloud model.')
+        if _yes.get('model') != self.model: raise CloudError('Nothing was sent. A cloud answer needs your yes after you have seen what would be sent to this model.')
         if not self.token: raise CloudError('No Hugging Face token is stored. Add one in Preferences, Models.')
 
     sees = False   # pictures are never sent
@@ -60,6 +76,7 @@ class Model:
 
     def stream(self, messages, limit, temperature=0.0, think=False, images=()):
         if images: raise CloudError('Pictures are not sent to a cloud model.')
+        outgoing.before(_yes, dict(runtime='cloud', model=self.model), [_text(m['content']) for m in messages])
         start = time.time(); n = 0
         with request(self.model, messages, min(limit, 4096), temperature, self.token) as r:
             for raw in r:

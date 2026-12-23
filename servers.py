@@ -3,7 +3,7 @@
 DENBOX talks only to the address the owner typed and pressed Connect for. It never searches for programs or ports, never follows a
 redirect, uses no proxy, and never falls back to another engine. An address outside this Mac needs a second, separate yes.
 What the other program does with a conversation is up to that program: it can keep it, or pass it to its own online service. So
-these engines are not used for legal cases, Knowledge, live voice or coding tasks, and models that Ollama itself marks as running
+these engines are not used for legal cases, Knowledge, live voice or coding tasks, nor for a chat that holds any of it (outgoing.py), and models that Ollama itself marks as running
 online are not offered. The interfaces and the dates they were read are in docs/RUNTIMES.md."""
 import http.client, ipaddress, json, os, pathlib, re, ssl, time, urllib.parse
 
@@ -249,7 +249,7 @@ def connect(kind, text, confirmed=False, token=''):
     where, local = address(text, KINDS[kind]['port'])
     if token and not re.fullmatch(r'[!-~]{1,400}', token): raise ServerError('That does not look like a key.')
     if not local and confirmed is not True:
-        raise Elsewhere('%s is not this Mac. Your conversations would be sent there%s. Connect only to a computer you control.' % (where.split('://')[1], ' without encryption' if where.startswith('http:') else ''))
+        raise Elsewhere('%s is not this Mac. Your conversations would be sent there%s. Connect only to a computer you control. You would see the exact text and decide before each answer.' % (where.split('://')[1], ' without encryption' if where.startswith('http:') else ''))
     l = link(kind, where, token); version = l.version(); rows = l.models()
     have = connections(); have[kind] = dict(address=where, confirmed=not local); _keep(have)
     return dict(state(kind), version=version, models=rows)
@@ -292,13 +292,23 @@ class Step:
     def __init__(self, text, n, speed=0.0, read=0): self.text, self.count, self.generation_tps, self.prompt_tokens = text, n, speed, read
 
 
+_yes = {}   # what came through the pipe of this one worker: where to, the key, and for what the owner said yes
+
+
+def allow(grant, check=None):
+    """Opens the way for one answer. `check` looks into the history again before every single request (outgoing.before). Without both no
+    worker sends anything."""
+    _yes.clear(); _yes.update(grant, check=check)
+
+
 class Model:
     """What qwen.py gives a worker. The program is asked first whether it still has this model: only then a conversation is sent."""
     def __init__(self, entry):
-        token = os.environ.pop('HARBOR_SERVER_TOKEN', ''); bad = trouble(entry)
+        bad = trouble(entry)
         if os.environ.get('HARBOR_CASE') or os.environ.get('HARBOR_KNOWLEDGE') == '1': raise ServerError(PRIVATE)
         if bad: raise ServerError(bad)
-        self.link = link(entry['runtime'], entry['address'], token); self.entry = dict(entry, **self.link.look(entry['model']))
+        if [_yes.get(k) for k in ('runtime', 'address', 'model')] != [entry['runtime'], entry['address'], entry['model']]: raise ServerError('Nothing was sent. Only an answer in a chat goes to %s.' % KINDS[entry['runtime']]['name'])
+        self.link = link(entry['runtime'], entry['address'], _yes.get('token') or ''); self.entry = dict(entry, **self.link.look(entry['model']))
 
     sees = False   # pictures are not sent
 
@@ -306,6 +316,7 @@ class Model:
 
     def stream(self, messages, limit, temperature=0.0, think=False, images=()):
         if images: raise ServerError('Pictures are not sent to other programs. Choose a model on this Mac that reads pictures in Preferences, Models.')
+        import outgoing; outgoing.before(_yes, self.entry, [m['content'] for m in messages])
         limit = int(limit); n, size, said, open_, end, last = 0, 0, False, bool(think), None, {}; began = first = None
         steps = self.link.steps(self.entry, messages, limit, float(temperature), bool(think)); split = Inline()
         try:

@@ -14,6 +14,7 @@ touch gpu.lock
 "$PY" -I stage.py
 "$PY" -I - <<'PY'
 import subprocess,sys,pathlib
+st=__import__('runpy').run_path('store.py')['Store']();st.setting('setup.done','1');st.db.close()   # otherwise the window for the first start opens over the page under test
 p=pathlib.Path('stageapp.py')
 s=p.read_text().replace("if x.get('type'):", """if x.get('nav') in ('tab','back','escape'):
     window.makeFirstResponder_(view)

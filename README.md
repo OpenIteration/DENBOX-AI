@@ -1,6 +1,6 @@
 # DENBOX AI
 
-A private AI workspace for Apple Silicon Macs. Chats, documents, code, pictures and legal case files stay on your Mac; the language model runs locally with MLX. Cloud models are optional, off by default, and used only after you choose one and agree to what is sent.
+A private AI workspace for Apple Silicon Macs. Chats, documents, code, pictures and legal case files stay on your Mac; the language model runs locally with MLX or llama.cpp. Cloud models are optional, off by default, and used only after you choose one and agree to what is sent.
 
 ## Status
 
@@ -11,7 +11,7 @@ Developer preview only. The app is **not signed with a Developer ID and not nota
 - Chat with a local model, with branching, search, projects, assistants, prompts and a knowledge library with citations.
 - Attach files (PDF, Office, pictures, sound, video) that are read on your Mac.
 - A code workspace with a terminal and an approval-gated coding agent; optional computer use with explicit approval for each step.
-- Model hub: browse MLX models on Hugging Face, see whether they fit this Mac, download with checksum verification, or check and use a model folder you already have (the compatibility doctor reads it without running anything from it).
+- Model hub: browse MLX and GGUF models on Hugging Face, see whether they fit this Mac, download with checksum verification, or check and use a model folder you already have (the compatibility doctor reads it without running anything from it).
 - Backup and restore, removal of your data to the Trash, diagnostics with secrets removed from reports.
 - Accessible: VoiceOver names and announcements, a full keyboard path, Reduce Motion.
 
@@ -31,7 +31,7 @@ package/build.command 0.16.0     # makes dist/DENBOX AI.app and a disk image
 
 ## Privacy
 
-Nothing is sent anywhere unless you ask for it: a web search, a page you approve, a model download, or a cloud model you chose. See [docs/PERMISSIONS.md](docs/PERMISSIONS.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+Nothing is sent anywhere unless you ask for it: a web search, a page you approve, a model download, a cloud model you chose, or another AI program you connected (Ollama, LM Studio). See [docs/DATA_PATHS.md](docs/DATA_PATHS.md) for every way out, [docs/PERMISSIONS.md](docs/PERMISSIONS.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## Third-party components
 

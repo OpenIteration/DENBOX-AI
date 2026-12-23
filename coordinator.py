@@ -8,10 +8,11 @@ def late(*_):
   subprocess.run(['/usr/bin/pkill','-KILL','-P',str(os.getpid())]);os._exit(1)
 signal.signal(signal.SIGALRM,late);signal.alarm(720)
 lock=open("gpu.lock","w")
-print(json.dumps(dict(status='Waiting for available memory')),flush=True)
-fcntl.flock(lock,fcntl.LOCK_EX)
+try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+except BlockingIOError:print(json.dumps(dict(status='Waiting until the model is free: it is being tested, or another task uses it')),flush=True);fcntl.flock(lock,fcntl.LOCK_EX)
 request=input()
-i,question,past=json.loads(request)
+i,question,past,*rest=json.loads(request);request=json.dumps([i,question,past])
+grant=rest[0] if rest else None   # only for a cloud model or another program: where to, the key, and the text the owner said yes to (outgoing.py). It goes on through a pipe, never into an environment
 import re
 # The model for this answer. A record that names no usable engine is not replaced by another one: whatever needs a model ends
 # here with the way to repair it. Sums, web research and the case tools that need no model still work.
@@ -19,6 +20,12 @@ try:chosen,unusable=runpy.run_path('backends.py')['chosen'](),''
 except ValueError as e:chosen,unusable={},str(e)
 def needs_model():
  if unusable:print(json.dumps(dict(answer=unusable)),flush=True);sys.exit(0)
+outgoing=runpy.run_path('outgoing.py');asks=outgoing['asks'](chosen)   # whether each answer needs the owner's yes
+yes=grant if asks and isinstance(grant,dict) and grant.get('mark') else None
+def needs_yes():
+ if asks and not yes:
+  where=outgoing['program'](chosen);where=where+' on another computer' if where else 'the cloud model'
+  print(json.dumps(dict(answer=('Your files were read on this Mac. Nothing was sent. Press Regenerate to see the text that would go to '+where+', and decide.' if attached else 'Nothing was sent. The chosen model is not on this Mac, and each of its answers needs your yes after you have seen what would be sent. A scheduled task cannot ask, so it needs a model on this Mac: choose one in Preferences, Models.'))),flush=True);sys.exit(0)
 attached=json.loads(os.environ.get('HARBOR_ATTACH') or '[]')
 if attached:
  needs_model()
@@ -29,12 +36,14 @@ if attached:
   try:vision='vision_config' in json.load(open(pathlib.Path(json.load(open('q4.json'))['id'].split('/')[-1])/'config.json'))
   except (OSError,ValueError,KeyError):vision=False
  else:vision=chosen.get('kind')=='vision' and chosen.get('runtime') in ('bundled','llama')
- more={};viewer=reader['viewer']();viewer['clear']()   # pictures of an earlier video that was stopped half way
+ more={} if not asks else None;viewer=reader['viewer']();viewer['clear']()   # pictures of an earlier video that was stopped half way
  import atexit;atexit.register(viewer['clear'])
  def tell(s):signal.alarm(720);print(json.dumps(dict(status=s)),flush=True)   # a long recording may take its time as long as it moves on
- block,images,notes=reader['read_all'](attached,tell,vision,os.environ.get('HARBOR_VIDEO','Balanced'),more)
+ # If the owner had to say yes, the text is the one they saw. Text that nobody has seen yet is shown first.
+ block,images=(yes['block'],[]) if yes else reader['read_all'](attached,tell,vision,os.environ.get('HARBOR_VIDEO','Balanced'),more)[:2]
  print(json.dumps(dict(extract=block,turn=i)),flush=True)
- question=question or 'I attached these files without writing a message. Say briefly what each one contains, then ask what I would like to do with them.'
+ needs_yes();more=more or {}
+ question=question or outgoing['NO_WORDS']
  os.environ['HARBOR_IMAGES']=json.dumps(images)
  # The file text is passed apart from the owner's words, so nothing written inside a file can choose what the app does.
  request=json.dumps([i,question,past,block,more.get('parts',[])])
@@ -66,23 +75,25 @@ if expr:
  try:answer=str(runpy.run_path('calc.py')['calc'](expr.group(1)))
  except Exception:answer='Unsupported or invalid arithmetic expression.'
  print(json.dumps(dict(answer=answer)),flush=True);sys.exit(0)
-online=None if attached or found else runpy.run_path('research.py')['search'](question)
+online=None if attached or found else runpy.run_path('research.py')['search'](question,bool(os.environ.get('HARBOR_CASE')))
 if online is not None:
  print(json.dumps(dict(answer=online)),flush=True)
  sys.exit(0)
+if not os.environ.get('HARBOR_CASE') and (no:=runpy.run_path('registry.py')['unable'](question,past)):   # said now, not after a model was loaded for it
+ print(json.dumps(dict(answer=no)),flush=True);sys.exit(0)
 resources=runpy.run_path('resources.py')
 if os.environ.get('HARBOR_CASE'):
  legal=runpy.run_path('legalflow.py')['run'](i,request,question,past,os.environ['HARBOR_CASE'],resources)
  if legal is not None:
   print(json.dumps(legal),flush=True);sys.exit(0)
  signal.alarm(720)
-needs_model()
-try:resources['admit']('Qwen4',runpy.run_path('backends.py')['need'](chosen))
+needs_model();needs_yes()
+try:resources['admit'](str(chosen.get('repo') or 'this model').split('/')[-1],runpy.run_path('backends.py')['need'](chosen))
 except RuntimeError as e:
  print(json.dumps(dict(answer=str(e))),flush=True);sys.exit(0)
 plan=None
 with subprocess.Popen(['./q4run','worker4.py'],stdin=-1,stdout=-1,text=True) as p:
- p.stdin.write(request+'\n');p.stdin.close()
+ p.stdin.write(request+'\n'+(json.dumps(grant)+'\n' if grant else ''));p.stdin.close()
  for line in p.stdout:
   try:v=json.loads(line)
   except ValueError:continue
@@ -108,4 +119,4 @@ if plan and p.returncode==0:
   if 'mp4' in tools and not data.get('_video'):answer+='\n\nVideo format: LTX 2.3 · 49 frames at 24 fps.'
   if 'music' in tools:answer+='\n\nAudio format: synthesized instrumental melody.'
   print(json.dumps(dict(answer=answer,files=files)),flush=True)
- except Exception as e:print(json.dumps(dict(answer='Render failed: '+type(e).__name__+'. Check the requested formats.')))
+ except Exception as e:print(json.dumps(dict(answer='Render failed: '+(str(e) if isinstance(e,RuntimeError) else type(e).__name__+'. Check the requested formats.'))))

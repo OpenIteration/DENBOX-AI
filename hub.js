@@ -1,4 +1,4 @@
-// Preferences → Models and the first-run "Get started" screen. Every button asks the app to do the real thing.
+// Preferences → Models. The first start is in firstrun.js. Every button asks the app to do the real thing.
 const hubAsk=(op,args={})=>new Promise((ok,no)=>{let id=dev.next++;dev.waiting.set(id,[ok,no]);post('models',{op,id,...args})})
 let hubState=null,hubProgress={},doctorReport=null
 // The compatibility doctor's report (doctor.py): what it found in a model folder, in words, with what to do about each problem.
@@ -20,8 +20,8 @@ function drawDoctor(parent,r,act){
 function doctorShown(){let h=$('doctorhead');if(!h)return;h.scrollIntoView({block:'start'});h.focus();announceText('Compatibility report: '+(DOCTOR_VERDICT[doctorReport?.verdict]||['',''])[1]+'. '+doctorReport.findings.filter(x=>x.level==='blocker').length+' problem(s).')}
 const gb=n=>n==null?'unknown':(n/2**30).toFixed(n<2**30?2:1)+' GB'
 const modelName=a=>!a?'No model chosen':(a.repo||a.model||'').split('/').pop()+(a.variant?' · '+a.variant:'')
-function modelLabel(){let a=hubState?.active;return !a?'No AI model chosen · Preferences, Models':modelName(a)+(a.runtime==='cloud'?' · Cloud (Hugging Face)':a.address?' · '+serverAt(a):' · On this Mac')}
-function hubRefresh(){return hubAsk('list').then(v=>{hubState=v;statusText.parentElement.classList.toggle('nomodel',!v.active);if(!busy)statusText.textContent=(caseOf(current)?'Case workspace · ':'')+modelLabel();return v})}
+function modelLabel(){let r=routeNow(),a=r?r.model:hubState?.active;return routeWords(r)?routeWords(r)+(r.why?'':' · On this Mac'):!a?'No AI model chosen · Preferences, Models':modelName(a)+(a.runtime==='cloud'?' · Cloud (Hugging Face)':a.address?' · goes to '+serverAt(a)+(serverHere(a)?' on this Mac':', not this Mac · asks each time'):' · On this Mac')}
+function hubRefresh(){return hubAsk('list').then(v=>{hubState=v;statusText.parentElement.classList.toggle('nomodel',!v.active);if(v.route)route=v.route;if(!busy)statusText.textContent=(caseOf(current)?'Case workspace · ':'')+modelLabel();routeShow();setupBar();return v})}
 const STATE_TEXT={BUSY:'Another download is running',DOWNLOADING:'Downloading',VERIFYING:'Checking files',INSTALLED:'Downloaded',LOADING:'Loading','SMOKE TEST':'Test answer',READY:'Ready',FAILED:'Failed',PAUSED:'Paused',CANCELED:'Canceled'}
 function updateTransferBar(bar,v){
  if(!bar)return
@@ -33,7 +33,8 @@ function updateTransferBar(bar,v){
  bar.setAttribute('aria-valuetext',progressText(v))
 }
 function hubReceive(v){hubProgress[v.key]=v;let row=document.querySelector(`[data-model="${CSS.escape(v.key)}"]`);if(row){let s=row.querySelector('.mstate');if(s)s.textContent=progressText(v);updateTransferBar(row.querySelector('progress'),v)}
- if(['READY','FAILED','PAUSED','CANCELED'].includes(v.state)&&!v.testing){hubRefresh().then(()=>{if(pane?.dataset.page==='Model')PAGES.Model()})}}
+ if(['READY','FAILED','PAUSED','CANCELED'].includes(v.state)&&!v.testing){hubRefresh().then(()=>{if(pane?.dataset.page==='Model')PAGES.Model()})}
+ firstProgress(v)}
 function progressText(v){let t=STATE_TEXT[v.state]||v.state;if(v.state==='DOWNLOADING'&&v.total)t+=` ${gb(v.done)} of ${gb(v.total)} (${Math.floor(100*v.done/v.total)}%)`+(v.speed?` · ${(v.speed/2**20).toFixed(1)} MB/s`:'')+(v.eta?` · about ${Math.ceil(v.eta/60)} min left`:'');if(v.note)t+=' · '+v.note;if(v.message&&v.state!=='DOWNLOADING')t+=' · '+v.message;if(v.testing)t+=' · testing '+{text:'text',picture:'pictures',structured:'answers as data',tools:'tools'}[v.testing];if(v.check?.ok&&v.state==='READY')t+=` · test answer passed, ${gb1(v.check.peak_gb*1e9)} memory used`;return t}
 // Memory: what each model needs against what is there (models.py, fit). Ranges, because a conversation differs between models. Every part says where its number comes from.
 let fitNow=null,fitSent=0,fitShown=0,fitOlder=()=>{}
@@ -70,7 +71,7 @@ PAGES['Model']=async()=>{
  if(doctorReport)drawDoctor(pane,doctorReport,(op,args)=>act(op,args))   // at the top, where the page opens after a check
  let v;try{v=await hubRefresh()}catch(e){return hubError(pane,e)}
  if(pane.dataset.page!=='Model')return
- let cur=el(pane,'section','','linkcard');el(cur,'label','Answering now');el(cur,'b',modelName(v.active));el(cur,'small',v.active?(v.active.runtime==='cloud'?'Cloud · Hugging Face Inference Providers · your messages leave this Mac':v.active.address?serverAt(v.active)+' · that program sees your messages':'On this Mac'+(v.active.commit?' · revision '+v.active.commit.slice(0,12):'')):'Choose or download a model below.')
+ let cur=el(pane,'section','','linkcard');el(cur,'label','Answering now');el(cur,'b',modelName(v.active));el(cur,'small',v.active?(v.active.runtime==='cloud'?'Cloud · Hugging Face Inference Providers · your messages leave this Mac':v.active.address?serverAt(v.active)+(serverHere(v.active)?', on this Mac':', which is not this Mac')+' · that program sees your messages'+(serverHere(v.active)?'':', each time after your yes'):'On this Mac'+(v.active.commit?' · revision '+v.active.commit.slice(0,12):'')):'Choose or download a model below.')
  if(v.trouble)hubError(cur,{message:v.trouble})
  el(pane,'h3','Memory');let space=el(pane,'p','','muted');space.id='fitroom';space.setAttribute('role','status');fitOlder=drawOlder(pane)   // by variable: the page is also drawn after its window was closed
  let plan=el(el(pane,'label','Plan for conversations of '),'select');plan.id='fitplan';for(let n of [4096,8192,16384,32768])el(plan,'option',n.toLocaleString('en-US')+' tokens, about '+(n*.75/1000|0)+',000 words').value=n;plan.value=planned();if(!plan.value)plan.value=8192
@@ -103,20 +104,20 @@ PAGES['Model']=async()=>{
  else browseHub(v,err,act)
  if(v.installed.filter(m=>m.state==='READY'&&['bundled','llama'].includes(m.runtime)).length>1)btn(el(list,'div','','row'),'gauge','Measure two models…',()=>benchOpen())
  let imp=el(pane,'div','','row');btn(imp,'folder-input','Use a model folder already on this Mac',()=>act('import',{}));btn(imp,'stethoscope','Check a model folder…',()=>act('doctor',{}));el(pane,'p','A folder with an MLX model, or a GGUF file (Meta Llama, Qwen, Gemma and others) from this Mac. It stays where it is.','muted')
- drawServers(pane,v)
- el(pane,'h3','Cloud AI (optional)');let cl=el(pane,'section','','linkcard');el(cl,'p','Answers come from a model running at an online provider through Hugging Face Inference Providers, using your own Hugging Face account and access token. Your message, the recent conversation and text read from your attachments are sent to that provider; pictures are not sent. Usage may be charged to your Hugging Face account according to its plan. DENBOX AI never switches to cloud by itself.','muted');cl.classList.add('cloudcard');let intro=cl.firstChild,cmsg
+ drawServers(pane,v);drawRoutes(pane)
+ el(pane,'h3','Cloud AI (optional)');let cl=el(pane,'section','','linkcard');el(cl,'p','Answers come from a model running at an online provider through Hugging Face Inference Providers, using your own Hugging Face account and access token. Before each answer you see the exact text that would be sent (your message, the earlier messages of the chat, your instructions and notes, text read from your files) and decide. Pictures, spoken words, legal cases, answers from Knowledge and what the agent did are never sent. Usage may be charged to your Hugging Face account according to its plan. DENBOX AI never switches to cloud by itself.','muted');cl.classList.add('cloudcard');let intro=cl.firstChild,cmsg
  const reveal=n=>{let d=n?.closest('dialog');if(!d)return;let r=n.getBoundingClientRect(),b=d.getBoundingClientRect();if(r.bottom>b.bottom-12)d.scrollTop+=r.bottom-b.bottom+24;else if(r.top<b.top+12)d.scrollTop-=b.top-r.top+24}
  // Errors and confirmations for this section appear here, next to the controls, not at the top of the page.
  // Consent and token changes redraw only this section, so the page does not jump away from it.
  const cact=async(op,args,done,whole)=>{cmsg.hidden=true;try{let r=await hubAsk(op,args);hubRefresh();if(whole){await PAGES.Model();message(done(r));return}drawCloud(r);if(done){let ok=el(cl,'p',done(r),'muted');ok.setAttribute('role','status');reveal(ok)}}catch(e){cmsg.textContent=e.message;cmsg.hidden=false;reveal(cmsg)}}
  function drawCloud(v){cl.replaceChildren(intro);cmsg=el(cl,'p','','toolerror');cmsg.hidden=true;cmsg.setAttribute('role','alert')
- let cline=el(cl,'label','','consentline'),consent=el(cline,'input');consent.type='checkbox';consent.checked=v.consent;el(cline,'span','I understand my messages are sent to an online provider when a cloud model is chosen.');consent.onchange=()=>cact('consent',{on:consent.checked})
+ let cline=el(cl,'label','','consentline'),consent=el(cline,'input');consent.type='checkbox';consent.checked=v.consent;el(cline,'span','I understand that text I agree to is sent to an online provider when a cloud model is chosen.');consent.onchange=()=>cact('consent',{on:consent.checked})
  let tr=el(cl,'div','','row'),tok=el(tr,'input');tok.type='password';tok.placeholder=v.token?'Token saved in your Keychain':'hf_… access token';tok.autocomplete='off';tok.setAttribute('aria-label','Hugging Face access token')
  btn(tr,'key-round',v.token?'Replace token':'Save token',()=>{let t=tok.value.trim();if(!t){cmsg.textContent='Paste your Hugging Face access token into the field first.';cmsg.hidden=false;reveal(cmsg);tok.focus();return}cact('token',{token:t},r=>'Token saved in your Keychain'+(r?.user?' · Hugging Face account: '+r.user:'')+'.')})
  if(v.token)btn(tr,'trash-2','Remove token',()=>cact('token',{token:''},()=>'Token removed from your Keychain.'))
  if(!v.consent&&v.token)el(cl,'small','Tick the box above to choose a cloud model.','muted')
  if(v.consent&&!v.token)el(cl,'small','Save a token to choose a cloud model.','muted')
- if(v.token&&v.consent){let cr=el(cl,'div','','row'),cq=el(cr,'input');cq.placeholder='Find a hosted model';let cres=el(cl,'div','','checks');const cfind=async()=>{cres.replaceChildren();try{let r=await hubAsk('cloudmodels',{text:cq.value});for(let m of r.rows){let row=el(cres,'div','','check');icon(row,'cloud');let t=el(row,'div');el(t,'b',m.repo);btn(t,'check','Use in the cloud',()=>cact('usecloud',{model:m.repo},()=>'Cloud model chosen: '+m.repo+'. Your next messages go to Hugging Face.',true))}icons()}catch(e){hubError(cres,e)}};cq.onchange=cfind;btn(cr,'search','Find',cfind)}
+ if(v.token&&v.consent){let cr=el(cl,'div','','row'),cq=el(cr,'input');cq.placeholder='Find a hosted model';let cres=el(cl,'div','','checks');const cfind=async()=>{cres.replaceChildren();try{let r=await hubAsk('cloudmodels',{text:cq.value});for(let m of r.rows){let row=el(cres,'div','','check');icon(row,'cloud');let t=el(row,'div');el(t,'b',m.repo);btn(t,'check','Use in the cloud',()=>cact('usecloud',{model:m.repo},()=>'Cloud model chosen: '+m.repo+'. Before each answer you see what would be sent, and decide.',true))}icons()}catch(e){hubError(cres,e)}};cq.onchange=cfind;btn(cr,'search','Find',cfind)}
  icons()}
  drawCloud(v)
  icons();fitWatch(cur)
@@ -221,7 +222,7 @@ function browseHub(v,err,act){
  kind.onchange=sort.onchange=form.onchange=()=>find()
  find()
 }
-async function startDownload(repo,commit,size,err,variant){try{await hubAsk('download',{repo,commit,variant});message('Downloading '+repo.split('/').pop()+(variant?' · '+variant:'')+' ('+gb(size)+'). You can keep chatting meanwhile.');if(pane?.dataset.page==='Model')PAGES.Model()}catch(e){if(err){err.textContent=e.message;err.hidden=false}else message(e.message)}}
+async function startDownload(repo,commit,size,err,variant){try{await hubAsk('download',{repo,commit,variant});message('Downloading '+repo.split('/').pop()+(variant?' · '+variant:'')+' ('+gb(size)+').'+(hubState?.active?' You can keep chatting meanwhile.':' The chat works as soon as the model is ready and chosen.'));if(pane?.dataset.page==='Model')PAGES.Model()}catch(e){if(err){err.textContent=e.message;err.hidden=false}else message(e.message)}}
 const diskText=t=>!t?'unknown':gb(t.required)+' with 2 GB of reserve'+(t.shortfall?'; '+gb(t.shortfall)+' too little is free':'')
 // The GGUF models of one repository. A split one is one entry. What stands here is from the repository; the files themselves are checked once they are on this Mac.
 function drawVariants(box,d){
@@ -247,74 +248,4 @@ async function showModel(repo){modalStart(repo.split('/').pop());let box=el(moda
   if(d.card){let det=el(box,'details');el(det,'summary','Model card (written by the publisher; shown as text only)');el(det,'pre',d.card).className='card'}
   if(d.status==='supported'){let go=command('download','Download '+gb(d.size),()=>startDownload(d.repo,d.commit,d.size));go.className='primary'}
   command('x','Close',()=>{});icons()}catch(e){box.replaceChildren();hubError(box,e)}}
-function getStarted(){modalStart('Get started with DENBOX AI');el(modal,'p','DENBOX AI needs an AI model to answer. Choose how:','muted')
- const describe=r=>[r.chip||'This Mac',r.architecture,r.memory+' GB memory',(r.available==null?r.free+' GB':gb(r.available))+' free storage'].filter(Boolean).join(' · ')
- const summary=el(modal,'p',hubState?describe(hubState):'Checking this Mac…','muted')
- const rec=el(modal,'div','','checks'),local=el(rec,'section','','linkcard perm')
- local.setAttribute('aria-live','polite')
- local.tabIndex=-1
- const navigate=e=>{
-  if(!modal.contains(rec)||e.key!=='Tab'||e.altKey||e.ctrlKey||e.metaKey)return
-  const buttons=[...modal.querySelectorAll('button:enabled,select:enabled')].filter(b=>b.getClientRects().length)
-  if(!buttons.length)return
-  const i=buttons.indexOf(document.activeElement)
-  e.preventDefault()
-  buttons[i<0?(e.shiftKey?buttons.length-1:0):(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length].focus()
- }
- modal.addEventListener('keydown',navigate)
- modal.addEventListener('close',()=>{
-  modal.removeEventListener('keydown',navigate)
-  if(!modal.open&&modal.contains(rec))q.focus()
- },{once:true})
- const check=async()=>{
-  const retrying=local.contains(document.activeElement)
-  if(retrying)local.focus()
-  local.replaceChildren();el(local,'p','Checking local model recommendations…','muted')
-  let r
-  try{r=await hubAsk('recommend')}catch{r=null}
-  if(!modal.open||!modal.contains(local))return
-  local.replaceChildren()
-  const rows=r?.recommended||[]
-  if(r)summary.textContent=describe(r)
-  const h=el(local,'div','','row');icon(h,'sparkles');el(h,'b','Recommended local AI')
-  const titles={small:'Small',compact:'Compact',balanced:'Balanced'}
-  const preferred=rows.find(m=>m.repo===r.preferred)||rows.find(m=>m.status==='supported')||rows[0]
-  let select
-  if(rows.length>1){
-   select=el(local,'select')
-   select.setAttribute('aria-label','Local model')
-   for(const m of rows){
-    const suffix=m.status==='incompatible'?' · Unsupported':m.status!=='supported'?' · Unverified':m.storage?.shortfall?' · Low storage':m.repo===r.preferred?' · Suggested':''
-    el(select,'option',`${titles[m.tier]||m.tier} · ${m.repo.split('/').pop()}${suffix}`).value=m.repo
-   }
-   select.value=preferred.repo
-  }
-  const detail=el(local,'div')
-  const draw=pick=>{
-   detail.replaceChildren()
-   if(!pick||pick.status!=='supported'){
-    el(detail,'small',!pick||pick.status==='unknown'?'Could not check recommendations. Try again or browse for a model already on this Mac.':pick.reasons?.join(' ')||'This model is incompatible with the local runtime.','muted')
-    btn(el(detail,'div','','row'),'search','Retry check',check)
-   }else{
-    const label=select?(pick.kind==='vision'?'Text and pictures':'Text only'):pick.repo.split('/').pop()
-    el(detail,'small',`${label} · download ${gb(pick.size)} · about ${pick.need} GB memory while answering (estimate). Supported model type. Works offline after setup.`)
-    if(pick.storage?.shortfall>0){
-     el(detail,'p',`A fresh download needs ${gb(pick.storage.required)} including 2 GB of reserve space. Free up ${gb(pick.storage.shortfall)} or choose a smaller model.`,'toolerror')
-     btn(el(detail,'div','','row'),'search','Retry check',check)
-    }else{
-     const go=btn(el(detail,'div','','row'),'download','Download and set up',()=>{startDownload(pick.repo,pick.commit,pick.size);setPref('setup.done','1');modal.close();settings('Model')})
-     go.className='primary'
-    }
-   }
-   icons()
-  }
-  if(select)select.onchange=()=>draw(rows.find(m=>m.repo===select.value))
-  draw(preferred)
-  icons()
-  if(retrying&&document.activeElement===local)local.querySelector('button')?.focus()
- }
-  let b2=el(rec,'section','','linkcard perm');let h2=el(b2,'div','','row');icon(h2,'search');el(h2,'b','Browse AI models');el(b2,'small','Search MLX and GGUF models on Hugging Face, or use a model folder you already have.');const browse=btn(el(b2,'div','','row'),'arrow-right','Browse',()=>{hubOpen=true;setPref('setup.done','1');modal.close();settings('Model')})
-  let c=el(rec,'section','','linkcard perm');let h3=el(c,'div','','row');icon(h3,'cloud');el(h3,'b','Use cloud AI, no download');el(c,'small','Uses your Hugging Face account and access token. Messages are sent to an online provider and usage may be charged.');btn(el(c,'div','','row'),'arrow-right','Set up cloud',()=>{setPref('setup.done','1');modal.close();settings('Model')})
-  command('x','Skip for now',()=>setPref('setup.done','1'));icons();browse.focus();check()
-}
 setTimeout(()=>hubRefresh().catch(()=>{}),300)

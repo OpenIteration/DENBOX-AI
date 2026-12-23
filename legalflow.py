@@ -80,6 +80,9 @@ def _run(turn_id, request, question, past, case, resources):
         return dict(answer=online)
     if re.search(r'\b(verify|check|audit)\b.{0,40}\b(quotes?|quotations?|quoted)\b', question, re.I):
         return dict(answer=verify_quotes(case, question, past))
+    engines = runpy.run_path('backends.py')
+    if not engines['own'](engines['chosen']().get('runtime')):
+        return dict(answer='Legal cases stay on this Mac, so nothing was sent to the cloud model or the other program. Choose a model that DENBOX AI runs itself in Preferences, Models.')
     try:
         resources['admit']('Qwen4', 25)
     except RuntimeError as error:

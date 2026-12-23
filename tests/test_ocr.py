@@ -1,8 +1,8 @@
 """Text recognition (ocr.py, Apple Vision) on pictures drawn here: known words and numbers, languages, turned pages, nothing to read."""
 import os, pathlib, runpy, tempfile
 from PIL import Image, ImageDraw, ImageFont
-import Vision as V
-read = runpy.run_path('ocr.py')['read']
+import Foundation as F, Vision as V
+O = runpy.run_path('ocr.py'); read = O['read']
 FONT = ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Unicode.ttf', 44)
 known = V.VNRecognizeTextRequest.new().supportedRecognitionLanguagesAndReturnError_(None)[0]
 
@@ -38,6 +38,21 @@ with tempfile.TemporaryDirectory() as t:
     # Cells of a table are short: they are not taken for columns of text, and none is lost.
     im = Image.new('RGB', (4400, 5400), 'white'); d = ImageDraw.Draw(im); cells = [c % (n + 101) for n in range(100) for c in ('Berth %d', 'rope %d', '%d euros')]
     for k, cell in enumerate(cells): d.text((200 + 1400 * (k % 3), 50 + 53 * (k // 3)), cell, fill='black', font=FONT)
-    text = seen(im).split('\n'); assert len(set(cells) & set(text)) >= 270, (len(set(cells) & set(text)), text[:9])
+    text = seen(im).split('\n'); handler = V.VNImageRequestHandler.alloc().initWithURL_options_(F.NSURL.fileURLWithPath_(str(p.resolve())), F.NSDictionary.dictionary())
+    how = {guess: (len(l), round(sum(len(x[0]) * x[6] for x in l) / max(1, sum(len(x[0]) for x in l)), 2)) for guess in (True, False) for l in [O['_read'](handler, p, guess)]}
+    assert len(set(cells) & set(text)) >= 270, (len(set(cells) & set(text)), 'lines and confidence with and without guessing the language', how, text[:9])
+    # The same when the page as a whole gives nothing, or two lines of nonsense, as on macOS 15: also turned.
+    G = O['read'].__globals__; whole = G['_whole']; many = lambda cells, text: len(set(cells) & set(text.split('\n')))
+    try:
+        for first in ([], [('何他仍似4怎506171879他們但但814' * 20, .1, 0, .1, 1, (.1, 0), .3)] * 2):
+            G['_whole'] = lambda handler, guess: list(first)
+            for angle in (0, 90, 180, 270):
+                there = many(cells, seen(im.rotate(angle, expand=True))); assert there >= 270, ('read in strips only', angle, len(first), there)
+            assert seen(Image.new('RGB', (4400, 5400), 'white')) == '' or first
+    finally: G['_whole'] = whole
+    # Nonsense in a wrong language can be longer than the text. What counts is what Vision is sure of. (macOS 15 on GitHub, 23 Dec 2026)
+    row = lambda text, sure: (text, 0, 0, .1, .01, (0, -1), sure); right, wrong = [row('Berth 101', 1.0)] * 30, [row('何他仍似4怎506171879他們但但814', .3)] * 30
+    assert O['_better'](wrong, right) is right and O['_better'](right, wrong) is right and O['_sure'](right) and not O['_sure'](wrong)
+    pieces = [row('Berth', 1.0), row('101', 1.0)] * 30; assert O['_better'](pieces, [row('Berth 101', 1.0)] * 30) != pieces
     p.write_bytes(b'\x89PNG\r\n\x1a\nnot a picture'); assert read(p) == ''
 print('PASS text recognition: English, German, French, Russian, Chinese and Japanese, turned pages, small print, empty and broken pictures')

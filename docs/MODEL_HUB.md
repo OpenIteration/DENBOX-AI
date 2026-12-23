@@ -1,8 +1,8 @@
 # Model hub
 
 How DENBOX AI finds, downloads, checks and runs AI models. Code: `models.py` (catalog, downloads, registry),
-`modelcheck.py` and `probes.py` (tests, inside the bundled runtime), `cloud.py` (opt-in cloud), `hub.js` (Preferences → Models and
-the first-run screen), and `modelhub()`/`smoke()` in `release.py`.
+`modelcheck.py` and `probes.py` (tests, inside the bundled runtime), `cloud.py` (opt-in cloud), `hub.js` (Preferences → Models),
+`firstrun.py` and `firstrun.js` (the first start, docs/ONBOARDING.md), and `modelhub()`/`smoke()` in `release.py`.
 
 ## Where things live (data folder, `~/Library/Application Support/DENBOX AI`)
 
@@ -13,13 +13,13 @@ the first-run screen), and `modelhub()`/`smoke()` in `release.py`.
 | `models/registry.json` | State of every model (written atomically under a lock) |
 | `models/catalog.json` | The last pages of the catalogue, for use without a connection |
 | `models/.lock` | One download at a time across processes (`flock`) |
-| `active-model.json` | The model answers come from: `{key, runtime, path, kind, repo, commit}` |
+| `active-model.json` | The model answers come from: `{key, runtime, path, kind, repo, commit}`, more for a GGUF model, a connected program or the cloud (docs/RUNTIMES.md) |
 | Keychain, service "DENBOX AI connection", account `huggingface` | The customer's own Hugging Face token, if given |
 
 ## The catalogue
 
 Preferences, Models, "Browse Hugging Face". Nothing is asked before the owner presses "Open the catalogue"; then the recommended models are
-checked and the first page is loaded. (The first-run screen checks the recommended models by itself.)
+checked and the first page is loaded. The first screen, “Get started”, asks nobody by itself.
 
 - **Requests.** `GET https://huggingface.co/api/models` with the words typed (80 characters at most), `filter=mlx` or `filter=gguf`, order, kind and
   page. "MLX and GGUF" makes one request for each. Opening a model reads its details, `config.json` and model card. No access token is sent with
@@ -56,12 +56,39 @@ test of pictures, data or tools takes away that ability only (docs/MODEL_COMPATI
 
 | `runtime` | Used for | Interpreter |
 |---|---|---|
-| `bundled` | Every downloaded or imported model | The app's own Python 3.12 + MLX (`Contents/Resources/runtime`) |
+| `bundled` | Every downloaded or imported MLX model | The app's own Python 3.12 + MLX (`Contents/Resources/runtime`) |
+| `llama` | Every downloaded or imported GGUF model | The packaged `llama-server`, in a sandbox without internet |
 | `omlx` | The owner's Qwen4-35B-A3B oQ4e MTP checkpoint, only where oMLX is already installed | oMLX's Python 3.11 |
+| `ollama`, `lmstudio` | A model of Ollama or LM Studio, only after the owner connected the program | None of ours: that program loads the model |
 | `cloud` | Hugging Face Inference Providers, only after the customer turns it on | No local model; text only |
 
 `q4run` picks the interpreter from `active-model.json`. With no choice made, an existing installation keeps using
 the owner's checkpoint (`local:` entry), so the owner's setup is unchanged.
+
+## Which model answers
+
+`routing.py` decides, once for every way to ask. The first of these that is set counts:
+
+1. the model for one message ("Only this message", "Answer again with"), kept with that message: Regenerate, Edit, Try again, Continue
+   and a branch that copies it ask the same model; the next message does not
+2. the choice for the project (or legal case; for coding in the Code workspace, the open folder) and the kind of task
+3. the choice for everywhere and the kind of task
+4. the model chosen for everything (`active-model.json`)
+
+| Kind of task | What counts |
+|---|---|
+| Chats | everything else, also scheduled tasks and voice chat |
+| Messages with documents | files with the message (or with the one that is retried), an assistant with documents, Knowledge switched on, a legal case |
+| Coding and agent tasks | the Code workspace, tasks in Mac apps and on the web; only models that read pictures and did not fail the tool test |
+
+- **Only models that DENBOX AI runs itself can be chosen in 1 to 3.** A cloud model, Ollama or LM Studio can only be the model for everything,
+  and the rules of `outgoing.py` then hold for every way to ask: a question before each answer, and never for a chat that stays on this Mac.
+- **No replacement.** A chosen model that is gone, not ready or too large for the memory it may use now is not swapped for another one.
+  The message goes back into the message box and the page offers the other models, trying it anyway (if it is only the size) and
+  the page with the choices. Nobody can be asked in a scheduled task: its chat then says that it was not done, and why. There the size is not a reason to stop.
+- **What is shown is what answers.** The page sends along the model that was on screen. If the decision is another one by then, nothing is asked.
+- The choices are in `history.db` (table `routes`, and `turns.pick` for one message), so they are part of a backup. On another Mac without
+  the model they are shown as not able to answer. A choice for a folder holds the path of that folder.
 
 ## Does a model fit?
 
@@ -91,6 +118,8 @@ disk (its lower end is therefore 0).
 Chosen by installed memory (`sysctl hw.memsize`), all from `mlx-community`, safetensors only, no repository code,
 pinned to the commit the app resolves at download time:
 
+The first screen puts them in another order for each purpose (docs/ONBOARDING.md). Its sizes and memory figures are in `firstrun.py`.
+
 | Tier | Repo | Download | Shown when |
 |---|---|---|---|
 | compact | Qwen3-VL-4B-Instruct-4bit (text and pictures) | 3.1 GB | 16 GB or more |
@@ -101,8 +130,17 @@ Measured on this Mac only (see BENCHMARKS.md). Other Macs are not measured.
 
 ## Cloud
 
-Off by default. The customer must (1) tick the consent box, which explains that messages go to the chosen provider and
-may cost money on their Hugging Face account, (2) paste their own token, which is checked with `whoami-v2` and kept in
+Off by default. The customer must (1) tick the consent box, which explains what goes to the chosen provider and
+that it may cost money on their Hugging Face account, (2) paste their own token, which is checked with `whoami-v2` and kept in
 the Keychain, and (3) pick a model. There is never an automatic switch between local and cloud: if the chosen one is
 unavailable the app says so. Attachments that are pictures are not sent (text only), voice is local-only.
+
+Every cloud answer is asked about first (`outgoing.py`, `outgoing.js`; the same for Ollama or LM Studio on another computer): the page shows the message, the text read from files,
+the earlier messages, instructions, notes and skill as they will be sent, and the model and provider. What looks like a key,
+token or password is named and needs its own tick; this finds known shapes, not every secret. The yes counts once, for exactly
+that text: the worker computes the same fingerprint again and `cloud.py` sends nothing if it differs. Sound and video are first
+turned into text on this Mac; Regenerate then shows that text. A chat that holds a legal case, answers from Knowledge, an agent
+report or spoken words is marked in the history (`rooms.local`) and stays on this Mac for good, also as a copy, a branch, in
+another project or after export and import. Files that belong to a case, to Knowledge or to such a chat are recognized by
+their contents. Ollama and LM Studio get nothing of such chats and files either. A scheduled task cannot ask, so it sends nothing. Tests: `tests/test_cloud.py`, `tests/test_outgoing.js`.
 No developer token is shipped. Not verified end to end: no customer token was available (RELEASE_BLOCKERS.md).

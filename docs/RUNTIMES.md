@@ -20,6 +20,7 @@ that answer's process, and win over the file. `q4run` reads `runtime` to pick th
 | Agent task (project, Mac app, web) | `agentask` allows only oMLX, or the built-in engine with a picture model; then `agent.py` starts `q4run agentworker.py` | `active-model.json`; there is no override for tasks |
 | Live voice, "describe this picture" on import | `talkworker.py`, `visual.py` through `q4run` | `active-model.json` |
 | Legal case | `coordinator.py` → `legalflow.py` → `q4run legalworker.py`; cloud is refused before it starts | as for an answer |
+| Cloud answer | `ask` shows the text and waits for a yes (`outgoing.py`), then `coordinator.py` → `worker4.py` → `cloud.py`; no other worker can use the cloud | `active-model.json`, and the model named in the yes |
 | Tests after a download or import (text, pictures, data, tools) | `modelcheck.py` with `probes.py`, one process for each test, always in the built-in runtime | the registry row (`models/registry.json`) |
 
 ## What was wrong
@@ -65,6 +66,10 @@ oMLX), `llamacpp.py`, `servers.py` or `cloud.py`. A worker uses only these (`tes
 Two things are special to MLX and used only by the agent, which needs a picture model in MLX: `ids()`, the exact prompt with tools, and
 `run()`, which can keep the read part of a conversation between steps.
 
+An engine that DENBOX AI does not run itself (`cloud.py`, `servers.py`) calls `outgoing.before()` in `stream()`, directly before each request.
+It looks into the history again, so nothing goes out for a chat that is or has just become private, and nothing without the owner's yes
+where one is needed. A new engine of this kind has to do the same; `backends.own()` counts an unknown one as not DENBOX AI's own.
+
 ## GGUF models (`llamacpp.py`)
 
 Preferences, Models, "Use a model folder already on this Mac" takes a `.gguf` file, a folder with one, or any part of a split model. The
@@ -97,7 +102,11 @@ stand-ins built from their published interfaces (`tests/fakeserver.py`).
   proxy settings. An address outside this Mac is not contacted before a second yes; a name counts as outside, except `localhost`.
 - **What it sees.** The message, the recent conversation and text read from attachments, as with a cloud model. Because another program
   can keep or pass on what it gets, `backends.own()` keeps these engines (and cloud) away from legal cases, Knowledge, live voice and
-  coding tasks. `servers.Model` refuses the first two again by itself.
+  coding tasks. The same goes for a chat that holds any of them, and for their files (`rooms.local` and the checks in `outgoing.py`): the
+  window refuses, and `worker4.py` checks again against the history. `servers.Model` sends nothing that did not pass there.
+- **The question.** At an address on this Mac the connection is the yes, and the line below the message box names the program and the
+  address. At any other address each answer is asked about first, as for the cloud, and look-alike keys and passwords need their own tick.
+- **Can the text leave this Mac?** Yes, through LM Link, through a model Ollama runs online, or at another address: docs/DATA_PATHS.md.
 - **Before each answer** the program is asked for the model again. If it is gone, or something else answers there, nothing is sent.
 - **No fallback.** A program that is not running is named, and the choice stays as it is.
 - **Memory.** The model is in the memory of the other program. DENBOX does not count, free or unload it.
@@ -122,8 +131,8 @@ github.com/lmstudio-ai/docs.
 
 - `GET /api/v1/models` (LM Studio 0.4.0 and later) and `POST /v1/chat/completions` with `stream`. The chat of `/api/v1` is not used: it takes
   one message and continues a conversation that LM Studio stores.
-- A key (API token) is sent if the owner entered one. It is kept in the Keychain, given to one worker in its environment, and removed on
-  Disconnect. A new connection starts without the old key.
+- A key (API token) is sent if the owner entered one. It is kept in the Keychain, given to one worker through its pipe, never in an environment, and
+  removed on Disconnect. A new connection starts without the old key.
 - Not possible through this interface, and shown so: its version is always "unknown", its models have no fingerprint, reasoning cannot be
   switched on or off (it is left out of the answer unless asked for), and the context length is the one set in LM Studio. A conversation
   that surely does not fit the loaded length is not sent.

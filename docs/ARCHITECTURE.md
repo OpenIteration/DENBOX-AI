@@ -16,11 +16,12 @@ Composer states: EMPTY, DRAFT, PREPARING, READY, SUBMITTING, GENERATING, STOPPIN
 
 - `companion_perf.py` — optional link to PerfLimiter (docs/PERFLIMITER.md): `Link` in `release.py`, `health` {op: companion, do: connect|read|disconnect} and {op: reload}, `models` {op: fit, context, read}; settings `perflimiter` and `hub.context`.
 - `perf.py` `Policy` — optional adaptation (docs/PERFORMANCE.md): `policy` in `release.py`, asked by `powermode()` and every 20 seconds by `tick()`; `health` {op: adapt, do: on|off|hold|resume}; settings `adaptive` and `adaptive.hold`.
+- `help.json`, `help.js`, `guide.py` — Preferences → Help (docs/HELP.md). `bundle.py` puts the articles into the page. `health` {op: help} returns the version and the rows of "What DENBOX sees now"; it reads and changes nothing.
 
 ## Reviewed against the code, 2026-12-15 (branch claude/sup-01)
 Checked and still true: the eight composer states, the `health` operations listed, the attachment messages, the data added, the modules above.
 Corrections:
 - **Interpreter:** the packaged app and `q4run` use the bundled runtime (`denbox-runtime/bin/python3`). Only the old development launcher `launcher/Harbor` still starts `.venv/bin/python -I release.py`.
 - **Store:** the host opens the store with `store.opened()`. A history file that is not a readable database is kept as `history.damaged-<date>-<time>.db` and a new one is started (`docs/CRASH_RECOVERY.md`).
-- **Not described here:** `models.py` and `hub.js` (model catalogue, downloads, `registry.json`, `active-model.json`), `cloud.py` (opt-in cloud answers), the first-run Setup page. They are described in `CATALOG.md`, `docs/MODEL_HUB.md` and `docs/ONBOARDING.md`; this file covers the 2026-12-14 changes only.
+- **Not described here:** `models.py` and `hub.js` (model catalogue, downloads, `registry.json`, `active-model.json`), `cloud.py` (opt-in cloud answers), `firstrun.py` and `firstrun.js` (the first start), the Setup page. They are described in `CATALOG.md`, `docs/MODEL_HUB.md` and `docs/ONBOARDING.md`; this file covers the 2026-12-14 changes only.
 - **Web view:** Tab reaches buttons (`setTabFocusesLinks`), and every `https` request from the page is blocked by a content rule.

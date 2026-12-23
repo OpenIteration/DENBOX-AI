@@ -1,4 +1,7 @@
 # Threat model (new surfaces only)
+
+Every way data can leave the app, with its question and its refusal: [DATA_PATHS.md](DATA_PATHS.md).
+
 | Threat | Defence |
 |---|---|
 | Changed QR or address redirects tips | Hash + decode-back check; mismatch hides the code; tests swap a picture and edit an address |
@@ -16,10 +19,15 @@
 | Malicious model repository runs code | Only safetensors/json/tokenizer files are fetched; `.py` and `auto_map` repositories refused; `trust_remote_code=False`; pickle-only weights refused |
 | Tampered or truncated download | Pinned commit; size + LFS SHA-256 or git blob SHA-1 per file; safetensors header/length check; atomic promotion |
 | Path traversal from API file names | Names must match a strict pattern with no part starting with a dot; deletion only inside `models/` |
-| Token leak | Token in Keychain; Authorization dropped on cross-host redirects (catalog) and redirects refused (cloud); removed from the worker's environment before any child program starts; never in logs, page or diagnostics |
+| Token leak | Token in Keychain; Authorization dropped on cross-host redirects (catalog) and redirects refused (cloud); given to the one worker that needs it through a pipe, never in an environment, argument or file; cut out of provider error messages; never in logs, page or diagnostics |
 | Instructions inside model cards | Shown as plain text in a `<pre>`; never given to the model or acted on |
-| Silent switch to cloud or another model | Only an explicit choice changes `active-model.json`; deleting the active model leaves none chosen and says so |
-| Legal case content leaving the Mac | Cloud answers refused inside legal cases |
+| Silent switch to cloud or another model | Only an explicit choice changes `active-model.json`. The one exception: with no model chosen, the model on this Mac that was picked in “Get started” is chosen when its test answer has passed. Deleting the active model leaves none chosen and says so |
+| Text sent to the cloud without the owner knowing | Each answer shows the exact text, model and provider and needs a yes that counts once; the worker checks a fingerprint of the text again before sending |
+| A key or password typed or attached is sent along | Known shapes are named and need their own yes; the worker looks again. Secrets without a known shape are not found |
+| Legal case content leaving the Mac | Cloud answers, Ollama, LM Studio and web searches refused inside legal cases; the chat stays marked when it is copied, branched, moved, exported or imported; case files are recognized by their contents |
+| Knowledge passages, agent reports or spoken words leaving as chat history | Such a chat is marked and never used with a cloud model, Ollama or LM Studio; the worker checks the mark again in the history |
+| Another program keeps a conversation, passes it on or runs on another computer | Private chats and files are refused even at 127.0.0.1; the page always names the address; any other address needs a yes for each answer. LM Link and tunnels cannot be noticed (docs/DATA_PATHS.md) |
+| Password of a connection visible to other programs | Refused in typed commands and web addresses; a plugin that puts one on a command line is not started |
 | Modifying the signed app | All Python compiled at build time; verified with `codesign --verify --strict --deep` after a real session |
 | Hardened-runtime entitlements too broad | Only `allow-unsigned-executable-memory` (libffi); library validation stays on. Untested until a Developer ID build exists |
 

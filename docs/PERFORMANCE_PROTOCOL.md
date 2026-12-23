@@ -110,7 +110,7 @@ Preferences → Models → **Measure two models…** (`bench.py`) writes one rec
 - `cold` is not offered, because it needs a restart. The files are read for their checksums before the first run, so every first answer is `warm`.
 - llama.cpp gets `cache_prompt: false`, so a following answer reads the question again. If it reports a cached prompt, the measurement ends.
 - `layers_on_gpu` comes from llama-server's own line "offloaded n/m layers to GPU". For MLX it is the default device MLX reports.
-- Both models stay loaded if the upper end of both memory estimates fits the limit and the memory that is free now. Otherwise one is unloaded before the other is loaded. The result says which and why.
+- Both models stay loaded if the memory both want for an answer (`backends.need`) fits the limit and the memory that is free now. Otherwise one is unloaded before the other is loaded. The result says which and why.
 - The times are those of the engine process. The way through the app to the window is not in them.
 - `app.commit` is null, because the app does not know its commit. Such a record is `incomplete` for anybody else; the two of one pair can still be compared with each other.
 - The load of the Mac is read before and after a run. A short disturbance in the middle of a run is not seen.

@@ -15,6 +15,7 @@ touch gpu.lock
 "$PY" -IB - <<'PY'
 import subprocess,sys,sqlite3
 import pathlib
+st=__import__('runpy').run_path('store.py')['Store']();st.setting('setup.done','1');st.db.close()   # otherwise the window for the first start opens over the page under test
 p=pathlib.Path('stageapp.py')
 s=p.read_text()
 assert s.count("db=store.db\n")==1

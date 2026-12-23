@@ -54,8 +54,11 @@ Limitations:
 - Not tried: the owner's own checkpoint in oMLX since 0.16.1 development. It now goes through `mlxengine.py` like the built-in MLX models; the code was compared with stand-ins and tiny models only, because oMLX was not to be used for the work.
 - Models are loaded twice for the tests after a download or import (more often if a test breaks off), so with a large model the last results come some time later.
 - Downloading a GGUF variant was tested with a stand-in for Hugging Face only, never from the real site. A download needs a published SHA-256 for every file. Access to models that need approval is not supported, with or without a token. Pictures with GGUF models were never tried with a real picture model.
-- The catalogue with GGUF, filters and the saved copy was tested against a stand-in for Hugging Face only. The filters except use, format and order look at the loaded pages only. The first-run screen still asks huggingface.co about the recommended models when it opens.
-- Not available: routing between models by task, fine-tuning, dragging in other apps. The app does not claim them.
+- The catalogue with GGUF, filters and the saved copy was tested against a stand-in for Hugging Face only. The filters except use, format and order look at the loaded pages only.
+- The first screen (“Get started”) was tested with made-up models and a stand-in for Hugging Face. It suggests one of three models by rule and estimate, from figures that come with the app. None of the three has a passed test with this version in `tested.json`, and the screen says so. The new way with a real download, which `./stage.command fresh` tries, has not been run since it was changed. No Mac with 8 or 16 GB was tried.
+- **Macs with less than about 32 GB of memory:** before each answer DENBOX wants 25 GB of free memory for every MLX model, whatever its size (`need` in `backends.py`). The three recommended models are MLX models that need 3 to 7 GB. On a Mac with 8, 16 or 24 GB such a model would pass its test and then refuse to answer. GGUF models are counted by their real size.
+- Typed text on a full disk: it stays in the message box, and DENBOX asks before it closes. If the Mac switches off or the app is ended by force before there is room again, the text since the last saving is lost.
+- Not available: DENBOX choosing a model by itself for each kind of task (you can choose one for a project or a kind of task), fine-tuning, dragging in other apps. The app does not claim them.
 - Fixed 2026-12-15 on claude/sup-01: a save into a folder that cannot be written was not handled (answer, diagnostic report, made file). Each now says it could not save.
 - Fixed 2026-12-15 on claude/sup-01: Open Logs did nothing when there was no log file yet. It now shows the data folder and says so.
 - Open: the Diagnostics "Export Diagnostic Report" button waits 60 seconds for the save panel; a slower choice shows "The app did not respond in time" although the file is still saved.
@@ -78,7 +81,39 @@ Limitations:
 - The interrupted restore was tested by killing the process at every step, not by cutting the power: files are not forced to the disk one by one.
 
 ## 2026-12-23 · connections and plugins (card M46)
-- The current MCP version, 2026-07-28, is not supported: it works without the greeting that DENBOX AI starts with. Servers that also accept older versions work. The full table and the open points for cards M47 to M49 are in docs/MCP_COMPATIBILITY.md.
+- MCP 2026-07-28 works for tools, but was tested only against a made-up server. Signing in through a browser is not supported, so many public services cannot be used. The full table is in docs/MCP_COMPATIBILITY.md.
+- Connections made before this version stay usable in every project until you change it under Preferences → Tools. Version 0.16.0 does not know the choice of projects: after going back to it, a connection that is on works in every project again.
+- A project is known by its folder. After moving or renaming the folder, allow its connections again.
+- A plugin has no signature. A folder with the same name is shown as an update, with what differs; its connections get the passwords and permissions of the earlier ones only if they are set up in the same way, and only after you connect again.
+- After an update of a plugin, version 0.16.0 of the app shows the plugin as blocked. If the app is killed during an update, a copy can stay in `plugins` until the plugin is removed.
+- The sample for a repository reads only plain git folders with SHA-1 and an index of version 2 or 3; others, and additional worktrees, are refused with a message. Its history is the local record, so a fresh copy shows one entry.
+- If the app itself is ended by force during a call, a connected program that ignores the end of its input can go on running.
+
+## 2026-12-23 · what a cloud model or another program gets (cards P17, M28)
+- **0.16.0 (fixed in 0.16.1): private text can reach a cloud model through the chat history.** 0.16.0 checks only whether the chat is in a legal case and whether Knowledge is on at the moment of sending. The last messages go along, so text from a chat that was moved out of a case, earlier answers from Knowledge, agent reports and spoken words can be sent to the cloud model you chose. Case and Knowledge files attached to an ordinary chat are sent as well. Only people who switched cloud answers on are affected. **What to do in 0.16.0: start a new chat for a cloud model, and attach no case or Knowledge files to it.** What was already sent cannot be called back; ask the provider named in your Hugging Face account about deletion.
+- With LM Link on, LM Studio can run a model on another of your devices and does not tell DENBOX AI. Switch LM Link off if the text must stay on this Mac. The same goes for a tunnel or proxy behind 127.0.0.1.
+- Whether a model of Ollama runs online is known only from what Ollama says. Neither Ollama nor LM Studio was run for the tests.
+- Keys and passwords are recognized by their shape. At an address on this Mac they are not asked about.
+
+## 2026-12-23 · interrupted voice, pictures, sound and video (card M52)
+- Not verified, needs real hardware: a microphone that is unplugged or changed during voice chat (cable, USB, Bluetooth), the macOS question for the microphone when it is refused or left open, a Mac that sleeps meanwhile, and the microphone light going out. Tested with a stand-in for the microphone helper and computer-made sound only.
+- Not verified: Stop and Quit with the real Whisper, FLUX and LTX engines. They were replaced by small programs that hang, crash or ignore the request to end.
+- Voice chat gives up when the microphone sends nothing for 15 seconds, or when Whisper needs more than 4 minutes for one turn. Both limits were chosen, not measured. The message for the first is the one for a microphone helper that stopped.
+- If DENBOX AI itself is ended by force, an answer being read aloud goes on to its end, and an engine that is working can go on until it is done.
+- A folder that an interrupted answer of 0.16.0 or earlier left in `artifacts` (its name starts with `tmp`) is not removed.
+
+## 2026-12-23 · which model answers (card M26)
+
+- A cloud model, Ollama or LM Studio cannot be chosen for one project only. This is on purpose for now: a choice made once should not send a project away later.
+- A project is only a name. If you move a chat to another project, the choice of that project applies from the next message; the message box shows it.
+- The model for everything is not checked for its size before a message, as before; its answer then says that memory is short. Models chosen for a project, task or message are.
+- Tested with stand-ins for the models. Changing between two real models inside one project was not measured.
+
+## 2026-12-23 · parts that meet (card P-review-2)
+- **0.16.0: "Remove data from this Mac" leaves agent undo copies (`checkpoints`), skills, plugins and `tooldata` in the data folder.** Fixed in 0.16.1. In 0.16.0, delete these folders in Finder yourself (Preferences, Privacy, "Show the data folder").
+- Before going back to 0.16.0, choose an MLX model that DENBOX AI downloaded. 0.16.0 knows neither GGUF models nor Ollama and LM Studio: a chosen GGUF model is shown as in use, but its answers fail, or your own oMLX answers if it is installed. A scheduled task also fails, or runs with oMLX.
+- Answers from Knowledge written with 0.16.0 in between are marked as private when this version starts again. Spoken words written with 0.16.0 cannot be recognized: do not use such a chat with a cloud model.
+- While a model gets its first test (text and pictures, before it shows Ready), answers from another model wait. The later tests for answers as data and tools end when you ask a question and run again after the answer; then the model is loaded once more. A scheduled task waits for them.
 
 ## 2026-12-23 · measuring two models (card M27)
 - Really run only with one small GGUF model (Qwen3 0.6B) under two names, and once beside a tiny MLX model of random numbers. One after the other was really run with a limit set too low on purpose. Two different real models were not measured.

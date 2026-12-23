@@ -89,3 +89,41 @@ Health tests updated (no runtime → FAIL; no model → WARN; damaged record →
 | Independent review of the diff | 11 findings, all fixed, 10 with an automatic check | by a second model instance with no part in writing the code, read-only |
 
 The check that is missing is for a dialog that comes up between the question about a key and the key itself: the comparison is built in, but no test opens such a dialog.
+
+## 2026-12-23 · Help (M37)
+
+| Check | Result | Conditions |
+|---|---|---|
+| `tests/test_help.py` | passed | labels and claims compared with the source and the documents, search in JavaScriptCore, states made up |
+| `.engineering/tests/helpwin.zsh` | passed | real window, no model, network connections refused, faults made up; PerfLimiter, Ollama, the disk and the microphone themselves were not touched |
+
+Not checked: a packaged app, VoiceOver, and the real programs behind the made-up faults.
+
+## The first start (2026-12-23, M4 Max with 48 GB, macOS 27.3)
+
+| Run | Result | Real or simulated |
+|---|---|---|
+| `tests/test_firstrun.py` (in check.command) | PASS. Eight of its guards taken out one at a time in a copy: each was noticed | made-up models |
+| `./stage.command firstrun` | PASS after two failed runs: Regenerate had deleted the saved text of the next message (fixed), and the page did not fit the window | the real window; Hugging Face, the model, its failed load and the full disk are stand-ins |
+| `./stage.command newcomer` | PASS | no connection |
+| `python tests/onboarding_facts.py` | 2 presses from Get started to the first question, 4 before | the page alone, in a test browser |
+| First answer with a model file from this Mac, through “I have a model already” | about 6 s from choosing the file to ready, about 1 s from Send to the end of the answer; one run | real Qwen3 0.6B (GGUF) and llama.cpp; the window had no connection |
+| `keysall.zsh` | 129 checks passed, twice. One run before failed from the middle on, when the test window had lost the keyboard | synthetic profile |
+
+Not run: a first start with a real download, a Mac with 8 or 16 GB, a disk that is really full.
+
+After Help, GGUF variants, a model per project and task, interrupted voice and media, and the review of the parts that meet were added (same day, same Mac):
+
+| Run | Result | Real or simulated |
+|---|---|---|
+| `./check.command`, 16 suites of `.engineering/tests` | PASS | stand-ins |
+| 17 window tests, one after the other: firstrun, helpwin, routewin, variants, catalog, offline, welcome, settingsfind, a11y, toolswin, perflimiter, voicewin, gatewin, chatagent, sigterm, savewin, keysall | PASS; `gatewin` failed in its first run, when its made-up app ended in the middle of a task, and passed twice after that. The reason was not found | real windows, stand-ins for models |
+
+A question that ends the later model tests (`tests/test_together.py`) was tried with made-up test processes only, not with a real model.
+
+2026-12-23, measuring two models merged with the first start, a model per project and the review (card M27):
+
+| What | Result | How real |
+|---|---|---|
+| `./check.command` | PASS on the second run. The first stopped at `test_firstrun.py`, whose stand-ins did not know the names of the measurement yet | stand-ins |
+| 7 window tests, one after the other: bench, variants, catalog, routewin, sigterm, servers, firstrun | PASS | real windows, stand-ins for models |

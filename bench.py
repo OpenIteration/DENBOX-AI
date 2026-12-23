@@ -107,8 +107,8 @@ def reading(r):
     return dict(cpu_percent=r['cpu'], gpu_percent=r['gpu'], memory_pressure=r['pressure'], swap_mb=None if r['swap'] is None else round(r['swap'] * 1.048576, 1), heat=None if r['heat'] is None else HEAT[r['heat']], mains=r['plugged'])
 
 
-def chosen(key, e, fit, version, files, config, window=None):
-    """A model of the registry (e) as measure() wants it. fit: its memory as models.fits() says it. config: its config.json, for MLX.
+def chosen(key, e, need, version, files, config, window=None):
+    """A model of the registry (e) as measure() wants it. need: bytes it takes while it answers (backends.need), or None. config: its config.json, for MLX.
     window: the tokens of context llama.cpp gives it on this Mac."""
     if not isinstance(e, dict) or e.get('state') != 'READY' or e.get('runtime') not in ('bundled', 'llama'): raise BenchError('Only models that are ready and that DENBOX AI runs itself can be measured.')
     gguf = e['runtime'] == 'llama'; name = str(e.get('repo') or key).split('/')[-1] + (' · ' + e['variant'] if e.get('variant') else '')
@@ -118,7 +118,7 @@ def chosen(key, e, fit, version, files, config, window=None):
     commit = e.get('commit') if re.fullmatch('[0-9a-f]{40}', str(e.get('commit'))) and not e.get('imported') else None
     limit = window or e.get('context') if gguf else config.get('max_position_embeddings') or inner.get('max_position_embeddings')
     return dict(key=key, name=name, repository=e['repo'] if commit else None, revision=commit, format='gguf' if gguf else 'mlx', quantization=str(quant or 'not stated')[:120], files=files, version=version, runtime='llama.cpp' if gguf else 'MLX',
-                need=(fit or {}).get('high'), entry=dict({k: e.get(k) for k in ('runtime', 'path', 'kind', 'blind', 'file', 'kv', 'mmproj')}, size=e.get('size') or 0, context=limit if type(limit) is int and limit >= 256 else None))
+                need=need, entry=dict({k: e.get(k) for k in ('runtime', 'path', 'kind', 'blind', 'file', 'kv', 'mmproj')}, size=e.get('size') or 0, context=limit if type(limit) is int and limit >= 256 else None))
 
 
 def together(models, room, free):
@@ -182,8 +182,8 @@ def measure(models, mac, rounds, room, free, sample, tell, python, pause=30, set
 
     watch = threading.Event()
     def watcher():   # Stop must not wait for an answer that is being written
-        while not watch.is_set():
-            if stop.wait(.2): return [e.kill() for e in list(live.values())]
+        while not watch.wait(.1):
+            if stop.is_set(): [e.kill() for e in list(live.values())]   # again and again: one may just have been started
     threading.Thread(target=watcher, daemon=True).start()
     try:
         files = []

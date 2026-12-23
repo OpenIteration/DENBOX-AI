@@ -1,6 +1,7 @@
 #!/bin/zsh
 set -eu
 umask 077
+export DENBOX_NO_KEYCHAIN=1   # no test may reach the Keychain of this Mac; extend.py then refuses it
 cd "${0:A:h}"
 H="$HOME/Library/Application Support/HarborLocal"
 P="${DENBOX_PY:-$PWD/build/runtime/bin/python3}"; [[ -x "$P" ]] || P="$H/.venv/bin/python"
@@ -17,6 +18,7 @@ PY
 "$P" -I tests/test_ocr.py
 "$P" -I tests/test_documents.py
 "$P" -I tests/test_health.py
+"$P" -I tests/test_help.py
 "$P" -I tests/test_models.py
 "$P" -I tests/test_runtimes.py
 "$P" -I tests/test_gguf.py
@@ -36,6 +38,7 @@ PY
 "$P" -I tests/test_doctor.py
 "$P" -I tests/test_redact.py
 "$P" -I tests/test_scan_release.py
+"$P" -I tests/test_workflows.py
 "$P" -I tests/test_cases.py
 "$P" -I tests/test_knowledge.py
 "$P" -I tests/test_assistants.py
@@ -49,11 +52,22 @@ PY
 "$P" -I tests/test_perf.py
 "$P" -I tests/test_policy.py
 "$P" -I tests/test_companion.py
+"$P" -I tests/test_companion_review.py
 "$P" -I tests/test_fit.py
+"$P" -I tests/test_firstrun.py
 "$P" -I tests/test_pages.py
 "$P" -I tests/test_voice.py
+"$P" -I tests/test_interrupted.py
+"$P" -I tests/test_together.py
 "$P" -I tests/test_extend.py
+"$P" -I tests/test_cloud.py
+"$P" -I tests/test_routing.py
+"$P" -I tests/test_datapaths.py
 "$P" -I tests/test_compat.py
+"$P" -I tests/test_connect.py
+"$P" -I tests/test_import.py
+"$P" -I tests/test_versions.py
+"$P" -I tests/test_samples.py
 "$P" -I tests/test_browse.py
 "$P" -I tests/test_control.py
 "$P" -I shared/fixtures/check.py
@@ -61,7 +75,17 @@ PY
 "$P" -I shared/records/check.py
 "$P" -I shared/perf/check.py
 "$P" -I shared/perf/test.py
+"$P" -I shared/visual/test.py
 "$P" -I tests/test_shared.py
+"$P" -I .engineering/tests/composer/test_composer.py
+"$P" -I .engineering/tests/composer/test_quit.py
+"$P" -I .engineering/tests/stream/test_branch.py
+"$P" -I .engineering/tests/stream/test_feedback.py
+"$P" -I .engineering/tests/stream/test_prompts.py
+"$P" -I .engineering/tests/stream/test_roundtrip.py
+"$P" -I .engineering/tests/stream/test_search.py
+"$P" -I .engineering/tests/stream/test_stop_retry.py
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc terminal.js tests/test_terminal.js
+/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc outgoing.js tests/test_outgoing.js
 "$P" -I bundle.py
 echo 'Built the development copy only.'

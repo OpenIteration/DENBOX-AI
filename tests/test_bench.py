@@ -101,10 +101,10 @@ with tempfile.TemporaryDirectory(prefix='bench-') as t:
     print('ok   unequal limits, a remembered question and Stop end it; nothing keeps running')
 
     # ---- a model of the registry in the words of the measurement; only engines that belong to DENBOX AI
-    g = dict(runtime='llama', repo='a/Down-GGUF', commit='c' * 40, variant='Q4_K_M', path='x', file='d.gguf', size=7, context=4096, state='READY', kind='text'); m = B['chosen']('k', g, dict(high=5.0), 'llama.cpp 1', [P('x/d.gguf')], {})
+    g = dict(runtime='llama', repo='a/Down-GGUF', commit='c' * 40, variant='Q4_K_M', path='x', file='d.gguf', size=7, context=4096, state='READY', kind='text'); m = B['chosen']('k', g, 5.0, 'llama.cpp 1', [P('x/d.gguf')], {})
     assert (m['name'], m['format'], m['quantization'], m['repository'], m['revision'], m['need'], m['runtime'], m['entry']['context']) == ('Down-GGUF · Q4_K_M', 'gguf', 'Q4_K_M', 'a/Down-GGUF', 'c' * 40, 5.0, 'llama.cpp', 4096)
     m = B['chosen']('k', dict(g, repo='local/Qwen3-0.6B-Q8_0', commit=None, variant=None, imported=True, file='Qwen3-0.6B-Q8_0.gguf'), None, None, [], {}); assert (m['quantization'], m['repository'], m['revision'], m['need']) == ('Q8_0', None, None, None)
-    m = B['chosen']('k', dict(runtime='bundled', repo='a/b', commit='d' * 40, path='x', kind='text', state='READY'), dict(high=None), 'mlx 1', [], dict(quantization=dict(bits=4, group_size=64), max_position_embeddings=2048)); assert (m['format'], m['quantization'], m['runtime'], m['entry']['context'], m['need']) == ('mlx', '4-bit', 'MLX', 2048, None)
+    m = B['chosen']('k', dict(runtime='bundled', repo='a/b', commit='d' * 40, path='x', kind='text', state='READY'), None, 'mlx 1', [], dict(quantization=dict(bits=4, group_size=64), max_position_embeddings=2048)); assert (m['format'], m['quantization'], m['runtime'], m['entry']['context'], m['need']) == ('mlx', '4-bit', 'MLX', 2048, None)
     assert B['chosen']('k', dict(runtime='bundled', repo='a/b', path='x', state='READY'), None, None, [], dict(torch_dtype='bfloat16'))['quantization'] == 'bfloat16'
     for wrong in (dict(g, runtime='omlx'), dict(g, runtime='cloud'), dict(g, runtime='ollama'), dict(g, state='FAILED'), None):
         try: B['chosen']('k', wrong, None, None, [], {}); raise SystemExit('taken: %s' % wrong)

@@ -28,13 +28,14 @@ with tempfile.TemporaryDirectory() as t:
         finally: c.way.close()
     def named(i, *names):
         for n in names: x.allow(i, n, True)
+        db.execute('update links set scope=? where id=?', (json.dumps([str(root)]), i)); db.commit()   # a new connection starts in no project
     # a program: saving contacts nothing, its password stays in the Keychain
     cmd = [PY, '-I', mcp]
     no(x.save, dict(name='S', kind='program', target='no-such-program-here')); no(x.save, dict(name='S', kind='program', target='python3 "x')); no(x.save, dict(name='!!', kind='program', target=cmd)); no(x.save, dict(name='S', kind='program', target=cmd, secrets=['PATH'])); no(x.save, dict(name='S', kind='program', target=cmd, secrets=['DYLD_X']))
     i = x.save(dict(name='Garden shop', kind='program', target=cmd, secrets=['API_KEY'])); no(x.ready, i, says='API_KEY'); x.save(dict(id=i, name='Garden shop', kind='program', target=cmd, secrets=['API_KEY'], values=dict(API_KEY='hunter2-secret')))
     no(x.save, dict(name='garden  SHOP', kind='program', target=cmd), says='already'); no(x.switch, i, True, says='Connect once'); assert x.offer() == {}
-    learn(i); x.switch(i, True); assert x.offer() == {} and [q['name'] for q in x.link(i)['tools']] == ['stock', 'order'], 'new tools must wait for the owner'
-    named(i, 'stock'); assert list(x.offer()) == ['garden_shop__stock'] and x.offer()['garden_shop__stock']['where'].endswith('without internet')
+    learn(i); x.switch(i, True); assert x.offer(root) == {} and [q['name'] for q in x.link(i)['tools']] == ['stock', 'order'], 'new tools must wait for the owner'
+    named(i, 'stock'); assert x.offer() == {} and list(x.offer(root)) == ['garden_shop__stock'] and x.offer(root)['garden_shop__stock']['where'].endswith('without internet')
     assert 'hunter2' not in P('h.db').read_bytes().decode('latin1') + json.dumps(x.view())
     # a changed program loses the passwords and approvals of the old one
     j = x.save(dict(name='Other', kind='program', target=cmd, secrets=['API_KEY'], values=dict(API_KEY='s3cret'))); learn(j); named(j, 'stock'); x.switch(j, True); x.save(dict(id=j, name='Other', kind='program', target=cmd + ['changed'], secrets=['API_KEY'])); r = x.link(j); assert not r['on'] and not r['tools'] and not r['tested'] and vault.get('connection %d API_KEY' % j) is None
@@ -76,7 +77,7 @@ print(json.dumps(dict(answer="finished")),flush=True)
     # a different description since the review: refused, and it stays off until looked at again
     def mode(m): db.execute('update links set env=? where id=?', (json.dumps(dict(MODE=m)), i)); db.commit()
     mode('changed'); r, _, _, _ = play('Agent', [[G + 'stock', dict(product='a')]], [(True,)]); assert 'changed since you reviewed' in r[0] and '14' not in r[0]
-    learn(i); q = x.link(i)['tools'][0]; assert q['changed'] and not q['on'] and x.offer() == {}; learn(i); assert x.link(i)['tools'][0]['changed']; mode('good'); learn(i); named(i, 'stock')
+    learn(i); q = x.link(i)['tools'][0]; assert q['changed'] and not q['on'] and x.offer(root) == {}; learn(i); assert x.link(i)['tools'][0]['changed']; mode('good'); learn(i); named(i, 'stock')
     for m, say in (('die', 'ended'), ('error', 'reported an error')): mode(m); r, _, _, _ = play('Agent', [[G + 'stock', dict(product='a')]], [(True,)]); assert say in r[0] and 'hunter2' not in r[0], r
     mode('old'); no(learn, i, says='version')
     # a program that hangs is stopped with the task

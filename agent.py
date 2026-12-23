@@ -87,6 +87,8 @@ class Agent:
         self.gate, self.journal, self.holding, self.last = gate, journal, threading.Event(), None   # gate(stop, journal, run, hold, engine) guards what far modes do
         self.far = far or {}   # {mode: function(stop, ask) returning an object with act, busy and done}
         self.extend, self.module, self.onmain = extend, module, onmain
+        if extend:
+            extend.here = lambda: dev.root
         self.db, self.dev, self.emit, self.Problem, self.command = db, dev, emit, problem, command
         db.execute('create table if not exists agent_runs(id integer primary key autoincrement,folder text,task text,mode text,state text,started real,ended real,answer text default "",steps text default "[]",saved text default "[]")')
         # A task cannot outlive the app, so one still marked running was cut short.
@@ -107,6 +109,7 @@ class Agent:
         self.run, self.proc, self.lock = None, None, threading.Lock()
         self.stopping, self.answer = threading.Event(), threading.Condition()
         self.reply = None
+        self.model, self.env = None, None   # which model does the next task, and how its process is told (routing.py)
 
     # ---- main thread
     def born(self, p):
@@ -144,13 +147,13 @@ class Agent:
         job = dict(mode=mode, think=bool(think), task=(context and 'For reference only, from before:\n' + context + 'Current task:\n') + task)
         if self.extend:
             run = self.run
-            run['skills'] = self.extend.skills(root if root and self.dev.trusted else None)
-            run['tools'] = self.extend.offer() if mode == 'Agent' else {}
+            run['skills'] = [s for s in self.extend.skills(root if root and self.dev.trusted else None) if not s['manual'] and self.module['fits'](s, root)]
+            run['tools'] = self.extend.offer(root) if mode == 'Agent' else {}
             left = run['tools'].pop('', None)
             if left:
                 run['steps'].append(dict(n=1, name='tools', target='%d tools' % len(left), said='', state='failed', detail='Too many tools are switched on for the model’s memory. Left out: ' + ', '.join(left)[:3000]))
             job.update(skills=[[s['name'], s['about']] for s in run['skills']], tools=[[n, '%s (%s). %s' % (t['label'], t['where'], t['about'][:700]), self.module['brief'](t['schema'])] for n, t in run['tools'].items()])
-        self.proc = subprocess.Popen(list(self.command), stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+        self.proc = subprocess.Popen(list(self.command), stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, text=True, start_new_session=True, env=self.env)
         self.born(self.proc)
         threading.Thread(target=self.work, args=(self.run, self.proc, job), daemon=True).start()
         return self.view()
@@ -534,6 +537,10 @@ class Agent:
         except self.module['Trouble'] as e:
             raise self.Problem(str(e))
         step['target'] = s['name']
+        if s['manual']:
+            raise self.Problem('This skill is used only when you choose it yourself.')
+        if not self.module['fits'](s, run['root']):
+            raise self.Problem('This skill is not allowed in this project.')
         return 'Skill “%s”. It describes a way of working. It gives no new permissions.\n\n%s' % (s['name'], s['text']), 'done', 'From ' + ({'': 'your skills', 'project': 'this project'}.get(s['source']) or 'the plugin ' + s['source'])
 
     def hands(self, run):
@@ -592,6 +599,14 @@ class Agent:
         """One call to a connected tool. Nothing is started or contacted before the owner says yes."""
         M = self.module
         step['outside'], step['target'] = t['label'], t['tool']
+        def allowed():   # what was true when the task began may have changed, also while the owner was reading
+            try:
+                self.onmain(lambda: self.extend.permit(t, run['root']))
+            except M['Trouble'] as e:
+                if broken := run['open'].pop(t['link'], None):
+                    broken[0].way.close()
+                raise self.Problem(str(e) + ' It was not used.')
+        allowed()
         try:
             args = M['coerce'](args, t['schema'])
         except M['Trouble'] as e:
@@ -612,6 +627,7 @@ class Agent:
                 return 'The owner declined this call.' + (' They said: ' + note if note else ''), 'declined', 'You declined this call.' + (' ' + note if note else '')
             if always:
                 run['allowed'].add(key)
+            allowed()
         run['status'], began, r = 'Using ' + t['label'], time.time(), dict(values={})
         self.push(run)
         try:

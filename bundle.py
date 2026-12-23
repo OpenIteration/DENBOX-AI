@@ -12,6 +12,10 @@ def characters():
  # The page gets the public part of characters.py as plain data, so both sides always agree.
  code=P('characters.js').read_text();assert code.count('/*CHARACTERS*/null')==1
  return code.replace('/*CHARACTERS*/null',json.dumps(runpy.run_path('characters.py')['public'](),ensure_ascii=False).replace('</','<\\/'))
+def articles():
+ # The Help texts are part of the page, so they are there without a model, without a network and also if the app's other half does not answer.
+ code=P('help.js').read_text();assert code.count('/*HELP*/null')==1
+ return code.replace('/*HELP*/null',json.dumps(json.loads(P('help.json').read_text()),ensure_ascii=False).replace('</','<\\/'))
 def build():
  markup=P('studio.html').read_text()
  vendor=P('vendor')
@@ -24,7 +28,7 @@ def build():
   code=(vendor/(n+'.js')).read_text().replace('</script','<\\/script')
   code=re.sub('</script',lambda m:'<'+chr(92)+m[0][1:],code,flags=re.I)
   tags+='<script>'+code+'\n</script>'
- work='<script>'+P('terminal.js').read_text()+P('workspace.js').read_text()+P('agent.js').read_text()+P('voice.js').read_text()+P('tools.js').read_text()+P('knowledge.js').read_text()+P('assistants.js').read_text()+characters()+P('sidebyside.js').read_text()+P('making.js').read_text()+P('health.js').read_text()+P('servers.js').read_text()+P('hub.js').read_text()+'</script>'
+ work='<script>'+P('terminal.js').read_text()+P('workspace.js').read_text()+P('agent.js').read_text()+P('voice.js').read_text()+P('tools.js').read_text()+P('knowledge.js').read_text()+P('assistants.js').read_text()+characters()+P('sidebyside.js').read_text()+P('making.js').read_text()+P('health.js').read_text()+P('servers.js').read_text()+P('hub.js').read_text()+P('firstrun.js').read_text()+P('outgoing.js').read_text()+P('routing.js').read_text()+articles()+'</script>'
  markup=markup.replace('<!--WORKSPACE_CSS-->','<style>'+P('workspace.css').read_text()+'</style>').replace('<!--WORKSPACE_JS-->',work)
  return policy(markup.replace('<!--LIBS-->','<style>'+css+'</style>'+tags).replace('ICON_DATA',base64.b64encode(P('Harbor.iconset/icon_128x128.png').read_bytes()).decode()))
 if __name__=='__main__':P('built.html').write_text(build())
