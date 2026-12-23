@@ -702,7 +702,7 @@ def knowledge(x):
    A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.fileURLWithPath_(str(f.resolve())));return True
   if op=='search':
    kdb=know.connect()
-   try:return [dict(name=r['name'],where=know.place(r),text=r['text'][:600],words=r['words'],close=r['close'],doc=r['doc']) for r in know.search(kdb,str(a.get('text',''))[:500])]
+   try:return [dict(name=r['name'],where=know.place(r)+know.marked(r),text=r['text'][:600],words=r['words'],close=r['close'],doc=r['doc']) for r in know.search(kdb,str(a.get('text',''))[:500])]
    finally:kdb.close()
   raise Problem('Unknown request')
  except know.Refused as e:raise Problem(str(e))

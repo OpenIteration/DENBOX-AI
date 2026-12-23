@@ -69,7 +69,7 @@ if os.environ.get('HARBOR_KNOWLEDGE')=='1':
  request=json.dumps(sent);os.environ['HARBOR_KNOWLEDGE_RULE']=know['RULE']
  print(json.dumps(dict(extract=sent[3],turn=i)),flush=True)
 covered='\n\n'+'\n'.join('*What was looked at in %s*'%c.replace('*','') for c in more['cover']) if attached and more.get('cover') else ''
-if attached:covered+=reader['gaps'](block)
+if attached:covered+=reader['careful'](block)+reader['gaps'](block)
 if lost:covered+=know['absent'](lost)
 expr=None if attached or found else re.fullmatch(r'(?:calculate|evaluate|run python|compute)[: ]+([0-9+*%/.() -]{1,250})',question.strip(),re.I)
 if expr:
@@ -124,7 +124,7 @@ if plan and p.returncode==0:
   files=runpy.run_path('render.py')['render'](i,tools,data)
   resources['sample']('after rendering')
   answer=data['title']+'\n\n'+'\n\n'.join(data['paragraphs'])
-  if found:answer=know['finished'](answer,found)+know['absent'](lost)
+  answer=(know['finished'](answer,found) if found else answer)+covered
   if 'mp4' in tools and not data.get('_video'):answer+='\n\nVideo format: LTX 2.3 · 49 frames at 24 fps.'
   if 'music' in tools:answer+='\n\nAudio format: synthesized instrumental melody.'
   print(json.dumps(dict(answer=answer,files=files)),flush=True)

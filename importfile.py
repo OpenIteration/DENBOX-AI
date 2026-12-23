@@ -3,12 +3,12 @@ import subprocess,sys,os,json,fcntl,signal
 signal.alarm(420)
 gate=open('gpu.lock','w');fcntl.flock(gate,fcntl.LOCK_EX)
 class Missing(Exception):pass
-def extract(p):
+def extract(p,pictured=None):
  if not p.is_file() or p.is_symlink() or p.stat().st_size>50000000:raise ValueError()
  ext=p.suffix.lower()
  if ext in ['.txt','.md','.csv','.pdf','.docx','.pptx','.xlsx']:
   import runpy
-  text,cut=runpy.run_path('attachments.py')['extracted'](p)
+  text,cut=runpy.run_path('attachments.py')['extracted'](p,pictured=pictured)
   return text+('\n\n['+cut+']' if cut and text.strip() else '')
  if ext in ['.wav','.m4a','.mp3','.aiff','.mp4','.mov']:
   try:import imageio_ffmpeg
@@ -22,7 +22,7 @@ if __name__=='__main__':
  try:
   i,path,display=json.loads(input());p=Path(path);display=display if isinstance(display,str) and display else p.name;print(json.dumps(dict(status='Reading locally')),flush=True)
   if not p.is_file() or p.is_symlink() or p.stat().st_size>50000000:raise ValueError()
-  files=[]
+  files=[];pictured=[]
   if p.suffix.lower() in ['.png','.jpg','.jpeg','.webp']:
    from PIL import Image,ImageOps
    import runpy
@@ -40,21 +40,22 @@ if __name__=='__main__':
    try:s=subprocess.check_output(['./q4run','visual.py',str(target)],timeout=180,text=True).strip()
    except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:   # the engine is gone or stuck: what was read without it is kept
     s='[Not described: %s]'%runpy.run_path('health.py')['gone'](-signal.SIGALRM if isinstance(e,subprocess.TimeoutExpired) else e.returncode)
-   if written:s+='\n\nRecognized text\n'+written
+   if written:s+='\n\nRecognized text\n'+written;pictured=[1]
    if missing:s+='\n\n[Parts of this picture could not be read as text.]'
   else:
-   try:s=extract(p)
+   try:s=extract(p,pictured)
    except Exception:
     if not os.environ.get('HARBOR_CASE'):raise
     s=''
+  import runpy;words=runpy.run_path('casestore.py');note='\n\n'+words['careful']([words['named'](display,pictured)]) if pictured and s.strip() else ''
   case=os.environ.get('HARBOR_CASE')
   if case:
    import runpy
    try:added=runpy.run_path('caseingest.py')['ingest'](case,p,display)
    except Exception as e:added='Could not add this file to the case: '+type(e).__name__
-   print(json.dumps(dict(answer=added+'\n\nLocal extract · '+display+'\n'+(s.strip() or '(no readable text)'),files=files)))
+   print(json.dumps(dict(answer=added+'\n\nLocal extract · '+display+'\n'+(s.strip() or '(no readable text)')+('' if words['CAREFUL'] in added else note),files=files)))
   else:
    assert s.strip()
-   print(json.dumps(dict(answer='Local extract · '+display+'\n'+s,files=files)))
+   print(json.dumps(dict(answer='Local extract · '+display+'\n'+s+note,files=files)))
  except Missing:print(json.dumps(dict(answer='This recording was not read: listening to it needs the optional speech engine, which is not installed in this copy of DENBOX AI.')))
  except Exception as e:print(json.dumps(dict(answer='Could not read this file. '+("This Mac's disk is full. Free some space and try again." if isinstance(e,OSError) and e.errno in (28,69) else 'Choose a supported file under 50 MB.'))))
