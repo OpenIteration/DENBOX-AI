@@ -31,7 +31,9 @@ def pictures(paths,side=None):
  from PIL import Image
  out=[]
  for p in paths[:4]:
-  im=Image.open(p).convert('RGB');size=side or (1536 if os.path.basename(p).startswith('sheet-') else 1024);im.thumbnail((size,size));out.append(im)
+  im=Image.open(p).convert('RGB');size=side or (1536 if os.path.basename(p).startswith('sheet-') else 1024);im.thumbnail((size,size))
+  if max(im.size)>100*min(im.size):strip=im;im=Image.new('RGB',[max(n,max(strip.size)//100+1) for n in strip.size],'white');im.paste(strip)   # picture models refuse strips narrower than 1 to 200
+  out.append(im)
  return out
 def predict_images(m,t,messages,images,limit,think=False,temperature=0.0):
  """Like predict, with pictures the owner attached placed before the last message, so the model sees them."""

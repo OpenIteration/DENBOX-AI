@@ -136,3 +136,11 @@ Data of 0.16.0 in this version, and back (card M54, same day, same Mac). The dat
 |---|---|---|
 | `./check.command` | PASS on the second run. The first stopped at `test_firstrun.py`, whose stand-ins did not know the names of the measurement yet | stand-ins |
 | 7 window tests, one after the other: bench, variants, catalog, routewin, sigterm, servers, firstrun | PASS | real windows, stand-ins for models |
+
+2026-12-23, MLX in the built-in engine (card M36). What each line proves is in docs/MODEL_COMPATIBILITY.md:
+
+| What | Result | How real |
+|---|---|---|
+| `tests/qualify_mlx.py`, on the processor and with `--gpu` | 20 of 20 lines. Before the corrections 6 failed: two only because of the check itself, four because of the app (thinking, limit with a picture, narrow picture, one token counted too many) | real libraries, tiny models of random numbers |
+| `tests/qualify_mlx.py --text Qwen3-0.6B-Q8_0.gguf --rounds 20` | 7 of 7 lines; text 20, long conversation 20, data 20 and tools 19 of 20 | real libraries, real small model packed for MLX from a GGUF file |
+| `tests/qualify_mlx.py --pictures …` | not run: no picture model on this Mac, and none was to be downloaded | open |

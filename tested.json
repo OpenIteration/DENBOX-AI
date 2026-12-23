@@ -56,6 +56,7 @@
  ],
  "untested": [
   "GGUF models with a picture part: tested only with a stand-in and with a picture part of random numbers, never with a real one.",
-  "MLX picture models in the built-in engine: tested only with a stand-in and with a tiny model of random numbers, never with a real one."
+  "MLX picture models in the built-in engine: with this version only a tiny model of random numbers was run, which shows that a picture reaches the model, not that it is understood. The last record of a run with a real one is from 0.10.0 (2026-12-14).",
+  "MLX text models: with this version none that can be downloaded was run. The weights of Qwen3-0.6B-Q8_0 (GGUF), packed for MLX by tests/qualify_mlx.py, passed all its lines on 2026-12-23."
  ]
 }
