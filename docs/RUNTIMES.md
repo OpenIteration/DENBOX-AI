@@ -37,7 +37,7 @@ The engines and their IDs are one list, `ENGINES` in `backends.py`:
 | `bundled` | MLX in DENBOX's own runtime | `denbox-runtime/bin/python3` |
 | `llama` | llama.cpp (`llama-server`, Metal), for GGUF files | `denbox-runtime/llama/llama-server`, packaged by `package/llama.command` |
 | `omlx` | the owner's private oMLX, for their own checkpoint only | an existing `oMLX.app`; never shipped, never offered |
-| `ollama` | Ollama, run by the owner | a connection the owner made |
+| `ollama`, `lmstudio` | Ollama or LM Studio, run by the owner | a connection the owner made |
 | `cloud` | Hugging Face Inference Providers, opt-in | the owner's token |
 
 - `backends.fault()` says what is wrong with a record; `backends.chosen()` gives a worker its checked record or raises that text.
@@ -70,8 +70,8 @@ model: worker → guard → `llama-server`, all in the process group of the answ
 
 ## Other AI programs (`servers.py`)
 
-**Not tested against the real program.** Ollama is not installed on the Mac this was written on. The tests use a stand-in built from its
-published interface (`tests/fakeserver.py`).
+**Neither is tested against the real program.** Ollama and LM Studio are not installed on the Mac this was written on. The tests use
+stand-ins built from their published interfaces (`tests/fakeserver.py`).
 
 - **Where.** One address for each program, typed by the owner, used only after Connect. No search for programs or ports, no redirects, no
   proxy settings. An address outside this Mac is not contacted before a second yes; a name counts as outside, except `localhost`.
@@ -95,3 +95,16 @@ Ollama, read on 2026-12-22: docs.ollama.com/api/errors, docs.ollama.com/faq, doc
 - Models with `remote_host` or `remote_model`, or a name ending in `cloud`, run online at Ollama and are not offered; an answer that names
   a `remote_host` is ended.
 - Stop closes the connection. That this ends the work in Ollama is its known behaviour, not something seen here.
+
+LM Studio, read on 2026-12-22: lmstudio.ai/docs/developer/rest (and its pages list, chat, streaming-events),
+.../developer/openai-compat (and chat-completions), .../developer/core/authentication, .../developer/api-changelog, and the LM Link FAQ in
+github.com/lmstudio-ai/docs.
+
+- `GET /api/v1/models` (LM Studio 0.4.0 and later) and `POST /v1/chat/completions` with `stream`. The chat of `/api/v1` is not used: it takes
+  one message and continues a conversation that LM Studio stores.
+- A key (API token) is sent if the owner entered one. It is kept in the Keychain, given to one worker in its environment, and removed on
+  Disconnect. A new connection starts without the old key.
+- Not possible through this interface, and shown so: its version is always "unknown", its models have no fingerprint, reasoning cannot be
+  switched on or off (it is left out of the answer unless asked for), and the context length is the one set in LM Studio. A conversation
+  that surely does not fit the loaded length is not sent.
+- With LM Link on, a model can run on another device of the owner, and the interface does not say so. The page tells the owner.

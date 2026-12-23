@@ -6,7 +6,7 @@ const snap=async f=>{await wait(300);post('snapshot',{file:f});await wait(900)}
 const card=k=>modal.querySelector(`[data-server="${k}"]`),press=(k,t)=>{let b=[...card(k).querySelectorAll('button')].find(b=>b.textContent.trim()===t);if(!b)throw Error('no button '+t);b.click()}
 const alertOf=k=>[...card(k).querySelectorAll('[role=alert]')].filter(x=>!x.hidden).map(x=>x.textContent).join(' ')
 const SERVERS=REQUEST_JSON
-async function one({kind,name,at,model,closed,remote}){
+async function one({kind,name,at,model,closed,key}){
  settings('Model');await until(()=>modal.open&&card(kind),'card '+name)
  let c=card(kind),t=c.textContent
  check(name+': the page says who sees the conversation and whose memory is used',t.includes(name+' then sees your message')&&t.includes('cannot count or free')&&t.includes('never switches to another engine'),t)
@@ -16,8 +16,10 @@ async function one({kind,name,at,model,closed,remote}){
  field.value='192.0.2.7';press(kind,'Connect');await until(()=>alertOf(kind).includes('is not this Mac'),'other computer')
  check(name+': another computer needs a second yes, and No has the focus',document.activeElement.textContent.trim()==='Do not connect',document.activeElement.textContent);await snap('servers-'+kind+'-confirm');press(kind,'Do not connect')
  check(name+': No leaves nothing connected',!(await hubAsk('list')).servers.find(s=>s.kind===kind).address)
- field.value=at;press(kind,'Connect');await until(()=>card(kind)?.textContent.includes(model),'list');t=card(kind).textContent
+ field.value=at;if(key){press(kind,'Connect');await until(()=>alertOf(kind).includes('asks for a key'),'key wanted');let f=c.querySelector('[type=password]');check(name+': it asks for a key only when the program does',!!f&&!f.value);f.value=key}
+ press(kind,'Connect');await until(()=>card(kind)?.textContent.includes(model),'list');t=card(kind).textContent
  check(name+': connected, with its version or “unknown”',t.includes('Connected to '+at)&&/version (\d|unknown)/.test(t),t)
+ if(key)check(name+': the key is in the Keychain and not on the page',t.includes('key saved in your Keychain')&&!modal.innerHTML.includes(key))
  let rows=[...card(kind).querySelectorAll('.check')],off=rows.filter(r=>r.classList.contains('warn'))
  check(name+': what cannot answer here is listed with the reason and no button',off.length>0&&off.every(r=>r.querySelector('small')&&!r.querySelector('button')),off.length)
  await snap('servers-'+kind)

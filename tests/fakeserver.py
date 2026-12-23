@@ -53,11 +53,35 @@ class Fake:
                 if 'model fails' in ask: self.part(b'{"error":"an error was encountered while running the model"}\n'); return self.part(b'')
                 end('length' if 'cut' in ask else 'stop')
 
+            def lmstudio(self, v):
+                if me.token and self.headers.get('Authorization') != 'Bearer ' + me.token: return self.say(401, dict(error=dict(message='Invalid token', type='invalid_request_error', code='invalid_api_key')))
+                old = lambda: self.say(200, dict(error='Unexpected endpoint or method. (%s %s)' % (self.command, self.path)))
+                if self.path == '/api/v1/models': return old() if me.mode == 'old' else self.say(200, dict(models=me.studio_rows() if me.rows is None else me.rows))
+                if self.path != '/v1/chat/completions': return old()
+                ask = v['messages'][-1]['content']; use = []
+                if 'too long' in ask: return self.say(400, dict(error=dict(message='The number of tokens to keep is greater than the context length', type='invalid_request_error')))
+                step = lambda text='', end=None, **d: self.part(b'data: ' + json.dumps(dict(id='c', object='chat.completion.chunk', model=v['model'], choices=[dict(index=0, delta=dict(d, **(dict(content=text) if text else {})), finish_reason=end)])).encode() + b'\n\n')
+                self.begin('text/event-stream')
+                if 'reasoning field' in ask: step(reasoning='Let me see.')
+                elif 'reasons' in ask and 'only' not in ask: step(reasoning_content='Let me '); step(reasoning_content='see.')
+                if me.talk(self, ask, step): return
+                for w in ('Hel', 'lo ', 'there.'): step(w)
+                if 'model fails' in ask: self.part(b'event: error\ndata: {"error":{"message":"The model has crashed","type":"internal_error"}}\n\n'); return self.part(b'')
+                if 'calls a tool' not in ask: step(end='length' if 'cut' in ask else 'stop')
+                if 'no numbers' not in ask: self.part(b'data: ' + json.dumps(dict(id='c', choices=[], usage=dict(prompt_tokens=26, completion_tokens=12, total_tokens=38))).encode() + b'\n\n')
+                self.part(b'data: [DONE]\n\n'); self.part(b'')
+
         class S(http.server.ThreadingHTTPServer):
             daemon_threads = True
             def handle_error(self, *x): me.gone.set()   # the other side closed the connection: that is how it says stop
         self.server = S(('127.0.0.1', port), H); self.port = self.server.server_port; self.at = '127.0.0.1:%d' % self.port
         threading.Thread(target=self.server.serve_forever, args=(.02,), daemon=True).start()
+
+    def studio_rows(self): return [
+        dict(type='llm', publisher='qwen', key='qwen/qwen3-8b', display_name='Qwen3 8B', architecture='qwen3', quantization=dict(name='Q4_K_M', bits_per_weight=4), size_bytes=5 * 10**9, params_string='8B',
+             loaded_instances=[dict(id='qwen/qwen3-8b', config=dict(context_length=4096, parallel=1))], max_context_length=40960, format='gguf', capabilities=dict(vision=False, trained_for_tool_use=True, reasoning=dict(allowed_options=['off', 'on'], default='on'))),
+        dict(type='llm', publisher='x', key='x/not-loaded', display_name='N', quantization=None, size_bytes=1, params_string=None, loaded_instances=[], max_context_length=None, format='mlx', capabilities=dict(vision=True, trained_for_tool_use=False)),
+        dict(type='embedding', publisher='nomic', key='nomic/embed', display_name='E', quantization=None, size_bytes=10**8, params_string=None, loaded_instances=[], max_context_length=2048, format='gguf')]
 
     def talk(self, h, ask, step):
         """What both programs can do wrong in the middle of an answer. True: the answer ended here."""

@@ -89,6 +89,30 @@ try:
     assert json.loads(P('active-model.json').read_text()) == r   # still the owner's choice
     assert hub.forget_server('ollama') is True and hub.active() is None and not hub.trouble() and not S.connections()
     print('ok   the worker streams and stops; a program that is not running is named, and nothing else answers instead')
+
+    # ---- LM Studio: the same rules, another interface
+    f = Fake('lmstudio'); U = 'http://' + f.at; v = S.connect('lmstudio', f.at); rows = {m['model']: m for m in v['models']}
+    assert v['version'] is None and rows['qwen/qwen3-8b'] == dict(model='qwen/qwen3-8b', size=5 * 10**9, digest=None, label='8B · Q4_K_M', why='') and rows['nomic/embed']['why'] and not rows['x/not-loaded']['why'] and f.paths() == ['/api/v1/models']
+    r = S.choose('lmstudio', 'qwen/qwen3-8b'); assert (r['runtime'], r['context'], r['loaded'], r['digest']) == ('lmstudio', 40960, 4096, None); hub.set_active(server=r); assert hub.active() == r == B['chosen']()
+    refused('does not answer messages', S.choose, 'lmstudio', 'nomic/embed'); refused('no longer has', S.choose, 'lmstudio', 'gone')
+    f.mode = 'old'; refused('0.4.0 or later', S.connect, 'lmstudio', f.at)
+    for mode, words in (('other', 'it is not LM Studio'), ('huge', 'far more than')): f.mode = mode; refused(words, S.link('lmstudio', U).models)
+    f.mode = ''; f.rows = [dict(key='a', type='llm', quantization='x', loaded_instances=[1, dict(config=5), dict(config=dict(context_length='x'))], max_context_length=-4), 5, dict(key='b\n')]; assert S.choose('lmstudio', 'a')['context'] is None; f.rows = None
+    # A key, if LM Studio wants one: only for this address, never in an error or a file
+    f.token = 'lm-SECRET-1'; refused('asks for a key', S.connect, 'lmstudio', f.at); e = refused('did not accept the key', S.connect, 'lmstudio', f.at, False, 'lm-WRONG'); assert 'WRONG' not in str(e); refused('look like a key', S.connect, 'lmstudio', f.at, False, 'a\r\nX: y')
+    S.connect('lmstudio', f.at, False, 'lm-SECRET-1'); assert 'SECRET' not in P('servers.json').read_text(); os.environ['HARBOR_SERVER_TOKEN'] = 'lm-SECRET-1'; m = S.Model(r); assert 'HARBOR_SERVER_TOKEN' not in os.environ
+    x = say('PRIVATE'); assert text(x) == 'Hello there.' and (x[-1].count, x[-1].prompt_tokens, x[-1].cut) == (12, 26, False) and x[-1].generation_tps > 0; body = f.seen[-1][2]
+    assert set(body) == {'model', 'messages', 'temperature', 'max_tokens', 'stream', 'stream_options'} and body['messages'] == ask('PRIVATE') and f.seen[-1][3]['Authorization'] == 'Bearer lm-SECRET-1'
+    assert say('no numbers')[-1].count == 3 and say('cut')[-1].cut and text(say('calls a tool')) == 'Hello there.' and text(say('inline')) == 'Hello there.'
+    for q in ('reasons', 'reasoning field'): assert text(say(q)) == 'Hello there.' and text(say(q, 3072, 0.0, True)) == 'Let me see.</think>Hello there.', q
+    for q, words in (('too long', 'greater than the context'), ('model fails', 'has crashed'), ('lost', 'lost in the middle'), ('ends early', 'lost in the middle'), ('garbage', 'not an answer'), ('long line', 'not an answer'), ('empty', 'empty answer'), ('only reasons', 'its reasoning')): refused(words, say, q)
+    n = len(f.seen); refused('room for 4096 tokens', say, 'word ' * 6000); assert len(f.seen) == n   # it surely does not fit: not sent
+    f.gone.clear(); part = m.stream(ask('forever'), 3072); next(part); part.close(); assert f.gone.wait(3)
+    trap = Fake('lmstudio'); f.mode = 'redirect http://' + trap.at; refused('points to another address', say, 'PRIVATE'); assert not trap.seen; trap.close(); f.mode = ''
+    os.environ['HARBOR_CASE'] = 'x'; refused('only by models DENBOX AI runs itself', S.Model, r); del os.environ['HARBOR_CASE']; f.token = None
+    p = start('Hello?'); lines = [json.loads(l) for l in p.stdout]; assert lines[-1]['answer'] == 'Hello there.' and lines[-1]['stats']['tokens'] == 12 and dict(status='Waiting for LM Studio') in lines, lines
+    f.close(); p = start('Hello?'); assert 'LM Studio does not answer at ' + f.at in [json.loads(l) for l in p.stdout][-1]['answer']
+    print('ok   LM Studio: list, key, streaming, reasoning, numbers after the end, too old, unsupported kinds, redirects, a lost connection')
 finally:
     for p in procs:
         with contextlib.suppress(OSError): os.killpg(p.pid, signal.SIGKILL)

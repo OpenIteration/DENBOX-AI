@@ -223,7 +223,7 @@ def modelhub(x):
   if not machine_info:
    machine_info.update(chip=health.sysctl('machdep.cpu.brand_string'),architecture=os.uname().machine)
   return dict(machine_info,installed=[dict(v,key=k) for k,v in have.items()],active=a,trouble=hub.trouble(),downloads=[dict(key=k,state='DOWNLOADING',done=d.done,total=d.total) for k,d in list(downloads.items()) if d],
-              memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/2**30),servers=[hub.SERVER['state'](k) for k in hub.SERVER['KINDS']],token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
+              memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/2**30),servers=[dict(s,token=bool(s['key'] and s['address'] and servertoken(s['kind']))) for s in map(hub.SERVER['state'],hub.SERVER['KINDS'])],token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
               paused=[dict(v,key=k) for k,v in hub.registry().items() if isinstance(v,dict) and v.get('state') in ('PAUSED','FAILED') and not (hub._folder(v) and hub._folder(v).is_dir())])
  def start_download():
   i=hub.details(str(x.get('repo','')),str(x.get('commit') or 'main'),token())
@@ -342,7 +342,12 @@ def modelhub(x):
     hub.set_active(cloud=dict(model=m,provider='Hugging Face Inference Providers'));onmain(cool);reply(listing())
    elif op=='serverconnect':   # only after the owner pressed Connect, and only the address they typed
     kind=str(x.get('kind'))
-    try:reply(hub.SERVER['connect'](kind,x.get('address'),x.get('confirm') is True,servertoken(kind)))
+    given=str(x.get('token') or '').strip()
+    try:
+     v=hub.SERVER['connect'](kind,x.get('address'),x.get('confirm') is True,given)
+     try:hubvault.put('server.'+kind,given) if given else hubvault.drop('server.'+kind)   # a key belongs to the connection it was entered for, never to another address
+     except Exception:hub.SERVER['forget'](kind);return fail('The key could not be saved in your Keychain, so the connection was not made.')
+     reply(v)
     except hub.SERVER['Elsewhere'] as e:reply(dict(confirm=str(e)))
    elif op=='servermodels':
     c=hub.SERVER['connections']().get(x.get('kind'))
@@ -351,7 +356,7 @@ def modelhub(x):
    elif op=='serverforget':
     if job:return fail('Wait until the current answer has finished.')
     if x.get('kind') not in hub.SERVER['KINDS']:return fail('Unknown program.')
-    was=hub.forget_server(x['kind']);reply(dict(listing(),notice='That program was answering. No model is chosen now: pick another before sending a message.' if was else None))
+    was=hub.forget_server(x['kind']);hubvault.drop('server.'+x['kind']);reply(dict(listing(),notice='That program was answering. No model is chosen now: pick another before sending a message.' if was else None))
    elif op=='useserver':
     if job:return fail('Wait until the current answer has finished.')
     kind=str(x.get('kind'));hub.set_active(server=hub.SERVER['choose'](kind,x.get('model'),servertoken(kind)));onmain(cool);reply(listing())

@@ -14,7 +14,8 @@ function drawServer(box,s,v){
  const go=async(op,args,then)=>{say.hidden=true;try{return then(await hubAsk(op,{kind:s.kind,...args}))}catch(e){fail(e)}}
  if(!s.address){
   const row=el(box,'div','','row'),where=el(row,'input');where.value='127.0.0.1:'+s.port;where.maxLength=300;where.autocomplete='off';where.spellcheck=false;where.setAttribute('aria-label','Address of '+s.name)
-  const connect=confirm=>go('serverconnect',{address:where.value,confirm},r=>{
+  let key;if(s.key){key=el(el(box,'div','','row'),'input');key.type='password';key.maxLength=400;key.autocomplete='off';key.placeholder='Key (API token), only if '+s.name+' asks for one';key.setAttribute('aria-label','Key of '+s.name)}
+  const connect=confirm=>go('serverconnect',{address:where.value,confirm,token:key?.value||''},r=>{
    if(r.confirm){
     ask.replaceChildren();el(ask,'p',r.confirm,'toolerror').setAttribute('role','alert');const b=el(ask,'div','','row')
     btn(b,'plug','Connect anyway',()=>connect(true));btn(b,'x','Do not connect',()=>{ask.replaceChildren();where.focus()}).focus();icons();return
@@ -27,7 +28,7 @@ function drawServer(box,s,v){
  const list=el(box,'div','','checks')
  const load=()=>go('servermodels',{},r=>{
   if(!list.isConnected)return
-  line.textContent=(s.local?'Connected to ':'Connected to another computer: ')+s.address.split('://')[1]+' · version '+(r.version||'unknown')
+  line.textContent=(s.local?'Connected to ':'Connected to another computer: ')+s.address.split('://')[1]+' · version '+(r.version||'unknown')+(s.token?' · key saved in your Keychain':'')
   list.replaceChildren();if(!r.models.length)el(list,'p','It has no models yet. Add one in '+s.name+'.','muted')
   for(let m of r.models){
    const row=el(list,'div','','check'+(m.why?' warn':''));icon(row,m.why?'circle-x':'box');const t=el(row,'div'),used=v.active?.runtime===s.kind&&v.active.model===m.model

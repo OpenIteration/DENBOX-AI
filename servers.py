@@ -1,4 +1,4 @@
-"""Answers from another AI program that the owner already runs: Ollama. Opt-in, one address for each program.
+"""Answers from another AI program that the owner already runs: Ollama or LM Studio. Opt-in, one address for each program.
 
 DENBOX talks only to the address the owner typed and pressed Connect for. It never searches for programs or ports, never follows a
 redirect, uses no proxy, and never falls back to another engine. An address outside this Mac needs a second, separate yes.
@@ -100,6 +100,7 @@ class Link:
 
     def refused(self, status, v):
         e = v.get('error') if isinstance(v, dict) else None; e = e.get('message') if isinstance(e, dict) else e
+        if status in (401, 403) and KINDS[self.kind].get('key'): return self.fail('NAME did not accept the key.' if self.token else 'NAME asks for a key (API token). Make one in NAME, Developer, Server Settings, and enter it here.')
         if status == 404 and not e: return self.fail('Something answers at WHERE, but it is not NAME, or an old version of it.')
         return self.fail('NAME refused: ' + (plain(e) if e else 'it answered with code %d' % status) + '.' * (not str(e or '').endswith('.')))
 
@@ -183,7 +184,50 @@ def online(m):
     return bool(m.get('remote_host') or m.get('remote_model')) or bool(re.search(r'[:-]cloud$', str(m.get('name') or m.get('model') or '')))
 
 
-KINDS = {'ollama': dict(name='Ollama', port=11434, link=Ollama, about='Models that Ollama marks as running online are not offered.')}
+class LMStudio(Link):
+    """lmstudio.ai/docs/developer: the model list of /api/v1 (LM Studio 0.4.0 and later), and /v1/chat/completions, which takes a whole
+    conversation. The chat of /api/v1 takes only one message and has LM Studio store the conversation, so it is not used."""
+    def version(self): return None   # it has no way to ask
+
+    def _all(self):
+        v = self.ask('GET', '/api/v1/models'); rows = v.get('models')
+        if isinstance(rows, list): return [m for m in rows[:500] if isinstance(m, dict) and isinstance(m.get('key'), str) and 0 < len(m['key']) <= 200 and m['key'].isprintable()]
+        raise self.fail('NAME at WHERE is too old, or something else answers there. DENBOX AI needs LM Studio 0.4.0 or later.')
+
+    def models(self): return [self._row(m) for m in self._all()]
+
+    def _row(self, m):
+        q = m['quantization'].get('name') if isinstance(m.get('quantization'), dict) else None
+        return dict(model=m['key'], size=count(m.get('size_bytes')) or None, digest=None, label=plain(' · '.join(x for x in (m.get('params_string'), q) if isinstance(x, str) and x), 40),
+                    why='' if m.get('type') == 'llm' else 'Does not answer messages (it is for search or decisions).')
+
+    def look(self, model):
+        m = next((m for m in self._all() if m['key'] == model), None)
+        if not m: raise self.fail('NAME at WHERE no longer has the model “%s”. Choose another one in Preferences, Models.' % plain(model, 60))
+        if self._row(m)['why']: raise self.fail('“%s” does not answer messages.' % plain(model, 60))
+        loaded = [count(i['config'].get('context_length')) for i in m['loaded_instances'] if isinstance(i, dict) and isinstance(i.get('config'), dict)] if isinstance(m.get('loaded_instances'), list) else []
+        return dict(digest=None, context=count(m.get('max_context_length')) or None, loaded=min((n for n in loaded if n), default=None), thinks=False)   # reasoning cannot be switched through this interface
+
+    def steps(self, entry, messages, limit, temperature, think):
+        room = entry.get('loaded')   # set in LM Studio. If a conversation cannot fit, LM Studio might leave a part out without saying so
+        if room and sum(len(m['content']) for m in messages) // 6 > room:
+            raise self.fail('This is too long: NAME loaded the model with room for %d tokens. Load it there with a longer context, or start a new chat.' % room)
+        why, done, last = None, False, dict(tokens=0, speed=0.0, read=0)
+        for raw in self.lines('/v1/chat/completions', dict(model=entry['model'], messages=messages, temperature=temperature, max_tokens=limit, stream=True, stream_options=dict(include_usage=True))):
+            if not raw.startswith(b'data:'):
+                if raw.startswith((b'event:', b'id:', b'retry:', b':')): continue
+                self.step(raw); continue      # an error can come as plain JSON
+            if raw[5:].strip() == b'[DONE]': done = True; break
+            v = self.step(raw[5:]); use = v['usage'] if isinstance(v.get('usage'), dict) else {}
+            last = dict(tokens=count(use.get('completion_tokens')) or last['tokens'], speed=0.0, read=count(use.get('prompt_tokens')) or last['read'])
+            c = v['choices'][0] if isinstance(v.get('choices'), list) and v['choices'] and isinstance(v['choices'][0], dict) else {}
+            d = c['delta'] if isinstance(c.get('delta'), dict) else {}; why = words(c.get('finish_reason')) or why
+            yield words(d.get('reasoning_content')) or words(d.get('reasoning')), words(d.get('content')), None, last
+        if done or why: yield '', '', why or 'stop', last   # the numbers come after the last word
+
+
+KINDS = {'ollama': dict(name='Ollama', port=11434, link=Ollama, about='Models that Ollama marks as running online are not offered.'),
+         'lmstudio': dict(name='LM Studio', port=1234, link=LMStudio, key=True, about='If LM Link is on in LM Studio, a model can run on another of your devices, and LM Studio does not say so. It also does not say its version.')}
 
 
 def window(messages, limit, most):
@@ -203,6 +247,7 @@ def connect(kind, text, confirmed=False, token=''):
     """The owner pressed Connect. Nothing is asked of an address outside this Mac before they confirmed it."""
     if kind not in KINDS: raise ServerError('Unknown program.')
     where, local = address(text, KINDS[kind]['port'])
+    if token and not re.fullmatch(r'[!-~]{1,400}', token): raise ServerError('That does not look like a key.')
     if not local and confirmed is not True:
         raise Elsewhere('%s is not this Mac. Your conversations would be sent there%s. Connect only to a computer you control.' % (where.split('://')[1], ' without encryption' if where.startswith('http:') else ''))
     l = link(kind, where, token); version = l.version(); rows = l.models()
@@ -216,7 +261,7 @@ def forget(kind):
 
 def state(kind):
     c = connections().get(kind); k = KINDS[kind]
-    return dict(kind=kind, name=k['name'], port=k['port'], about=k['about'], address=c['address'] if c else None, local=not c['confirmed'] if c else True)
+    return dict(kind=kind, name=k['name'], port=k['port'], about=k['about'], key=k.get('key', False), address=c['address'] if c else None, local=not c['confirmed'] if c else True)
 
 
 def trouble(entry):

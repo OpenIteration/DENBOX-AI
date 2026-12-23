@@ -9,7 +9,7 @@ def load4():
  from backends import chosen;a=chosen()
  if a.get('runtime')=='cloud':
   import cloud;return cloud.Model(a),cloud.Processor(a)
- if a.get('runtime')=='ollama':
+ if a.get('runtime') in ('ollama','lmstudio'):
   import servers;return servers.Model(a),servers.Processor()
  if a.get('runtime')=='llama':
   import llamacpp;return llamacpp.Model(a),llamacpp.Processor()

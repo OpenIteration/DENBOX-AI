@@ -11,6 +11,7 @@ ENGINES = {
     'omlx': dict(name='your own oMLX', needs=OMLX),
     'cloud': dict(name='Hugging Face', needs=None, own=False),
     'ollama': dict(name='Ollama', needs=None, own=False),   # a program the owner runs and connected (servers.py)
+    'lmstudio': dict(name='LM Studio', needs=None, own=False),
 }
 REPAIR = ' Open Preferences, Models and choose a model.'
 DAMAGED = 'The record of the chosen model is damaged, so nothing was loaded.' + REPAIR
@@ -61,7 +62,7 @@ def chosen():
     if not present(r):
         raise EngineError('This model runs with your own oMLX, which is not on this Mac now.' + REPAIR if r == 'omlx' else
                           'This copy of DENBOX AI is missing %s. Download the app again.' % ENGINES[r]['name'])
-    if r == 'ollama' and not all(isinstance(entry.get(k), str) and entry[k] for k in ('model', 'address')): raise EngineError(DAMAGED)
+    if r in ('ollama', 'lmstudio') and not all(isinstance(entry.get(k), str) and entry[k] for k in ('model', 'address')): raise EngineError(DAMAGED)
     if own(r) and r != 'omlx' and not (isinstance(entry.get('path'), str) and entry['path']): raise EngineError(DAMAGED)
     if r == 'llama' and not (isinstance(entry.get('file'), str) and entry['file'] and '/' not in entry['file']): raise EngineError(DAMAGED)
     return entry
