@@ -157,13 +157,21 @@ print('ok   a file that was changed during the question is not overwritten')
 # ---- which apps the agent may ask for, whatever the owner would answer
 C = runpy.run_path('control.py'); apps = [dict(name=n, bundle=b, path='', pid=1) for n, b in (('Garden Notes', 'org.example.garden'), ('Terminal', 'com.apple.Terminal'), ('Keychain Access', 'com.apple.keychainaccess'), ('Safari', 'com.apple.Safari'), ('System Settings', 'com.apple.systempreferences'), ('DENBOX AI', 'local.denbox.ai'))]
 class Apps:
-    def ask(self, op, stop, **k): return dict(apps=apps, text='', windows=1, ok=True)
+    thing = dict(kind='text field', label='Code', secret=True, window='Notes', enabled=True); did = []
+    def ask(self, op, stop, **k): op in ('fill', 'press', 'key') and self.did.append(op); return dict(apps=apps, text='', windows=1, ok=True, thing=self.thing)
 asked = []; c = C['Control'](Apps(), never, lambda **k: (asked.append(k), (True, True, ''))[1])
 for a in apps[1:]:
     try: c.act('use_app', dict(app=a['name'])); raise AssertionError(a['name'])
     except C['Trouble']: assert not asked and not c.app, a['name']
 c.act('use_app', dict(app='Garden Notes')); assert len(asked) == 1 and c.app
-print('ok   apps that are off limits are not even asked about')
+asked.clear()
+try: c.act('type_text', dict(number='1', text='1234')); raise AssertionError('typed into a private field')
+except C['Trouble'] as e: assert 'private' in str(e) and not asked and not Apps.did, e
+Apps.thing = dict(Apps.thing, secret=False)
+try: c.act('type_text', dict(number='1', text='1234'))
+except C['Trouble']: pass
+assert asked, 'an ordinary field is not asked about either, so the lines above prove nothing'
+print('ok   apps that are off limits and private fields are not even asked about')
 
 # ---- which files the page gets, and where no task is started
 def part(start): at = src.index(start); return src[at:min(i for i in (src.find('\ndef ', at + 5), src.find('\nclass ', at + 5)) if i > 0)]
