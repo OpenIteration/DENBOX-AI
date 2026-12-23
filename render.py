@@ -4,7 +4,7 @@ from html import escape
 def render(i,tools,d):
  title=d['title'][:160];parts=d['paragraphs'][:16]
  files=[]
- with tempfile.TemporaryDirectory(dir='artifacts') as folder:
+ with tempfile.TemporaryDirectory(dir='artifacts',prefix='making-') as folder:
   for ext in tools:
    f=Path(folder)/f'Harbor-{i}.{ext+'.wav' if ext in ('music','sound') else ext}'
    if isinstance(d.get('text'),str) and ext in ('txt','md','json','csv'):

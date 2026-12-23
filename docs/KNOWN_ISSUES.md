@@ -91,3 +91,10 @@ Limitations:
 - With LM Link on, LM Studio can run a model on another of your devices and does not tell DENBOX AI. Switch LM Link off if the text must stay on this Mac. The same goes for a tunnel or proxy behind 127.0.0.1.
 - Whether a model of Ollama runs online is known only from what Ollama says. Neither Ollama nor LM Studio was run for the tests.
 - Keys and passwords are recognized by their shape. At an address on this Mac they are not asked about.
+
+## 2026-12-23 · interrupted voice, pictures, sound and video (card M52)
+- Not verified, needs real hardware: a microphone that is unplugged or changed during voice chat (cable, USB, Bluetooth), the macOS question for the microphone when it is refused or left open, a Mac that sleeps meanwhile, and the microphone light going out. Tested with a stand-in for the microphone helper and computer-made sound only.
+- Not verified: Stop and Quit with the real Whisper, FLUX and LTX engines. They were replaced by small programs that hang, crash or ignore the request to end.
+- Voice chat gives up when the microphone sends nothing for 15 seconds, or when Whisper needs more than 4 minutes for one turn. Both limits were chosen, not measured. The message for the first is the one for a microphone helper that stopped.
+- If DENBOX AI itself is ended by force, an answer being read aloud goes on to its end, and an engine that is working can go on until it is done.
+- A folder that an interrupted answer of 0.16.0 or earlier left in `artifacts` (its name starts with `tmp`) is not removed.
