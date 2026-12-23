@@ -7,7 +7,7 @@ function setupLook(v){
  let name=modelName(v),here=v.installed||v.imported,why=(v.message||v.error||'').replace(/[^.!?]$/,'$&.')
  if(v.state==='DOWNLOADING')return{id:'load',icon:'download',text:`${name}, step 1 of 3: `+progressText(v)+'. You can write your question now.',bar:v,pause:true}
  if(v.state==='VERIFYING')return{id:'check',icon:'loader',text:`${name}, step 2 of 3: checking that the files are complete and unchanged.`}
- if(v.state==='LOADING'||v.state==='SMOKE TEST'||v.state==='INSTALLED'&&hubProgress[v.key])return{id:'test',icon:'loader',text:`${name}, step 3 of 3: loading it and trying a test answer on this Mac.`}
+ if(v.state==='LOADING'||v.state==='SMOKE TEST'||v.state==='READY'||v.state==='INSTALLED'&&hubProgress[v.key])return{id:'test',icon:'loader',text:`${name}, step 3 of 3: loading it and trying a test answer on this Mac.`}
  if(v.state==='INSTALLED')return{id:'cut',icon:'pause',text:`${name} is on this Mac. Its test answer was interrupted.`,go:['check','Test now']}
  if(v.state==='PAUSED')return{id:'pause',icon:'pause',text:`${name}: the download is paused. What was received is kept.`,go:['resume','Go on']}
  if(v.state==='FAILED')return here?{id:'bad',icon:'triangle-alert',text:`${name} did not pass its test on this Mac. ${why} Your text stays here. Close other apps and try again, or choose a smaller model.`,go:['check','Try again']}

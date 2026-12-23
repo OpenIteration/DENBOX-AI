@@ -13,7 +13,8 @@ async function own(){
  post('harness',{pick:''});await wait(300);press(modal,'Choose a model folder');await until(()=>!button(modal,'Choose a model folder').disabled,'nothing picked');check('picking nothing changes nothing',modal.open&&!hubState.first&&bar().hidden)
  post('harness',{pick:BROKEN});await wait(300);press(modal,'Choose a model folder');await until(()=>$('doctor'),'report');check('a folder that cannot be used is explained in the same place, with what to do',modal.open&&/Problem: /.test(text())&&/What to do: /.test(text()),text());await snap('own-report')
  post('harness',{pick:MINE});await wait(300);press(modal,'Choose a model folder');await until(()=>!modal.open&&!bar().hidden,'step 3');check('the test answer is shown above the message box',/step 3 of 3/.test(bar().innerText),bar().innerText)
- await until(()=>bar().dataset.step==='ready','ready');check('the model from the folder is used',hubState.active?.repo==='local/My-model'&&/On this Mac/.test(statusText.textContent),statusText.textContent);await snap('own-ready')
+ let gone=0,since=0,eye=setInterval(()=>{if(!bar().hidden)since=0;else if(!since)since=Date.now();else gone=Math.max(gone,Date.now()-since)},20);await until(()=>!bar().hidden&&bar().dataset.step==='ready','ready');clearInterval(eye)
+ check('the line stays until the model is ready, and does not wait for the tests that come after the test answer',!gone&&Object.values(hubProgress).some(v=>v.testing),gone+' ms without a line, '+JSON.stringify(hubProgress));check('the model from the folder is used',hubState.active?.repo==='local/My-model'&&/On this Mac/.test(statusText.textContent),statusText.textContent);await snap('own-ready')
  say(TYPED);go.click();await until(()=>!busy&&rows.at(-1)?.[2],'answer');check('it answers',/tide follows the moon/.test(rows.at(-1)[2]),rows.at(-1)[2]);check('the line is gone after the first question',bar().hidden)
 }
 async function start(){
