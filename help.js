@@ -56,11 +56,28 @@ function helpRows(p,rows){
   let a=r.article&&HELP.articles.find(a=>a.id===r.article);if(a)btn(row,'arrow-right',r.state==='problem'?'What to do':'Read more',()=>helpShow(a.id),(r.state==='problem'?'What to do: ':'Read more: ')+a.title)
  }
 }
+// Readings: the value, what kind of number it is, where it comes from and how old it is now. An estimate is never written like a measurement.
+const HELP_KIND={measured:'Measured',estimate:'Estimate, not measured',counted:'Counted',result:'Test result',unknown:''}
+const helpAge=r=>r.at?(s=>s<172800?agoText(s):Math.round(s/86400)+' days ago')(Math.max(0,Date.now()/1000-r.at)):r.day?'on '+r.day:r.kind==='unknown'?'':'time not known'
+const helpFrom=r=>[...(r.kind==='stated'?['Stated by '+r.source]:r.kind==='unknown'?['It would come from '+r.source]:[HELP_KIND[r.kind],'from '+r.source]),helpAge(r)].filter(Boolean).join(' · ')
+function helpReadings(p,list){
+ let all_=list.map(r=>{let row=el(p,'div','','helpstate reading '+r.kind);row.dataset.key=r.key;let t=el(row,'div');el(t,'b',r.name+': '+r.value);let from=el(t,'small',helpFrom(r));if(r.page)btn(row,'arrow-right','Show me',()=>helpGo(r.page,r.label),'Show me “'+r.label+'” in Preferences, '+r.page);return [from,r]})
+ let turn=setInterval(()=>{if(!p.isConnected)return clearInterval(turn);for(let [e,r] of all_)e.textContent=helpFrom(r)},10000)   // a page left open does not call an old number new
+}
+// The whole report is on the screen before it can be copied, and what stands there is what is copied.
+function helpReport(p,text){
+ let open_=btn(p,'clipboard','Report to copy…',()=>{
+  open_.hidden=true;let box=el(p,'div','','helpreport');el(box,'p','This is everything in the report. Read it first. You can delete lines. Nothing is sent; you decide where you paste it.')
+  let shown=el(box,'textarea');shown.value=text;shown.spellcheck=false;shown.setAttribute('aria-label','Report, exactly as it will be copied')
+  let row=el(box,'div','','row');btn(row,'copy','Copy this text',()=>post('copy',{text:shown.value})).className='primary';btn(row,'x','Close the report',()=>{box.remove();open_.hidden=false;open_.focus()});icons();shown.style.height=shown.scrollHeight+4+'px';shown.focus();shown.setSelectionRange(0,0)})   // all of it, without a scroll bar of its own
+}
 function helpLook(box){
- let draw=()=>{box.replaceChildren();if(!helpSeen)return
+ let draw=()=>{if(box.querySelector('.helpreport'))return   // a report that is being read or shortened stays as it is
+  let open_=[...box.querySelectorAll('details[open]')].map(d=>d.id);box.replaceChildren();if(!helpSeen)return
   let bad=helpSeen.rows.filter(r=>r.state==='problem'),rest=helpSeen.rows.filter(r=>r.state!=='problem')
   el(box,'p',bad.length?bad.length===1?'One thing needs attention.':bad.length+' things need attention.':'DENBOX found nothing that needs attention.').setAttribute('role','status')
-  helpRows(box,bad);let d=el(box,'details');el(d,'summary','Everything else DENBOX looked at');helpRows(d,rest);icons()}
+  helpRows(box,bad);let d=el(box,'details');d.id='helprest';el(d,'summary','Everything else DENBOX looked at');helpRows(d,rest)
+  let g=el(box,'details');g.id='helpreadings';el(g,'summary','Readings of this Mac');helpReadings(g,helpSeen.readings);helpReport(box,helpSeen.report);for(let i of open_)$(i).open=true;icons()}
  let ask=()=>{let mine=pane;again.disabled=true;if(!helpSeen){box.replaceChildren();el(box,'p','Looking at this Mac…','muted').setAttribute('role','status')}
   healthAsk('help').then(v=>{helpSeen=v;if(pane===mine&&box.isConnected){draw();helpVersion()}}).catch(e=>{if(pane!==mine||!box.isConnected)return;box.replaceChildren();el(box,'p','DENBOX could not look at this Mac: '+e.message+' The articles below work all the same.','toolerror').setAttribute('role','alert')}).finally(()=>again.disabled=false)}
  let again=btn(box.previousSibling,'refresh-cw','Look again',ask);draw();ask()

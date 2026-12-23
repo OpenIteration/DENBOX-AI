@@ -13,7 +13,7 @@
   {"id": "no-model", "topic": "Start", "title": "Choose a first AI model", "words": "setup set up begin start first download install get started no model chosen cannot answer choose recommend",
    "text": ["DENBOX AI needs an AI model before it can answer. A model is a set of large files that runs on this Mac. Your chats, your files and this Help work without one."],
    "steps": [
-    {"text": "Look at the models recommended for this Mac. The list comes from Hugging Face, so this step needs the internet.", "page": "Model", "label": "Recommended for this Mac"},
+    {"text": "Choose [[Open the catalogue]] and look at [[Recommended for this Mac]]. The list comes from Hugging Face, so this step needs the internet.", "page": "Model", "label": "Browse Hugging Face"},
     {"text": "Read the line under a model that says how much memory it needs, then choose [[Download and set up]]. You can go on using DENBOX while it downloads."},
     {"text": "After the download DENBOX checks the files and asks the model for a short test answer. The model then shows [[Ready]]."},
     {"text": "Choose [[Use this model]]. The model answers from your next message on.", "page": "Model", "label": "On this Mac"}],
@@ -127,7 +127,7 @@
    "steps": [
     {"text": "If the model is on another disk, connect that disk and open Help again."},
     {"text": "Choose [[Use this model]] beside a model that shows [[Ready]].", "page": "Model", "label": "On this Mac"},
-    {"text": "If the list is empty, download a model or pick a folder.", "page": "Model", "label": "Recommended for this Mac"}],
+    {"text": "If the list is empty, download a model or pick a folder.", "page": "Model", "label": "Browse Hugging Face"}],
    "see": ["no-model", "own-model"]},
   {"id": "engine-missing", "topic": "Fix a problem", "title": "The AI engine is missing", "words": "engine runtime missing python not start reinstall broken installation llama mlx",
    "text": ["The engine is the part of DENBOX AI that runs a model. If it is missing, the app was not copied completely, or a file was removed. If your model runs with your own oMLX, that program is missing instead."],

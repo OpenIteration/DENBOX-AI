@@ -63,7 +63,7 @@ macs = {r['mac'].rsplit(',', 1)[0] for r in json.loads(read('tested.json'))['row
 assert not re.search(r'rivet', read('help.json') + read('help.js') + read('guide.py'), re.I) and 'helpPresenter' in read('help.js')
 
 # 3. The page: the articles are inside it, and what draws them neither asks a model nor changes anything.
-js = read('help.js'); assert re.findall(r"healthAsk\('(\w+)'", js) == ['help'] and not re.search(r'\bpost\(|hubAsk|fetch\(|XMLHttp|innerHTML|\.click\(\)(?!;else)', js)
+js = read('help.js'); assert re.findall(r"healthAsk\('(\w+)'", js) == ['help'] and not re.search(r"\bpost\((?!'copy',)|hubAsk|fetch\(|XMLHttp|innerHTML|\.click\(\)(?!;else)", js)
 assert not re.search(r'subprocess|urllib|write_|unlink|rmtree|\.setting\(|os\.(remove|replace)', read('guide.py'))
 
 # 4. Search, in the JavaScript of the page itself.
@@ -90,7 +90,7 @@ assert all(len(v[0]) <= 8 for v in got.values())
 # 5. What DENBOX sees: each state, the article it leads to, and nothing called fine that is not known.
 ok = lambda key, detail='x': dict(key=key, label=key, status='OK', detail=detail, fix='')
 FINE = dict(checks={k: ok(k) for k in ('os', 'chip', 'memory', 'pressure', 'disk', 'write', 'database', 'runtime', 'model', 'integrity', 'network', 'crashes')}, model=dict(runtime='bundled', repo='maker/Small-1'), trouble='',
-            engine='HEALTHY', engine_there=True, broken=[], paused=[], servers=[dict(kind='ollama', name='Ollama', address='', local=True)], answers={}, link=dict(on=False, state='off'), mic='granted', restore=False, removal=False, safe=False)
+            engine='HEALTHY', engine_there=True, broken=0, paused=0, servers=[dict(kind='ollama', name='Ollama', address='', local=True)], answers={}, link=dict(on=False, state='off'), mic='granted', restore=False, removal=False, safe=False)
 states = 0
 def see(**change):
     global states; states += 1
@@ -103,9 +103,9 @@ server = dict(kind='ollama', name='Ollama', address='http://127.0.0.1:11434', lo
 for change, want in [
     (dict(model=None, engine_there=None), ('model', 'no-model')), (dict(checks=dict(runtime='FAIL')), ('engine', 'engine-missing')), (dict(engine_there=False), ('engine', 'engine-missing')), (dict(checks=dict(model='FAIL')), ('model', 'model-damaged')),
     (dict(checks=dict(disk='WARN')), ('disk', 'disk-full')), (dict(checks=dict(disk='FAIL')), ('disk', 'disk-full')), *((dict(link=dict(on=True, state=s, why='w')), ('perflimiter', 'perflimiter-missing')) for s in ('missing', 'old', 'denied', 'hung', 'malformed')),
-    (dict(servers=[server], answers=dict(ollama=silent)), ('ollama', 'program-silent')), (dict(mic='denied'), ('mic', 'microphone')), (dict(mic='restricted'), ('mic', 'microphone')), (dict(restore=True), ('restore', 'restore-waiting')),
-    (dict(removal=True), ('removal', 'removal-waiting')), (dict(trouble='The note is damaged. Open Preferences, Models.'), ('model', 'model-record')), (dict(engine='DEGRADED'), ('engine', 'engine-failing')), (dict(broken=['A']), ('broken', 'model-failed')),
-    (dict(paused=['A']), ('download', 'download-stopped')), (dict(safe=True), ('safe', 'safe-mode')), *((dict(checks={k: 'WARN'}), (k, a)) for k, a in (('os', 'this-mac'), ('chip', 'this-mac'), ('memory', 'which-model'), ('pressure', 'slow'), ('write', 'data-folder'),
+    (dict(servers=[server], answers=dict(ollama='silent')), ('ollama', 'program-silent')), (dict(mic='denied'), ('mic', 'microphone')), (dict(mic='restricted'), ('mic', 'microphone')), (dict(restore=True), ('restore', 'restore-waiting')),
+    (dict(removal=True), ('removal', 'removal-waiting')), (dict(trouble='The note is damaged. Open Preferences, Models.'), ('model', 'model-record')), (dict(engine='DEGRADED'), ('engine', 'engine-failing')), (dict(broken=1), ('broken', 'model-failed')),
+    (dict(paused=1), ('download', 'download-stopped')), (dict(safe=True), ('safe', 'safe-mode')), *((dict(checks={k: 'WARN'}), (k, a)) for k, a in (('os', 'this-mac'), ('chip', 'this-mac'), ('memory', 'which-model'), ('pressure', 'slow'), ('write', 'data-folder'),
      ('database', 'history-damaged'), ('integrity', 'app-changed'), ('crashes', 'ends-unexpectedly')))]:
     assert bad(see(**change)) == [want], (change, bad(see(**change)))
 state = lambda rows, key: next(r['state'] for r in rows if r['key'] == key)
@@ -120,5 +120,5 @@ def reach(kind, address):
     if kind == 'lmstudio': time.sleep(5)
     raise OSError(silent)
 t = time.monotonic(); v = G['ask']([server, dict(kind='lmstudio', name='LM Studio', address='http://127.0.0.1:1234', local=True), dict(kind='far', name='Far', address='http://10.0.0.9:1', local=False), dict(kind='off', name='Off', address='', local=True)], reach, .3)
-assert v == dict(ollama=silent, lmstudio='LM Studio did not answer within 0 seconds.') and sorted(asked) == ['lmstudio', 'ollama'] and time.monotonic() - t < 2
+assert v == dict(ollama='silent', lmstudio='silent') and sorted(asked) == ['lmstudio', 'ollama'] and time.monotonic() - t < 2
 print('PASS help: %d articles, every label and claim checked against the app and its documents, %d questions, %d states' % (len(ARTICLES), len(QUESTIONS) + len(NONE) + len(LONG), states))
