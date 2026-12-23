@@ -5,7 +5,7 @@ Preferences → Help, ⌘?, Commands → Help, and "Help me choose" in Get start
 - **Articles** are in `help.json`: fixed texts that people write and review. `bundle.py` puts them into the page. No model writes, picks or changes them, and the page says so together with the version they belong to.
 - **Search** (`help.js`) runs in the page and sends nothing. It knows other words for the same thing (`words` in each article) and allows small typing mistakes. It reads the first 300 letters and 30 words. It is English only and does not understand a sentence, it compares words.
 - **What DENBOX sees now** (`guide.py`) reads the state of the app and names an article for what is wrong: no model, a damaged record or model, a missing or failing engine, a stopped download, a full disk, PerfLimiter, Ollama or LM Studio not answering, the microphone, a waiting restore or removal, safe mode and the checks of Diagnostics. What it cannot know is called "Not known". A connected program on another computer is not asked.
-- **Nothing is repaired from here.** "Show me" opens a page of Preferences and points at a control. The owner presses it.
+- **Nothing is repaired from here.** "Show me" opens a page of Preferences and points at a control. The owner presses it. Repairs are shown there before they are made (docs/CRASH_RECOVERY.md).
 
 ## Readings and the report
 

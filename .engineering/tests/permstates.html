@@ -16,8 +16,8 @@
   out.unnamed=[...pane.querySelectorAll('.perm button')].filter(b=>!b.textContent.trim()&&!b.getAttribute('aria-label')&&!b.title).length
   if(out.mode==='not asked'){
    for(let i=0;i<3;i++){B(card('Accessibility'),'Check now').click();let before=JSON.stringify(pills());await until(()=>JSON.stringify(pills())!==before||!pane.querySelector('.perms~.toolerror').hidden,'check now '+i);out.steps.push(pills())}
-   B(card('Screen Recording'),'Check now').click();await until(()=>!pane.querySelector('.perms~.toolerror').hidden,'helper failure shown')
-   out.helperError=pane.querySelector('.perms~.toolerror').textContent;out.afterError=pills()
+   B(card('Screen Recording'),'Check now').click();const told=()=>card('Screen Recording').querySelector('.permsaid');await until(()=>!told().hidden,'helper failure shown')
+   out.helperError=told().textContent.replace(/^Not known: /,'');out.unsolved=told().textContent.startsWith('Not known: ');out.afterError=pills()
    try{await healthAsk('privacy',{page:'Privacy_Camera'});out.unknownPage='accepted'}catch(e){out.unknownPage=e.message}
    post('snapshot',{file:'shot-perm-setup'});await wait(500)
    settings('Computer use');const cu=()=>[...pane.querySelectorAll('.toolbox .linkcard')].map(c=>({t:c.querySelector('b').textContent,ask:!!B(c,'Ask macOS'),open:!!B(c,'Open System Settings')}))

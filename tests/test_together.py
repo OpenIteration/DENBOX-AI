@@ -58,7 +58,9 @@ with place(30) as (hub, e):
 # ---- "Restart AI Engine" says that the model processes were stopped
 with place(30) as (hub, e):
     ask(e, 'check', key=KEY); until(runs); pid = int(runs()[0][0]); said = []
-    e.update(breaker=types.SimpleNamespace(restarting=lambda: None, state='HEALTHY'), boot=dict(safe=False), VERSION='0'); e['health'].events = lambda n: []; exec(code['diagnose'], e); e['diagnose'](dict(op='restart', id=1))
+    e.update(breaker=types.SimpleNamespace(restarting=lambda: None, state='HEALTHY'), boot=dict(safe=False), VERSION='0'); e['health'].events = lambda n: []; exec(code['diagnose'], e); exec(code['restarted'], e)
+    e['repairs'] = runpy.run_path(str(here / 'repairs.py'))['Repairs'](types.SimpleNamespace(pending=lambda: None), types.SimpleNamespace(record=lambda *a: None), list, dict(restart=(e['restarted'], lambda: 'HEALTHY'))); e['backup'] = types.SimpleNamespace(pending=lambda: None, REMOVE=P('remove-pending.json'))
+    e['diagnose'](dict(op='do', id=1, what='restart', token=e['repairs'].plan('restart')['token']))
     check('Restart AI Engine ends a model test', until(lambda: not alive(pid), 4), 'the test process is still there')
 # ---- a model deleted while it is tested
 with place(1.5) as (hub, e):

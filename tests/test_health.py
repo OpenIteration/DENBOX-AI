@@ -1,5 +1,5 @@
 """Health checks detect what they claim to detect, on made-up data in a temporary folder."""
-import hashlib, json, os, pathlib, runpy, sqlite3, subprocess, tempfile, time
+import hashlib, json, os, pathlib, runpy, sqlite3, subprocess, tempfile, time, types
 
 here = pathlib.Path.cwd()
 with tempfile.TemporaryDirectory() as d:
@@ -15,7 +15,9 @@ with tempfile.TemporaryDirectory() as d:
     b = H['begin']('t'); assert b['abnormal'] and not b['loop']           # previous one never ended
     b = H['begin']('t'); b = H['begin']('t'); assert b['abnormal'] and b['loop']
     H['end']()
-    H['set_safe'](True); b = H['begin']('t'); assert b['safe'] and not b['abnormal']; H['set_safe'](False); H['end']()
+    R = runpy.run_path(str(here / 'repairs.py')); fix = R['Repairs'](types.SimpleNamespace(**runpy.run_path(str(here / 'backup.py'))), types.SimpleNamespace(**H), lambda: ['keep.png'], {})
+    def repair(what): return fix.do(what, fix.plan(what)['token'])
+    repair('safe'); b = H['begin']('t'); assert b['safe'] and not b['abnormal']; repair('unsafe'); H['end']()
     assert not H['begin']('t')['safe']; H['end']()
 
     # The failure counter opens after three failures and closes after a success
@@ -81,7 +83,7 @@ with tempfile.TemporaryDirectory() as d:
     P('drafts').mkdir(); old = P('drafts/abc.pdf'); old.write_text('copy'); os.utime(old, (time.time() - 3 * 86400,) * 2)
     keep = P('drafts/keep.png'); keep.write_text('waiting'); os.utime(keep, (time.time() - 3 * 86400,) * 2)
     fresh = P('drafts/new.txt'); fresh.write_text('recent')
-    done = H['repair'](['keep.png'])
+    done = repair('tidy')
     held = list(P('repair-holding').glob('*/abc.pdf'))
     assert held and held[0].read_text() == 'copy' and keep.exists() and fresh.exists() and not old.exists() and P('artifacts').is_dir(), done
 

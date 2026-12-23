@@ -19,7 +19,8 @@ Limitations:
 - Download speed depends on Hugging Face's CDN: 1.6–2 MB/s was observed here, so the 3.1 GB compact model took ~25 min.
 - Memory estimates are formulas, labelled as estimates; they were checked against one measurement per model on one Mac.
 - Crypto presets ($3–$50) apply to the card option only; the app fetches no prices, so it cannot convert dollars to crypto amounts.
-- Microphone status is known only after a first voice chat.
+- The state of the microphone is from the last voice chat or the last "Check now" in Preferences, Setup. macOS does not tell DENBOX when it changes.
+- A repair can be undone only until the next one that can be undone. After a crash in the middle of a repair, the next start puts everything back; until then a few copies may be in `repair-holding`.
 - Window stalls are recorded but cannot be prevented; the app cannot promise zero crashes.
 - Verify Model Files reads about 20 GB (a minute or two).
 - Window tests write a Bitcoin address to the clipboard (support test).

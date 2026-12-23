@@ -25,7 +25,7 @@
    let seen=[...pane.querySelectorAll('.helpstate.problem')].map(r=>r.dataset.key).join();must(seen==='model,disk,perflimiter,ollama,mic,restore','what DENBOX sees: '+seen)
    for(let r of pane.querySelectorAll('.helpstate.problem')){let t=r.querySelector('div').getBoundingClientRect(),b=r.querySelector('button').getBoundingClientRect();must(t.width>250&&t.right<=b.left+1&&b.right<=r.getBoundingClientRect().right+1,'a row is squeezed: '+t.width)}
    setPref('theme','Light');await shot('help-light-problems');setPref('theme','Dark');await shot('help-dark-problems')
-   for(let [key,article,step,page,label] of [['model','no-model',0,'Model','Browse Hugging Face'],['disk','disk-full',0,'Privacy','Stored on this Mac'],['perflimiter','perflimiter-missing',1,'Performance','Read again'],['ollama','program-silent',0,'Model','Another AI program (optional)'],['mic','microphone',0,'Setup','Microphone'],['restore','restore-waiting',0,'General','Restore from a backup…']]){
+   for(let [key,article,step,page,label] of [['model','no-model',0,'Model','Browse Hugging Face'],['disk','disk-full',0,'Privacy','Stored on this Mac'],['perflimiter','perflimiter-missing',1,'Performance','Read again'],['ollama','program-silent',0,'Model','Another AI program (optional)'],['mic','microphone',0,'Setup','Microphone'],['restore','restore-waiting',0,'Diagnostics','Give up the restore…']]){
     await list();await until(()=>row(key)?.className.includes('problem'),key);button(row(key),'What to do').click();must(helpAt===article&&at().tagName==='H2',key+' leads to '+helpAt);must(modal.scrollTop===0,'the article does not start at its top')
     if(key==='model')await shot('help-dark-article')
     pane.querySelectorAll('.helpsteps button')[step].click();await until(()=>settingsPage===page&&at()?.classList.contains('helpspot'),label)
@@ -54,7 +54,7 @@
    must(keys==='model,engine,perflimiter,ollama,mic','what DENBOX sees: '+seen.join(' | '))
    for(let [k,a] of [['model','model-damaged'],['engine','engine-missing']]){await list();button(row(k),'What to do').click();must(helpAt===a,k+' leads to '+helpAt)}
    // Every "Show me" of every article, once for each control. What a page shows only in another state is listed here.
-   const hidden=new Set(['Diagnostics|Leave safe mode','Performance|Connect PerfLimiter']),done=new Set(),missed=[]
+   const hidden=new Set(['Diagnostics|Leave safe mode','Diagnostics|Give up the restore…','Diagnostics|Keep the data…','Performance|Connect PerfLimiter']),done=new Set(),missed=[]
    for(let a of HELP.articles)for(let s of a.steps)if(s.page&&!done.has(s.page+'|'+s.label)){done.add(s.page+'|'+s.label);if(hidden.has(s.page+'|'+s.label))continue
     helpShow_(a.id);[...pane.querySelectorAll('.helpsteps button')].find(b=>b.getAttribute('aria-label').includes('“'+s.label+'”')).click()
     try{await until(()=>settingsPage===s.page&&at()?.classList.contains('helpspot'),'',7000);if(![at().textContent.trim(),at().getAttribute('aria-label'),at().closest('label')?.firstChild.data?.trim()].includes(s.label))missed.push(s.page+'|'+s.label+' pointed at '+at().textContent)}catch(e){missed.push(s.page+'|'+s.label)}}

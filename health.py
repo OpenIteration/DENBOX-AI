@@ -1,11 +1,11 @@
-"""Health checks, failure records and safe repairs. Runs in the app's own process; never runs a model.
+"""Health checks and failure records. Runs in the app's own process; never runs a model.
 
 What it does, and what problem each part solves:
 - check(): reads the state of this Mac and of DENBOX (memory, disk, database, model files, runtime, code integrity).
 - Journal: a bounded log of failures (worker exits, stalls, abnormal ends) with no chat content, so repeated
   failures can be noticed and offered safe mode instead of failing silently.
 - Session marker: written at start and cleared at a clean quit, so the next launch knows the last one crashed.
-- repair(): only safe, reversible steps. Nothing a person made is deleted.
+Repairs are in repairs.py.
 """
 import hashlib, json, os, pathlib, platform, re, runpy, shutil, sqlite3, subprocess, time
 
@@ -87,14 +87,6 @@ def end():
         SESSION.write_text(json.dumps(s))
     except (OSError, ValueError):
         pass
-
-
-def set_safe(on):
-    if on:
-        P('safe-mode').write_text('Safe mode: scheduled tasks, connected tools and voice warm-up are off until you leave it.\n')
-    else:
-        P('safe-mode').unlink(missing_ok=True)
-    record('safe_mode', 'on' if on else 'off')
 
 
 class Breaker:
@@ -316,36 +308,6 @@ def network():
         up = False
     return item('network', 'Network', 'OK' if up else 'WARN', 'Connected' if up else 'Offline',
                 '' if up else 'Chats, files and voice work offline. Web search, web pages and connections need a network.')
-
-
-# ------------------------------------------------------------------ repair
-def repair(staged_files=()):
-    """Safe, reversible steps only. Returns what was done."""
-    done = []
-    for d in ('artifacts', 'drafts', 'hf-local'):
-        if not P(d).is_dir():
-            P(d).mkdir(mode=0o700); done.append('Recreated the %s folder' % d)
-    for d in ('drafts', 'imports'):
-        if not P(d).is_dir():
-            continue
-        keep = set(staged_files)
-        old = [f for f in P(d).iterdir() if f.is_file() and not f.is_symlink() and f.name not in keep and f.stat().st_mtime < time.time() - 86400]
-        if old:
-            bin_ = P('repair-holding') / time.strftime('%Y%m%d-%H%M%S')
-            bin_.mkdir(parents=True, exist_ok=True)
-            for f in old:
-                shutil.move(str(f), str(bin_ / f.name))
-            done.append('Moved %d leftover temporary copies from %s to %s (nothing deleted)' % (len(old), d, bin_))
-    for f in ('history.db',):
-        if P(f).exists() and oct(P(f).stat().st_mode)[-3:] not in ('600', '644'):
-            os.chmod(f, 0o600); done.append('Made %s private to you again' % f)
-    try:
-        db = sqlite3.connect('history.db', timeout=3)
-        db.execute('pragma wal_checkpoint(TRUNCATE)'); db.close()
-    except sqlite3.Error:
-        pass
-    record('repair', '; '.join(done) or 'nothing needed')
-    return done or ['Nothing needed repair.']
 
 
 # ------------------------------------------------------------------ report
