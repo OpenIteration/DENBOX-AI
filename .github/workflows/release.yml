@@ -8,7 +8,8 @@
 #   publish   draft release (reused if an earlier run stopped part-way), uploads with retries, every
 #             asset's size and SHA-256 compared with GitHub's own record, then published
 #   verify    anonymous download of the public files, checksums, image verify and mount, version check;
-#             on any failure the release is turned back into a draft, so no broken installer stays up
+#             if something is wrong the release is turned back into a draft, so no broken installer stays up; if GitHub
+#             only gives no answer, the job ends in red and the release stays public
 #
 # Channels: a release is "stable" only when the app carries a Developer ID signature, Apple's
 # notarization ticket is stapled and the tag has no suffix. Anything else is published as a
@@ -265,37 +266,69 @@ jobs:
   verify:
     needs: [build, publish]
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
-      contents: write   # used only to turn the release back into a draft if a check fails
+      contents: write   # used only to turn the release back into a draft if something is wrong
     env:
       DMG: ${{ needs.build.outputs.dmg }}
       CHANNEL: ${{ needs.build.outputs.channel }}
       REPO: ${{ github.repository }}
     steps:
+      # Only a wrong answer takes the release back into a draft. If GitHub gives no answer, or refuses the question, this job ends in red and the
+      # release stays public; run the job again then. At 0.16.3 a refused question (403) took back a release whose files were all right.
       - name: Download the public files without signing in and check them
+        id: public
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}   # only for the question about the release, when GitHub refuses it without signing in. The files are always fetched without
         run: |
           set -euo pipefail
+          wrong() { echo "wrong=yes" >> "$GITHUB_OUTPUT"; echo "::error::$1"; exit 1; }
+          M=""
+          end() {
+            s=$?; [[ -z "$M" ]] || hdiutil detach "$M" -quiet || true
+            [[ $s == 0 ]] || grep -q '^wrong=yes' "$GITHUB_OUTPUT" || echo "::error::the check could not be finished, and nothing wrong was found; $TAG stays public. Run this job again"
+          }
+          trap end EXIT
+          get() { code=$(curl -sSL --proto '=https' --connect-timeout 20 --speed-limit 1000 --speed-time 60 -o "$1" -w '%{http_code}' "$2") && [[ $code == 200 ]]; }
           mkdir pub && cd pub
           base="https://github.com/$REPO/releases/download/$TAG"
+          # Right after publishing the addresses can answer 404 for a while: 11 tries in 5 minutes.
           for f in "$DMG" libiconv-1.18.tar.gz lxml-6.2.1.tar.gz SHA256SUMS.txt; do
-            for try in 1 2 3 4 5; do curl -fsSL --proto '=https' -o "$f" "$base/$f" && break; [[ $try == 5 ]] && exit 1; sleep 30; done
+            for try in {1..11}; do
+              get "$f" "$base/$f" && break
+              echo "$f: answer $code, try $try of 11"
+              if [[ $try == 11 ]]; then [[ $code != 404 ]] || wrong "$f is not public: GitHub still answers 404"; exit 1; fi
+              sleep 30
+            done
           done
           # grep must find a line for each file: a file that SHA256SUMS.txt does not name ends the check.
-          for f in "$DMG" libiconv-1.18.tar.gz lxml-6.2.1.tar.gz; do grep -F "  $f" SHA256SUMS.txt | shasum -a 256 -c -; done
-          rel=$(curl -fsS "https://api.github.com/repos/$REPO/releases/tags/$TAG")
-          python3 -I -c 'import json,os,sys; r=json.loads(sys.argv[1]); pre=os.environ["CHANNEL"]!="stable"; assert not r["draft"] and r["prerelease"]==pre, (r["draft"], r["prerelease"]); print("public release:", r["html_url"], "pre-release:", r["prerelease"])' "$rel"
-          hdiutil verify -quiet "$DMG"
+          for f in "$DMG" libiconv-1.18.tar.gz lxml-6.2.1.tar.gz; do grep -F "  $f" SHA256SUMS.txt | shasum -a 256 -c - || wrong "$f is not the file that SHA256SUMS.txt names"; done
+          # What GitHub says of the release. Without signing in it answers only so many questions per address, and the machines here share theirs.
+          for try in {1..6}; do
+            state="no answer"
+            if ! get rel.json "https://api.github.com/repos/$REPO/releases/tags/$TAG" && [[ $code == 403 || $code == 429 ]]; then
+              echo "asked without signing in: $code; asking with this job's token"
+              if gh api "repos/$REPO/releases/tags/$TAG" > rel.json 2> refused.txt; then code=200; else code=$(sed -nE 's/.*\(HTTP ([0-9]+)\).*/\1/p' refused.txt | tail -1); fi
+            fi
+            if [[ $code == 404 ]]; then state="there is no public release $TAG"
+            elif [[ $code == 200 ]]; then
+              state=$(python3 -I -c 'import json,os; r=json.load(open("rel.json")); pre=os.environ["CHANNEL"]!="stable"; ok=r["tag_name"]==os.environ["TAG"] and r["draft"] is False and r["prerelease"] is pre; print("right" if ok else "tag %s, draft %s, pre-release %s" % (r["tag_name"], r["draft"], r["prerelease"]))') || state="no answer"
+            fi
+            [[ "$state" == right ]] && break
+            echo "the release: ${code:-no code}, $state, try $try of 6"
+            if [[ $try == 6 ]]; then [[ "$state" == "no answer" ]] || wrong "the public release is not as it should be: $state"; exit 1; fi
+            sleep 30
+          done
+          hdiutil verify -quiet "$DMG" || wrong "$DMG is damaged"
           M="$RUNNER_TEMP/mnt"; mkdir -p "$M"
-          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$M" "$DMG" >/dev/null
-          trap 'hdiutil detach "$M" -quiet || true' EXIT
-          v=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$M/DENBOX AI.app/Contents/Info.plist")
-          [[ "v$v" == "${TAG%%-*}" ]] || { echo "::error::app inside says $v, tag is $TAG"; exit 1; }
-          codesign --verify --deep --strict "$M/DENBOX AI.app"
+          for try in 1 2 3; do hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$M" "$DMG" >/dev/null && break; [[ $try != 3 ]] || exit 1; sleep 15; done
+          v=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$M/DENBOX AI.app/Contents/Info.plist") || true
+          [[ "v$v" == "${TAG%%-*}" ]] || wrong "app inside says $v, tag is $TAG"
+          codesign --verify --deep --strict "$M/DENBOX AI.app" || wrong "the signature of the app inside does not fit"
           echo "::notice title=public download verified::$DMG, $(stat -f %z "$DMG") bytes, SHA-256 matches, app version $v"
       - name: Withdraw the release if the public download is not right
-        if: failure()
+        if: failure() && steps.public.outputs.wrong == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
