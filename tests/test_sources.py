@@ -1,6 +1,6 @@
 """package/sources.py and its place in release.yml: the source archives come from fixed addresses with a fixed SHA-256, and anything else ends the run
 before something is published. No network: a stand-in answers instead of curl."""
-import contextlib, hashlib, io, json, pathlib, re, runpy, tempfile
+import contextlib, hashlib, io, json, pathlib, re, runpy, subprocess, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]; S = runpy.run_path(str(ROOT / 'package/sources.py')); fetch, REAL = S['fetch'], S['ARCHIVES']
 good = {'a.tgz': b'source a', 'b.tgz': b'source b'}
 LIST = {n: (hashlib.sha256(b).hexdigest(), 99, ('https://one/' + n, 'https://two/' + n)) for n, b in good.items()}
@@ -32,9 +32,20 @@ assert set(REAL) == {'libiconv-%s.tar.gz' % index['parts']['lxml/libiconv']['ver
 for name, (sha, size, addresses) in REAL.items():
     assert re.fullmatch('[0-9a-f]{64}', sha) and size > 10**6 and len(addresses) == 2 and all(a.startswith('https://') and a.endswith('/' + name) for a in addresses) and len({a.split('/')[2] for a in addresses}) == 2, name
     assert name in (ROOT / 'THIRD_PARTY_NOTICES.md').read_text(), 'the notice does not name ' + name
-flow = (ROOT / '.github/workflows/release.yml').read_text(); build, publish = flow.split('\n  publish:\n')
+flow = (ROOT / '.github/workflows/release.yml').read_text(); build, publish = flow.split('\n  publish:\n'); publish, verify = publish.split('\n  verify:\n')
 step = build.index('run: python3 -I package/sources.py release\n'); assert step < build.index('package/runtime.command') < build.index('SHA256SUMS.txt') < build.index('actions/upload-artifact@') and 'sources.py' not in publish
 assert not re.search(r'sources\.py[^\n]*(\|\||;|&)', build) and 'continue-on-error' not in flow, 'an error of this step is ignored'
 sums = re.search(r'shasum -a 256 "\$DMG" ([^>]*)> SHA256SUMS\.txt && shasum -a 256 -c SHA256SUMS\.txt', build); assert sums and all(n in sums[1].split() for n in REAL), 'the checksum file does not name both'
 assert re.search(r'cd release; shasum -a 256 -c SHA256SUMS\.txt', publish), 'the checksums are not checked again before publishing'
+# From outside, without signing in: both are downloaded, and each needs its own line in the checksum file. The step's own two loops are run here.
+loops = [l.strip() for l in verify.split('\n') if l.strip().startswith('for f in "$DMG"')]; assert len(loops) == 2 and all(n in l for n in REAL for l in loops) and 'SHA256SUMS.txt; do' in loops[0], loops
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp); names = ['x.dmg', *REAL]
+    for n in names: (tmp / n).write_text(n)
+    def check(listed):
+        (tmp / 'SHA256SUMS.txt').write_text(''.join('%s  %s\n' % (hashlib.sha256(n.encode()).hexdigest(), n) for n in listed))
+        return subprocess.run(['/bin/bash', '-c', 'set -euo pipefail\n' + loops[1]], cwd=tmp, env={'DMG': 'x.dmg', 'PATH': '/usr/bin:/bin'}, capture_output=True).returncode
+    assert check(names) == 0
+    for n in names: assert check([m for m in names if m != n]), 'a file without a checksum passes: ' + n
+    for n in names: (tmp / n).write_text('other'); assert check(names), 'a changed file passes: ' + n; (tmp / n).write_text(n)
 print('PASS sources: fixed files only, second address only without an answer, nothing left after an error, and the release page gets both')
