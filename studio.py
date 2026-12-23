@@ -87,7 +87,7 @@ def outsidenews(e):
  if e=='stop':agent.stopping.set();AppHelper.callAfter(agent.stop)   # refused from this moment, even if the window is busy
 webwin=browse['Window'](outsidenews);appwin=control['Window'](outsidenews)
 far={'Browse':lambda stop,ask:browse['Browse'](webwin,stop,ask),'Computer':lambda stop,ask:control['Control'](appwin,stop,ask)}
-agent=agents['Agent'](db,dev,fromagent,Problem,extend=extend,module=extends,onmain=onmain,far=far,gate=gate['Gate'],journal=gate['Journal']())
+agent=agents['Agent'](db,dev,fromagent,Problem,extend=extend,module=extends,onmain=onmain,far=far,gate=gate['Gate'],journal=gate['Journal']());agent.born=lambda p:link.born('agent',p)
 def record():
  """What the agent did in apps and on the web, newest task first, with the task's own words."""
  names=onmain(lambda:dict(db.execute('select id,task from agent_runs').fetchall()))
@@ -144,7 +144,8 @@ def diagnose(x):
    elif op=='companion':
     do=x.get('do')
     if do in ('connect','disconnect'):onmain(lambda:store.setting('perflimiter','1' if do=='connect' else '0'));link.switch(do=='connect')
-    reply(link.refresh(0 if do in ('connect','read') else 5))
+    link.refresh(0 if do in ('connect','read') else 5);reply(linked())
+   elif op=='reload':done=onmain(reheat);reply(dict(linked(),done=done))
    elif op=='models':
     t=[0]
     def prog(done,total):
@@ -181,6 +182,9 @@ def diagnose(x):
    else:fail('Unknown request')
   except Exception as e:fail(e)
  threading.Thread(target=work,daemon=True).start()
+def linked():
+ """PerfLimiter's side and ours: older names model processes of DENBOX that began under another limit."""
+ return dict(link.view(),busy=bool(job))
 hub=__import__('types').SimpleNamespace(**runpy.run_path('models.py'))
 machine_info={}
 downloads={};download_gate=threading.Lock();hubvault=extends['Vault']();hub.recover()
@@ -266,8 +270,9 @@ def modelhub(x):
     suggested[:]=out;fitted()
     reply(dict(listing(),recommended=out,available=available,preferred=hub.recommended_repo(out,hub.memory_gb())))
    elif op=='fit':
+    if x.get('read'):link.refresh(5)
     now,mb=fitted(x.get('context'))
-    reply(dict(fits=now,room=hub.room(mb),link=link.view(),preferred=hub.recommended_repo(suggested,hub.memory_gb())))
+    reply(dict(fits=now,room=hub.room(mb),link=linked(),preferred=hub.recommended_repo(suggested,hub.memory_gb())))
    elif op=='search':
     warnings=[]
     rows=hub.search(str(x.get('text',''))[:80],x.get('kind',''),x.get('sort','downloads'),int(x.get('page',0)),token=token(),warnings=warnings)
@@ -539,6 +544,7 @@ def idle():return (not job or background is not None) and not chatting()
 def launch(script,i,payload,env):
  global job
  job=subprocess.Popen([sys.executable,'-I',script],env=env,stdin=-1,stdout=-1,text=True,start_new_session=True)
+ if (hub.active() or {}).get('runtime')!='cloud':link.born('answer',job)
  threading.Thread(target=run,args=(job,i,payload),daemon=True).start()
 def perform(task,early=False):
  """Runs a scheduled task in its own chat without changing which chat is open."""
@@ -577,7 +583,12 @@ def heat():
  global warm
  if boot['safe']:return
  if talk and not job and not (warm and warm.poll() is None) and not caseenv().get('HARBOR_CASE') and store.prefs.get('depth')!='Deep' and powermode()[0]!='Battery saver':
-  warm=subprocess.Popen(['./q4run','talkworker.py'],stdin=-1,stdout=-1,text=True,start_new_session=True)
+  warm=subprocess.Popen(['./q4run','talkworker.py'],stdin=-1,stdout=-1,text=True,start_new_session=True);link.born('voice',warm)
+def reheat():
+ """Loads the model kept for voice chat anew, so that it gets the memory limit of now. Only while it is idle: an answer is never
+ cut off, and nothing typed is touched. False if there was nothing to do or it was busy."""
+ if job or not(warm and warm.poll() is None):return False
+ cool();heat();return True
 def converse(p,i,payload):
  """One spoken turn with the model that is already loaded."""
  result={'answer':'Stopped or interrupted.'};partial=''
@@ -1187,6 +1198,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     job=warm;threading.Thread(target=converse,args=(job,i,dict(q=q,past=past,instructions=instructions,notes=store.notes())),daemon=True).start();return
    cool()
    job=subprocess.Popen([sys.executable,'-I','coordinator.py'],env=env,stdin=-1,stdout=-1,text=True,start_new_session=True)
+   if model['runtime']!='cloud':link.born('answer',job)
    if env['HARBOR_POWER']=='Maximum performance':perf.awake(job.pid)
    threading.Thread(target=run,args=(job,i,[i,q,past]),daemon=True).start()
   elif idle() or action in ('pref','find','draft','memory','memoryAdd','memoryUpdate','memoryDelete','library','prompts','promptSave','promptDelete','promptHistory','promptRestore','feedback','assistantSave','assistantDelete','versions','characterReset','memoryClear'):

@@ -72,6 +72,24 @@ go, came = threading.Event(), threading.Event()
 def slow(): came.set(); go.wait(5); return dict(state='ready', mb=38338, why='', total=GB48, at=now[0], when=0)
 l = Link(True, slow); t1 = threading.Thread(target=l.refresh); t1.start(); came.wait(5); l.switch(False); go.set(); t1.join(); assert l.last is None and l.mb() is None
 go.clear(); came.clear(); l.switch(True); t1 = threading.Thread(target=l.refresh); t1.start(); came.wait(5); l.switch(False); l.switch(True); go.set(); t1.join(); assert l.last is None and l.view()['state'] == 'asking'
+
+# A model process keeps the limit from its start: the ones that began under another limit are named, and only those
+class Proc:                                                                       # stands for a model process
+    def __init__(self): self.code = None
+    def poll(self): return self.code
+def settle():
+    for t in threading.enumerate():
+        if t is not threading.current_thread(): t.join(5)
+answer[0] = dict(state='ready', mb=38338); l = Link(False, fake); p = Proc(); l.born('voice', p); settle(); assert not l._born                        # not connected: nothing is asked
+l.switch(True); l.refresh(); now[0] += 1; l.born('voice', p); settle(); assert l.older() == [] == l.view()['older']
+now[0] += 1; l.refresh(); assert l.older() == []                                          # same limit
+answer[0]['mb'] = 40960; now[0] += 1; l.refresh(); assert l.view()['older'] == [('voice', 38338)] and l.mb() == 40960
+a = Proc(); now[0] += 1; l.born('answer', a); settle(); assert l.older() == [('voice', 38338)]                                                          # the answer already has the new one
+answer[0]['mb'] = 36864; now[0] += 1; l.refresh(); assert sorted(l.older()) == [('answer', 40960), ('voice', 38338)]; a.code = 0; assert l.older() == [('voice', 38338)]
+answer[0]['mb'] = 40960; now[0] += 1; b = Proc(); l.born('answer', b); settle(); assert l.older() == [('voice', 38338)]                                 # read later than the last known limit: not called old
+now[0] += 1; l.refresh(); assert l.older() == [('voice', 38338)]; now[0] += 100; assert l.older() == []                                                 # limit not known now: nothing is claimed
+answer[0] = dict(state='hung'); l.refresh(); assert l.older() == []; c = Proc(); l.born('agent', c); settle(); assert 'agent' not in l._born
+answer[0] = dict(state='ready', mb=38338); now[0] += 1; l.refresh(); assert l.older() == [('answer', 40960)]                                            # set back: the voice model is right again
 G['clock'] = keep
 
 # The proposed report (docs/PERFLIMITER.md): every example is accepted or refused as its name says, and the one in the document is valid
@@ -94,8 +112,18 @@ sent, prefs = [], {}; store = types.SimpleNamespace(prefs=prefs, setting=lambda 
 class Now(threading.Thread):                                                      # the handler's thread, waited for
     def start(self): super().start(); self.join()
 env = dict(AppHelper=types.SimpleNamespace(callAfter=lambda f, *a: f(*a)), send=sent.append, onmain=lambda f: f(), store=store, threading=types.SimpleNamespace(Thread=Now), link=Link(False, lambda: dict(state='ready', mb=38338, why='', total=GB48, at=C['clock'](), when=0)))
-exec(code('diagnose'), env)
+env.update(job=None, warm=None, boot=dict(safe=False), talk=dict(room=1), caseenv=lambda: {}, powermode=lambda: ('Balanced', ''), os=os, signal=__import__('signal'), subprocess=types.SimpleNamespace(Popen=lambda *a, **k: started.append(1) or subprocess.Popen(['/bin/cat'], stdin=-1, stdout=-1, text=True, start_new_session=True), TimeoutExpired=subprocess.TimeoutExpired)); started = []
+for name in ('diagnose', 'linked', 'cool', 'heat', 'reheat'): exec(code(name), env)
 def press(**x): sent.clear(); env['diagnose'](dict(x, op='companion', id=7)); assert sent[0]['dev']['id'] == 7; return sent[0]['dev']['ok']
 assert press()['state'] == 'off' and not prefs; assert press(do='connect')['mb'] == 38338 and prefs == {'perflimiter': '1'}; assert press(do='read')['used']; assert press(do='disconnect')['state'] == 'off' and prefs == {'perflimiter': '0'}
+# Load it again: only the idle model of voice chat, never while an answer is written, never when there is none
+def reload(): sent.clear(); env['diagnose'](dict(op='reload', id=7)); return sent[0]['dev']['ok']
+press(do='connect'); assert not reload()['done'] and not started
+env['heat'](); first = env['warm']; assert first.poll() is None and len(started) == 1
+env['job'] = first; v = reload(); assert not v['done'] and v['busy'] and env['warm'] is first and first.poll() is None                                 # answering by voice: left alone
+env['job'] = Proc(); assert not reload()['done'] and first.poll() is None
+env['job'] = None; v = reload(); assert v['done'] and not v['busy'] and first.poll() is not None and env['warm'] is not first and env['warm'].poll() is None and len(started) == 2
+settle(); env['cool'](); assert env['warm'] is None and not reload()['done']
+assert src.count("link.born('answer',job)") == 2 and src.count("link.born('voice',warm)") == 1 and "agent.born=lambda p:link.born('agent',p)" in src and 'self.born(self.proc)' in (here / 'agent.py').read_text()
 assert "Link'](store.prefs.get('perflimiter')=='1')" in src                         # off unless the owner connected it
-print('PASS PerfLimiter: trusted program only, one question, one number in MiB, five failures, the proposed report')
+print('PASS PerfLimiter: trusted program only, one question, one number in MiB, five failures, earlier limits, the proposed report')

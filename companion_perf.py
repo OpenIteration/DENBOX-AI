@@ -130,7 +130,7 @@ class Link:
 
     def __init__(self, on=False, read=read):
         self.on, self._read, self.last, self.good = bool(on), read, None, None
-        self._gate, self._lock, self._turn = threading.Lock(), threading.Lock(), 0
+        self._gate, self._lock, self._turn, self._born = threading.Lock(), threading.Lock(), 0, {}
 
     def switch(self, on):
         with self._lock: self.on, self.last, self.good, self._turn = bool(on), None, None, self._turn + 1
@@ -153,11 +153,28 @@ class Link:
         with self._lock: r = self.last
         return r['mb'] if self.on and r and r['state'] == 'ready' and 0 <= clock() - r['at'] <= FRESH else None
 
+    def born(self, kind, p):
+        """Notes the limit that a model process DENBOX has just started begins with: a program keeps the limit from its start. Returns at
+        once; the reading runs beside it. kind: voice (kept loaded between turns), answer or agent (they end with their work)."""
+        def ask():
+            got = self._read()
+            if got['state'] == 'ready':
+                with self._lock: self._born[kind] = (p, got['mb'], got['at'])
+        if self.on: threading.Thread(target=ask, daemon=True).start()
+
+    def older(self):
+        """DENBOX's own model processes that run now and began under another limit than the one that applies now: [(kind, their limit)].
+        Only what was read is compared. A process that was started while PerfLimiter was not connected is not mentioned."""
+        now = self.mb()
+        with self._lock:
+            for kind in [k for k, (p, _, _) in self._born.items() if p.poll() is not None]: del self._born[kind]
+            return [] if now is None else [(kind, mb) for kind, (_, mb, at) in self._born.items() if mb != now and self.last and self.last['at'] > at]
+
     def view(self):
         """What the page shows. mb and age are those of the last good reading; `used` says whether DENBOX plans with it."""
         with self._lock: last, good = self.last, self.good
         return dict(on=self.on, state='off' if not self.on else last['state'] if last else 'asking', why=last['why'] if last else '', mb=good['mb'] if good else None,
-                    total=total_mb() if not good else good['total'], age=round(clock() - good['at']) if good else None, used=self.mb() is not None)
+                    total=total_mb() if not good else good['total'], older=self.older(), age=round(clock() - good['at']) if good else None, used=self.mb() is not None)
 
 
 def report(raw, now=None, total=None):

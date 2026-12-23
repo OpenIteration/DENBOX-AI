@@ -7,7 +7,8 @@ Performance. Without it DENBOX plans with 80% of the Mac's memory, as before.
 ## What DENBOX does
 
 - It runs one command with fixed words, `plctl gpu-memory now`: no shell, almost no environment, 5 seconds and 16 KB at most, never on
-  the main thread. It is asked while a page that shows the limit is open, and only while connected.
+  the main thread. It is asked only while connected: about every 5 seconds while a page that shows the limit is open, and
+  once when DENBOX starts a model.
 - It never changes a setting, never runs another `plctl` command and never asks for administrator rights. To change the limit you
   open PerfLimiter yourself. Quitting DENBOX changes nothing in PerfLimiter.
 - The answer is one whole number. PerfLimiter calls it MB; it is MiB (`GPUMemory.swift` divides by 1,048,576), so 38338 is 37.4 GB
@@ -33,6 +34,20 @@ signature shows that the file is complete, not who made it. The protection is th
 | Not trusted | The checks above failed, or macOS refused to start it | the same; the program is not started |
 | No answer | Nothing within 5 seconds; it is ended | the same; an open page tries again after 30 seconds |
 | Answer not usable | Not one whole number in the possible range | the same |
+
+## When the limit changes while DENBOX is open
+
+Preferences → Models follows within about 5 seconds: every estimate and the best choice among the recommended models. The page is not drawn anew, so typed text, focus and opened estimates stay.
+
+A program keeps the limit from its start. DENBOX therefore reads the limit once more when it starts a model process and compares:
+
+- **The model kept ready for voice chat** is named if it began under another limit, with **Load it again**. The app refuses this while an answer
+  is written, also if the page asks for it. Only this one process of DENBOX is ended and started; other AI apps are never touched.
+- **An answer or an agent task** is never interrupted. The page says that it may keep the earlier limit, and the next one starts a new process.
+  "May", because the reading belongs to the start of the task; its model can load a moment later, after waiting for another one.
+- A process started while PerfLimiter was not connected is not mentioned: its limit was not read.
+
+An engine that stays loaded between answers must call `link.born(kind, process)` where it is started, and be ended in `reheat()`.
 
 ## Proposal: a status report for programs
 

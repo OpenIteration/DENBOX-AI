@@ -135,7 +135,7 @@ class Backend:
             threading=ns(Thread=Thread), subprocess=ns(Popen=popen, TimeoutExpired=subprocess.TimeoutExpired),
             breaker=ns(worked=count('worked'), failed=count('failed', 'OK')),
             attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10), hub=ns(active=lambda: {'runtime': 'local', 'key': 'mock'}),
-            agent=ns(busy=lambda: False, sweep=lambda still: None), chatting=lambda: False, tuned=lambda: dict(HARBOR_POWER='Balanced'), powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None), extend=ns(skill=lambda name: {'text': ''}),
+            agent=ns(busy=lambda: False, sweep=lambda still: None), chatting=lambda: False, link=ns(born=lambda kind, process: None), tuned=lambda: dict(HARBOR_POWER='Balanced'), powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None), extend=ns(skill=lambda name: {'text': ''}),
             Trouble=type('Trouble', (Exception,), {}), onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f, *a: f(*a)),
             cool=cool, heat=nothing, talkanswer=nothing, companion=nothing, talkstop=nothing)
         tree = ast.parse(pathlib.Path(release_py).read_text())
