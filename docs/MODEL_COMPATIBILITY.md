@@ -109,9 +109,9 @@ start with the engine already prepared for the graphics chip and the file in mem
 
 | Model | Revision | Engine | Settings | Test | Result | Mac, date |
 |---|---|---|---|---|---|---|
-| Qwen3-0.6B-Q8_0 (GGUF) | `sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | llama.cpp 1.2.0 (b13368) | text, context 32768 | text-2 | passed: 263.0 tokens/s, 4.7 GB, loaded in 0.5 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
-| Qwen3-0.6B-Q8_0 (GGUF) | `sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | llama.cpp 1.2.0 (b13368) | text, context 32768 | structured-1 | passed: 336.8 tokens/s, 4.7 GB, loaded in 0.5 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
-| Qwen3-0.6B-Q8_0 (GGUF) | `sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | llama.cpp 1.2.0 (b13368) | text, context 32768 | tools-1 | passed: 4.7 GB, loaded in 0.5 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
+| Qwen3-0.6B-Q8_0 (GGUF) | `sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | llama.cpp 1.2.0 (b13368) | text, context 32768 | text-2 (1 question) | passed: 263.0 tokens/s, 4.7 GB, loaded in 0.5 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
+| Qwen3-0.6B-Q8_0 (GGUF) | `sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | llama.cpp 1.2.0 (b13368) | text, context 32768 | structured-1 (1 question) | passed: 336.8 tokens/s, 4.7 GB, loaded in 0.5 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
+| Qwen3-0.6B-Q8_0 (GGUF) | `sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | llama.cpp 1.2.0 (b13368) | text, context 32768 | tools-1 (1 question) | passed: 4.7 GB, loaded in 0.5 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
 
 - Not tested: GGUF models with a picture part: tested only with a stand-in and with a picture part of random numbers, never with a real one.
 - Not tested: MLX picture models in the built-in engine: tested only with a stand-in and with a tiny model of random numbers, never with a real one.

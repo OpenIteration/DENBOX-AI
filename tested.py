@@ -7,6 +7,7 @@ import datetime, hashlib, importlib.metadata, json, os, pathlib, platform, re, r
 HERE = pathlib.Path(__file__).resolve().parent
 SHIPPED, FILE = HERE / 'tested.json', pathlib.Path('models/tested.json')
 PROBE = dict(text='text-2', picture='picture-2', structured='structured-1', tools='tools-1')   # probes.py. Raise the number when a test changes.
+ASKED = dict(text=1, picture=3, structured=1, tools=1)   # questions behind one result. So few that a model can pass or fail by chance, which the page says
 SAY = dict(text='text', picture='pictures', structured='answers as data (JSON)', tools='tools')
 SITE = 'denbox-runtime/lib/python3.12/site-packages'
 PARTS = ('revision', 'runtime', 'version', 'config', 'probe')
@@ -136,7 +137,7 @@ def _look(key, entry):
             for head, state in (('Passed', True), ('Failed', False), ('Not tested', None)):
                 found = [SAY[w] + (' (%s)' % str(got[w]['why']).rstrip('.') if state is False and got[w].get('why') else '') for w in can if can[w] is state]
                 if found: parts.append('%s: %s.' % (head, ', '.join(found)))
-            return say('passed' if r['ok'] else 'failed', 'Tested %s on %s with %s. %s' % (where or 'by DENBOX AI on another Mac (%s)' % r.get('mac'), r.get('date'), r['version'].split(', llama-')[0], ' '.join(parts)), not where or not all(can.values()))
+            return say('passed' if r['ok'] else 'failed', 'Tested %s on %s with %s. %s' % (where or 'by DENBOX AI on another Mac (%s)' % r.get('mac'), r.get('date'), r['version'].split(', llama-')[0], ' '.join(parts) + ' Number of questions: %s. With so few, a model, above all a small one, can pass or fail by chance.' % ', '.join('%s %d' % (SAY[w], ASKED[w]) for w in can if can[w] is not None)), not where or not all(can.values()))
     old = next((r for r in here if r.get('key') == key and _ability(r) == 'text'), None)
     if old: return say('untested', 'Not tested as it is now: %s. The result of %s no longer counts.' % ('its files are different now' if old['revision'] != now['revision'] else next(t for k, t in CHANGED if old[k] != now[k]), old.get('date')), True)
     return say('untested', 'Not tested in this form. An earlier test answer did not record the engine version.' if entry.get('check') else 'Not tested.', True)
@@ -146,7 +147,7 @@ def table():
     """The tested combinations that come with DENBOX AI, for docs/MODEL_COMPATIBILITY.md."""
     out = ['| Model | Revision | Engine | Settings | Test | Result | Mac, date |', '|---|---|---|---|---|---|---|']
     for r in _read(SHIPPED)['rows']:
-        out.append('| %s | `%s` | %s | %s | %s | %s | %s, %s |' % (r['name'], r['revision'], r['version'].split(', llama-')[0], r['config']['kind'] + (', context %d' % r['config']['context'] if 'context' in r['config'] else ''), r['probe'],
+        out.append('| %s | `%s` | %s | %s | %s | %s | %s, %s |' % (r['name'], r['revision'], r['version'].split(', llama-')[0], r['config']['kind'] + (', context %d' % r['config']['context'] if 'context' in r['config'] else ''), '%s (%d question%s)' % (r['probe'], ASKED[_ability(r)], 's' * (ASKED[_ability(r)] > 1)),
                    ('passed: ' if r['ok'] else 'failed (%s): ' % r['why'].rstrip('.')) + ('%s tokens/s, ' % r['tokens_per_s'] if r.get('tokens_per_s') else '') + '%s GB, loaded in %s s' % (r['peak_gb'], r['load_s']), r['mac'], r['date']))
     return '\n'.join(out + [''] + ['- Not tested: ' + t for t in json.loads(SHIPPED.read_text()).get('untested', [])])
 

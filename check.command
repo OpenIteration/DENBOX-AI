@@ -26,6 +26,7 @@ PY
 "$P" -I tests/test_tested.py
 "$P" -I tests/test_adapters.py
 "$P" -I tests/test_probes.py
+"$P" -I tests/test_bench.py
 "$P" -I tests/test_catalog.py
 "$P" -I tests/test_variants.py
 "$P" -I tests/test_downloads.py

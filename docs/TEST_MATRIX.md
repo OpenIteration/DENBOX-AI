@@ -129,3 +129,10 @@ Data of 0.16.0 in this version, and back (card M54, same day, same Mac). The dat
 | the first start ended by force before each of its 190 database statements, with documents and a legal case, then started again | nothing lost; before the correction, skills of a plugin were no longer allowed after 10 of them | not a power cut |
 | `.engineering/tests/upgradewin.zsh`: the window, with real key and mouse events, after its start was ended by force at 8 moments | PASS | the model and its answers are stand-ins |
 | 0.16.0 in its own window with data this version had used | opens; every chat shows its messages | the Keychain was replaced by a stand-in |
+
+2026-12-23, measuring two models merged with the first start, a model per project and the review (card M27):
+
+| What | Result | How real |
+|---|---|---|
+| `./check.command` | PASS on the second run. The first stopped at `test_firstrun.py`, whose stand-ins did not know the names of the measurement yet | stand-ins |
+| 7 window tests, one after the other: bench, variants, catalog, routewin, sigterm, servers, firstrun | PASS | real windows, stand-ins for models |

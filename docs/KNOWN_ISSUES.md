@@ -122,3 +122,11 @@ Limitations:
 - Skills of a plugin that was added with 0.16.0 in between wait for your permission in this version (Preferences, Tools).
 - The first start removes the temporary chat that was open when the app was ended by force, and marks an unfinished answer as stopped. 0.16.0 does the same.
 - 0.16.0 recorded only the name of the model that wrote an answer. Trying such an answer again asks the model chosen now; its name is shown beside the button.
+
+## 2026-12-23 · measuring two models (card M27)
+- Really run only with one small GGUF model (Qwen3 0.6B) under two names, and once beside a tiny MLX model of random numbers. One after the other was really run with a limit set too low on purpose. Two different real models were not measured.
+- The full measurement of 6 rounds ran on a Mac that other work kept busy: 14 of 24 runs were marked and no middle values were shown. A comparison with middle values was seen with stand-ins only.
+- One question, short enough that no reading speed is given. No cold runs (they need a restart). The times leave out the way to the window.
+- Another program that works only in the middle of a run is not noticed, because the load is read before and after it.
+- A result cannot be published as a record of docs/PERFORMANCE_PROTOCOL.md, because the app does not know the commit it was built from.
+- Tests of models ask one question for each ability (three for pictures). The page gives the number. Repeated tests with a rate would need more questions.

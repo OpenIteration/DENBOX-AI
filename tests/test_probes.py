@@ -36,6 +36,7 @@ def tried(m): return {w: T[w](m) for w in T}
 
 a = Able(); first = [tried(a) for _ in range(30)]; assert all(v['ok'] and not v['why'] for r in first for v in r.values()), first
 # What is asked is new each time, and the answer to a picture or a tool is nowhere in the question
+for w, n in runpy.run_path('tested.py')['ASKED'].items(): one = Able(); T[w](one); assert n == (len(one.asked) if w != 'tools' else 1), (w, one.asked)   # what the page says about the number of questions (tools: one, with the answer of the tool in between)
 assert len(set(a.asked)) > 85 and len({r['tools']['answer'] for r in first}) > 25 and len({r['structured']['answer'] for r in first}) == 30 and len({t['function']['name'] for t in a.tools}) == 2
 print('ok   a model that really does it passes all four tests, each time with another question')
 
@@ -88,7 +89,7 @@ with tempfile.TemporaryDirectory() as t:
         P('runs.jsonl').unlink(missing_ok=True); P('how.json').write_text(json.dumps(dict(how, kind=kind))); app['smoke'](key); e = hub.registry()[key]; runs = [json.loads(l) for l in P('runs.jsonl').read_text().splitlines()]
         loads[:] = [[r[0] for r in runs if r[1] == n] for n in dict.fromkeys(r[1] for r in runs)]   # the tests of each process
         return e, hub.TESTED['look'](key, e), [r[0] for r in runs], json.loads(P('active-model.json').read_text())
-    e, v, runs, now = check(); assert loads == [['text'], ['structured', 'tools']] and e['state'] == 'READY' and v['can'] == dict(text=True, structured=True, tools=True) and v['state'] == 'passed' and not v['again'] and v['text'].endswith('Passed: text, answers as data (JSON), tools.'), v
+    e, v, runs, now = check(); assert loads == [['text'], ['structured', 'tools']] and e['state'] == 'READY' and v['can'] == dict(text=True, structured=True, tools=True) and v['state'] == 'passed' and not v['again'] and 'Passed: text, answers as data (JSON), tools. Number of questions: text 1, answers as data (JSON) 1, tools 1.' in v['text'], v
     assert [r['probe'] for r in json.loads(P('models/tested.json').read_text())['rows']] == ['text-2', 'structured-1', 'tools-1'] and [s.get('testing') for s in sent] == [None, 'text', 'structured', 'tools', None] and [s['state'] for s in sent][-3:] == ['READY'] * 3
     e, v, _, now = check(tools=False); assert e['state'] == 'READY' and v['state'] == 'passed' and v['can'] == dict(text=True, structured=True, tools=False) and 'Failed: tools (It pretended).' in v['text'] and v['again'] and now['kind'] == 'text'
     e, v, _, _ = again(); assert v['can']['tools'] is True and not v['again']   # tested again: the new result counts
