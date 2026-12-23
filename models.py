@@ -449,24 +449,25 @@ def room(ceiling=None):
     return total * 0.8 if not ceiling else min(ceiling * 2**20, total - max(4 * 2**30, total * 0.1))
 
 
-def fit(size, config=None, context=8192, ceiling=None, peak_gb=None, offload=False, held=None, seeing=None):
+def fit(size, config=None, context=8192, ceiling=None, peak_gb=None, offload=False, held=None, seeing=None, pictures=1):
     """Whether a model fits, as a range with every part and where it comes from: measured, file (its size on disk), estimate or unknown.
     size: bytes of the weights. peak_gb: what the test answer on this Mac really used, in units of 1,000,000,000 bytes (modelcheck.py);
     it was a very short conversation, so the memory of a longer one is added. offload: the runtime leaves part of the model on disk.
     seeing: ((bytes from, to), tokens) for reading a picture, where config does not say it.
-    held: bytes the engine takes for `context` tokens when it loads the model, however short the conversation is (GGUF).
+    pictures: how many it looks at, if it can. held: bytes the engine takes for `context` tokens when it loads the model, however short the conversation is (GGUF).
     verdict: fits (also the upper end), tight (only the lower end), over (not even that), unknown (the upper end is not known)."""
     G = 2**30; parts = []; c, n = _shape(config)
     add = lambda name, source, low, high: parts.append(dict(name=name, source=source, low=low, high=high))
     size = size if type(size) in (int, float) and size > 0 else None
     context = min(context, n('max_position_embeddings') or context)
-    picture = seeing or picture_range(config)
+    picture = (seeing or picture_range(config)) if pictures else ()
+    if picture: picture = tuple(b * pictures for b in picture[0]), picture[1] * pictures
     if type(peak_gb) in (int, float) and peak_gb > 0:
         add('model', 'measured', (peak_gb - 0.05) * 1e9, (peak_gb + 0.05) * 1e9)    # written down with one decimal
         add('work', 'estimate', 0, G)
     elif size:
         add('model', 'file', 0 if offload else size, size)
-        add('work', 'estimate', 0.2 * G, 0.08 * size + G)                           # measured for two small models (docs/BENCHMARKS.md): 0.2 GB
+        add('work', 'estimate', 0.2 * G, 0.15 * size + 1.5 * G if held else 0.08 * size + G)                           # measured for two small models (docs/BENCHMARKS.md): 0.2 GB
     else: add('model', 'unknown', 0, None)
     talk, more = (held, held) if held else cache_range(config, context), (held, held) if held else cache_range(config, context + (picture[1] if picture else 0))
     add('talk', 'estimate', *talk) if talk else add('talk', 'unknown', 0, None)
@@ -488,12 +489,30 @@ def fits(context=8192, ceiling=None):
     """fit() for every model on this Mac, by key, and for every model looked at in this session, by repository."""
     context = context if type(context) is int and 256 <= context <= 2**20 else 8192
     out = {r: fit(size, cfg, context, ceiling) for r, (size, cfg) in list(seen.items())}
-    for k, e in installed().items():
-        check = e.get('check') if isinstance(e.get('check'), dict) else {}
-        if e.get('runtime') == 'llama':    # it takes its whole context at once, so the length planned on the page changes nothing
-            whole = llama()['window'](e); out[k] = fit(e.get('size'), None, whole, ceiling, held=(e.get('kv') or 0) * whole or None, seeing=((0, llama()['PICTURE']), 0) if e.get('mmproj') else None); continue
-        out[k] = fit(e.get('size'), config_of(e), context, ceiling, check.get('peak_gb') if check.get('ok') else None, offload=e.get('runtime') == 'omlx')
+    for k, e in installed().items(): out[k] = _fit(k, e, context, ceiling)
     return out
+
+
+def _fit(k, e, context, ceiling=None, pictures=1):
+    """fit() for an installed model. What was measured counts only if the test was made with exactly this model, engine and version."""
+    if e.get('runtime') == 'llama':    # it takes its whole context at once, so the length planned on the page changes nothing
+        whole = llama()['window'](e); return fit(e.get('size'), None, whole, ceiling, held=(e.get('kv') or 0) * whole or None, seeing=((0, llama()['PICTURE']), 0) if e.get('mmproj') else None)
+    return fit(e.get('size'), config_of(e), context, ceiling, TESTED['peak'](k, e), offload=e.get('runtime') == 'omlx', pictures=pictures)
+
+
+LARGE = 25   # GB: a model whose need is not known counts as a large one
+
+
+def need(entry, context, pictures=0):
+    """(who, GB) for admit(): the upper end of fit(), for the length and the pictures of this answer. entry: the record a worker has."""
+    k = entry.get('key'); row = registry().get(k); same = isinstance(row, dict) and all(row.get(x) == entry.get(x) for x in ('path', 'commit', 'runtime'))
+    e = dict(entry, size=entry.get('size') or (row.get('size') if same else None)); folder = _folder(e); size = e['size']   # the record of an MLX model does not hold it
+    if type(size) not in (int, float) or size <= 0:
+        try: e['size'] = sum(p.stat().st_size for p in folder.glob('*.safetensors')) if folder else None
+        except OSError: e['size'] = None
+    name = (str(e.get('repo') or '').split('/')[-1] or 'The chosen model') + (' · ' + str(e['variant']) if e.get('variant') else ''); f = _fit(k, e, context, None, pictures)
+    if f['high'] is None: return 'How much memory %s takes is not known, so it counts as a large model and' % name, max(LARGE, f['low'] / 2**30)
+    return name, f['high'] / 2**30
 
 
 SHARD = re.compile(r'^(.*)-(\d{5})-of-(\d{5})\.safetensors$')

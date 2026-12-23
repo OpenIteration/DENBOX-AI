@@ -37,7 +37,7 @@ def place(takes):
         os.chdir(t); P('tested.json').write_text('{"rows": []}'); P('modelcheck.py').write_text(TEST); P('takes').write_text(str(takes)); P('denbox-runtime/bin').mkdir(parents=True); P('denbox-runtime/bin/python3').touch()
         hub = types.SimpleNamespace(**runpy.run_path('models.py')); at = P('models', KEY); at.mkdir(parents=True); (at / 'm').write_bytes(b'1' * 9)
         hub.update(KEY, repo='a/B', commit='c' * 40, path=str(P(t, at)), kind='text', runtime='bundled', size=9, state='READY'); hub.set_active(KEY); time.sleep(.01)
-        try: yield hub, app(*PARTS, hub=hub, store=types.SimpleNamespace(prefs={}, setting=lambda *a: None, drop_temporary=lambda: None, current=1), db=types.SimpleNamespace(commit=lambda: None, close=lambda: None))
+        try: yield hub, app(*PARTS, hub=hub, admit=lambda *a: None, store=types.SimpleNamespace(prefs={}, setting=lambda *a: None, drop_temporary=lambda: None, current=1), db=types.SimpleNamespace(commit=lambda: None, close=lambda: None))
         finally:
             for r in runs():
                 with contextlib.suppress(OSError): os.kill(int(r[0]), signal.SIGKILL)

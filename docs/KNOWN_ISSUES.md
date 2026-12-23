@@ -104,3 +104,11 @@ Limitations:
 - Before going back to 0.16.0, choose an MLX model that DENBOX AI downloaded. 0.16.0 knows neither GGUF models nor Ollama and LM Studio: a chosen GGUF model is shown as in use, but its answers fail, or your own oMLX answers if it is installed. A scheduled task also fails, or runs with oMLX.
 - Answers from Knowledge written with 0.16.0 in between are marked as private when this version starts again. Spoken words written with 0.16.0 cannot be recognized: do not use such a chat with a cloud model.
 - While a model is tested, answers wait. The tests for answers as data and tools run after the model shows Ready, so the first answer after a download can start late.
+
+## 2026-12-23 · memory before an answer (card memory-rule)
+- **0.16.0: no answer from a model on this Mac with 8, 16 or 24 GB of memory, and hardly ever with 32 GB.** It wants 25 GB of free memory for every model. Fixed in 0.16.1.
+- Not verified, needs a real Mac with 8 or 16 GB: how much memory macOS leaves free there in daily use, whether an answer that passes the check stays free of swapping, and how fast it is. The check was tested with made-up readings for 8, 16, 24, 32 and 48 GB; real memory was measured only on an M4 Max with 48 GB, with small models (docs/BENCHMARKS.md).
+- "Free" counts inactive memory as free, as before. macOS may first have to write part of it to the disk.
+- A model whose config does not say how it is built (for example a compressed or another kind of attention) counts as 25 GB, so on a small Mac it is still refused, also if it is small.
+- The estimate is careful: an answer can be refused that would just have fitted. Four pictures at once count four times, although most models look at them one after the other.
+- The limits for making pictures (13 GB) and videos (24 GB) are fixed numbers for these engines, as before; a video therefore needs a Mac with 32 GB or more.

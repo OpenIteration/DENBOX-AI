@@ -34,13 +34,8 @@ def window(entry, total=None):
     except ValueError: want = WINDOW
     want = max(512, min(want, entry.get('context') or want))
     total = total or os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE'); each = entry.get('kv') or 0
-    if each: want = min(want, max(4096, int((total * .75 - (entry.get('size') or 0) * 1.05 - GB - (PICTURE if entry.get('mmproj') else 0)) / each)))
+    if each: want = min(want, max(4096, int((min(total * .75, total - 5 * GB) - (entry.get('size') or 0) * 1.05 - GB - (PICTURE if entry.get('mmproj') else 0)) / each)))
     return want // 256 * 256
-
-
-def need(entry):
-    """GB of memory this model takes while answering: weights (with the picture part) and a margin as everywhere, and its context."""
-    return (entry.get('size') or 0) * 1.15 / GB + 1.5 + bool(entry.get('mmproj')) * PICTURE / GB + (entry.get('kv') or 0) * window(entry) / GB
 
 
 def shaders():

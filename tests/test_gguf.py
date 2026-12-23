@@ -139,7 +139,7 @@ try:
     assert w(entry) == 8192 and w(dict(entry, context=None)) == 32768 and w(big, 64 * 2**30) == 32768 and 4096 <= w(big, 8 * 2**30) < 15000
     for name, value, want in (('HARBOR_CONTEXT', '4096', 4096), ('HARBOR_BENCH_LIMIT', '2048', 2048), ('HARBOR_CONTEXT', 'x', 8192), ('HARBOR_CONTEXT', '999999', 8192)):
         os.environ[name] = value; assert w(entry) == want, (name, value, w(entry)); del os.environ[name]
-    assert 1.5 < llamacpp.need(entry) < 1.6 and round(llamacpp.need(dict(entry, size=8 * 2**30, kv=2**17, context=32768)), 1) == 14.7
+    need = lambda e: B['need'](e)[1]; assert 1.5 < need(entry) < 1.6 and round(need(dict(entry, size=8 * 2**30, kv=2**17, context=32768)), 1) == 14.7
     print('ok   the record reaches every worker, damaged ones load nothing, and the context follows the setting, the model and the memory')
 
     llamacpp.window = real
@@ -182,7 +182,7 @@ try:
         k = hub.import_folder(d, SUP); return k, hub.registry()[k], d
     k, v, d = pair('sees'); one, two = (d / 'see.gguf').stat().st_size, (d / 'mmproj.gguf').stat().st_size
     assert v['mmproj'] == 'mmproj.gguf' and v['kind'] == 'text' and v['size'] == one + two and [f['name'] for f in v['files']] == ['see.gguf', 'mmproj.gguf'] and not v['unpaired']   # not a picture model before its test
-    rec = hub._record(k, v); assert round(llamacpp.need(rec) - llamacpp.need(dict(rec, mmproj=None)), 2) == 1.0 and next(x for x in hub.fits()[k]['parts'] if x['name'] == 'picture')['high'] == llamacpp.PICTURE
+    rec = hub._record(k, v); assert round(need(rec) - need(dict(rec, mmproj=None)), 2) == 1.0 and next(x for x in hub.fits()[k]['parts'] if x['name'] == 'picture')['high'] == llamacpp.PICTURE
     for bad in ('../x.gguf', 7):
         os.environ['HARBOR_MODEL'] = json.dumps(dict(rec, mmproj=bad))
         try: B['chosen'](); raise SystemExit('accepted')

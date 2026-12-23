@@ -215,6 +215,7 @@ machine_info={}
 downloads={};download_gate=threading.Lock();hubvault=extends['Vault']();hub.recover()
 outgoing=__import__('types').SimpleNamespace(**runpy.run_path('outgoing.py'));asked=[None]   # the cloud answer the owner is being asked about: its words, files and chat
 RUNTIME='denbox-runtime/bin/python3'
+admit=runpy.run_path('resources.py')['admit']   # the safety limit before a model is loaded
 _supported={}
 def supported():
  """Model types the bundled runtime can load, asked from the runtime itself once."""
@@ -239,6 +240,8 @@ def probe(key,e,tests):
     fcntl.flock(gate,fcntl.LOCK_EX)
     if quitting.is_set() or not hub.installed().get(key):break   # it may have waited for a long answer
     if warm:onmain(lambda:job is warm or cool())   # voice chat keeps a model loaded: never two at once
+    try:admit(*hub.ENGINE['need'](hub._record(key,e),4096,'picture' in left))   # the same limit as before an answer; the tests are short
+    except RuntimeError as err:got[first]=dict(ok=False,short=True,error=str(err));break
     say(first)
     p=checking[key][0]=subprocess.Popen([RUNTIME,'-I','modelcheck.py','probe',','.join(left),e['path'],*([json.dumps(hub._record(key,e))] if e['runtime']=='llama' else [])],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
     if quitting.is_set():p.kill()
@@ -287,6 +290,9 @@ def trial(key):
  if not e:return
  e=dict(e,key=key);hub.update(key,state='LOADING');AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='LOADING')})
  got=probe(key,e,('text','picture'));v=got.get('text') or dict(ok=False);eye=got.get('picture')
+ if short:=next((r['error'] for r in got.values() if r.get('short')),''):   # not tested is not failed: it can be tried again when there is room
+  state='READY' if e.get('state')=='READY' else 'INSTALLED';hub.update(key,state=state,error=None if state=='READY' else short)
+  return AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=state,message=short)})
  if quitting.is_set() or not hub.installed().get(key):return   # ended by Quit, or deleted meanwhile: that says nothing about the model
  off=v.get('unpaired') or eye and not eye.get('ok') and (eye.get('why') or eye.get('error') or eye.get('unpaired') or 'The picture test did not finish.')
  if off:

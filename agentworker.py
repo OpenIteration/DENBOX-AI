@@ -132,7 +132,8 @@ def main():
     gate = open('gpu.lock', 'w')
     fcntl.flock(gate, fcntl.LOCK_EX)
     signal.alarm(240)
-    runpy.run_path('resources.py')['admit']('Qwen4', 25)
+    from backends import chosen, need
+    runpy.run_path('resources.py')['admit'](*need(chosen(), pictures=1))
     emit(status='Loading Qwen4')
     from qwen import load4
     from mlx_vlm.generate.common import PromptCacheState

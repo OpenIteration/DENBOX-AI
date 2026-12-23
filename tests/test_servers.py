@@ -68,7 +68,7 @@ try:
     refused('points to another address', lambda: list(m2.stream(ask('PRIVATE'), 100))); assert not trap.seen; f.mode = ''; trap.close()
 
     # ---- the choice in the app, and what these engines are not used for
-    hub.set_active(server=r); assert hub.active() == r and not hub.trouble() and B['chosen']() == r and B['need'](r) == 1 and B['need'](dict(runtime='bundled')) == 25
+    hub.set_active(server=r); assert hub.active() == r and not hub.trouble() and B['chosen']() == r and B['need'](r)[1] == 1 and B['need'](dict(runtime='bundled'))[1] == 25
     assert [k for k in B['ENGINES'] if not B['own'](k)] == ['cloud', *S.KINDS] and not B['own']('x') and not B['own'](None)
     for bad in (dict(r, address='http://127.0.0.1:1'), dict(r, model=''), dict(r, address=None)):
         hub.set_active(server=bad); assert hub.active() is None and hub.trouble() and refused('', S.Model, bad)

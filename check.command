@@ -57,6 +57,7 @@ PY
 "$P" -I tests/test_voice.py
 "$P" -I tests/test_interrupted.py
 "$P" -I tests/test_together.py
+"$P" -I tests/test_memory.py
 "$P" -I tests/test_extend.py
 "$P" -I tests/test_cloud.py
 "$P" -I tests/test_datapaths.py

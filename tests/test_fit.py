@@ -74,6 +74,9 @@ with tempfile.TemporaryDirectory() as t:
     pathlib.Path('models/none').mkdir()
     pathlib.Path('models/registry.json').write_text(json.dumps({n: dict(path='models/' + n, state='READY', runtime='bundled', kind='text', size=10 * GB, repo='x/' + n, **(dict(check=dict(ok=True, peak_gb=10.9)) if n == 'good' else {})) for n in ('good', 'bad', 'list', 'none')}))
     M['look'](dict(repo='org/new', size=5 * GB, download=[dict(size=5 * GB)]), BASE); M['look'](dict(repo='org/nosize', size=0, download=[dict(size=None)]), BASE)
+    # Measured counts only with a test of exactly this model by this engine version; the note of a test answer alone does not say which version it was
+    assert M['fits'](8192)['good']['parts'][0]['source'] == 'file'; T = M['TESTED']; T['version'].__globals__['version'] = lambda e: 'mlx 1'; (pathlib.Path('models/good/model.safetensors')).write_bytes(b'1')
+    now = T['identity']('good', dict(M['installed']()['good']), True); pathlib.Path('models/tested.json').write_text(json.dumps(dict(json.loads(pathlib.Path('models/tested.json').read_text()), rows=[dict(now, ok=True, key='good', peak_gb=10.9)])))
     a = M['fits'](8192, 38338); assert set(a) == {'good', 'bad', 'list', 'none', 'org/new', 'org/nosize'} and a['good']['parts'][0]['source'] == 'measured' and a['good']['room'] == 38338 * MB
     assert all(a[n]['verdict'] == 'unknown' and a[n]['low'] > 10 * GB for n in ('bad', 'list', 'none')) and a['org/new']['verdict'] == 'fits' and a['org/nosize']['verdict'] == 'unknown'
     b = M['fits'](8192, 8 * 1024); assert b['good']['verdict'] == 'over' and b['org/new']['verdict'] == 'fits' and M['fits']('x')['good']['context'] == 8192 == M['fits'](-5)['good']['context'] == M['fits'](None)['good']['context']

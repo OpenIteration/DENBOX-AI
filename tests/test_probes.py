@@ -76,7 +76,7 @@ with tempfile.TemporaryDirectory() as t:
     os.chdir(t); P('tested.json').write_text('{"rows": []}'); P('modelcheck.py').write_text(CHECK); hub = types.SimpleNamespace(**runpy.run_path('models.py')); sent = []
     for n in ('mlx', 'mlx-lm', 'mlx-vlm', 'transformers'): d = P(hub.TESTED['SITE'], n.replace('-', '_') + '-1.0.dist-info'); d.mkdir(parents=True); (d / 'METADATA').write_text('Metadata-Version: 2.1\nName: %s\nVersion: 1.0\n' % n)
     P('denbox-runtime/llama').mkdir(); P('denbox-runtime/llama/VERSION').write_text('llama.cpp 1 (b1)'); P('denbox-runtime/llama/llama-server').touch(); P('denbox-runtime/bin').mkdir(); P('denbox-runtime/bin/python3').touch()
-    app = dict(checking={}, warm=None, Trouble=RuntimeError, quitting=__import__('threading').Event(), hub=hub, RUNTIME=sys.executable, json=json, subprocess=subprocess, threading=__import__('threading'), fcntl=__import__('fcntl'), send=None, AppHelper=types.SimpleNamespace(callAfter=lambda f, v: sent.append(v['modelProgress'])), health=types.SimpleNamespace(record=lambda *a: None)); exec(code, app)
+    app = dict(admit=lambda *a: None, checking={}, warm=None, Trouble=RuntimeError, quitting=__import__('threading').Event(), hub=hub, RUNTIME=sys.executable, json=json, subprocess=subprocess, threading=__import__('threading'), fcntl=__import__('fcntl'), send=None, AppHelper=types.SimpleNamespace(callAfter=lambda f, v: sent.append(v['modelProgress'])), health=types.SimpleNamespace(record=lambda *a: None)); exec(code, app)
 
     loads = []
     def check(kind='text', gguf=False, **how):
@@ -93,6 +93,12 @@ with tempfile.TemporaryDirectory() as t:
     e, v, _, now = check(tools=False); assert e['state'] == 'READY' and v['state'] == 'passed' and v['can'] == dict(text=True, structured=True, tools=False) and 'Failed: tools (It pretended).' in v['text'] and v['again'] and now['kind'] == 'text'
     e, v, _, _ = again(); assert v['can']['tools'] is True and not v['again']   # tested again: the new result counts
     for how in ('crash', 'error', 'junk'): e, v, _, _ = check(structured=how); assert loads == [['text'], ['structured'], ['tools']] and e['state'] == 'READY' and v['can'] == dict(text=True, structured=None, tools=True) and 'Not tested: answers as data (JSON).' in v['text'], v   # no verdict is no result
+    # Too little memory now: nothing is loaded, nothing counts as failed, and what the model proved before still holds
+    asked = []
+    def short(*a): asked.append(a); raise RuntimeError('B needs more.')
+    check(); app['admit'] = short; before = P('runs.jsonl').read_text(); app['smoke']('a__B@' + 'c' * 12); e = hub.registry()['a__B@' + 'c' * 12]; assert P('runs.jsonl').read_text() == before
+    assert e['state'] == 'READY' and not e.get('error') and hub.TESTED['look']('a__B@' + 'c' * 12, e)['state'] == 'passed' and sent[-1]['message'] == 'B needs more.' and 'B' in asked[0][0] and asked[0][1] > 0 and hub.active()['key'].startswith('a__B')
+    hub.update('a__B@' + 'c' * 12, state='INSTALLED'); app['smoke']('a__B@' + 'c' * 12); e = hub.registry()['a__B@' + 'c' * 12]; assert (e['state'], e['error']) == ('INSTALLED', 'B needs more.'); app['admit'] = lambda *a: None
     e, v, runs, _ = check(text=False); assert runs == ['text'] and e['state'] == 'FAILED' and e['error'] == 'It pretended.'
     e, v, _, _ = check(tools='crash'); assert loads == [['text'], ['structured', 'tools'], ['tools']] and v['can'] == dict(text=True, structured=True, tools=None)   # what was finished before a crash stays
     e, v, _, _ = check(structured='other'); assert v['can'] == dict(text=True, structured=None, tools=True) and loads == [['text'], ['structured'], ['tools']]   # a result for another test than the one that ran is not believed

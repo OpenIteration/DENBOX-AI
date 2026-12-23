@@ -86,7 +86,8 @@ model: worker → guard → `llama-server`, all in the process group of the answ
 - **Never left behind.** The guard kills the server when its pipe from the worker closes (normal end, crash, kill -9) and on Stop. The
   worker ends when what started it is gone, and ends the server if the guard is gone.
 - **Context.** 32,768 tokens for conversation and answer together, or `HARBOR_CONTEXT`; never more than the model was made for, and less
-  if memory is short. All of it is reserved at the start (`kv` is the bytes for one token), and counted before the model is loaded.
+  on a Mac with little memory (at least 5 GB and a quarter of it stay for the rest). All of it is reserved at the start (`kv` is the bytes for one
+  token), and counted before the model is loaded; if that much is not free, an answer gets only the context it can use (docs/MODEL_HUB.md).
 - **Pictures** go to a model with a picture part that passed its test (`mmproj` in the record; docs/MODEL_COMPATIBILITY.md). They are sent as data
   inside the request; the server may not open files or addresses named in a message (`--media-path` is not set, and the sandbox allows neither).
   Not tested with a real picture model.
