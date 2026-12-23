@@ -211,6 +211,7 @@ def smoke(key):
  else:
   hub.update(key,state='FAILED',error=v.get('error') or 'It loaded but did not give a usable answer: %r'%v.get('answer'),check=v);health.record('model_failed',key.split('@')[0])
  AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=hub.installed().get(key,{}).get('state'),check=v)})
+suggested=[]   # the recommended models as last checked, so a new memory limit needs no new request
 def modelhub(x):
  """Preferences, Models and the first-run setup. Network and disk work runs off the main thread."""
  op=x.get('op');rid=x.get('id')
@@ -226,11 +227,19 @@ def modelhub(x):
   return dict(machine_info,installed=[dict(v,key=k) for k,v in have.items()],active=a,downloads=[dict(key=k,state='DOWNLOADING',done=d.done,total=d.total) for k,d in list(downloads.items()) if d],
               memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/2**30),token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
               paused=[dict(v,key=k) for k,v in hub.registry().items() if isinstance(v,dict) and v.get('state') in ('PAUSED','FAILED') and not (hub._folder(v) and hub._folder(v).is_dir())])
+ def fitted(context=None):
+  """The memory every known model needs against the limit that applies now, also noted on the recommended ones."""
+  mb=link.mb();context=context or store.prefs.get('hub.context');now=hub.fits(int(context) if str(context).isdecimal() else None,mb)
+  for r in suggested:r['fit']=now.get(r['repo'])
+  return now,mb
+ def judge(i,cfg):
+  """Whether a model can be used here, with the memory limit that applies now. Its size and config are kept for the estimate."""
+  hub.look(i,cfg);return hub.compatibility(i,supported(),cfg,link.mb())
  def start_download():
   i=hub.details(str(x.get('repo','')),str(x.get('commit') or 'main'),token())
   try:cfg=json.loads(hub._get('%s/%s/resolve/%s/config.json'%(hub.HUB,i['repo'],i['commit'])).read(200000))
   except (hub.HubError,ValueError):cfg=None
-  st,why,kind=hub.compatibility(i,supported(),cfg)
+  st,why,kind=judge(i,cfg)
   if st!='supported':return fail(' '.join(why) or 'This model cannot be used.')
   i['kind']=kind
   def emit(v):
@@ -251,10 +260,14 @@ def modelhub(x):
     for r in hub.RECOMMENDED:
      try:
       i=hub.details(r['repo']);cfg=json.loads(hub._get('%s/%s/resolve/%s/config.json'%(hub.HUB,r['repo'],i['commit'])).read(200000))
-      st,why,kind=hub.compatibility(i,supported(),cfg)
+      st,why,kind=judge(i,cfg)
       out.append(dict(r,commit=i['commit'],size=i['size'],need=hub.estimate(i,cfg),status=st,reasons=why,kind=kind,license=i['license'],storage=hub.download_space(i['size'],available)))
      except (hub.HubError,ValueError) as e:out.append(dict(r,status='unknown',reasons=[str(e) if isinstance(e,hub.HubError) else 'Invalid config.json.']))
+    suggested[:]=out;fitted()
     reply(dict(listing(),recommended=out,available=available,preferred=hub.recommended_repo(out,hub.memory_gb())))
+   elif op=='fit':
+    now,mb=fitted(x.get('context'))
+    reply(dict(fits=now,room=hub.room(mb),link=link.view(),preferred=hub.recommended_repo(suggested,hub.memory_gb())))
    elif op=='search':
     warnings=[]
     rows=hub.search(str(x.get('text',''))[:80],x.get('kind',''),x.get('sort','downloads'),int(x.get('page',0)),token=token(),warnings=warnings)
@@ -263,7 +276,7 @@ def modelhub(x):
     i=hub.details(str(x.get('repo','')),token=token())
     try:cfg=json.loads(hub._get('%s/%s/resolve/%s/config.json'%(hub.HUB,i['repo'],i['commit']),token()).read(200000))
     except (hub.HubError,ValueError):cfg=None
-    st,why,kind=hub.compatibility(i,supported(),cfg)
+    st,why,kind=judge(i,cfg)
     try:card=hub.readme(i['repo'],i['commit'],token())
     except hub.HubError:card=''
     config=cfg if isinstance(cfg,dict) else {}

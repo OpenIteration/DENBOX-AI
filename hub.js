@@ -34,7 +34,26 @@ function updateTransferBar(bar,v){
 }
 function hubReceive(v){hubProgress[v.key]=v;let row=document.querySelector(`[data-model="${CSS.escape(v.key)}"]`);if(row){let s=row.querySelector('.mstate');if(s)s.textContent=progressText(v);updateTransferBar(row.querySelector('progress'),v)}
  if(['READY','FAILED','PAUSED','CANCELED'].includes(v.state)){hubRefresh().then(()=>{if(pane?.dataset.page==='Model')PAGES.Model()})}}
-function progressText(v){let t=STATE_TEXT[v.state]||v.state;if(v.state==='DOWNLOADING'&&v.total)t+=` ${gb(v.done)} of ${gb(v.total)} (${Math.floor(100*v.done/v.total)}%)`+(v.speed?` · ${(v.speed/2**20).toFixed(1)} MB/s`:'')+(v.eta?` · about ${Math.ceil(v.eta/60)} min left`:'');if(v.note)t+=' · '+v.note;if(v.message&&v.state!=='DOWNLOADING')t+=' · '+v.message;if(v.check?.ok&&v.state==='READY')t+=` · test answer passed, ${v.check.peak_gb} GB memory used`;return t}
+function progressText(v){let t=STATE_TEXT[v.state]||v.state;if(v.state==='DOWNLOADING'&&v.total)t+=` ${gb(v.done)} of ${gb(v.total)} (${Math.floor(100*v.done/v.total)}%)`+(v.speed?` · ${(v.speed/2**20).toFixed(1)} MB/s`:'')+(v.eta?` · about ${Math.ceil(v.eta/60)} min left`:'');if(v.note)t+=' · '+v.note;if(v.message&&v.state!=='DOWNLOADING')t+=' · '+v.message;if(v.check?.ok&&v.state==='READY')t+=` · test answer passed, ${gb1(v.check.peak_gb*1e9)} memory used`;return t}
+// Memory: what each model needs against what is there (models.py, fit). Ranges, because a conversation differs between models. Every part says where its number comes from.
+let fitNow=null
+const FIT_WORD={fits:'Fits.',tight:'May not fit.',over:'Does not fit.',unknown:''},gb1=n=>(n/2**30).toFixed(1)+' GB',fitSpan=(a,b)=>gb1(a)===gb1(b)?gb1(a):gb1(a).slice(0,-3)+' to '+gb1(b)
+const FIT_PART={model:{measured:'Model with a short test answer (measured on this Mac)',file:'Weights (size of the files)',unknown:'Weights'},work:{estimate:'Working space (estimate)'},talk:{estimate:'Conversation (estimate)',unknown:'Conversation'},picture:{estimate:'One picture (estimate)',unknown:'Pictures'}}
+function fitText(f){return f.high===null?(f.low>2**28?'Needs at least '+gb1(f.low)+' (estimate). How much more is not known for this model.':'How much memory it needs is not known.'):'Needs about '+fitSpan(f.low,f.high)+' with a conversation of '+f.context.toLocaleString('en-US')+' tokens (estimate).'}
+function paintFit(d){
+ let f=fitNow?.fits[d.dataset.fit],mark=JSON.stringify([f,fitNow?.room]);d.hidden=!f;if(!f||d.mark===mark)return;d.mark=mark;let [s,box]=d.children;s.replaceChildren();box.replaceChildren();d.dataset.verdict=f.verdict
+ if(FIT_WORD[f.verdict])el(s,'b',FIT_WORD[f.verdict]+' ');el(s,'span',fitText(f))
+ for(let p of f.parts){let r=el(box,'div','','shortcut');el(r,'span',FIT_PART[p.name][p.source]);el(r,'small',p.high===null?'not known':fitSpan(p.low,p.high))}
+ let r=el(box,'div','','shortcut');el(r,'span','Room for a model');el(r,'small',gb1(fitNow.room))
+}
+function drawFit(parent,key){let d=el(parent,'details','','fit');el(d,'summary');el(d,'div');d.dataset.fit=key;paintFit(d)}
+const planned=()=>+prefs['hub.context']||8192
+async function fitAsk(args={}){let v=await hubAsk('fit',{context:planned(),...args});fitNow=v;for(let d of modal.querySelectorAll('[data-fit]'))paintFit(d);fitSay();return v}
+function fitSay(){
+ let a=$('fitroom'),b=$('fitbest'),v=fitNow,say=(n,t)=>{if(n&&n.textContent!==t)n.textContent=t};if(!v)return
+ say(a,v.link.used?'A model started now may use '+mbText(v.link.mb)+', read from PerfLimiter.'+(v.room<v.link.mb*2**20-2**20?' DENBOX plans with '+gb1(v.room)+', so that macOS and your other apps keep some.':''):'DENBOX plans with '+gb1(v.room)+', 80% of this Mac’s memory.'+(v.link.on?' The limit from PerfLimiter could not be read: see Preferences, Performance.':' To plan with the real limit, connect PerfLimiter in Preferences, Performance.'))
+ say(b,v.preferred?'Best choice for this Mac now: '+v.preferred.split('/').pop():'')
+}
 function hubError(box,e){let p=el(box,'p',e.message,'toolerror');p.setAttribute('role','alert');return p}
 PAGES['Model']=async()=>{
  pane.dataset.page='Model';pane.replaceChildren();el(pane,'p','The AI model that answers your messages. Local models run on this Mac and work offline once downloaded. Cloud models send your messages to an online provider and only run when you choose one.','muted')
@@ -42,9 +61,13 @@ PAGES['Model']=async()=>{
  let v;try{v=await hubRefresh()}catch(e){return hubError(pane,e)}
  if(pane.dataset.page!=='Model')return
  let cur=el(pane,'section','','linkcard');el(cur,'label','Answering now');el(cur,'b',modelName(v.active));el(cur,'small',v.active?(v.active.runtime==='cloud'?'Cloud · Hugging Face Inference Providers · your messages leave this Mac':'On this Mac'+(v.active.commit?' · revision '+v.active.commit.slice(0,12):'')):'Choose or download a model below.')
+ el(pane,'h3','Memory');el(pane,'p','','muted').id='fitroom';$('fitroom').setAttribute('role','status')
+ let plan=el(el(pane,'label','Plan for conversations of '),'select');plan.id='fitplan';for(let n of [4096,8192,16384,32768])el(plan,'option',n.toLocaleString('en-US')+' tokens, about '+(n*.75/1000|0)+',000 words').value=n;plan.value=planned();if(!plan.value)plan.value=8192
+ plan.onchange=()=>{setPref('hub.context',plan.value);fitAsk().catch(()=>{})}
+ el(pane,'p','This only changes the estimates below, not your chats. Open an estimate to see its parts.','muted')
  el(pane,'h3','On this Mac');let list=el(pane,'div','','checks')
  if(!v.installed.length)el(list,'p','No models yet.','muted')
- for(let m of v.installed){let r=el(list,'div','','check model');r.dataset.model=m.key;icon(r,m.state==='READY'?'circle-check':m.state==='FAILED'?'circle-x':'loader');let t=el(r,'div');el(t,'b',modelName(m));el(t,'span',' · '+gb(m.size)+' · '+(m.kind==='vision'?'text and pictures':'text')+(m.runtime==='omlx'?' · runs with your oMLX':''));el(t,'small',progressText(hubProgress[m.key]||{state:m.state,message:m.error,check:m.check}),'mstate')
+ for(let m of v.installed){let r=el(list,'div','','check model');r.dataset.model=m.key;icon(r,m.state==='READY'?'circle-check':m.state==='FAILED'?'circle-x':'loader');let t=el(r,'div');el(t,'b',modelName(m));el(t,'span',' · '+gb(m.size)+' · '+(m.kind==='vision'?'text and pictures':'text')+(m.runtime==='omlx'?' · runs with your oMLX':''));el(t,'small',progressText(hubProgress[m.key]||{state:m.state,message:m.error,check:m.check}),'mstate');drawFit(t,m.key)
   let b=el(t,'div','','row');if(m.state==='READY'&&v.active?.key!==m.key)btn(b,'check','Use this model',()=>act('use',{key:m.key}));if(v.active?.key===m.key)el(b,'span','In use','pill granted')
   if(m.state!=='READY'&&m.runtime==='bundled')btn(b,'refresh-cw','Check again',()=>act('check',{key:m.key}))
   if(m.imported)btn(b,'x','Remove from list',()=>act('remove',{key:m.key}));else if(!m.key.startsWith('local:'))btn(b,'trash-2','Delete',()=>confirmBox('Delete '+modelName(m)+'?',gb(m.size)+' of model files are deleted from this Mac. Your chats are not affected. You can download it again later.','Delete',()=>act('remove',{key:m.key})))}
@@ -63,7 +86,7 @@ PAGES['Model']=async()=>{
  let err=el(pane,'p','','toolerror');err.hidden=true;err.setAttribute('role','alert')
  const act=async(op,args)=>{err.hidden=true;try{let v=await hubAsk(op,args);if(v?.doctor)doctorReport=v.doctor;await PAGES.Model();if(v?.notice)message(v.notice);if(v?.doctor)doctorShown();hubRefresh()}catch(e){err.textContent=e.message;err.hidden=false}}
  el(pane,'h3','Recommended for this Mac');let rec=el(pane,'div','','checks');el(rec,'p',`This Mac has ${v.memory} GB of memory and ${v.free} GB free disk space. Checking models…`,'muted')
- hubAsk('recommend').then(r=>{if(!pane.contains(rec))return;rec.replaceChildren();for(let m of r.recommended){let row=el(rec,'div','','check '+(m.status==='supported'?'ok':'warn'));icon(row,m.status==='supported'?'sparkles':'triangle-alert');let t=el(row,'div');el(t,'b',m.repo.split('/').pop());el(t,'span',` · ${m.tier}`+(m.size?` · download ${gb(m.size)} · needs about ${m.need} GB memory (estimate)`:''));el(t,'small',m.note+(m.status==='unknown'?' Could not be checked: '+m.reasons.join(' '):m.reasons?.length?' Not suitable for this Mac: '+m.reasons.join(' '):''));let b=el(t,'div','','row');if(m.status==='supported'&&!v.installed.some(i=>i.repo===m.repo))btn(b,'download','Download and set up',()=>startDownload(m.repo,m.commit,m.size,err));btn(b,'info','Details',()=>showModel(m.repo))}icons()}).catch(e=>{rec.replaceChildren();hubError(rec,e)})
+ hubAsk('recommend').then(r=>{if(!pane.contains(rec))return;rec.replaceChildren();for(let m of r.recommended){let row=el(rec,'div','','check '+(m.status==='supported'?'ok':'warn'));icon(row,m.status==='supported'?'sparkles':'triangle-alert');let t=el(row,'div');el(t,'b',m.repo.split('/').pop());el(t,'span',` · ${m.tier}`+(m.size?` · download ${gb(m.size)}`:''));el(t,'small',m.note+(m.status==='unknown'?' Could not be checked: '+m.reasons.join(' '):m.reasons?.length?' Not suitable for this Mac: '+m.reasons.join(' '):''));drawFit(t,m.repo);let b=el(t,'div','','row');if(m.status==='supported'&&!v.installed.some(i=>i.repo===m.repo))btn(b,'download','Download and set up',()=>startDownload(m.repo,m.commit,m.size,err));btn(b,'info','Details',()=>showModel(m.repo))}el(rec,'p','','muted').id='fitbest';$('fitbest').setAttribute('role','status');icons();fitAsk().catch(()=>{})}).catch(e=>{rec.replaceChildren();hubError(rec,e)})
  el(pane,'h3','Browse Hugging Face');let bar=el(pane,'div','','row searchrow'),input=el(bar,'input');input.placeholder='Search MLX models, e.g. qwen, llama, gemma';input.setAttribute('aria-label','Search models')
  let kind=el(bar,'select');for(let [v1,l] of [['','All'],['text-generation','Text'],['image-text-to-text','Text and pictures']])el(kind,'option',l).value=v1
  let sort=el(bar,'select');for(let [v1,l] of [['downloads','Most downloaded'],['likes','Most liked'],['lastModified','Recently updated']])el(sort,'option',l).value=v1
@@ -168,13 +191,13 @@ PAGES['Model']=async()=>{
  if(v.token&&v.consent){let cr=el(cl,'div','','row'),cq=el(cr,'input');cq.placeholder='Find a hosted model';let cres=el(cl,'div','','checks');const cfind=async()=>{cres.replaceChildren();try{let r=await hubAsk('cloudmodels',{text:cq.value});for(let m of r.rows){let row=el(cres,'div','','check');icon(row,'cloud');let t=el(row,'div');el(t,'b',m.repo);btn(t,'check','Use in the cloud',()=>cact('usecloud',{model:m.repo},()=>'Cloud model chosen: '+m.repo+'. Your next messages go to Hugging Face.',true))}icons()}catch(e){hubError(cres,e)}};cq.onchange=cfind;cfind()}
  icons()}
  drawCloud(v)
- icons();find()
+ icons();find();fitAsk().catch(()=>{})
 }
 async function startDownload(repo,commit,size,err){try{await hubAsk('download',{repo,commit});message('Downloading '+repo.split('/').pop()+' ('+gb(size)+'). You can keep chatting meanwhile.');if(pane?.dataset.page==='Model')PAGES.Model()}catch(e){if(err){err.textContent=e.message;err.hidden=false}else message(e.message)}}
 async function showModel(repo){modalStart(repo.split('/').pop());let box=el(modal,'div');el(box,'p','Reading the model’s details from Hugging Face…','muted');icons()
  try{let d=await hubAsk('details',{repo});if(!modal.open||!box.isConnected)return;box.replaceChildren()
   let row=(a,b)=>{let r=el(box,'div','','shortcut');el(r,'span',a);el(r,'small',b??'unknown')}
-  row('Repository',d.repo);row('Exact revision',d.commit);row('Licence',d.license);row('Takes',d.kind==='vision'?'text and pictures':'text');row('Download size',d.size==null?'Unknown until the publisher lists file sizes':gb(d.size)+' in '+d.files.length+' files');row('Memory while answering',d.need?'about '+d.need+' GB (estimate)':'unknown');row('Context length',d.context?d.context.toLocaleString()+' tokens':'unknown');row('Access',d.gated?'publisher approval needed':'public')
+  row('Repository',d.repo);row('Exact revision',d.commit);row('Licence',d.license);row('Takes',d.kind==='vision'?'text and pictures':'text');row('Download size',d.size==null?'Unknown until the publisher lists file sizes':gb(d.size)+' in '+d.files.length+' files');row('Context length',d.context?d.context.toLocaleString()+' tokens':'unknown');row('Access',d.gated?'publisher approval needed':'public');drawFit(box,d.repo);fitAsk().catch(()=>{})
   let st=el(box,'p','','check '+(d.status==='supported'?'ok':'fail'));icon(st,d.status==='supported'?'circle-check':'circle-x');el(st,'span',d.status==='supported'?' Initial checks passed. A test answer will run after download.':(d.status==='unknown'?' Compatibility unverified. ':' Incompatible. ')+(d.reasons.join(' ')||'unknown reason'))
   let src=el(box,'p');let a=el(src,'a','View on Hugging Face');a.href=d.source;a.href='#';a.onclick=e=>{e.preventDefault();hubAsk('source',{repo:d.repo}).catch(x=>message(x.message))}
   if(d.card){let det=el(box,'details');el(det,'summary','Model card (written by the publisher; shown as text only)');el(det,'pre',d.card).className='card'}

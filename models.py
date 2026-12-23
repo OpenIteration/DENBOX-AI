@@ -228,6 +228,8 @@ def readme(repo, commit, token=None, limit=60000):
 def recommended_repo(rows, memory):
     """Prefer the first suitable catalog entry. Minimum RAM is guidance, not an execution test."""
     fits = [r for r in rows if r.get('status') == 'supported' and not r['storage']['shortfall']]
+    says = lambda r: (r.get('fit') or {}).get('verdict', 'fits')   # against the memory limit that applies now
+    fits = [r for r in fits if says(r) == 'fits'] or [r for r in fits if says(r) != 'over']
     for row in fits:
         if memory >= row.get('min_gb', 0):
             return row['repo']
@@ -244,27 +246,134 @@ def memory_gb():
     return os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / 2**30
 
 
-def estimate(info, config=None, context=8192):
-    """Memory needed while answering: all weights stay resident (also for mixture-of-experts models), plus the
-    attention cache for `context` tokens and working space. An estimate, labelled as such in the app."""
-    weights = (info['size'] if type(info.get('size')) in (int, float) and info['size'] > 0 else 0) / 2**30
-    kv = 0.0
+def _shape(config):
+    """The part of config.json about the text model, and a reader for it. A config can say anything; only plain positive numbers count."""
     c = config if isinstance(config, dict) else {}
     c = c['text_config'] if isinstance(c.get('text_config'), dict) and c['text_config'] else c
-    n = lambda k: c[k] if type(c.get(k)) is int and 0 < c[k] < 10**7 else 0   # a config can say anything; only plain positive numbers count
+    return c, lambda k: c[k] if type(c.get(k)) is int and 0 < c[k] < 10**7 else 0
+
+
+def estimate(info, config=None, context=8192):
+    """Memory needed while answering: all weights stay resident (also for mixture-of-experts models), plus the
+    attention cache for `context` tokens and working space. An estimate, labelled as such in the app. One careful
+    figure, used to refuse a download; fit() gives the range the page shows, and its upper end is this figure."""
+    weights = (info['size'] if type(info.get('size')) in (int, float) and info['size'] > 0 else 0) / 2**30
+    kv = 0.0
+    c, n = _shape(config)
     head = n('head_dim') or (n('hidden_size') // n('num_attention_heads') if n('num_attention_heads') else 0)
     if n('num_hidden_layers') and n('num_key_value_heads') and head:
         kv = 2 * n('num_hidden_layers') * n('num_key_value_heads') * head * 2 * context / 2**30
     return round(weights * 1.08 + kv + 1.0, 1)
 
 
+# Text models for which the built-in runtime really keeps only a window of the conversation in their "sliding_attention" layers
+# (read in mlx_lm 0.32.2: the ones that make a RotatingKVCache). For others the window only lowers the lower end of the range.
+WINDOWED = {'cohere2', 'exaone4', 'gemma3_text', 'gemma3n_text', 'gemma4_text', 'gpt_oss', 'llama', 'ministral3', 'olmo3'}
+PICTURE = 1024          # qwen.py makes a picture at most this many points wide and high before the model sees it
+seen = {}               # repository → (size in bytes or None, config): models looked at in this session, so a new limit needs no new request
+
+
+def look(info, config):
+    """Remembers what fit() needs to know about a model on Hugging Face. The last 60 are enough."""
+    known = all(f.get('size') is not None for f in info.get('download', []))
+    seen.pop(info['repo'], None); seen[info['repo']] = (info['size'] if known else None, config)
+    while len(seen) > 60: seen.pop(next(iter(seen)))
+
+
+def cache_range(config, context):
+    """Bytes the conversation of `context` tokens takes, as (least, most), or None when the config does not say enough: a key and a
+    value for every layer, key-value head, unit of head width and token. What the config leaves open makes the range wider."""
+    c, n = _shape(config)
+    layers, heads, window = n('num_hidden_layers'), n('num_attention_heads'), n('sliding_window')
+    head = n('head_dim') or (n('hidden_size') // heads if heads else 0)
+    few, many = (n('num_key_value_heads'),) * 2 if n('num_key_value_heads') else (1, heads)   # not stated: anything from one shared head to one each
+    if not (layers and head and many) or layers > 1000 or n('kv_lora_rank'): return None      # kv_lora_rank: a compressed cache this formula does not describe
+    outer = config if isinstance(config, dict) else {}
+    kind = next((d for d in (c.get('dtype'), c.get('torch_dtype'), outer.get('dtype'), outer.get('torch_dtype')) if isinstance(d, str)), None)
+    small, large = {'bfloat16': (2, 2), 'float16': (2, 2), 'float32': (4, 4)}.get(kind, (2, 4))
+    kinds, every, short = c.get('layer_types'), n('sliding_window_pattern'), min(window or context, context)
+    if not isinstance(kinds, list) and window and every: kinds = ['full_attention' if (i + 1) % every == 0 else 'sliding_attention' for i in range(layers)]
+    if isinstance(kinds, list) and len(kinds) == layers:
+        full, slide = kinds.count('full_attention'), kinds.count('sliding_attention') if window else 0
+        least = full * context + slide * short                                  # another kind of layer: from nothing to a full cache
+        most = least + (layers - full - slide) * context if c.get('model_type') in WINDOWED else layers * context
+    else:
+        most = layers * context
+        least = layers * short if window and c.get('use_sliding_window') is not False else most
+    if n('num_kv_shared_layers'): least = 0                                     # some layers borrow the cache of others
+    return 2 * few * head * small * least, 2 * many * head * large * most
+
+
+def picture_range(config):
+    """((least, most) bytes to look at one picture, most tokens it adds to the conversation); None if unknown, () for a text model."""
+    v = config.get('vision_config') if isinstance(config, dict) else None
+    if v is None: return ()
+    v, n = _shape(v)
+    patch, wide, heads, merge = n('patch_size'), n('hidden_size'), n('num_heads') or n('num_attention_heads'), n('spatial_merge_size')
+    if not (patch and wide and heads and merge) or patch > PICTURE: return None
+    parts = (PICTURE // patch) ** 2
+    # Least: one layer of values at 16 bit. Most: 32 bit, four times as wide inside a layer, and the scores of every part with every other held at once.
+    return (parts * wide * 2, parts * wide * 16 + heads * parts * parts * 4), parts // merge**2
+
+
+def room(ceiling=None):
+    """Bytes a model may use. ceiling: the GPU's limit for a program started now, in MiB, as PerfLimiter reports it. It is a limit and
+    not a promise, so at least 4 GB or 10% of the memory stays with macOS and the other apps. Without it: 80% of the memory, the app's own rule."""
+    total = memory_gb() * 2**30
+    return total * 0.8 if not ceiling else min(ceiling * 2**20, total - max(4 * 2**30, total * 0.1))
+
+
+def fit(size, config=None, context=8192, ceiling=None, peak_gb=None, offload=False):
+    """Whether a model fits, as a range with every part and where it comes from: measured, file (its size on disk), estimate or unknown.
+    size: bytes of the weights. peak_gb: what the test answer on this Mac really used, in units of 1,000,000,000 bytes (modelcheck.py);
+    it was a very short conversation, so the memory of a longer one is added. offload: the runtime leaves part of the model on disk.
+    verdict: fits (also the upper end), tight (only the lower end), over (not even that), unknown (the upper end is not known)."""
+    G = 2**30; parts = []; c, n = _shape(config)
+    add = lambda name, source, low, high: parts.append(dict(name=name, source=source, low=low, high=high))
+    size = size if type(size) in (int, float) and size > 0 else None
+    context = min(context, n('max_position_embeddings') or context)
+    picture = picture_range(config)
+    if type(peak_gb) in (int, float) and peak_gb > 0:
+        add('model', 'measured', (peak_gb - 0.05) * 1e9, (peak_gb + 0.05) * 1e9)    # written down with one decimal
+        add('work', 'estimate', 0, G)
+    elif size:
+        add('model', 'file', 0 if offload else size, size)
+        add('work', 'estimate', 0.2 * G, 0.08 * size + G)                           # measured for two small models (docs/BENCHMARKS.md): 0.2 GB
+    else: add('model', 'unknown', 0, None)
+    talk, more = cache_range(config, context), cache_range(config, context + (picture[1] if picture else 0))
+    add('talk', 'estimate', *talk) if talk else add('talk', 'unknown', 0, None)
+    if picture: add('picture', 'estimate', picture[0][0], picture[0][1] + (more[1] - talk[1] if talk else 0))
+    elif picture is None: add('picture', 'unknown', 0, None)
+    low = sum(p['low'] for p in parts); high = None if any(p['high'] is None for p in parts) else sum(p['high'] for p in parts); free = room(ceiling)
+    return dict(parts=parts, low=low, high=high, room=free, context=context, verdict='over' if low > free else 'unknown' if high is None else 'fits' if high <= free else 'tight')
+
+
+def config_of(entry):
+    """config.json of an installed model, or {} when there is none that can be read."""
+    try:
+        with open(_folder(entry) / 'config.json', 'rb') as f: c = json.loads(f.read(2**21))
+        return c if isinstance(c, dict) else {}
+    except (OSError, ValueError, TypeError, RecursionError): return {}
+
+
+def fits(context=8192, ceiling=None):
+    """fit() for every model on this Mac, by key, and for every model looked at in this session, by repository."""
+    context = context if type(context) is int and 256 <= context <= 2**20 else 8192
+    out = {r: fit(size, cfg, context, ceiling) for r, (size, cfg) in list(seen.items())}
+    for k, e in installed().items():
+        check = e.get('check') if isinstance(e.get('check'), dict) else {}
+        out[k] = fit(e.get('size'), config_of(e), context, ceiling, check.get('peak_gb') if check.get('ok') else None, offload=e.get('runtime') == 'omlx')
+    return out
+
+
 SHARD = re.compile(r'^(.*)-(\d{5})-of-(\d{5})\.safetensors$')
 
 
-def compatibility(info, supported, config=None):
+def compatibility(info, supported, config=None, ceiling=None):
     """supported: {'lm': set(model_types), 'vlm': set(model_types)} from the bundled runtime.
     Returns (status, reasons, kind) with status supported | incompatible | unknown. "supported" is only said when the files
-    that would be installed are ones the runtime reads, and their size and config are known."""
+    that would be installed are ones the runtime reads, and their size and config are known. A raised memory limit (see room()) lets a
+    larger model through; a lowered one never refuses one, because it can be raised again: the page then says that it does not fit."""
     reasons, doubts = [], []
     cfg = config if isinstance(config, dict) else {}
     if info.get('gated'): reasons.append('Needs access approval from its publisher on Hugging Face.')
@@ -297,7 +406,7 @@ def compatibility(info, supported, config=None):
     if any(f.get('size') is None for f in top): doubts.append('The size of its weights is not published, so the memory it needs is not known.')
     else:
         need = estimate(info, config)
-        if need > memory_gb() * 0.8: reasons.append('Needs about %.0f GB while answering; this Mac has %.0f GB.' % (need, memory_gb()))
+        if need > max(memory_gb() * 0.8, room(ceiling) / 2**30): reasons.append('Needs about %.0f GB while answering; this Mac has %.0f GB.' % (need, memory_gb()))
     return ('incompatible' if reasons else 'unknown' if doubts else 'supported'), reasons + doubts, kind
 
 
