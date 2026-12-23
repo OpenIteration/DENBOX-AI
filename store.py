@@ -82,6 +82,7 @@ class Store:
         db.execute('pragma secure_delete=on')
         db.execute('create table if not exists turns(id integer primary key, question text,response text,files text)')
         have = lambda table: [c[1] for c in db.execute(f'pragma table_info({table})')]
+        unmarked = 'local' not in have('rooms')
         if 'room' not in have('turns'):
             with sqlite3.connect('history.before-v2.db') as backup:
                 db.backup(backup)
@@ -89,7 +90,7 @@ class Store:
         db.execute("create table if not exists rooms(id integer primary key,title text,project text default '',pin integer default 0,archive integer default 0,instructions text default '')")
         for table, columns in (('turns', (('slot', 'integer'), ('active', 'integer default 1'), ('kind', "text default ''"), ('stats', "text default ''"), ('attached', "text default '[]'"), ('extract', "text default ''"), ('partial', 'text'))),
                                ('rooms', (('fav', 'integer default 0'), ('temp', 'integer default 0'), ('trashed', 'real default 0'),
-                                          ('updated', 'real default 0'), ('draft', "text default ''"), ('parent', 'integer'), ('assistant', 'integer'), ('character', "text default ''")))):
+                                          ('updated', 'real default 0'), ('draft', "text default ''"), ('parent', 'integer'), ('assistant', 'integer'), ('character', "text default ''"), ('local', "text default ''")))):
             for name, kind in columns:
                 if name not in have(table):
                     db.execute(f'alter table {table} add column {name} {kind}')
@@ -105,11 +106,18 @@ class Store:
         create table if not exists feedback(turn integer primary key,vote integer,at real);
         create table if not exists assistants(id integer primary key,name text,instructions text default '',docs text default '[]',updated real);
         delete from feedback where turn not in (select id from turns);
+        create trigger if not exists local_new after insert on rooms when new.project like 'Case: %'
+        begin update rooms set local='case' where id=new.id; end;
+        create trigger if not exists local_case after update of project on rooms when new.project like 'Case: %'
+        begin update rooms set local='case' where id=new.id; end;
+        create trigger if not exists local_agent after insert on turns when new.kind='agent'
+        begin update rooms set local='agent' where id=new.room and local=''; end;
         create index if not exists by_room on turns(room,id);
         update turns set slot=id where slot is null;
         update turns set response=partial || char(10) || char(10) || '*Stopped before this answer was finished.*',
                          partial=null where response is null and length(partial)>0;
         update turns set response='Interrupted. Send the request again to retry.' where response is null;""")
+        if unmarked: self.mark_local()
         self.limit = 36
         self.prefs = dict(db.execute('select k,v from settings'))
         self.current = whole(self.prefs.get('current'), 1)   # a damaged setting must not stop the app from opening
@@ -303,6 +311,19 @@ class Store:
         return out
 
     # ------------------------------------------------------------ writing
+    def keep_local(self, why):
+        """Marks the open chat: from now on nothing in it goes to a cloud model (outgoing.py). The mark is never taken away."""
+        self.db.execute("update rooms set local=? where id=? and local=''", (why, self.current))
+        self.db.commit()
+
+    def mark_local(self, rooms=None):
+        """Marks chats that carry no mark yet by what is in them: all, when the history is from before the mark, or imported ones."""
+        turn = 'exists(select 1 from turns t where t.room=rooms.id and (%s))'
+        for why, test in (('case', "project like 'Case: %' or " + turn % "t.response like 'Added to case “%' or t.response like 'Already in case “%'"),
+                          ('knowledge', turn % "t.extract like '%Numbered passages from the owner''s own documents%' or t.response like '%**Sources**%- [%' or t.response like '%*This answer cites no passage.%'"),
+                          ('agent', turn % "t.kind='agent'")):
+            self.db.execute("update rooms set local=? where local='' and (%s)%s" % (test, '' if rooms is None else ' and id in (%s)' % ','.join(map(str, rooms))), (why,))
+
     def setting(self, k, v):
         self.db.execute('insert or replace into settings values(?,?)', (k, str(v)[:120]))
         self.prefs[k] = str(v)[:120]
@@ -391,10 +412,10 @@ class Store:
 
     def copy_room(self, source, before=None, prefix='', project=None, carry=False):
         db = self.db
-        title, old_project, instructions, temporary, helper, who = db.execute('select title,project,instructions,temp,assistant,character from rooms where id=?', (source,)).fetchone()
-        new = db.execute('insert into rooms(title,project,instructions,updated,temp,parent,assistant,character) values(?,?,?,?,?,?,?,?)',
+        title, old_project, instructions, temporary, helper, who, local = db.execute('select title,project,instructions,temp,assistant,character,local from rooms where id=?', (source,)).fetchone()
+        new = db.execute('insert into rooms(title,project,instructions,updated,temp,parent,assistant,character,local) values(?,?,?,?,?,?,?,?,?)',
                          ((prefix + title)[:64], old_project if project is None else project, instructions, time.time(), temporary,
-                          source if before is not None and not temporary else None, helper, who)).lastrowid
+                          source if before is not None and not temporary else None, helper, who, local)).lastrowid
         for q, r, f, kind, attached, extract, stats in db.execute('select question,response,files,kind,attached,extract,stats from turns where room=? and active=1 and slot<? order by slot',
                                         (source, before if before is not None else 1 << 62)).fetchall():
             i = self.next_turn()
@@ -496,16 +517,18 @@ p{white-space:pre-wrap}h2{font-size:1rem}h1{line-height:1.2}
         chosen = sorted(set(rooms)) if rooms is not None else [r[0] for r in self.db.execute('select id from rooms where trashed=0 and temp=0 order by id')]
         chats, positions = [], {}
         for room in chosen:
-            row = self.db.execute('select title,project,instructions,pin,fav,archive,parent from rooms where id=? and temp=0 and trashed=0', (room,)).fetchone()
+            row = self.db.execute('select title,project,instructions,pin,fav,archive,parent,local from rooms where id=? and temp=0 and trashed=0', (room,)).fetchone()
             if not row:   # a temporary chat is never written to a file, and a chat that no longer exists is skipped
                 continue
-            title, project, instructions, pin, fav, archive, parent = row
+            title, project, instructions, pin, fav, archive, parent, local = row
             chats.append(dict(title=title, project=project, instructions=instructions, messages=[
                 dict(question=q, answer=r or '', files=records(f)) for q, r, f in
                 self.db.execute('select question,response,files from turns where room=? and active=1 order by slot', (room,))]))
             for flag, value in (('pin', pin), ('fav', fav), ('archive', archive)):
                 if value:
                     chats[-1][flag] = True
+            if local:
+                chats[-1]['local'] = local   # stays on this Mac: a mark that must survive leaving and coming back
             if parent in positions:
                 chats[-1]['parentIndex'] = positions[parent]
             positions[room] = len(chats) - 1
@@ -539,13 +562,14 @@ p{white-space:pre-wrap}h2{font-size:1rem}h1{line-height:1.2}
         try:
             for chat in chats:
                 parent = imported[chat['parentIndex']] if 'parentIndex' in chat else None
-                room = self.db.execute('insert into rooms(title,project,instructions,updated,pin,fav,archive,parent) values(?,?,?,?,?,?,?,?)', (
+                room = self.db.execute('insert into rooms(title,project,instructions,updated,pin,fav,archive,parent,local) values(?,?,?,?,?,?,?,?,?)', (
                     (chat.get('title') or 'Imported chat')[:64], (chat.get('project') or '')[:64], (chat.get('instructions') or '')[:1800],
-                    time.time(), chat.get('pin', False), chat.get('fav', False), chat.get('archive', False), parent)).lastrowid
+                    time.time(), chat.get('pin', False), chat.get('fav', False), chat.get('archive', False), parent, str(chat.get('local') or '')[:20])).lastrowid
                 imported.append(room)
                 for m in chat['messages']:
                     i = self.next_turn()
                     self.db.execute("insert into turns(id,question,response,files,room,slot,active) values(?,?,?,'[]',?,?,1)", (i, m['question'], m['answer'], room, i))
+            if imported: self.mark_local(imported)
             self.db.commit()
         except Exception:
             self.db.rollback()

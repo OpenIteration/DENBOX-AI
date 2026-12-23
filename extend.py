@@ -14,6 +14,7 @@ KNOWN = ('2025-06-18', '2025-03-26', '2024-11-05')
 BIG = 4_000_000
 PATH = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'
 ASK = {'type': 'object', 'properties': {}}
+secrets = runpy.run_path(str(P(__file__).resolve().with_name('redact.py')))['secrets']   # finds what looks like a key
 
 
 class Trouble(Exception):
@@ -527,6 +528,8 @@ class Extend:
         kind, net, folder = x.get('kind'), bool(x.get('net')), x.get('folder') if x.get('folder') in ('No', 'Read', 'Change') else 'No'
         if kind == 'web':
             target, net, folder = endpoint(x['target'])[0], True, 'No'
+            if typed_secret(target):
+                raise Trouble('The web address holds a key. Take it out and put it into Access token: that field is kept in your Keychain.')
             names = ['TOKEN']
             x = dict(x, values={k: v for k, v in (x.get('values') or {}).items() if '\n' not in str(v).strip()})
         elif kind == 'program':
@@ -540,6 +543,8 @@ class Extend:
                 raise Trouble('Write the command that starts the program.')
             if not plugin:
                 program(target[0])
+                if typed_secret(target):
+                    raise Trouble('The command holds a key or password. Take it out and enter it below as a password: those are kept in your Keychain and given to the program as a variable.')
             names = [n for n in x.get('secrets') or [] if n]
             if not all(re.fullmatch(r'[A-Za-z_]\w{0,60}', n) for n in names) or {'PATH', 'HOME', 'TMPDIR'} & set(names) or any(n.startswith(('DYLD_', 'LD_')) for n in names):
                 raise Trouble('A password name must look like API_KEY.')
@@ -778,6 +783,14 @@ class Extend:
         return dict(links=links, plugins=self.plugins(), skills=[{k: s[k] for k in ('name', 'about', 'source')} for s in self.skills()], log=logs)
 
 
+def typed_secret(target):
+    """Whether a command or web address the owner typed holds a password. It would be stored in the history and in backups,
+    and a command line can be read by every program on this Mac."""
+    words = [target] if isinstance(target, str) else [str(t) for t in target]
+    flag = re.compile(r'(?i)--?[\w-]*(?:key|token|password|passwd|secret)(=.*)?')
+    return any(secrets(w) for w in words) or any((m := flag.fullmatch(a)) and (m[1] or '=' + b)[1:2] not in ('', '$', '-', '/', '.') for a, b in zip(words, words[1:] + ['']))
+
+
 def connect(r, stop, project=None):
     """Any thread. Opens a connection from what `ready` gathered."""
     if r['kind'] == 'web':
@@ -801,6 +814,8 @@ def connect(r, stop, project=None):
     for part in r['target'][1:]:   # a script the owner named is part of the command, so it may be read
         if part.startswith('/') and P(part).is_file():
             reads.append(P(part).resolve())
+    if root and any(n in r['values'] for a in r['target'] for n in re.findall(r'\$\{(\w+)\}', a)):
+        raise Trouble('This plugin puts a password on the command line of its program, where every other program can read it. It was not started.')
     argv = [fill(a) if root else a for a in r['target']]
     way = Program(argv, env, fence(data, data, reads, writes, bool(r['net'])), str(project if project and r['folder'] != 'No' else data))
     try:

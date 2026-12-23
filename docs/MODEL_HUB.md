@@ -72,8 +72,17 @@ Measured on this Mac only (see BENCHMARKS.md). Other Macs are not measured.
 
 ## Cloud
 
-Off by default. The customer must (1) tick the consent box, which explains that messages go to the chosen provider and
-may cost money on their Hugging Face account, (2) paste their own token, which is checked with `whoami-v2` and kept in
+Off by default. The customer must (1) tick the consent box, which explains what goes to the chosen provider and
+that it may cost money on their Hugging Face account, (2) paste their own token, which is checked with `whoami-v2` and kept in
 the Keychain, and (3) pick a model. There is never an automatic switch between local and cloud: if the chosen one is
 unavailable the app says so. Attachments that are pictures are not sent (text only), voice is local-only.
+
+Every cloud answer is asked about first (`outgoing.py`, `outgoing.js`): the page shows the message, the text read from files,
+the earlier messages, instructions, notes and skill as they will be sent, and the model and provider. What looks like a key,
+token or password is named and needs its own tick; this finds known shapes, not every secret. The yes counts once, for exactly
+that text: the worker computes the same fingerprint again and `cloud.py` sends nothing if it differs. Sound and video are first
+turned into text on this Mac; Regenerate then shows that text. A chat that holds a legal case, answers from Knowledge, an agent
+report or spoken words is marked in the history (`rooms.local`) and stays on this Mac for good, also as a copy, a branch, in
+another project or after export and import. Files that belong to a case, to Knowledge or to such a chat are recognized by
+their contents. A scheduled task cannot ask, so it sends nothing. Tests: `tests/test_cloud.py`, `tests/test_outgoing.js`.
 No developer token is shipped. Not verified end to end: no customer token was available (RELEASE_BLOCKERS.md).

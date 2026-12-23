@@ -1,7 +1,8 @@
 import re,subprocess,json,html,urllib.parse
-def search(q):
+def search(q,case=False):
  match=re.fullmatch(r'(?:search (?:the )?web for|search online for|research online|web search:|search wikipedia for)\s+([^\n]{2,180})',q.strip(),re.I)
  if not match:return None
+ if case:return 'Web search is not used inside a legal case, to keep the case private, and nothing was sent. Use a normal chat, or say “enable online research” to look up regulations.'
  term=match.group(1)
  if re.search(r'@|://|/Users/|\d{8}|password|secret|token|api.key|private.key',term,re.I):return 'Please enter a short public topic only.'
  def get(url):

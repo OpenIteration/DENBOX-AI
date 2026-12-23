@@ -41,6 +41,7 @@ PY
 "$P" -I tests/test_pages.py
 "$P" -I tests/test_voice.py
 "$P" -I tests/test_extend.py
+"$P" -I tests/test_cloud.py
 "$P" -I tests/test_browse.py
 "$P" -I tests/test_control.py
 "$P" -I shared/fixtures/check.py
@@ -50,5 +51,6 @@ PY
 "$P" -I shared/perf/test.py
 "$P" -I tests/test_shared.py
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc terminal.js tests/test_terminal.js
+/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc outgoing.js tests/test_outgoing.js
 "$P" -I bundle.py
 echo 'Built the development copy only.'

@@ -20,6 +20,7 @@ that answer's process, and win over the file. `q4run` reads `runtime` to pick th
 | Agent task (project, Mac app, web) | `agentask` allows only oMLX, or the built-in engine with a picture model; then `agent.py` starts `q4run agentworker.py` | `active-model.json`; there is no override for tasks |
 | Live voice, "describe this picture" on import | `talkworker.py`, `visual.py` through `q4run` | `active-model.json` |
 | Legal case | `coordinator.py` → `legalflow.py` → `q4run legalworker.py`; cloud is refused before it starts | as for an answer |
+| Cloud answer | `ask` shows the text and waits for a yes (`outgoing.py`), then `coordinator.py` → `worker4.py` → `cloud.py`; no other worker can use the cloud | `active-model.json`, and the model named in the yes |
 | Test answer after a download or import | `modelcheck.py`, always in the built-in runtime | the registry row (`models/registry.json`) |
 
 ## What was wrong

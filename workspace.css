@@ -30,3 +30,4 @@ body.code #notice{top:auto;bottom:22px;z-index:12}
 .keptsteps{max-height:240px;overflow:auto;margin:0 0 12px;padding-left:22px}.repeats .row{align-items:center;padding:6px 0}.repeats small{display:block}.actionlist{max-height:320px;overflow:auto}
 #agentfor{display:flex;align-items:center;gap:9px;font-size:13px;padding:2px 5px 8px}#agentfor[hidden]{display:none}#agentfor>span{flex:1;min-width:0}#agentfor svg{color:var(--accent)}#agentfor button{padding:4px 9px}#agentuse[aria-pressed=true]{color:var(--accent)}#agentchat .approval{max-width:520px}
 .approval img.aimed{display:block;max-width:100%;width:320px;border-radius:9px;margin:8px 0;border:1px solid var(--line)}
+.cloudpart summary{cursor:pointer}.cloudpart pre{max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;padding:8px 10px;border:1px solid var(--line);border-radius:9px}

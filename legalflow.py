@@ -54,6 +54,8 @@ def run(turn_id, request, question, past, case, resources):
         return dict(answer=online)
     if re.search(r'\b(verify|check|audit)\b.{0,40}\b(quotes?|quotations?|quoted)\b', question, re.I):
         return dict(answer=verify_quotes(case, question, past))
+    if runpy.run_path('backends.py')['chosen']().get('runtime') == 'cloud':
+        return dict(answer='Legal cases stay on this Mac, so nothing was sent to the cloud model. Choose a model on this Mac in Preferences, Models.')
     try:
         resources['admit']('Qwen4', 25)
     except RuntimeError as error:

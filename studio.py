@@ -188,6 +188,7 @@ def linked():
 hub=__import__('types').SimpleNamespace(**runpy.run_path('models.py'))
 machine_info={}
 downloads={};download_gate=threading.Lock();hubvault=extends['Vault']();hub.recover()
+outgoing=__import__('types').SimpleNamespace(**runpy.run_path('outgoing.py'));asked=[None]   # the cloud answer the owner is being asked about: its words, files and chat
 RUNTIME='denbox-runtime/bin/python3'
 _supported={}
 def supported():
@@ -356,6 +357,7 @@ def modelhub(x):
    elif op=='usecloud':
     if not token():return fail('Add your Hugging Face token first.')
     if store.prefs.get('cloud.consent')!='1':return fail('Confirm how cloud answers work first.')
+    if job or talk or agent.busy():return fail('Something is being answered with the model on this Mac. Wait for it or stop it, then choose a cloud model.')
     m=str(x.get('model',''))
     if not re.fullmatch(r'[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(:[a-z0-9-]+)?',m):return fail('Not a model name.')
     hub.set_active(cloud=dict(model=m,provider='Hugging Face Inference Providers'));onmain(cool);reply(listing())
@@ -582,7 +584,7 @@ def cool():
 def heat():
  global warm
  if boot['safe']:return
- if talk and not job and not (warm and warm.poll() is None) and not caseenv().get('HARBOR_CASE') and store.prefs.get('depth')!='Deep' and powermode()[0]!='Battery saver':
+ if talk and not job and not (warm and warm.poll() is None) and not caseenv().get('HARBOR_CASE') and store.prefs.get('depth')!='Deep' and powermode()[0]!='Battery saver' and (hub.active() or {}).get('runtime')!='cloud':
   warm=subprocess.Popen(['./q4run','talkworker.py'],stdin=-1,stdout=-1,text=True,start_new_session=True);link.born('voice',warm)
 def reheat():
  """Loads the model kept for voice chat anew, so that it gets the memory limit of now. Only while it is idle: an answer is never
@@ -826,10 +828,10 @@ def staging(paths,room,tokens):
    AppHelper.callAfter(lambda token=token,message=message:send({'prepareFailed':token,'error':message}))
   finally:
    if temp:pathlib.Path(source).unlink(missing_ok=True)
-def run(p,i,payload):
+def run(p,i,payload,grant=None):
  result={'answer':'Stopped or interrupted.'};partial='';complete=False
  try:
-  p.stdin.write(json.dumps(payload[:3])+'\n');p.stdin.close()
+  p.stdin.write(json.dumps(payload[:3]+([grant] if grant else []))+'\n');p.stdin.close()   # the key for a cloud answer goes only through this pipe
   next_save=0
   for line in p.stdout:
    lastline[0]=time.monotonic()
@@ -866,7 +868,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
   x=None
   try:
    x=json.loads(msg.body())
-   if isinstance(x,dict):x.pop('_stored',None)
+   if isinstance(x,dict):x.pop('_stored',None);x.pop('_yes',None)
    self.act(x)
    if talk and store.current!=talk['room']:talkstop('moved')
   except Exception as e:
@@ -885,6 +887,13 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
  def act(self,x):
   global job,voice
   action=x.get('action')
+  if action in ('cloudYes','cloudNo'):
+   # The answer to "Send this to the cloud?". It counts once, for the text that was shown and the chat it was shown in.
+   p,asked[0]=asked[0],None
+   if action=='cloudNo':return
+   if not isinstance(p,dict) or p['mark']!=x.get('mark') or p['room']!=store.current:return send({'notice':'That question is no longer open, so nothing was sent. Send the message again.'})
+   secrets=[s for s in x.get('secrets') or [] if isinstance(s,str)]
+   x.clear();x.update(p['x'],_yes=dict(mark=p['mark'],block=p['block'],secrets=secrets));action='ask'
   if action=='typing':
    room=x.get('id')
    if type(room) is int and room==store.current and isinstance(x.get('text'),str):
@@ -1161,33 +1170,70 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    # An assistant with documents always answers from them (and only them); otherwise the Knowledge switch decides.
    useknow=(bool(helper and helper['docs']) or store.prefs.get('knowledge')=='1') and not caseenv().get('HARBOR_CASE')
    if useknow and model['runtime']=='cloud':return retry(('This assistant answers from your documents, and they stay on this Mac. Choose a model on this Mac in Preferences, Models.' if helper and helper['docs'] else 'Knowledge answers stay on this Mac. Switch Knowledge off below the message box, or choose a model on this Mac in Preferences, Models.'),needModel=1)
-   if model['runtime']=='cloud' and caseenv().get('HARBOR_CASE'):return retry('Legal cases stay on this Mac, so cloud answers are not used here. Choose a model on this Mac in Preferences, Models.',needModel=1)
-   if model['runtime']=='cloud' and (store.prefs.get('cloud.consent')!='1' or not hubvault.get('huggingface')):return retry('Cloud answers are not set up. Open Preferences, Models.',needModel=1)
+   cloud=model['runtime']=='cloud'
+   if cloud and caseenv().get('HARBOR_CASE'):return retry('Legal cases stay on this Mac, so cloud answers are not used here. Choose a model on this Mac in Preferences, Models.',needModel=1)
+   why=outgoing.blocked(db,store.current,chosen,spoken=bool(talk) or x.get('style')=='Spoken') if cloud else ''
+   if why:return retry(why)
+   if cloud and (store.prefs.get('cloud.consent')!='1' or not hubvault.get('huggingface')):return retry('Cloud answers are not set up. Open Preferences, Models.',needModel=1)
    skill=''
    if x.get('skill'):
     try:skill=extend.skill(x['skill'])['text']
     except Trouble as e:return retry(str(e))
    origin=store.current
    temporary=db.execute('select temp from rooms where id=?',(origin,)).fetchone()[0]
-   reused=[]
+   reused=[];original=('','',None)
    if x.get('replace'):
-    original=db.execute('select attached from turns where id=? and room=? and active=1',(int(x['replace']),origin)).fetchone()
+    original=db.execute('select attached,extract,slot from turns where id=? and room=? and active=1',(int(x['replace']),origin)).fetchone()
     if not original:return retry('That message changed. Open the version you want and try again.')
     if not chosen:reused=[a for a in store.records(original[0]) if isinstance(a,dict)]
    if not q and not chosen and not reused:return
+   def guide():
+    """The instructions for the model, and what the companion shows."""
+    instructions=db.execute('select instructions from rooms where id=?',(store.current,)).fetchone()[0]
+    if helper:instructions=('You are the owner\'s assistant named "%s". Its instructions, written by the owner:\n%s'%(helper['name'],helper['instructions'] or '(none)'))+('\nFor this chat also: '+instructions if instructions else '')
+    who=store.character() if not helper and not caseenv().get('HARBOR_CASE') else ''
+    if not who:return instructions,None
+    mode=cast.pick(store.prefs,who,q)
+    return cast.prompt(who,store.prefs,q,mode)+('\nFor this chat also: '+instructions if instructions else ''),dict(mode=mode,mood=cast.feel(q))
+   grant=None
+   if cloud:
+    # Nothing is stored or started before the owner has seen the text and said yes to it.
+    told=dict(instructions=guide()[0],notes=store.notes(),style=STYLES.get(x.get('style'),''),skill=skill)
+    earlier=store.past(original[2]);yes=x.get('_yes');files=chosen or reused;origin_=dict(x)
+    def show(block):
+     v=outgoing.preview(model['model'],q,earlier,block,files,**told);origin_.pop('_yes',None)
+     asked[0]=dict(mark=v['mark'],room=origin,x=origin_,block=block)
+     send(dict(cloudAsk=v,skill=x.get('skill'),**(dict(keep=x.get('q',''),retryRoom=x.get('room'),retryEdit=x.get('replace')) if not x.get('replace') or x.get('edit') else {})))
+    if yes:
+     v=outgoing.preview(model['model'],q,earlier,yes['block'],files,**told)
+     if v['mark']!=yes['mark'] or any(s['id'] not in yes['secrets'] for s in v['secrets']):return show(yes['block'])
+     grant=dict(token=hubvault.get('huggingface'),model=model['model'],mark=v['mark'],secrets=yes['secrets'],block=yes['block'])
+    elif not files:return show('')
+    elif any(a['kind']=='sound' for a in files):
+     # Sound and video take the coordinator to read. It does only that without a yes, and then asks for Regenerate, which
+     # shows its text. A text that speaks of pictures was read for a model that sees them, so it is made anew.
+     if not chosen and original[1] and not re.search(r'\bPicture \d+ (?:is|shows)\b',original[1]):return show(original[1])
+    else:
+     mine=asked[0]=object();room=store.current
+     items=[dict(path=str((attachments.DRAFTS if chosen else pathlib.Path('artifacts'))/pathlib.Path(a['file']).name),name=a['name'],kind=a['kind']) for a in files]
+     retry('Reading your files on this Mac, to show you what would be sent…')   # the text waits in the message box
+     def reading():
+      try:block=attachments.read_all(items,vision=False)[0]
+      except Exception:traceback.print_exc();block=None
+      def ready():
+       if asked[0] is not mine or store.current!=room:return
+       show(block) if block is not None else send({'notice':'Your files could not be read, so nothing was sent.'})
+      AppHelper.callAfter(ready)
+     threading.Thread(target=reading,daemon=True).start();return
    slot=store.replacing(x['replace']) if x.get('replace') else None
-   past=store.past(slot)
-   instructions=db.execute('select instructions from rooms where id=?',(store.current,)).fetchone()[0]
-   if helper:instructions=('You are the owner\'s assistant named "%s". Its instructions, written by the owner:\n%s'%(helper['name'],helper['instructions'] or '(none)'))+('\nFor this chat also: '+instructions if instructions else '')
-   who=store.character() if not helper and not caseenv().get('HARBOR_CASE') else ''
-   if who:
-    mode=cast.pick(store.prefs,who,q);send({'companion':dict(room=store.current,mode=mode,mood=cast.feel(q))})
-    instructions=cast.prompt(who,store.prefs,q,mode)+('\nFor this chat also: '+instructions if instructions else '')
+   past=earlier if cloud else store.past(slot)
+   instructions,companion=guide()
+   if companion:send({'companion':dict(room=store.current,**companion)})
    env=caseenv({**tuned(),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**({'HARBOR_MODEL':json.dumps(hub._record(model.get('key'),model))} if x.get('model') is not None else {})})
-   if model['runtime']=='cloud':env['HARBOR_CLOUD_TOKEN']=hubvault.get('huggingface') or ''
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin)
    answered_by[i]=str(model.get('repo') or model.get('model') or model.get('key') or '').split('/')[-1][:80]
    x['_stored']=i
+   if useknow or x.get('style')=='Spoken':store.keep_local('knowledge' if useknow else 'voice')   # later answers here can repeat it, so this chat never goes to a cloud model
    # Only a committed message supersedes pending input. Regeneration has no composer room.
    if type(x.get('room')) is int:typed.pop(x['room'],None)
    if attached:
@@ -1198,9 +1244,9 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     job=warm;threading.Thread(target=converse,args=(job,i,dict(q=q,past=past,instructions=instructions,notes=store.notes())),daemon=True).start();return
    cool()
    job=subprocess.Popen([sys.executable,'-I','coordinator.py'],env=env,stdin=-1,stdout=-1,text=True,start_new_session=True)
-   if model['runtime']!='cloud':link.born('answer',job)
+   if not cloud:link.born('answer',job)
    if env['HARBOR_POWER']=='Maximum performance':perf.awake(job.pid)
-   threading.Thread(target=run,args=(job,i,[i,q,past]),daemon=True).start()
+   threading.Thread(target=run,args=(job,i,[i,q,past],*([grant] if grant else [])),daemon=True).start()
   elif idle() or action in ('pref','find','draft','memory','memoryAdd','memoryUpdate','memoryDelete','library','prompts','promptSave','promptDelete','promptHistory','promptRestore','feedback','assistantSave','assistantDelete','versions','characterReset','memoryClear'):
    if action=='promptSave' and x.get('id') and not db.execute('select 1 from prompts where id=?',(x['id'],)).fetchone():
     return send({'promptResult':x.get('request'),'promptError':'This prompt was removed. Save again to make a new copy.','missingPrompt':True})

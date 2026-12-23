@@ -11,7 +11,8 @@ lock=open("gpu.lock","w")
 print(json.dumps(dict(status='Waiting for available memory')),flush=True)
 fcntl.flock(lock,fcntl.LOCK_EX)
 request=input()
-i,question,past=json.loads(request)
+i,question,past,*rest=json.loads(request);request=json.dumps([i,question,past])
+grant=rest[0] if rest else None   # only for a cloud answer: the text the owner said yes to, and the key (outgoing.py). It goes on through a pipe, never into an environment
 import re
 # The model for this answer. A record that names no usable engine is not replaced by another one: whatever needs a model ends
 # here with the way to repair it. Sums, web research and the case tools that need no model still work.
@@ -19,6 +20,10 @@ try:chosen,unusable=runpy.run_path('backends.py')['chosen'](),''
 except ValueError as e:chosen,unusable={},str(e)
 def needs_model():
  if unusable:print(json.dumps(dict(answer=unusable)),flush=True);sys.exit(0)
+cloudy=chosen.get('runtime')=='cloud'
+def needs_yes():
+ if cloudy and not grant:
+  print(json.dumps(dict(answer=('Your files were read on this Mac. Nothing was sent. Press Regenerate to see the text that would go to the cloud model, and decide.' if attached else 'Nothing was sent. A cloud model is chosen, and each cloud answer needs your yes after you have seen what would be sent. A scheduled task cannot ask, so it needs a model on this Mac: choose one in Preferences, Models.'))),flush=True);sys.exit(0)
 attached=json.loads(os.environ.get('HARBOR_ATTACH') or '[]')
 if attached:
  needs_model()
@@ -29,12 +34,14 @@ if attached:
   try:vision='vision_config' in json.load(open(pathlib.Path(json.load(open('q4.json'))['id'].split('/')[-1])/'config.json'))
   except (OSError,ValueError,KeyError):vision=False
  else:vision=chosen.get('kind')=='vision' and chosen.get('runtime')=='bundled'
- more={};viewer=reader['viewer']();viewer['clear']()   # pictures of an earlier video that was stopped half way
+ more={} if not cloudy else None;viewer=reader['viewer']();viewer['clear']()   # pictures of an earlier video that was stopped half way
  import atexit;atexit.register(viewer['clear'])
  def tell(s):signal.alarm(720);print(json.dumps(dict(status=s)),flush=True)   # a long recording may take its time as long as it moves on
- block,images,notes=reader['read_all'](attached,tell,vision,os.environ.get('HARBOR_VIDEO','Balanced'),more)
+ # For a cloud answer the text is the one the owner saw. Text that nobody has seen yet is shown first.
+ block,images=(grant['block'],[]) if grant else reader['read_all'](attached,tell,vision,os.environ.get('HARBOR_VIDEO','Balanced'),more)[:2]
  print(json.dumps(dict(extract=block,turn=i)),flush=True)
- question=question or 'I attached these files without writing a message. Say briefly what each one contains, then ask what I would like to do with them.'
+ needs_yes();more=more or {}
+ question=question or runpy.run_path('outgoing.py')['NO_WORDS']
  os.environ['HARBOR_IMAGES']=json.dumps(images)
  # The file text is passed apart from the owner's words, so nothing written inside a file can choose what the app does.
  request=json.dumps([i,question,past,block,more.get('parts',[])])
@@ -63,7 +70,7 @@ if expr:
  try:answer=str(runpy.run_path('calc.py')['calc'](expr.group(1)))
  except Exception:answer='Unsupported or invalid arithmetic expression.'
  print(json.dumps(dict(answer=answer)),flush=True);sys.exit(0)
-online=None if attached or found else runpy.run_path('research.py')['search'](question)
+online=None if attached or found else runpy.run_path('research.py')['search'](question,bool(os.environ.get('HARBOR_CASE')))
 if online is not None:
  print(json.dumps(dict(answer=online)),flush=True)
  sys.exit(0)
@@ -73,13 +80,13 @@ if os.environ.get('HARBOR_CASE'):
  if legal is not None:
   print(json.dumps(legal),flush=True);sys.exit(0)
  signal.alarm(720)
-needs_model()
-try:resources['admit']('Qwen4',runpy.run_path('llamacpp.py')['need'](chosen) if chosen.get('runtime')=='llama' else 25)
+needs_model();needs_yes()
+try:cloudy or resources['admit']('Qwen4',runpy.run_path('llamacpp.py')['need'](chosen) if chosen.get('runtime')=='llama' else 25)
 except RuntimeError as e:
  print(json.dumps(dict(answer=str(e))),flush=True);sys.exit(0)
 plan=None
 with subprocess.Popen(['./q4run','worker4.py'],stdin=-1,stdout=-1,text=True) as p:
- p.stdin.write(request+'\n');p.stdin.close()
+ p.stdin.write(request+'\n'+(json.dumps(grant)+'\n' if grant else ''));p.stdin.close()
  for line in p.stdout:
   try:v=json.loads(line)
   except ValueError:continue
