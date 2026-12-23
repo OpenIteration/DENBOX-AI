@@ -306,6 +306,8 @@ class Agent:
         self.stopping.set()
         with self.answer:
             self.answer.notify_all()
+        if halt := getattr((self.run or {}).get('hand'), 'halt', None):
+            halt()   # what is under way in another app ends now, not when the step is over
         p = self.proc
         if p and p.poll() is None:
             try:

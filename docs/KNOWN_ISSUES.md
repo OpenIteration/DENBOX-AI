@@ -212,3 +212,6 @@ Limitations:
 - An answer cannot take on the look of the app's own questions (0.16.1 and this version), but it can still say in plain words that DENBOX asks for something.
 - After going back to 0.16.0, the problems corrected in 0.16.1 are there again.
 - "Remove data from this Mac" does not remove passwords of connections or your Hugging Face token from the Keychain. Remove the connections and the token in Preferences first, or delete them in the app Keychain Access ("DENBOX AI connection").
+
+## 2026-12-23 · Stop in other apps (card M45)
+- A click in the picture of a window that has already begun when you press the Stop button can still go out.
