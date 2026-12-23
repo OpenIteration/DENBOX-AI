@@ -186,7 +186,7 @@ with tempfile.TemporaryDirectory() as folder:
     P('denbox-runtime/bin').mkdir(parents=True); P('denbox-runtime/bin/python3').touch()   # the engine only has to be there: q4run above answers
     ask = lambda q, **env: run('coordinator.py', [1, q, []], HARBOR_KNOWLEDGE='1', **env)
     # With the macOS sentence model other passages are near every question; without it (a Mac that lacks it, such as GitHub's) only passages with its words are found.
-    P('knowledge.py').write_text(P('knowledge.py').read_text() + "\n\nif os.environ.get('WORDS_ONLY'): _model.append(None)   # a stand-in for a Mac without the sentence model\n")
+    P('knowledge.py').write_text(P('knowledge.py').read_text() + "\n\nif os.environ.get('WORDS_ONLY'): _model.append(None)   # a stand-in for a Mac without the sentence model\nif os.environ.get('NO_SENSE'): _model.append(object()); vector = lambda text: None   # and for one that has it, but makes nothing of this question\n")
     quayid = k.connect().execute("select id from docs where name='quay.docx'").fetchone()[0]; near = k._embedder() is not None
     print('macOS sentence model:', 'available' if near else 'NOT available, both rounds search by words only')
     def asked(q, **env):
@@ -199,6 +199,23 @@ with tempfile.TemporaryDirectory() as folder:
         check(how + ': the answer names the lost document, and the model never saw it', lambda: unseen(r := asked('Who painted the boat shed, and when does the Granite quay close?', **env)) and 'Ansel Virtanen' in r[1] or r)
         check(how + ': a question only the lost document has the words of ' + ('is answered from the others' if others else 'starts no model'), lambda: (unseen if others else nothing)(r := asked('When does the Granite quay close?', **env)) or r)
         check(how + ': with only a lost document there is no answer from it', lambda: nothing(r := asked('When does the Granite quay close?', HARBOR_KNOWLEDGE_DOCS='[%d]' % quayid, **env)) or r)
+
+    # ---- nothing is found: with and without documents, with and without the sentence model, in all of Knowledge and for an assistant
+    yardid = k.connect().execute("select id from docs where name='yard.pdf'").fetchone()[0]; odd = 'Zebra xylophone?'; mine = lambda *ids: dict(HARBOR_KNOWLEDGE_DOCS=json.dumps(ids))
+    none, gone = 'Knowledge has no documents yet, ', 'This assistant\'s documents are no longer in Knowledge, '
+    for how, env in (('with the sentence model', dict(NO_SENSE='1')), ('by words only', dict(WORDS_ONLY='1'))):
+        def says(start, helps, **more):
+            a, given = r = asked(odd, **env, **more)
+            return given is None and a.startswith(start) and helps in a and ('by words only' in a) == (start.startswith('Nothing was found') and 'WORDS_ONLY' in env) and sum(x in a for x in (none, gone, 'Nothing was found')) == 1 or r
+        check('nothing found, %s: documents are there, and it says so' % how, lambda: says('Nothing was found in your documents ', 'other words'))
+        check('nothing found, %s: the assistant has documents' % how, lambda: says('Nothing was found in this assistant\'s documents ', 'other words', **mine(yardid)))
+        check('nothing found, %s: one of the assistant\'s two documents is still there' % how, lambda: says('Nothing was found in this assistant\'s documents ', 'other words', **mine(999, yardid)))
+        check('nothing found, %s: the assistant\'s documents were removed, others are there' % how, lambda: says(gone, 'Choose its documents again', **mine(999)))
+        P('knowledge').rename('aside')
+        check('nothing found, %s: Knowledge is empty' % how, lambda: says(none, 'Add files'))
+        check('nothing found, %s: Knowledge is empty, and the assistant had documents' % how, lambda: says(gone, 'Choose its documents again', **mine(yardid)))
+        shutil.rmtree('knowledge'); P('aside').rename('knowledge')
+    if near: check('with the real sentence model the same question reaches the model', lambda: (r := asked(odd))[1] is not None or r)
 
     # ---- a file of a message that was replaced or removed afterwards
     card = A.stage(own / 'quay.docx', 'quay.docx'); path = A.DRAFTS / card['file']; item = dict(path=str(path), name='quay.docx', kind=card['kind'], sha256=card['sha256'])
