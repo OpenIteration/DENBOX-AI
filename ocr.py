@@ -10,6 +10,7 @@ import Vision as V, Foundation as F, Quartz
 LARGE = 2600       # pixels: smaller pictures are read completely as they are
 SMALL = .016        # letters lower than this part of the picture are small print
 GOOD = .05          # and strips are made so that they are about this part of a strip
+BLIND = 6           # strips for a large page of which the first reading gave nothing
 OVER = .02          # each strip reaches this far into its neighbours: a line cut by one edge is whole in the next strip
 
 
@@ -71,31 +72,57 @@ def _better(whole, strips):
     return strips if b > 1.03 * a or b >= a and len(whole) > 1.2 * len(strips) else whole
 
 
-def _read(handler, p, guess):
+def _whole(handler, guess):
     whole = _requests([None], guess)
-    if not handler.performRequests_error_(whole, None)[0]: return []
-    lines = _lines(whole[0])
-    if len(lines) < 12: return lines
-    dx, dy = _middle([l[5][0] for l in lines]), _middle([l[5][1] for l in lines]); side = abs(dx) > abs(dy)   # side: the page lies on its side
-    size = _middle([l[3] if side else l[4] for l in lines])
-    if size >= SMALL or max(_size(p)) < LARGE: return lines
-    n = min(8, max(2, round(GOOD / max(size, .001)))); regions = []
+    return _lines(whole[0]) if handler.performRequests_error_(whole, None)[0] else []
+
+
+def _strips(handler, guess, n, side, back):
+    """The page read in n overlapping strips, from its head to its foot. side: the lines run up or down; back: the head is at the other end."""
+    regions = []
     for k in range(n):
         lo, hi = max(0, k / n - OVER), min(1, (k + 1) / n + OVER); regions.append((lo, 0, hi - lo, 1) if side else (0, lo, 1, hi - lo))
     parts = _requests(regions, guess)
-    if not handler.performRequests_error_(parts, None)[0]: return lines
+    if not handler.performRequests_error_(parts, None)[0]: return []
     kept = []
     for k, (req, r) in enumerate(zip(parts, regions)):
         mid = lambda l: l[1] + l[3] / 2 if side else l[2] + l[4] / 2
         kept.append([l for l in _lines(req, r) if k / n <= mid(l) < (k + 1) / n or k == n - 1 and mid(l) >= 1])   # a line belongs to the strip its middle is in
-    if (dx if side else dy) < 0: kept.reverse()      # from the head of the page to its foot
-    return _better(lines, _columns([l for part in kept for l in part], side))
+    if back: kept.reverse()      # from the head of the page to its foot
+    return _columns([l for part in kept for l in part], side)
+
+
+def _lie(lines):
+    """(whether the page lies on its side, whether its head is at the other end)"""
+    dx, dy = _middle([l[5][0] for l in lines]), _middle([l[5][1] for l in lines]); side = abs(dx) > abs(dy)
+    return side, (dx if side else dy) < 0
+
+
+def _size_of(lines):
+    side = _lie(lines)[0]; return _middle([l[3] if side else l[4] for l in lines])
+
+
+def _fitting(handler, guess, lines):
+    """The page once more in strips that fit its letters, if that finds more."""
+    return _better(lines, _strips(handler, guess, min(8, max(2, round(GOOD / max(_size_of(lines), .001)))), *_lie(lines)))
+
+
+def _read(handler, p, guess):
+    lines = _whole(handler, guess); large = max(_size(p)) >= LARGE
+    if len(lines) < 12:
+        if not large or lines and _sure(lines): return lines
+        # Nothing, or nonsense: macOS 15 gives up on some large pages as a whole. How the page lies is not known either.
+        for side in (False, True):
+            found = _strips(handler, guess, BLIND, side, not side)
+            if len(found) >= 4 and _sure(found): return _fitting(handler, guess, found)   # now the size and the direction are known
+        return lines
+    return _fitting(handler, guess, lines) if large and _size_of(lines) < SMALL else lines
 
 
 def read(p):
     handler = V.VNImageRequestHandler.alloc().initWithURL_options_(F.NSURL.fileURLWithPath_(str(p.absolute())), F.NSDictionary.dictionary())
     lines = _read(handler, p, True)
-    if lines and not _sure(lines):
+    if not _sure(lines) or not lines and max(_size(p)) >= LARGE:
         plain = _read(handler, p, False)
         if _weight(plain) > _weight(lines): lines = plain
     return '\n'.join(l[0] for l in lines)
