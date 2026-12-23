@@ -268,7 +268,7 @@ find.oninput=()=>{
 function fill(v){q.value=v;q.oninput();q.focus()}
 function renderText(node,s){
  let clean=DOMPurify.sanitize(marked.parse(s),{ALLOWED_TAGS:'p div span em strong del code pre ul li ol blockquote h1 h2 h3 h4 h5 br hr a table thead tbody th tr td'.split(' '),ALLOWED_ATTR:['href','class']})
- node.innerHTML=clean
+ node.innerHTML=clean;for(let x of node.querySelectorAll('[class]')){let lang=x.tagName==='CODE'&&/(^| )(language-[\w+#.-]+)/.exec(x.className);if(lang)x.className=lang[2];else x.removeAttribute('class')}   // an answer must not look like a part of the app
  node.querySelectorAll('a').forEach(a=>{let href=a.getAttribute('href')||'';a.removeAttribute('href');if(/^https:\/\/(doi.org|en.wikipedia.org)\//.test(href)){a.href=href;a.onclick=e=>{e.preventDefault();post('link',{href})}}})
  node.querySelectorAll('pre code').forEach(c=>hljs.highlightElement(c));codeBlocks(node)
  node.querySelectorAll('th').forEach((th,i)=>{th.style.cursor='pointer';th.onclick=()=>{let b=th.closest('table').tBodies[0];if(b)Array.from(b.rows).sort((a,c)=>a.cells[i].innerText.localeCompare(c.cells[i].innerText,undefined,{numeric:true})).forEach(r=>b.append(r))}})

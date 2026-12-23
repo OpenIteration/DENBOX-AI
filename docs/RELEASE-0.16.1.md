@@ -24,8 +24,9 @@ Now DENBOX asks for what the chosen model needs. For a chat of normal length tha
 Qwen3-VL-4B or Qwen3-8B. If there is less, the message says how much is needed and how much is free. The need was measured on a Mac with 48 GB
 only. No smaller Mac was tried, and with 8 GB there may not be enough free memory even for the smallest model.
 
-Two smaller corrections: a task in a Mac app no longer ends now and then because DENBOX took the open app for closed, and voice chat no longer
-stays busy when it is stopped at the moment its speech helper ends. Nothing else changed in the app.
+Three smaller corrections: an answer of a model can no longer be made to look like a question or card of DENBOX itself; a task in a Mac app no
+longer ends now and then because DENBOX took the open app for closed; and voice chat no longer stays busy when it is stopped at the moment its
+speech helper ends. Nothing else changed in the app.
 
 ## Install
 

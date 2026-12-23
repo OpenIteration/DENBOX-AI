@@ -17,6 +17,8 @@ Limitations:
   yourself, notes you saved from a private answer, words from voice chat that you changed in the message box or sent after a restart, and the
   instructions of a chat from a legal case if all its earlier messages were deleted before a cloud model was asked.
 - What 0.16.0 already sent to a cloud model cannot be called back.
+- An answer can no longer take on the look of the app's own questions (0.16.1), but it can
+  still say in plain words that DENBOX asks for something.
 - After going back to 0.16.0, the problems corrected in 0.16.1 are there again.
 - "Remove data from this Mac" does not remove passwords of connections or your Hugging Face token from the Keychain. Remove the connections and the
   token in Preferences first, or delete them in the app Keychain Access ("DENBOX AI connection").

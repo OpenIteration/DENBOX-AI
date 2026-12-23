@@ -7,6 +7,7 @@ Corrections only, nothing new. Data of 0.16.0 is used as it is.
 - **Every answer asked for 25 GB of free memory, whatever the model**, so a Mac with 8, 16 or 24 GB could not get an answer from a model on it. Now it asks for what the chosen model needs, by the same estimate as in Preferences, Models, and always leaves a part to macOS. If it is not enough, the message says how much is needed, how much is free and what helps. The estimate itself was too low and is higher now. Not tried on a Mac with less than 48 GB.
 - **"Remove data from this Mac" left things behind.** The agent's undo copies of your files, your skills, plugins and the private folders of connections stayed in the data folder. They now go to the Trash with your chats.
 - Your saved notes still go along to a cloud model. The place where you choose one now says so.
+- **An answer could imitate a question of the app**, because text of a model could take on the look of DENBOX's own cards; now it always looks like text, and code keeps its colours.
 - Now and then a task in a Mac app ended with "That app is no longer running" although the app was open. DENBOX now asks again before it says so.
 - **Fixed:** stopping voice chat at the moment the speech helper ended could leave voice chat busy until restart (macOS answered "operation not permitted" to the stop signal, which was not handled). Found by CI on the v0.16.0 tag.
 - Releases are published by `.github/workflows/release.yml` from a version tag: build, secret and privacy scan,

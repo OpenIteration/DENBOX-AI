@@ -42,5 +42,6 @@ PY
 "$P" -I tests/test_browse.py
 "$P" -I tests/test_control.py
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc terminal.js tests/test_terminal.js
+/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc tests/test_answer_style.js
 "$P" -I bundle.py
 echo 'Built the development copy only.'
