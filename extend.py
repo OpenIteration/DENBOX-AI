@@ -95,7 +95,8 @@ def fence(home, data, reads=(), writes=(), net=False):
         f'(allow file-read* (subpath {q(pathlib.Path(sys.base_prefix).resolve())}))',  # DENBOX's own Python runtime, read-only
         *(f'(allow file-read* (subpath {q(r)}))' for r in (*reads, *writes, data, home)),
         *(f'(allow file-write* (subpath {q(w)}))' for w in (*writes, data, home)),
-        '(deny file-write* (regex #"/\\.git/(hooks|config)"))',
+        '(deny file-write* (regex #"/\\.[gG][iI][tT]($|/(hooks|config|commondir|modules|worktrees))"))',   # also not by renaming the folder: DENBOX runs Git outside this sandbox
+        '(deny file-write-unlink file-link (regex #"/(\\.env(\\.(local|production|development|staging|test))*|\\.netrc|\\.npmrc|\\.pypirc|id_rsa|id_ed25519|id_ecdsa)$") (regex #"\\.(pem|p12|pfx)$"))',   # nor read under another name
         '(deny file-read-data (regex #"/(\\.env(\\.(local|production|development|staging|test))*|\\.netrc|\\.npmrc|\\.pypirc|id_rsa|id_ed25519|id_ecdsa)$") (regex #"\\.(pem|p12|pfx)$"))'] )
 
 
