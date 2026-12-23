@@ -68,6 +68,12 @@ with tempfile.TemporaryDirectory() as t:
         until(lambda: (d / 'pid').exists() and (d / 'pid').read_text().strip()); pid = int((d / 'pid').read_text()); link.switch(False); check('Disconnect ends an open question', until(lambda: not alive(pid), 2), pid); th.join(8)
         read.__defaults__ = ((), *read.__defaults__[1:])
 
+        # ---- Later: a plctl that answers and stays is ended after the wait, and one that ends does not leave a program of its own behind
+        for name, body, state in (('stays', 'echo 38338; exec >&-; echo $$ > "${0%/*}/pid"; exec sleep 20', 'hung'), ('child', '(exec >&- 2>&-; exec sleep 20) & echo $! > "${0%/*}/pid"; echo 38338', 'ready')):
+            (t / name).mkdir(mode=0o755); f = plctl(t / name, body); r = read([f], str(t), 1, GB48); n = int((t / name / "pid").read_text()); time.sleep(.1)
+            try: os.kill(n, 0); left = True; os.kill(n, signal.SIGKILL)
+            except ProcessLookupError: left = False
+            check('plctl %s: %s, and nothing is left running' % (name, state), r['state'] == state and not left, (r['state'], left))
         # ---- Finding 3: the number of a question that has ended can belong to somebody else by the time DENBOX quits
         class Ended:                                                # ended and collected, but still in the list for a moment; macOS gave its number away
             pid, returncode = other.pid, 0

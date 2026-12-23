@@ -51,8 +51,11 @@ FILES = {'config.json': json.dumps(dict(model_type='made_up', num_hidden_layers=
 CHECK = '''import json, pathlib, sys
 if sys.argv[1] == 'supported': print(json.dumps(dict(lm=['made_up'], vlm=[]))); sys.exit()
 bad = pathlib.Path('load-fails').exists()
-with open('tests-run', 'a') as f: f.write(sys.argv[2] + '\\n')
-print(json.dumps(dict(ok=False, error='MemoryError: made up') if bad else dict(ok=True, load_s=1, tokens_per_s=9.0, peak_gb=1.0, kind='text')))'''
+if bad: print(json.dumps(dict(ok=False, error='MemoryError: made up'))); sys.exit()   # it cannot be loaded: no test has a result of its own
+for what in sys.argv[2].split(','):
+    if what == 'picture': continue   # a model for text only
+    with open('tests-run', 'a') as f: f.write(what + '\\n')
+    print(json.dumps(dict(what=what, ok=True, load_s=1, tokens_per_s=9.0, peak_gb=1.0, kind='text')), flush=True)'''
 src = (here / 'studio.py').read_text(); tree = ast.parse(src)
 code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('supported', 'probe', 'smoke', 'abilities', 'modelhub', 'begun')], []), 'studio.py', 'exec')
 
@@ -65,7 +68,7 @@ class App:
         class Thread:
             def __init__(s, target=None, args=(), daemon=None): s.start = lambda: target(*args)
         ns = types.SimpleNamespace; self.prefs = {}
-        self.g = dict(hub=hub, firstrun=ns(**F), RUNTIME=sys.executable, json=json, subprocess=subprocess, fcntl=__import__('fcntl'), shutil=shutil, pathlib=pathlib, os=os, re=re, time=__import__('time'), threading=ns(Thread=Thread), machine_info={}, downloads={}, download_gate=threading.Lock(), suggested=[], _supported={}, doctorlast=[None],
+        self.g = dict(hub=hub, firstrun=ns(**F), RUNTIME=sys.executable, json=json, subprocess=subprocess, fcntl=__import__('fcntl'), shutil=shutil, pathlib=pathlib, os=os, re=re, time=__import__('time'), threading=ns(Thread=Thread, Timer=threading.Timer), shownroute=lambda: None, machine_info={}, downloads={}, download_gate=threading.Lock(), suggested=[], _supported={}, doctorlast=[None],
                       TEST_FOLDERS=True, testpick=lambda: self.pick, job=None, quitting=threading.Event(), hubvault=ns(get=lambda n: None), servertoken=lambda k: '', send=self.sent.append, AppHelper=ns(callAfter=lambda f, *a: f(*a)), onmain=lambda f: f(), cool=lambda: None, warmup=0,
                       health=ns(record=lambda *a: None, sysctl=lambda n: 'made-up chip'), link=ns(mb=lambda: None), store=ns(prefs=self.prefs, diskfull=M_store['diskfull'], FULL=M_store['Store'].FULL)); self.pick = None; exec(code, self.g)
     def get(self, url, token=None, timeout=20, headers=None):
@@ -117,6 +120,10 @@ with folder() as t:   # stopped half way, quit, opened again
 with folder() as t:   # the choice of a person is never replaced
     a = App(t); a.hub.update('import:' + 'e' * 12, path=str(t), runtime='bundled', kind='text', state='READY', repo='local/Mine', size=1, imported=True); a.hub.set_active('import:' + 'e' * 12)
     a.do('download', repo=REPO, about=1e9, first=True); assert a.hub.registry()[KEY]['state'] == 'READY' and a.hub.active()['repo'] == 'local/Mine'
+    # A model chosen for a project or a kind of task still answers there, also when the first model becomes the usual one by itself.
+    db = sqlite3.connect(':memory:'); db.executescript("create table rooms(id integer,project text,assistant text,trashed integer);create table turns(id integer,room integer,active integer,attached text,pick text);create table assistants(id integer,docs text);insert into rooms values(1,'Boat',null,0),(2,'',null,0)")
+    r = runpy.run_path(str(here / 'routing.py'))['Routes'](db, a.hub); r.set('Boat', 'chat', 'import:' + 'e' * 12); P('active-model.json').unlink(); a.hub.update(KEY, first=True); a.do('check', key=KEY); assert a.hub.active()['key'] == KEY
+    assert [r.decide(i, 'chat', a.hub.active(), anyway=True)['model']['repo'] for i in (1, 2)] == ['local/Mine', REPO]
     P('active-model.json').write_text('{damaged'); a.hub.update(KEY, first=True); a.do('check', key=KEY); assert a.hub.active() is None and a.hub.trouble()   # there was a choice: it is not known which
     P('active-model.json').write_text('{"runtime": "none", "key": null}'); a.do('check', key=KEY); assert a.hub.active() is None   # an ordinary test chooses nothing
 with folder() as t:   # and an ordinary download from Preferences, Models chooses nothing either
@@ -132,12 +139,12 @@ with folder() as t:   # without internet: a folder on this Mac
     print('ok   a model folder on this Mac is checked, tested and used without a single request')
 
 with folder() as t:   # a disk that is nearly full
-    a = App(t); real = a.hub.shutil.disk_usage; low = [False]; usage = types.SimpleNamespace(**{k: getattr(shutil, k) for k in dir(shutil) if not k.startswith('__')}); usage.disk_usage = lambda p: types.SimpleNamespace(free=2 ** 28 if low[0] else 9 * GB); a.hub.shutil = usage; a.g['shutil'] = usage
+    a = App(t); real = a.hub.shutil.disk_usage; low = [False]; usage = types.SimpleNamespace(**{k: getattr(shutil, k) for k in dir(shutil) if not k.startswith('__')}); usage.disk_usage = lambda p: types.SimpleNamespace(free=2 ** 30 - 1 if low[0] else 9 * GB); a.hub.shutil = usage; a.g['shutil'] = usage
     get = a.hub._get
     def filling(url, *x, **k):
         if url.endswith('model.safetensors'): low[0] = True; __import__('time').sleep(.5)   # something else fills the disk while the model arrives
         return get(url, *x, **k)
-    a.hub._get = filling; a.do('download', repo=REPO, about=1e9, first=True); f = a.do('list')['first']; assert f['state'] == 'FAILED' and 'almost full' in f['error'] and 'chats' in f['error'], f
+    a.hub._get = filling; a.do('download', repo=REPO, about=1e9, first=True); f = a.do('list')['first']; assert f['state'] == 'FAILED' and 'almost full' in f['error'] and 'progress is kept' in f['error'], f
     low[0] = False; a.hub._get = get; a.do('resume', key=KEY); assert a.hub.active()['key'] == KEY
     a.hub.shutil = shutil
     a = App(t); a.hub.shutil = usage; low[0] = True; a.hub.discard; shutil.rmtree('models'); P('active-model.json').unlink(); a.do('download', repo=REPO, about=1e9, first=True); f = a.do('list')['first']; assert f['state'] == 'FAILED' and 'Not enough free disk space' in f['error'] and f['repo'] and f['commit'], f   # so that Try again works

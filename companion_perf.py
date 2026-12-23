@@ -7,7 +7,7 @@ runs any other plctl command. Without PerfLimiter everything in DENBOX works as 
 The unit is MiB (1,048,576 bytes), although PerfLimiter writes "MB": GPUMemory.swift divides Metal's recommendedMaxWorkingSetSize by
 1_048_576. 38338 is therefore 37.4 GB in the sense of "a Mac with 48 GB".
 """
-import json, os, pathlib, re, select, signal, stat, subprocess, threading, time
+import contextlib, json, os, pathlib, re, select, signal, stat, subprocess, threading, time
 
 PLACES = ('/usr/local/bin/plctl', '/Applications/PerfLimiter.app/Contents/MacOS/plctl')   # where its installer and the app itself put it
 ASK = ('gpu-memory', 'now')                                        # fixed: the only question ever asked
@@ -77,6 +77,19 @@ def number(raw, total):
     return mb if 1024 <= mb <= total else None
 
 
+def _group(p):
+    try: os.killpg(p.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError): pass
+
+
+def _ended(p, wait):
+    """Waits for the end of a program without collecting it, so that macOS cannot give its number to another one yet."""
+    with contextlib.closing(select.kqueue()) as q:
+        try: got = q.control([select.kevent(p.pid, select.KQ_FILTER_PROC, select.KQ_EV_ADD, select.KQ_NOTE_EXIT)], 1, wait)
+        except ProcessLookupError: return                          # it had ended before the question
+    if not got: raise TimeoutError
+
+
 def _run(path, wait):
     """(exit code, answer). Raises TimeoutError when it takes too long; nothing it started is left behind then."""
     if _over.is_set(): raise OSError
@@ -87,15 +100,16 @@ def _run(path, wait):
         while len(raw) <= MOST:
             if not select.select([p.stdout], [], [], max(0, end - clock()))[0]: raise TimeoutError
             part = os.read(p.stdout.fileno(), 4096)
-            if not part: code = p.wait(max(.1, end - clock())); done = True; return code, raw
+            if not part:
+                _ended(p, max(.1, end - clock())); _group(p)       # it has ended, but its number is still taken: whatever it left behind goes too
+                code = p.wait(1); done = True; return code, raw
             raw += part
         return None, raw
     except subprocess.TimeoutExpired:
         raise TimeoutError
     finally:
         if not done:                                               # everything it started, also when it has ended itself
-            try: os.killpg(p.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError): pass
+            _group(p)
             try: p.wait(1)
             except subprocess.TimeoutExpired: pass
         p.stdout.close(); _open.discard(p)

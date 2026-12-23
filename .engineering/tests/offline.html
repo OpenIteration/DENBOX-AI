@@ -14,7 +14,7 @@
   click('Check the disk again')
   await see('Download and set up')
   focused('Download and set up')
-  for(const [nav,label] of [['back','I have a model already'],['back','Coding'],['back','My documents'],['back','Everyday questions'],['back','Skip for now'],['back','Use a cloud model, no download'],['tab','Skip for now'],['tab','Everyday questions'],['tab','My documents']]){
+  for(const [nav,label] of [['back','I have a model already'],['back','Coding'],['back','My documents'],['back','Everyday questions'],['back','Skip for now'],['back','Help me choose'],['back','Use a cloud model, no download'],['tab','Help me choose'],['tab','Skip for now'],['tab','Everyday questions'],['tab','My documents']]){
    post('harness',{nav});await wait(170);focused(label)
   }
   post('harness',{nav:'escape'})

@@ -59,10 +59,10 @@ def main():
   if chat:stats.update(tokens=n,speed=round(r.generation_tps,1),read=r.prompt_tokens,load=loaded,cut=ended['cut'])
   if think and '</think>' not in out:return 'The reasoning budget was reached. Try a narrower question or Quick mode.'
   return out.split('</think>')[-1].strip()
- from resolve import explicit
+ from resolve import explicit,revises
  import re
  prior=next(((n,b) for _,b,fs in reversed(past) for n in json.loads(fs) if re.fullmatch(r'Harbor-\d+\.mp4',n)),None)
- if re.search(r'\b(extend|longer|slow down|mute|remove the audio from)\b',q,re.I) and re.search(r'\b(video|clip|mp4|footage)\b',q,re.I) and not re.search(r"\b(how|not|don.t|explain|why)\b",q,re.I):
+ if revises(q):
   if not prior:emit(answer='No recent video was found in this conversation.');return
   n,b=prior
   operation='mute' if re.search(r'mute|remove the audio',q,re.I) else 'slow' if 'slow down' in q.lower() else 'extend'
@@ -93,10 +93,10 @@ def main():
  # is made on the model's guess only when the request points at a file, or an earlier answer here made one to revise.
  from resolve import names_a_file
  if guessed and tools and set(tools)<={'txt','md'} and not names_a_file(q) and not any(json.loads(fs or '[]') for _,_,fs in past):tools=[]
- from registry import missing
+ from registry import missing,without
  absent=[t for t in tools if t in missing];tools=[t for t in tools if t not in missing]
  if absent and not tools:
-  emit(answer={'png':'Making pictures','mp4':'Making videos'}[absent[0]]+' needs an optional engine that is not installed in this copy of DENBOX AI, so nothing was made. Documents, spreadsheets, slides, speech and web pages work.');return
+  emit(answer=without(absent[0]));return
  if re.search(r'\b(audio only|no visuals?|no video)\b',q,re.I):
   tools=[x for x in tools if x not in ('mp4','png')]
  if not tools:

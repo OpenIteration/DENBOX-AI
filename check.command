@@ -18,6 +18,7 @@ PY
 "$P" -I tests/test_ocr.py
 "$P" -I tests/test_documents.py
 "$P" -I tests/test_health.py
+"$P" -I tests/test_help.py
 "$P" -I tests/test_models.py
 "$P" -I tests/test_runtimes.py
 "$P" -I tests/test_gguf.py
@@ -26,6 +27,8 @@ PY
 "$P" -I tests/test_adapters.py
 "$P" -I tests/test_probes.py
 "$P" -I tests/test_catalog.py
+"$P" -I tests/test_variants.py
+"$P" -I tests/test_downloads.py
 "$P" -I tests/test_chats.py
 "$P" -I tests/test_donate.py
 "$P" -I tests/test_backup.py
@@ -53,8 +56,10 @@ PY
 "$P" -I tests/test_firstrun.py
 "$P" -I tests/test_pages.py
 "$P" -I tests/test_voice.py
+"$P" -I tests/test_interrupted.py
 "$P" -I tests/test_extend.py
 "$P" -I tests/test_cloud.py
+"$P" -I tests/test_routing.py
 "$P" -I tests/test_datapaths.py
 "$P" -I tests/test_compat.py
 "$P" -I tests/test_connect.py
@@ -70,6 +75,14 @@ PY
 "$P" -I shared/perf/test.py
 "$P" -I shared/visual/test.py
 "$P" -I tests/test_shared.py
+"$P" -I .engineering/tests/composer/test_composer.py
+"$P" -I .engineering/tests/composer/test_quit.py
+"$P" -I .engineering/tests/stream/test_branch.py
+"$P" -I .engineering/tests/stream/test_feedback.py
+"$P" -I .engineering/tests/stream/test_prompts.py
+"$P" -I .engineering/tests/stream/test_roundtrip.py
+"$P" -I .engineering/tests/stream/test_search.py
+"$P" -I .engineering/tests/stream/test_stop_retry.py
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc terminal.js tests/test_terminal.js
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc outgoing.js tests/test_outgoing.js
 "$P" -I bundle.py

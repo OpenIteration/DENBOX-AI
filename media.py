@@ -1,11 +1,13 @@
 from pathlib import Path
 import os,subprocess,math,wave,struct,random
 def make(f,ext,d):
- def ffmpeg():
+ if ext=='mp4':
   import imageio_ffmpeg as ff  # only in the full video toolkit; not needed for speech
-  return ff.get_ffmpeg_exe()
- exe=ffmpeg() if ext=='mp4' else None
- def call(args,**kw):subprocess.run(args,check=True,timeout=300,stdout=subprocess.DEVNULL,**kw)
+  exe=ff.get_ffmpeg_exe()
+ def engine(f,*a,what='video',**kw):
+  try:f(*a,**kw)
+  except (OSError,subprocess.SubprocessError) as e:raise RuntimeError('The %s engine %s, so nothing was made. Try again.'%(what,'took too long' if isinstance(e,subprocess.TimeoutExpired) else 'stopped or is damaged'))
+ def call(args,**kw):engine(subprocess.run,args,check=True,timeout=300,stdout=subprocess.DEVNULL,what='picture' if args[0].startswith('image/') else 'speech' if args[0].startswith('/usr/bin/') else 'video',**kw)
  if ext=='mp4' and d.get('_video'):
   import runpy,re
   if not re.fullmatch(r'Harbor-\d+\.mp4',d['_video']):raise ValueError()
@@ -21,7 +23,7 @@ def make(f,ext,d):
    call(args+['-update','1','-y',str(last)])
    runpy.run_path('resources.py')['admit']('LTX',24)
    print('{"status":"Continuing from final frame · LTX 2.3"}',flush=True)
-   runpy.run_path('motion.py')['motion'](extra,d['motion'],last)
+   engine(runpy.run_path('motion.py')['motion'],extra,d['motion'],last)
    filtergraph='[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1' if b'Audio:' in subprocess.run([exe,'-i',str(old)],stderr=subprocess.PIPE).stderr else '[0:v][1:v]concat=n=2:v=1:a=0'
    call(args+['-i',str(extra),'-filter_complex',filtergraph,'-pix_fmt','yuv420p',str(f)])
   call([exe,'-v','error','-xerror','-i',str(f),'-f','null','-'])
@@ -40,7 +42,7 @@ def make(f,ext,d):
    import runpy
    runpy.run_path('resources.py')['admit']('LTX',24)
    print('{"status":"Generating motion · LTX 2.3"}',flush=True)
-   runpy.run_path('motion.py')['motion'](f,str(d.get('motion') or d['_request'])[:1500],pic)
+   engine(runpy.run_path('motion.py')['motion'],f,str(d.get('motion') or d['_request'])[:1500],pic)
    call([exe,'-v','error','-xerror','-i',str(f),'-f','null','-'])
  elif ext=='wav':
   voice=f.with_suffix('.aiff')

@@ -90,6 +90,15 @@ Health tests updated (no runtime → FAIL; no model → WARN; damaged record →
 
 The check that is missing is for a dialog that comes up between the question about a key and the key itself: the comparison is built in, but no test opens such a dialog.
 
+## 2026-12-23 · Help (M37)
+
+| Check | Result | Conditions |
+|---|---|---|
+| `tests/test_help.py` | passed | labels and claims compared with the source and the documents, search in JavaScriptCore, states made up |
+| `.engineering/tests/helpwin.zsh` | passed | real window, no model, network connections refused, faults made up; PerfLimiter, Ollama, the disk and the microphone themselves were not touched |
+
+Not checked: a packaged app, VoiceOver, and the real programs behind the made-up faults.
+
 ## The first start (2026-12-23, M4 Max with 48 GB, macOS 27.3)
 
 | Run | Result | Real or simulated |

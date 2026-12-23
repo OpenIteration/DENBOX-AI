@@ -10,18 +10,18 @@ recommended models with rounded sizes (`firstrun.py`) and the results in `tested
 2. **Download and set up** asks huggingface.co for this model, checks that it can run here, downloads it and tries a test answer. If the download is more
    than a fifth larger than the figure shown, the app asks again first.
 3. **No internet:** a model folder or GGUF file on this Mac or on a disk. It is checked, tested and used without any connection.
-4. **Browse AI models**, **Set up cloud** and **Skip for now**. The first asks huggingface.co. The second needs an own token and asks before each message.
+4. **Browse AI models**, **Set up cloud**, **Help me choose** and **Skip for now**. The first asks huggingface.co. Help needs no connection. The cloud needs an own token and asks before each message.
 
 ## From the press to the first answer
 
 The screen closes and a line above the message box shows the three steps: download, check of the files, test answer. The question can be typed meanwhile.
-When the test answer has passed and no model was chosen, this model answers from then on; a choice made by hand is never replaced. So it takes
+When the test answer has passed and no model was chosen, this model answers from then on; a choice made by hand is never replaced, and a model chosen for a project or a kind of task still answers there. So it takes
 two presses: Download and set up, then Send. The tests of answers as data and of tools wait until the first question is answered, or two minutes.
 
 | What happens | What the line says and offers |
 |---|---|
 | Paused, or DENBOX was closed | Go on (from the bytes received), Choose another |
-| The connection drops, a file is damaged, the disk is almost full | The reason, Try again, Choose another. A download stops while 0.5 GB are left, so that chats and typed text can still be saved |
+| The connection drops, a file is damaged, the disk is almost full | The reason, Try again, Choose another. A download stops while 1 GB is left, so that chats and typed text can still be saved |
 | The model cannot be loaded or gives no usable test answer | The reason, Try again (without a new download), Choose another |
 | Closed during the test answer | Test now. It does not start by itself, in case the load was what ended the app |
 

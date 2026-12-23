@@ -524,7 +524,7 @@ def render(turn_id, kind, case_name):
     finally:
         db.close()
     Path('artifacts').mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir='artifacts') as folder:
+    with tempfile.TemporaryDirectory(dir='artifacts', prefix='making-') as folder:
         made = []
         if kind == 'matrix':
             target = Path(folder) / f'Harbor-{turn_id}.xlsx'

@@ -15,10 +15,10 @@ function setupLook(v){
  return null
 }
 function setupBar(){
- let b=$('setupBar'),v=firstNow();if(!b)return
+ let b=$('setupBar'),v=firstNow(),here=routeNow();if(!b)return
  if(v)firstKey=v.key
  else if(firstKey){if(hubState?.active?.key===firstKey)firstReady=modelName(hubState.active);firstKey=null}
- let s=v?setupLook(v):firstReady?{id:'ready',icon:'circle-check',text:firstReady+' is ready. It passed its test answer on this Mac and works without internet. '+(q.value.trim()?'Your question is in the message box: press Send.':'Write your first question.')}:null
+ let s=v?setupLook(v):firstReady?{id:'ready',icon:'circle-check',text:firstReady+' is ready. It passed its test answer on this Mac and works without internet. '+(here&&here.source!=='app'?'In this chat '+here.name+' answers, '+here.about+'.':q.value.trim()?'Your question is in the message box: press Send.':'Write your first question.')}:null
  b.hidden=!s;if(!s){b.replaceChildren();firstLook='';return}
  let look=s.id+(v?.key||'');if(look!==firstLook){   // drawn anew only when something else is shown, so that a focused button stays
   let had=b.contains(document.activeElement);firstLook=look;b.replaceChildren();b.dataset.step=s.id;icon(b,s.icon);let t=el(b,'div');el(t,'span');if(s.bar)el(t,'progress').setAttribute('aria-label','Download progress')
@@ -84,6 +84,7 @@ function getStarted(){
  let end=el(mine,'div','','row firstend')
  btn(end,'search','Browse AI models',()=>{hubOpen=true;setPref('setup.done','1');settings('Model')},'Browse AI models on huggingface.co')
  btn(end,'cloud','Set up cloud',()=>{setPref('setup.done','1');settings('Model')},'Use a cloud model, no download')
+ btn(end,'circle-help','Help me choose',()=>helpOpen('no-model'))
  el(mine,'small','Browse asks huggingface.co. A cloud model gets your messages, each time only after your yes, and can cost money.','muted')
  command('x','Skip for now',()=>setPref('setup.done','1')).dataset.first=1;icons();modal.querySelector('[data-first]').focus();load()
 }

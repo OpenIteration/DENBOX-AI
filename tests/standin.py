@@ -26,6 +26,6 @@ def put():
     P('agentworker.py').write_text(AGENT); P('coordinator.py').unlink(missing_ok=True); P('coordinator.py').write_text(CHAT)
     P('q4run').write_text('#!/bin/zsh\nexec ./denbox-runtime/bin/python3 -IB "$@"\n'); os.chmod('q4run', 0o755); P('gpu.lock').touch()
     s = P('stageapp.py').read_text()
-    for a, b in (("  m=hub.active() or {}\n", "  m=dict(runtime='omlx')\n"), ('   model=hub.active()\n', "   model=dict(runtime='omlx')\n")):
+    for a, b in (("  m=hub.active() or {}\n", "  m=dict(runtime='omlx',key='fixture')\n"), ('   model=hub.active()\n', "   model=dict(runtime='omlx',key='fixture')\n")):
         assert s.count(a) == 1, a; s = s.replace(a, b)
     P('stageapp.py').write_text(s)

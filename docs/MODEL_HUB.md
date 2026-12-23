@@ -8,7 +8,7 @@ How DENBOX AI finds, downloads, checks and runs AI models. Code: `models.py` (ca
 
 | Path | What |
 |---|---|
-| `models/<owner>__<name>@<commit12>/` | One installed model, pinned to a commit |
+| `models/<owner>__<name>@<commit12>/` | One installed model, pinned to a commit; a GGUF variant is `<owner>__<name>--<variant>@<commit12>/` |
 | `models/.partial/<same>/` | A download in progress or paused; promoted with one atomic rename when verified |
 | `models/registry.json` | State of every model (written atomically under a lock) |
 | `models/catalog.json` | The last pages of the catalogue, for use without a connection |
@@ -32,7 +32,16 @@ checked and the first page is loaded. The first screen, “Get started”, asks 
   always the size, because one repository holds many.
 - **Saved copy.** The last 40 pages are in `models/catalog.json` on this Mac, each with its date. Without a connection the page searched before is
   shown again with that date; new words are looked up in all saved pages. What is known about a model is worked out anew each time.
-- **GGUF** files are not downloaded by the app yet: get one from its page and add it with "Use a model folder already on this Mac".
+- **Details of a model.** Before any download: repository, publisher and origin (as the repository says; nobody checked them), exact revision,
+  licence ("not stated by the publisher" if there is none), context, access, and the free disk space needed.
+- **Variants.** A GGUF repository holds the same model in several strengths of compression (`models.variants()`). Each is one entry with its own
+  download size, disk space and memory estimate; a split model is one entry. *Can run here* needs a public repository, all parts, a size and a
+  SHA-256 for every file, an architecture the engine has, and enough memory. Otherwise the reason stands beside that variant: access approval,
+  missing parts, unsupported kind, too large; or *unverified* if size, checksum or kind is not published.
+- **Picture part.** It is offered with a variant only where the repository holds one model and one picture part, of a kind the app can pair. In every
+  other case the variant is text only and says why. The doctor still checks the two files against each other once they are here.
+- **Download.** Each variant that can run here has its own button. Only its files are fetched, for exactly the revision shown
+  (docs/DOWNLOAD_INTEGRITY.md). It is then tested like any other model.
 
 ## Model states
 
@@ -53,6 +62,31 @@ test of pictures, data or tools takes away that ability only (docs/MODEL_COMPATI
 
 `q4run` picks the interpreter from `active-model.json`. With no choice made, an existing installation keeps using
 the owner's checkpoint (`local:` entry), so the owner's setup is unchanged.
+
+## Which model answers
+
+`routing.py` decides, once for every way to ask. The first of these that is set counts:
+
+1. the model for one message ("Only this message", "Answer again with"), kept with that message: Regenerate, Edit, Try again, Continue
+   and a branch that copies it ask the same model; the next message does not
+2. the choice for the project (or legal case; for coding in the Code workspace, the open folder) and the kind of task
+3. the choice for everywhere and the kind of task
+4. the model chosen for everything (`active-model.json`)
+
+| Kind of task | What counts |
+|---|---|
+| Chats | everything else, also scheduled tasks and voice chat |
+| Messages with documents | files with the message (or with the one that is retried), an assistant with documents, Knowledge switched on, a legal case |
+| Coding and agent tasks | the Code workspace, tasks in Mac apps and on the web; only models that read pictures and did not fail the tool test |
+
+- **Only models that DENBOX AI runs itself can be chosen in 1 to 3.** A cloud model, Ollama or LM Studio can only be the model for everything,
+  and the rules of `outgoing.py` then hold for every way to ask: a question before each answer, and never for a chat that stays on this Mac.
+- **No replacement.** A chosen model that is gone, not ready or too large for the memory it may use now is not swapped for another one.
+  The message goes back into the message box and the page offers the other models, trying it anyway (if it is only the size) and
+  the page with the choices. Nobody can be asked in a scheduled task: its chat then says that it was not done, and why. There the size is not a reason to stop.
+- **What is shown is what answers.** The page sends along the model that was on screen. If the decision is another one by then, nothing is asked.
+- The choices are in `history.db` (table `routes`, and `turns.pick` for one message), so they are part of a backup. On another Mac without
+  the model they are shown as not able to answer. A choice for a folder holds the path of that folder.
 
 ## Does a model fit?
 

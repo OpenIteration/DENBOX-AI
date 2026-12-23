@@ -29,12 +29,14 @@ def _get(url, token=None, timeout=20, headers=None):
     start = int((headers or {}).get('Range', 'bytes=0-')[6:-1])
     if '/api/models/' in url: body = json.dumps(dict(id=url.split('/api/models/')[1].split('/revision')[0], sha=_SHA, siblings=[dict(rfilename=n, size=len(b), lfs=dict(sha256=hashlib.sha256(b).hexdigest())) for n, b in _FILES.items()], cardData=dict(license='apache-2.0'), config=dict(model_type='qwen3'))).encode()
     else: body = _FILES[url.split('/resolve/%s/' % _SHA)[1]][start:]
-    r = _Slow(body); r.status = 206 if start else 200; r.headers = {}; return r
+    r = _Slow(body); r.status = 206 if start else 200; r.headers = {'Content-Range': 'bytes %d-%d/%d' % (start, start + len(body) - 1, start + len(body))} if start else {}; return r
 ''')
 P('modelcheck.py').write_text('''import json, pathlib, sys, time
 if sys.argv[1] == 'supported': print(json.dumps(dict(lm=['qwen3'], vlm=[]))); sys.exit()
 time.sleep(1.5); f = pathlib.Path('project/load-fails'); bad = f.exists() and f.read_text()
-print(json.dumps(dict(ok=False, error='MemoryError: a made-up failure of the load') if bad else dict(ok=True, load_s=1, tokens_per_s=9.0, peak_gb=1.0, kind='text')))
+if bad: print(json.dumps(dict(ok=False, error='MemoryError: a made-up failure of the load'))); sys.exit(1)
+for what in sys.argv[2].split(','):
+    if what != 'picture': print(json.dumps(dict(what=what, ok=True, load_s=1, tokens_per_s=9.0, peak_gb=1.0, kind='text')), flush=True)
 ''')
 # The answer goes the real way (coordinator.py, q4run, worker4.py, qwen.py) up to the engine.
 P('mlxengine.py').write_text('''import pathlib, time, types
@@ -49,6 +51,7 @@ def load(*a, **k):
     if f.exists() and f.read_text(): raise MemoryError('a made-up failure of the load')
     return Model()
 ''')
+P('resources.py').write_text(P('resources.py').read_text() + '\ndef admit(*a): pass\n')   # the engine is made up, so the memory that is free on this Mac does not matter
 made = P('project/My model'); made.mkdir(); (made / 'config.json').write_text('{"model_type": "qwen3"}'); (made / 'tokenizer.json').write_text('{"version": "1.0", "model": {"vocab": {"a": 0}}}')
 h = json.dumps({'t': {'dtype': 'U8', 'shape': [4096], 'data_offsets': [0, 4096]}}).encode(); (made / 'model.safetensors').write_bytes(len(h).to_bytes(8, 'little') + h + bytes(4096))
 broken = P('project/Broken model'); broken.mkdir(); (broken / 'config.json').write_text('{"model_type": "qwen3"}')
