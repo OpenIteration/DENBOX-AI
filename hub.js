@@ -42,11 +42,12 @@ PAGES['Model']=async()=>{
  let v;try{v=await hubRefresh()}catch(e){return hubError(pane,e)}
  if(pane.dataset.page!=='Model')return
  let cur=el(pane,'section','','linkcard');el(cur,'label','Answering now');el(cur,'b',modelName(v.active));el(cur,'small',v.active?(v.active.runtime==='cloud'?'Cloud · Hugging Face Inference Providers · your messages leave this Mac':'On this Mac'+(v.active.commit?' · revision '+v.active.commit.slice(0,12):'')):'Choose or download a model below.')
+ if(v.trouble)hubError(cur,{message:v.trouble})
  el(pane,'h3','On this Mac');let list=el(pane,'div','','checks')
  if(!v.installed.length)el(list,'p','No models yet.','muted')
  for(let m of v.installed){let r=el(list,'div','','check model');r.dataset.model=m.key;icon(r,m.state==='READY'?'circle-check':m.state==='FAILED'?'circle-x':'loader');let t=el(r,'div');el(t,'b',modelName(m));el(t,'span',' · '+gb(m.size)+' · '+(m.kind==='vision'?'text and pictures':'text')+(m.runtime==='omlx'?' · runs with your oMLX':''));el(t,'small',progressText(hubProgress[m.key]||{state:m.state,message:m.error,check:m.check}),'mstate')
   let b=el(t,'div','','row');if(m.state==='READY'&&v.active?.key!==m.key)btn(b,'check','Use this model',()=>act('use',{key:m.key}));if(v.active?.key===m.key)el(b,'span','In use','pill granted')
-  if(m.state!=='READY'&&m.runtime==='bundled')btn(b,'refresh-cw','Check again',()=>act('check',{key:m.key}))
+  if(m.state!=='READY'&&m.runtime!=='omlx')btn(b,'refresh-cw','Check again',()=>act('check',{key:m.key}))
   if(m.imported)btn(b,'x','Remove from list',()=>act('remove',{key:m.key}));else if(!m.key.startsWith('local:'))btn(b,'trash-2','Delete',()=>confirmBox('Delete '+modelName(m)+'?',gb(m.size)+' of model files are deleted from this Mac. Your chats are not affected. You can download it again later.','Delete',()=>act('remove',{key:m.key})))}
  for(let m of v.paused){let r=el(list,'div','','check model warn');r.dataset.model=m.key;icon(r,m.state==='FAILED'?'triangle-alert':'pause');let t=el(r,'div');el(t,'b',modelName(m)||m.key.split('@')[0].split('__').pop());el(t,'small',(m.state==='FAILED'?'Failed: '+(m.error||''):'Paused')+(m.size==null?'':' · '+gb(m.size)),'mstate');let b=el(t,'div','','row');if(m.repo&&m.commit)btn(b,'play','Resume',()=>act('resume',{key:m.key}));btn(b,'x','Discard',()=>confirmBox('Discard this download?',m.size==null?'This download is removed from the list. You can download the model again later.':'The partly downloaded files ('+gb(m.size)+' model) are deleted. You can download it again later.','Discard',()=>act('discard',{key:m.key})))}
  for(let d of v.downloads){

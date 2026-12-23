@@ -10,10 +10,11 @@ already-installed checkpoint that runs through their own oMLX installation (see 
 import fcntl, hashlib, http.client, json, os, pathlib, random, re, shutil, ssl, threading, time, urllib.error, urllib.parse, urllib.request
 
 HUB = 'https://huggingface.co'
+ENGINE = __import__('runpy').run_path(str(pathlib.Path(__file__).resolve().parent / 'backends.py'))   # engine IDs and what is wrong with one
 ROOT = pathlib.Path('models')                    # inside the per-user data folder, outside the signed app
 REGISTRY = ROOT / 'registry.json'
 STAGING = ROOT / '.partial'
-ACTIVE = pathlib.Path('active-model.json')       # read by q4run (which interpreter) and qwen.py (how to load)
+ACTIVE = pathlib.Path('active-model.json')       # read by q4run (which interpreter) and backends.py (which engine)
 REPO = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$')
 COMMIT = re.compile(r'^[0-9a-f]{40}$')
 SAFE_FILE = re.compile(r'^(?!.*(^|/)\.)[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$')  # no part may start with a dot: no '..', no hidden files
@@ -323,7 +324,7 @@ def update(key, **fields):
         reg = registry(); reg.setdefault(key, {}).update(fields); _save(reg); return reg[key]
 
 
-def local_entries(omlx_python='oMLX.app/Contents/MacOS/omlx-cluster-python'):
+def local_entries(omlx_python=ENGINE['OMLX']):
     """An already-installed checkpoint described by q4.json and an existing oMLX installation: the owner's model.
     It keeps running through their oMLX exactly as before; it is never downloaded or offered to others."""
     try:
@@ -340,20 +341,59 @@ def local_entries(omlx_python='oMLX.app/Contents/MacOS/omlx-cluster-python'):
 def installed():
     out = dict(local_entries())
     for k, v in registry().items():
-        if isinstance(v, dict) and v.get('state') in ('READY', 'INSTALLED', 'FAILED', 'LOADING', 'SMOKE TEST') and _folder(v) and _folder(v).is_dir(): out[k] = v
+        if isinstance(v, dict) and v.get('state') in ('READY', 'INSTALLED', 'FAILED', 'LOADING', 'SMOKE TEST') and _folder(v) and _folder(v).is_dir():
+            bad = ENGINE['fault'](v)   # an unknown engine is shown as a failed model, whose Check again repairs it
+            out[k] = dict(v, state='FAILED', error='It is not recorded which engine runs this model. Press Check again.') if bad else v
     return out
 
 
-def active():
+def _adopt():
+    """Migration: an installation from before the hub has the owner's checkpoint and no record of a choice. The choice is written
+    down once, by name, so no worker has to guess. A record that is there but damaged is never replaced."""
+    if ACTIVE.exists() or ACTIVE.is_symlink(): return
+    for k, e in local_entries().items(): return _write_active(_record(k, e))
+
+
+def _record(key, e):
+    """What the workers are told about a model."""
+    return dict(key=key, **{k: e.get(k) for k in ('runtime', 'path', 'kind', 'repo', 'commit')})
+
+
+def _choice():
+    """(the chosen model or None, what is wrong with the record or '')."""
+    try: _adopt()
+    except OSError: pass   # a folder that cannot be written: reported by the checks in Diagnostics
     try: a = json.loads(ACTIVE.read_text())
-    except (OSError, ValueError): a = None
-    have = installed()
-    if a and a.get('key') in have: return dict(have[a['key']], key=a['key'])
-    if a and a.get('runtime') == 'cloud': return a
-    if not a:  # an existing installation keeps answering with the owner's checkpoint until they choose otherwise
-        local = local_entries()
-        if local: k = next(iter(local)); return dict(local[k], key=k)
-    return None
+    except FileNotFoundError: return None, ''
+    except (OSError, ValueError, RecursionError): return None, ENGINE['DAMAGED']
+    bad = ENGINE['fault'](a)
+    if bad: return None, '' if isinstance(a, dict) and a.get('runtime') == 'none' else bad
+    if a['runtime'] == 'cloud': return a, ''
+    e = installed().get(a.get('key')) if isinstance(a.get('key'), str) else None
+    if not e: return None, 'The model that was chosen is no longer on this Mac.' + ENGINE['REPAIR']
+    if e.get('runtime') != a['runtime']: return None, ENGINE['DAMAGED']   # the workers read this file, so it must agree with the list
+    return dict(e, key=a['key']), ''
+
+
+def active():
+    """The model that answers, or None. Never replaced by another one: trouble() says why there is none."""
+    return _choice()[0]
+
+
+def trouble(): return _choice()[1]
+
+
+def repair(key):
+    """Gives a model whose record names no known engine the engine its own files need."""
+    e = registry().get(key)
+    if isinstance(e, dict) and ENGINE['fault'](e) and _folder(e):
+        found = engine_of(_folder(e))
+        if found: update(key, runtime=found)
+
+
+def engine_of(folder):
+    """The engine for the files in a model folder, or None. Never the owner's oMLX: that is not for imported models."""
+    return 'bundled' if any(folder.glob('*.safetensors')) else None
 
 
 def set_active(key=None, cloud=None):
@@ -362,7 +402,7 @@ def set_active(key=None, cloud=None):
             _write_active(dict(runtime='cloud', key='cloud:' + cloud['model'], **cloud)); return
     e = installed().get(key)
     if not e or e.get('state') != 'READY': raise HubError('That model is not ready.')
-    _write_active(dict(key=key, runtime=e['runtime'], path=e['path'], kind=e['kind'], repo=e['repo'], commit=e.get('commit')))
+    _write_active(_record(key, e))
 
 
 def _write_active(v):
@@ -377,6 +417,8 @@ def recover():
             if v.get('state') in ('DOWNLOADING', 'VERIFYING'): v['state'] = 'PAUSED'; changed = True
             elif v.get('state') in ('LOADING', 'SMOKE TEST'): v['state'] = 'INSTALLED'; changed = True
         if changed: _save(reg)
+    try: _adopt()
+    except OSError: pass
 
 
 KEY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*@[0-9a-f]{12}$')   # what _key() makes: one folder name, never a path

@@ -189,7 +189,7 @@ def supported():
  return _supported
 def smoke(key):
  """LOADING, SMOKE TEST, then READY only after the model really answered on this Mac."""
- e=hub.installed().get(key)
+ hub.repair(key);e=hub.installed().get(key)
  if not e:return
  hub.update(key,state='LOADING');AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='LOADING')})
  try:
@@ -218,7 +218,7 @@ def modelhub(x):
   have=hub.installed();a=hub.active()
   if not machine_info:
    machine_info.update(chip=health.sysctl('machdep.cpu.brand_string'),architecture=os.uname().machine)
-  return dict(machine_info,installed=[dict(v,key=k) for k,v in have.items()],active=a,downloads=[dict(key=k,state='DOWNLOADING',done=d.done,total=d.total) for k,d in list(downloads.items()) if d],
+  return dict(machine_info,installed=[dict(v,key=k) for k,v in have.items()],active=a,trouble=hub.trouble(),downloads=[dict(key=k,state='DOWNLOADING',done=d.done,total=d.total) for k,d in list(downloads.items()) if d],
               memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/2**30),token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
               paused=[dict(v,key=k) for k,v in hub.registry().items() if isinstance(v,dict) and v.get('state') in ('PAUSED','FAILED') and not (hub._folder(v) and hub._folder(v).is_dir())])
  def start_download():
@@ -497,7 +497,7 @@ def agentask(x):
   if talk:raise Problem('End voice chat first. Both use the same model.')
   m=hub.active() or {}
   if not(m.get('runtime')=='omlx' or (m.get('runtime')=='bundled' and m.get('kind')=='vision')):
-   raise Problem('The coding agent needs a model on this Mac that reads text and pictures (for example the recommended compact model). Choose one in Preferences, Models.' if m else 'Choose an AI model first: Preferences, Models.')
+   raise Problem('The coding agent needs a model on this Mac that reads text and pictures (for example the recommended compact model). Choose one in Preferences, Models.' if m else hub.trouble() or 'Choose an AI model first: Preferences, Models.')
   go=lambda:agent.start(a.get('task',''),a.get('mode'),dev.unsaved,a.get('think',False),a.get('resume'))
   if a.get('room') is None:return go()
   if a.get('mode') not in far:raise Problem('Only tasks in Mac apps or on the web start in a chat.')
@@ -1126,7 +1126,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     other=hub.installed().get(x['model']) if isinstance(x['model'],str) else None
     if not x.get('replace') or not other or other.get('state')!='READY' or other.get('runtime')=='cloud':return retry('That model is no longer ready on this Mac, so nothing was asked. Check it in Preferences, Models.')
     model=dict(other,key=x['model'])
-   if not model:return retry('Choose an AI model first: Preferences, Models.',needModel=1)
+   if not model:return retry(hub.trouble() or 'Choose an AI model first: Preferences, Models.',needModel=1)
    helper=store.assistant(db.execute('select assistant from rooms where id=?',(store.current,)).fetchone()[0])
    if helper and helper['docs'] is None:return retry('The settings of the assistant “%s” are damaged, so it did not answer. Open Preferences, Assistants, choose its documents again and save.'%helper['name'])
    # An assistant with documents always answers from them (and only them); otherwise the Knowledge switch decides.

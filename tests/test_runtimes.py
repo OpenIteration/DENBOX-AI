@@ -1,6 +1,6 @@
 """Which engine runs a model (docs/RUNTIMES.md): q4run and qwen.py on made-up records, with a stand-in for the owner's private
 oMLX that leaves a mark when it is started or its loader is called. Made-up data; no model is loaded."""
-import json, os, pathlib, shutil, subprocess, sys, tempfile
+import json, os, pathlib, runpy, shutil, subprocess, sys, tempfile
 
 here = pathlib.Path.cwd()
 P = pathlib.Path
@@ -54,4 +54,39 @@ with tempfile.TemporaryDirectory() as t:
     (d / OMLX).unlink(); engine, private, said = run(d, OWN)
     assert engine == 'bundled' and not private, (engine, private, said)
     print('ok   the owner\'s oMLX runs only when named and present')
+
+# The hub's side: upgrading an owner's installation, a damaged record, a damaged list entry.
+E = runpy.run_path('backends.py')
+with tempfile.TemporaryDirectory() as t:
+    d = P(t).resolve(); setup(d); os.chdir(d)
+    M = runpy.run_path('models.py'); A = P('active-model.json')
+    # An installation from before the hub: checkpoint and oMLX, no record. The choice is written down by name and keeps working.
+    M['recover'](); own = json.loads(A.read_text())
+    assert own['runtime'] == 'omlx' and own['key'] == 'local:own/model' and M['active']()['runtime'] == 'omlx' and not M['trouble']()
+    assert run(d, own)[:2] == ('omlx', True)
+    # A record written by 0.16 stays byte for byte, and an owner who chose another model keeps that one.
+    old = '{"key": "local:own/model", "runtime": "omlx", "path": "model", "kind": "vision", "repo": "own/model", "commit": "%s"}' % ('b' * 40)
+    A.write_text(old); M['recover'](); assert M['active']()['key'] == 'local:own/model' and A.read_text() == old
+    f = P('mine'); f.mkdir(); (f / 'model.safetensors').write_bytes(b'x')
+    M['update']('import:1', repo='local/mine', path=str(f), runtime='bundled', kind='text', state='READY', imported=True, size=1)
+    M['set_active']('import:1'); M['recover'](); assert M['active']()['runtime'] == 'bundled'
+    print('ok   owner installations keep working: with no record yet, with a 0.16 record, and with another model chosen')
+    # A damaged record is not replaced by the owner's checkpoint; the reason is given; choosing again repairs it.
+    for bad in ('', '{"key": "import:1"}', '{"key": "import:1", "runtime": "llama9"}', '[1]', '{"key": "import:1", "runtime": "omlx"}', '{"key": "gone", "runtime": "bundled"}', '{"key": ["x"], "runtime": "bundled"}'):
+        A.write_text(bad); M['recover']()
+        assert M['active']() is None and 'Preferences, Models' in M['trouble']() and A.read_text() == bad, bad
+        M['set_active']('import:1'); assert M['active']()['key'] == 'import:1' and not M['trouble']()
+    # A list entry with no usable engine: shown as failed, not selectable, repaired from its own files and never to oMLX.
+    for runtime in (None, 'mystery', 7):
+        M['update']('import:1', runtime=runtime)
+        assert M['installed']()['import:1']['state'] == 'FAILED' and M['active']() is None
+        try: M['set_active']('import:1'); raise SystemExit('chose a model without an engine')
+        except M['HubError']: pass
+        M['repair']('import:1'); assert M['registry']()['import:1']['runtime'] == 'bundled' and M['active']()
+    # No model chosen (the one in use was removed) is not a fault.
+    M['remove']('import:1'); assert M['active']() is None and M['trouble']() == ''
+    print('ok   a damaged record or list entry opens a repair path and never selects the owner\'s oMLX')
+    os.chdir(here)
+# One list: the launcher names no engine but the one it treats apart, and the page offers no other.
+assert set(E['ENGINES']) >= {'bundled', 'omlx', 'cloud'} and (here / 'q4run').read_text().count('==') == 1 and E['OMLX'] == OMLX
 print('PASS runtimes')

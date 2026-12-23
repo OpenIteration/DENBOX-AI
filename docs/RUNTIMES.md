@@ -30,6 +30,18 @@ ID it did not know all started the owner's private oMLX with its own checkpoint,
 
 ## The rule now
 
-- oMLX runs only when the record names it **and** it is on this Mac. It is never a fallback, and neither is any other engine.
-- Everything else goes to DENBOX's own runtime. If the record is missing, damaged or unknown, nothing is loaded and the answer says
-  to choose a model in Preferences, Models.
+The engines and their IDs are one list, `ENGINES` in `backends.py`:
+
+| ID | Engine | Needs |
+|---|---|---|
+| `bundled` | MLX in DENBOX's own runtime | `denbox-runtime/bin/python3` |
+| `omlx` | the owner's private oMLX, for their own checkpoint only | an existing `oMLX.app`; never shipped, never offered |
+| `cloud` | Hugging Face Inference Providers, opt-in | the owner's token |
+
+- `backends.fault()` says what is wrong with a record; `backends.chosen()` gives a worker its checked record or raises that text.
+  There is no default ID and no fallback. `q4run` treats only `omlx` apart, and only if it is named and present.
+- Repair: a damaged `active-model.json` is left as it is. `models.active()` then answers None and `models.trouble()` says why; the
+  message box, Preferences, Models and Diagnostics show that text, and "Use this model" writes a good record. A registry row with
+  no usable engine is listed as Failed, and "Check again" (`models.repair()`) sets the engine its files need, never oMLX.
+- Migration: an installation with the owner's checkpoint and oMLX but **no** record (from before the hub) gets one written by name,
+  once, when the app starts. Records written by 0.16 are valid as they are and are not rewritten.

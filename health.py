@@ -235,6 +235,8 @@ def model_quick():
     try:
         m = model_root()
         if m is None:
+            bad = __import__('runpy').run_path('models.py')['trouble']()
+            if bad: return item('model', 'AI model', 'WARN', bad.split('. ')[0] + '.', 'Open Preferences, Models and choose a model.')
             return item('model', 'AI model', 'WARN', 'No model chosen yet', 'Open Preferences, Models to download one or choose cloud AI.')
         label, root, files, kind = m
         if kind == 'cloud':

@@ -4,14 +4,9 @@ import mlx.core as mx
 class _Text:
  """Gives a text-only model's tokenizer the same shape as a picture model's processor."""
  def __init__(self,tok):self.tokenizer=tok;self.text_only=True
-def active():
- try:a=json.loads(os.environ['HARBOR_MODEL']) if os.environ.get('HARBOR_MODEL') else json.load(open('active-model.json'))   # the first: one answer with another model (Answer again with)
- except (OSError,ValueError):a=None
- if not isinstance(a,dict):raise ValueError('The record of the chosen model is missing or damaged, so nothing was loaded. Open Preferences, Models and choose a model.')
- return a
 def load4():
  """Loads the model chosen in the app. The owner's oMLX checkpoint keeps its original, verified path."""
- a=active()
+ from backends import chosen;a=chosen()
  if a.get('runtime')=='cloud':
   import cloud;return cloud.Model(a),cloud.Processor(a)
  if a.get('runtime')=='bundled':
@@ -19,7 +14,6 @@ def load4():
   if a.get('kind')=='vision':
    import mlx_vlm;return mlx_vlm.load(root,trust_remote_code=False)
   import mlx_lm;m,tok=mlx_lm.load(root);return m,_Text(tok)
- if a.get('runtime')!='omlx' or not os.path.exists('oMLX.app/Contents/MacOS/omlx-cluster-python'):raise ValueError('The chosen model has no engine DENBOX AI knows, so nothing was loaded. Open Preferences, Models and choose a model.')
  m=json.load(open('q4.json'))
  root=pathlib.Path(m['id'].split('/')[-1]).resolve()
  for x in m['siblings']:
