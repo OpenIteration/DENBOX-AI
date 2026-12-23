@@ -1204,7 +1204,10 @@ def run(p,i,payload,grant=None):
  if partial or not complete and (code or 0)<0 and p not in stopped:result=cutshort(partial,None if p in stopped else code)
  result['_rc']=p.returncode if code is None else code
  AppHelper.callAfter(finish,p,i,result)
-class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandler'),objc.protocolNamed('WKNavigationDelegate')]):
+class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandler')]):   # with WKNavigationDelegate named here too, PyObjC no longer knows how to answer the question below
+ def webView_decidePolicyForNavigationAction_decisionHandler_(self,v,a,decide):
+  """The window keeps the page it started with: whatever took its place, a file dropped on a preview for instance, could ask the app for everything."""
+  f=a.targetFrame();to=str(a.request().URL());decide(int(bool(f) and (to.split('#')[0]=='about:blank' if f.isMainFrame() else to.startswith(('data:','denbox-page:','about:')))))
  def userContentController_didReceiveScriptMessage_(self,c,msg):
   if not msg.frameInfo().isMainFrame():return
   # An error in one action must not close the app and take unsaved work with it.
@@ -1643,6 +1646,7 @@ window=A.NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(((0,0),(1
 window.setReleasedWhenClosed_(False);window.setDelegate_(delegate);window.setTitle_('DENBOX AI');window.center();window.setMinSize_((760,540));window.setFrameAutosaveName_('HarborStudio');app.setApplicationIconImage_(A.NSImage.alloc().initWithContentsOfFile_(str(pathlib.Path('Harbor.icns').absolute())))
 config=W.WKWebViewConfiguration.new();config.preferences().respondsToSelector_('setTabFocusesLinks:') and config.preferences().setTabFocusesLinks_(True);pages=Pages.alloc().init();config.setURLSchemeHandler_forURLScheme_(pages,'denbox-page');config.userContentController().addScriptMessageHandler_name_(delegate,'bridge')
 view=W.WKWebView.alloc().initWithFrame_configuration_(window.contentView().bounds(),config)
+view.setNavigationDelegate_(delegate)
 window.setContentView_(view)
 def policyReady(rules,error):
  if rules:
