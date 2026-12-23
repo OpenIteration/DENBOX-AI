@@ -22,4 +22,7 @@ a.checked=true;a.onchange();go_.onclick();is('one of two is not enough',[go_.dis
 ask({retryEdit:7});is('an edit stays an edit',[edit,q.value],[7,'hello']);ask({skill:'Pirate'});is('the skill is kept',skill,'Pirate')
 ask({},[],'newer words');button('Send to the cloud').onclick();is('words typed meanwhile are not lost',q.value,'newer words')
 ask({keep:undefined},[],'a draft');button('Send to the cloud').onclick();is('trying again leaves the box alone',[q.value,staged.length],['a draft',1])
+ask({cloudAsk:{mark:'m2',model:'llama3.2:latest',program:'Ollama',provider:'Ollama at 192.0.2.7:11434, which is not this Mac',parts:[{title:'Your message',text:'hello'}],left:['The connection is not encrypted.'],secrets:[]}});said=JSON.stringify(modal)
+is('another computer is named, and not called the cloud',['Send this to another computer?','llama3.2:latest in Ollama at 192.0.2.7:11434, which is not this Mac','not encrypted'].map(t=>said.includes(t)).concat(/cloud/i.test(modal.children.map(c=>c.textContent).join())),[true,true,true,false])
+button('Send to Ollama').onclick();is('and has its own button',posts,[{action:'cloudYes',mark:'m2',secrets:[]}])
 print(failed?'FAIL cloud question':'PASS cloud question: text, provider, secrets, cancel, Escape and edits');if(failed)throw 1

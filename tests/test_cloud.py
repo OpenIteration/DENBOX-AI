@@ -1,13 +1,15 @@
-"""Cloud answers (M28): nothing leaves without a preview and a yes for exactly that text, and some things never leave.
+"""Cloud answers (M28): nothing leaves without a preview and a yes for exactly that text, and some things never leave. The same for
+Ollama and LM Studio, which can keep a conversation or run on another computer; tests/fakeserver.py stands in for them.
 
 The real handler of release.py, the real Store, coordinator.py, q4run, worker4.py and cloud.py run in a temporary data folder with
 made-up data. The only thing replaced in cloud.py is the address: a server inside this test stands in for Hugging Face and writes
 down everything it receives. The Keychain is a stand-in too. No model is loaded and no real service is contacted."""
 import ast, contextlib, hashlib, http.server, json, os, pathlib, runpy, shutil, sqlite3, subprocess, sys, tempfile, threading, types
 
-here = pathlib.Path.cwd(); P = pathlib.Path
+here = pathlib.Path.cwd(); P = pathlib.Path; sys.dont_write_bytecode = True
 sys.path.insert(0, str(here / '.engineering/tests/composer'))
 import rig                                                            # noqa: E402
+sys.path.insert(0, str(here / 'tests')); from fakeserver import Fake    # noqa: E402
 TOKEN = 'hf_' + 'MadeUpTokenForThisTest0123456789'
 MODEL = 'made-up/hosted-model'
 CLOUD = dict(runtime='cloud', key='cloud:' + MODEL, model=MODEL, provider='Hugging Face Inference Providers')
@@ -43,6 +45,9 @@ class Desk:
         for f in [*here.glob('*.py'), here / 'q4run', here / 'q4.json']: shutil.copy(f, d)
         text = (d / 'cloud.py').read_text(); line = "ROUTER = 'https://router.huggingface.co/v1/chat/completions'"
         assert text.count(line) == 1, 'cloud.py must name its one address'; (d / 'cloud.py').write_text(text.replace(line, "ROUTER = 'http://127.0.0.1:%d/v1/chat/completions'" % server.server_port))
+        # An address of another computer (192.0.2.7 is kept for examples) leads to the stand-in on this Mac.
+        text = (d / 'servers.py').read_text(); line = 'http.client.HTTPConnection(u.hostname, u.port,'; assert text.count(line) == 1
+        (d / 'servers.py').write_text(text.replace(line, "http.client.HTTPConnection('127.0.0.1' if u.hostname == '192.0.2.7' else u.hostname, u.port,")); self.fake = None
         # A cloud answer needs no memory for a model, so asking for it is an error here.
         (d / 'resources.py').write_text((here / 'resources.py').read_text() + "\ndef admit(label,amount):\n if amount>13:raise RuntimeError('asked for memory for a model')\n")
         script(d / 'denbox-runtime/bin/python3', '#!/bin/sh\n{ echo "ARGS $*"; /usr/bin/env; } >>started.log\nexec "%s" "$@"\n' % sys.executable)
@@ -53,7 +58,7 @@ class Desk:
         self.choose(active); self.b = b = rig.Backend(here / 'release.py'); self.store, g = b.store, b.ns; self.g = g; self.envs = []
         tree = ast.parse((here / 'release.py').read_text())
         for n in ast.walk(tree):
-            if isinstance(n, ast.FunctionDef) and n.name in ('run', 'cloudgrant'): exec(compile(ast.Module(body=[n], type_ignores=[]), 'release.py', 'exec'), g)
+            if isinstance(n, ast.FunctionDef) and n.name in ('run', 'servertoken', 'given'): exec(compile(ast.Module(body=[n], type_ignores=[]), 'release.py', 'exec'), g)
         def popen(argv, **k):
             self.envs.append(dict(argv=argv, env=k.get('env') or {})); return subprocess.Popen(argv, **dict(k, env={**k['env'], 'PATH': str(d / 'bin') + ':/usr/bin:/bin:/usr/sbin:/sbin'}))
         self.token, self.answers = TOKEN, []
@@ -92,7 +97,20 @@ class Desk:
     def attach(self, name, text):
         P('in.tmp').write_bytes(text if isinstance(text, bytes) else text.encode()); card = self.g['attachments'].stage('in.tmp', name); self.store.stage(self.store.current, card); return card
 
-    def close(self): self.b.close(); os.chdir(here); self.temp.cleanup()
+    def connect(self, kind='ollama', far=False, token=None):
+        """Ollama or LM Studio as the owner connected it, on this Mac or on another computer."""
+        if self.fake: self.fake.close()
+        self.fake = f = Fake(kind); f.token = token; at = 'http://%s:%d' % ('192.0.2.7' if far else '127.0.0.1', f.port); self.token = token or ''
+        P('servers.json').write_text(json.dumps({kind: dict(address=at, confirmed=far)})); self.active = dict(runtime=kind, key=kind + ':x', model=dict(ollama='llama3.2:latest', lmstudio='qwen/qwen3-8b')[kind], address=at, digest=None, context=None); self.choose(self.active)
+        return f
+
+    def got(self):
+        """Every conversation the connected program received."""
+        return ['\n'.join(m['content'] for m in b['messages']) for _, _, b, _ in self.fake.seen if b and 'messages' in b] if self.fake else []
+
+    def close(self):
+        if self.fake: self.fake.close()
+        self.b.close(); os.chdir(here); self.temp.cleanup()
 
 
 results = []
@@ -110,6 +128,7 @@ def stays(d, *private, says='', x={}):
     n = d.store.db.execute('select count(*) from turns').fetchone()[0]; view = d.ask(**x)
     if view: d.yes(view, [s['id'] for s in view['secrets']])
     assert not Service.seen, 'the service received: ' + Service.seen[0]['text'][-200:]
+    assert not d.got(), '%s received: %s' % (d.fake.kind, d.got()[0][-200:])
     assert view is None, 'it was offered for sending'
     assert says.lower() in d.told().lower(), d.told(); assert d.store.db.execute('select count(*) from turns').fetchone()[0] == n, 'a refused message was stored'
     assert any(m.get('keep') for m in d.b.sent), 'what was typed was not given back'
@@ -196,9 +215,9 @@ def _(d):
 
 @case('the worker checks again: an undecided secret or an unseen text is not sent')
 def _(d):
-    view = d.ask('Is hunter2 a good password? password=hunter2222'); grant = dict(token=TOKEN, model=MODEL, mark=view['mark'], secrets=[], block=None)
+    view = d.ask('Is hunter2 a good password? password=hunter2222'); grant = dict(runtime='cloud', address='', token=TOKEN, model=MODEL, mark=view['mark'], secrets=[], block=None); d.store.manage(dict(action='new')); i = d.turn('Is it?', '')
     def direct(grant, q='Is hunter2 a good password? password=hunter2222'):
-        r = subprocess.run([sys.executable, '-I', 'coordinator.py'], input=json.dumps([1, q, [], *([grant] if grant else [])]) + '\n', capture_output=True, text=True, timeout=100, env={**os.environ, 'PATH': str(d.d / 'bin') + ':/usr/bin:/bin:/usr/sbin:/sbin', 'HARBOR_CLOUD_TOKEN': TOKEN})
+        r = subprocess.run([sys.executable, '-I', 'coordinator.py'], input=json.dumps([i, q, [], *([grant] if grant else [])]) + '\n', capture_output=True, text=True, timeout=100, env={**os.environ, 'PATH': str(d.d / 'bin') + ':/usr/bin:/bin:/usr/sbin:/sbin', 'HARBOR_CLOUD_TOKEN': TOKEN})
         assert not Service.seen, Service.seen; return json.loads(r.stdout.strip().splitlines()[-1])['answer']
     assert 'password' in direct(grant) and 'not' in direct(dict(grant, secrets=[s['id'] for s in view['secrets']]), 'Another text').lower()
     assert 'Nothing was sent' in direct(None, 'Hello'), 'a request without a yes'
@@ -277,6 +296,101 @@ def _(d):
     assert not P('searched.log').exists() and 'legal case' in r.stdout, r.stdout
 
 
+# ---------- Ollama and LM Studio
+def programs(name):
+    """The same case for both programs, on this Mac and on another computer."""
+    def go(f):
+        for kind in ('ollama', 'lmstudio'):
+            for far in (False, True): case('%s%s: %s' % (kind, ' elsewhere' if far else '', name))(lambda d: (d.connect(kind, far), f(d, far)))
+    return go
+
+
+def local(d): d.choose(dict(runtime='bundled', key='x', path='nowhere', kind='text'))
+
+
+@programs('a case, Knowledge, the agent and spoken words stay here, also as chat history')
+def _(d, far):
+    d.store.manage(dict(action='new', project='Case: Alder')); d.turn('What did the witness say?', 'CASE-ANSWER'); d.store.manage(dict(action='update', key='project', value='Garden')); stays(d, says='legal case')
+    d.store.manage(dict(action='branch', id=d.store.rows()[-1][0], project='Garden')); stays(d, says='legal case')
+    d.store.manage(dict(action='new')); local(d); d.store.setting('knowledge', '1'); d.ask('What is the code?'); d.store.setting('knowledge', '0'); d.choose(d.active); stays(d, says='Knowledge')
+    d.store.manage(dict(action='new')); d.turn('Read my mail', 'AGENT-REPORT', kind='agent'); stays(d, says='agent')
+    d.store.manage(dict(action='new')); stays(d, says='spoken', x=dict(style='Spoken')); local(d); d.ask('Said aloud', style='Spoken'); d.choose(d.active); stays(d, says='spoken')
+    assert 'cloud' not in d.told().lower() and ('Ollama' in d.told() or 'LM Studio' in d.told()), d.told()
+
+
+@programs('a case file or a Knowledge file is not taken as an attachment')
+def _(d, far):
+    cs = runpy.run_path('casestore.py'); db = cs['connect'](); P('evidence.txt').write_text('CASE-EVIDENCE'); cs['add_document'](db, cs['case_id'](db, 'Alder'), 'evidence.txt', 'evidence.txt', [['CASE-EVIDENCE']]); db.close()
+    P('knowledge').mkdir(exist_ok=True); k = sqlite3.connect('knowledge/knowledge.db'); k.execute('create table docs(sha256 text)'); k.execute('insert into docs values(?)', (hashlib.sha256(b'KNOWLEDGE-DOC').hexdigest(),)); k.commit(); k.close()
+    for name, text, says in (('a.txt', 'CASE-EVIDENCE', 'legal case'), ('b.txt', 'KNOWLEDGE-DOC', 'Knowledge')): c = d.attach(name, text); stays(d, says=says, x=dict(files=[c['id']])); d.store.unstage(c['id'])
+
+
+def worker(d, turn, q, *grant, script=('coordinator.py',), past=(), **env):
+    """A worker started as the app does, but without the checks of the window."""
+    argv = [sys.executable, '-I', *script] if script[0] == 'coordinator.py' else ['./q4run', *script]; line = json.dumps([turn, q, list(past), *(grant if script[0] == 'coordinator.py' else ())])
+    r = subprocess.run(argv, input=line + '\n' + (json.dumps(grant[0]) + '\n' if grant and script[0] != 'coordinator.py' else ''), capture_output=True, text=True, timeout=100, env={**os.environ, 'PATH': str(d.d / 'bin') + ':/usr/bin:/bin:/usr/sbin:/sbin', **env}); return r.stdout + r.stderr[-300:]
+
+
+@programs('the worker refuses by itself, without the window')
+def _(d, far):
+    g = dict(runtime=d.active['runtime'], address=d.active['address'], model=d.active['model'], token='', **(dict(mark='0' * 64, secrets=[], block='') if far else {}))
+    for why, make in (('legal case', lambda: d.store.manage(dict(action='new', project='Case: Alder'))), ('Knowledge', lambda: (d.store.manage(dict(action='new')), d.turn('q', 'a'), d.store.keep_local('knowledge'))), ('agent', lambda: (d.store.manage(dict(action='new')), d.turn('t', 'r', kind='agent')))):
+        make(); i = d.turn('Sum it up', ''); d.store.db.commit()
+        for script in ('coordinator.py', 'worker4.py'): out = worker(d, i, 'Sum it up', g, script=(script,), past=[['t', 'PRIVATE', '[]']]); assert not d.got() and why in out, (script, out)
+    d.store.manage(dict(action='new')); i = d.turn('Hello', '')
+    for bad in (dict(g, address='http://127.0.0.1:9'), dict(g, model='other'), dict(g, runtime='cloud'), None): out = worker(d, i, 'Hello', *([bad] if bad else [])); assert not d.got() and 'Nothing was sent' in out, (bad, out)
+    out = worker(d, 99999, 'Hello', g); assert not d.got() and 'nothing was sent' in out.lower(), out   # a message that is in no chat cannot be checked
+    out = worker(d, i, 'Hello', g); assert bool(d.got()) is not far and ('Nothing was sent' if far else 'Hello there.') in out, out   # and the open way is open: on this Mac
+
+
+@programs('no other worker reaches the program')
+def _(d, far):
+    Image = __import__('PIL.Image', fromlist=['Image']); Image.new('RGB', (20, 20)).save('p.png')
+    for script, line, env in ((('visual.py', 'p.png'), '', {}), (('talkworker.py',), json.dumps(dict(q='hi', past=[])), {}), (('agentworker.py',), json.dumps(dict(mode='Ask', task='x')), {}), (('legalworker.py',), json.dumps([1, 'Summarize the case', []]), dict(HARBOR_CASE='Alder')), (('worker4.py',), json.dumps([1, 'hi', []]), {})):
+        r = subprocess.run(['./q4run', *script], input=line + '\n', capture_output=True, text=True, timeout=100, env={**os.environ, 'PATH': str(d.d / 'bin') + ':/usr/bin:/bin:/usr/sbin:/sbin', **env}); assert not d.got(), (script, d.got())
+    out = worker(d, d.turn('Summarize this', ''), 'Summarize this', HARBOR_CASE='Alder'); assert not d.got() and 'legal cases' in out.lower(), out
+
+
+for kind in ('ollama', 'lmstudio'):
+    @case(kind + ' on this Mac answers without another question')
+    def _(d):
+        d.connect(kind); c = d.attach('plan.txt', 'The boat leaves at nine.'); assert d.ask(files=[c['id']]) is None and d.last() == 'Hello there.' and len(d.got()) == 1 and 'The boat leaves at nine.' in d.got()[0], (d.answers, d.told())
+        d.g.update(plans=types.SimpleNamespace(started=lambda *a, **k: None, view=lambda: []), background=None); d.answers.clear(); room = d.store.current; tree = ast.parse((here / 'release.py').read_text())
+        for n in tree.body:
+            if isinstance(n, ast.FunctionDef) and n.name in ('launch', 'perform'): exec(compile(ast.Module(body=[n], type_ignores=[]), 'release.py', 'exec'), d.g)
+        d.g['perform']((1, 'Each morning', 'What is a tide?', room)); d.work(); assert d.last() == 'Hello there.' and len(d.got()) == 2, d.answers   # a scheduled task
+        d.connect(kind, True); d.answers.clear(); d.g['perform']((1, 'Each morning', 'What is a tide?', room)); d.work(); assert not d.got() and 'Nothing was sent' in d.last(), d.answers   # nobody is there to say yes
+
+    @case(kind + ' on another computer: the exact text is shown and needs a yes each time')
+    def _(d):
+        d.connect(kind, True); d.turn('An earlier question', 'An earlier answer'); view = d.ask(); assert view and not d.fake.seen and not d.envs, 'sent without a question'
+        shown = '\n'.join(p['text'] for p in view['parts']); assert all(t in shown for t in ('What is a tide?', 'An earlier question', 'An earlier answer')) and view['model'] == d.active['model'] and d.active['address'].split('//')[1] in view['provider'] and 'Hugging' not in json.dumps(view), view
+        assert any('not encrypted' in t for t in view['left']), view['left']
+        assert d.yes(view) is None and len(d.got()) == 1 and d.last() == 'Hello there.', d.answers
+        view = d.ask('And the next?'); assert view and len(d.got()) == 1; d.b.handle(dict(action='cloudNo', mark=view['mark'])); d.yes(view); assert len(d.got()) == 1, 'sent after a no'
+        view = d.ask('And the next?'); d.connect(kind, False); d.yes(view); assert not d.got(), 'a yes for one address was used for another'
+        d.connect(kind, True); word = 'made-up-pass-7'; view = d.ask('password: ' + word); assert view['secrets'] and word not in json.dumps(view['secrets']); d.yes(view); assert not d.got(), 'an undecided secret was sent'
+        d.store.manage(dict(action='new')); i = d.turn('x', ''); d.fake.seen.clear(); g = dict(runtime=kind, address=d.active['address'], model=d.active['model'], token='', mark=d.g['outgoing'].mark(d.active, 'password: ' + word, []), block='')
+        out = worker(d, i, 'password: ' + word, dict(g, secrets=[])); assert not d.got() and 'you have not decided' in out, out   # the worker looks again
+        out = worker(d, i, 'password: ' + word, dict(g, secrets=[s['id'] for s in view['secrets']])); assert len(d.got()) == 1 and 'Hello there.' in out, out; d.fake.seen.clear(); d.store.manage(dict(action='new'))
+        c = d.attach('plan.txt', 'The boat leaves at nine.'); view = d.ask(files=[c['id']]); assert view and any('leaves at nine' in p['text'] for p in view['parts']) and not d.got(); d.yes(view); assert len(d.got()) == 1, d.answers
+
+
+@case('the key of LM Studio goes through the pipe and nowhere else')
+def _(d):
+    key = 'lm-' + 'MadeUpKey0123456789'
+    for far in (False, True):
+        d.connect('lmstudio', far, key); view = d.ask(); d.yes(view) if view else None; assert d.last() == 'Hello there.' and all(h.get('Authorization') == 'Bearer ' + key for *_, h in d.fake.seen), d.answers
+    assert all(key not in json.dumps(e) for e in d.envs) and key not in P('started.log').read_text(), 'the key is in the environment or arguments of a program'
+    left = [str(f) for f in d.d.rglob('*') if f.is_file() and key.encode() in f.read_bytes()]; assert not left, left
+
+
+@case('a program that fails is not replaced, and a choice changed after Send is not followed')
+def _(d):
+    d.connect('ollama'); d.fake.close(); d.ask(); assert 'does not answer' in d.last() and not Service.seen and 'PRIVATE ENGINE' not in P('started.log').read_text(), d.answers
+    d.fake = None; d.connect('ollama'); d.g['hub'].active = lambda: dict(runtime='bundled', key='x', path='nowhere', kind='text'); d.answers.clear(); d.ask(); assert not d.got() and 'Nothing was sent' in d.last(), d.answers
+
+
 # ---------- no hidden change between this Mac and the cloud
 @case('a failing local model is never replaced by the cloud')
 def _(d):
@@ -328,5 +442,5 @@ def _(d):
 
 
 for ok, name, why in results: print('ok  ' if ok else 'FAIL', name, *(['·', why] if why else []))
-bad = sum(not r[0] for r in results); print('%s cloud answers: %d of %d' % ('FAIL' if bad else 'PASS', len(results) - bad, len(results)))
+bad = sum(not r[0] for r in results); print('%s cloud answers and connected programs: %d of %d' % ('FAIL' if bad else 'PASS', len(results) - bad, len(results)))
 sys.exit(bool(bad))

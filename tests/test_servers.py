@@ -45,12 +45,15 @@ try:
     f.mode = ''; print('ok   the model list, unknown versions, online models, wrong and huge replies')
 
     # ---- answers
-    os.environ.pop('HARBOR_CONTEXT', None); m = S.Model(r); say = lambda text, limit=3072, *a: list(m.stream(ask(text), limit, *a)); text = lambda x: ''.join(s.text for s in x)
+    os.environ.pop('HARBOR_CONTEXT', None)
+    given = lambda e, **more: dict(runtime=e['runtime'], address=e['address'], model=e['model'], token='', **more)   # what the app gives a worker through its pipe
+    n = len(f.seen); refused('Nothing was sent', S.Model, r); S.allow(given(dict(r, address='http://127.0.0.1:9'))); refused('Nothing was sent', S.Model, r); assert len(f.seen) == n   # without it, or for another address, nothing is even asked
+    S.allow(given(r)); m = S.Model(r); say = lambda text, limit=3072, *a: list(m.stream(ask(text), limit, *a)); text = lambda x: ''.join(s.text for s in x)
     x = say('PRIVATE'); assert text(x) == 'Hello there.' and (x[-1].count, x[-1].generation_tps, x[-1].prompt_tokens, x[-1].cut) == (12, 60.0, 26, False)
     body = f.seen[-1][2]; assert body['options'] == dict(temperature=0.0, num_predict=3072, num_ctx=8192) and body['truncate'] is False and body['shift'] is False and 'think' not in body and body['messages'] == ask('PRIVATE') and 'Authorization' not in f.seen[-1][3]
     say('x' * 30000); assert f.seen[-1][2]['options']['num_ctx'] == 16384; os.environ['HARBOR_CONTEXT'] = '4096'; say('x'); assert f.seen[-1][2]['options']['num_ctx'] == 4096; del os.environ['HARBOR_CONTEXT']
     assert S.window(ask('x'), 100, 2048) == 2048 and S.window(ask('x' * 10**6), 100, None) == 32768
-    n = S.Model(S.choose('ollama', 'thinker:8b')); assert text(n.stream(ask('x'), 3072, 0.5, True)) == 'Let me see.</think>Hello there.' and f.seen[-1][2]['think'] is True and text(n.stream(ask('x'), 3072)) == 'Hello there.' and f.seen[-1][2]['think'] is False
+    think = S.choose('ollama', 'thinker:8b'); S.allow(given(think)); n = S.Model(think); S.allow(given(r)); assert text(n.stream(ask('x'), 3072, 0.5, True)) == 'Let me see.</think>Hello there.' and f.seen[-1][2]['think'] is True and text(n.stream(ask('x'), 3072)) == 'Hello there.' and f.seen[-1][2]['think'] is False
     assert say('cut')[-1].cut and text(say('inline')) == 'Hello there.' and text(say('inline', 3072, 0.0, True)) == 'secret thoughts</think>Hello there.'
     for q, words in (('too long', 'exceeds the context length'), ('model fails', 'an error was encountered'), ('lost', 'lost in the middle'), ('ends early', 'lost in the middle'), ('garbage', 'not an answer'), ('long line', 'not an answer'), ('empty', 'empty answer'), ('only reasons', 'its reasoning'), ('relayed', 'passed this on to an online service')): refused(words, say, q)
     f.gone.clear(); part = m.stream(ask('forever'), 3072); next(part); part.close(); assert f.gone.wait(3)   # not read to the end: the program is told to stop
@@ -79,9 +82,10 @@ try:
     print('ok   redirects reach nobody; legal cases, Knowledge and voice are refused before the program is contacted')
 
     # ---- through the real worker and coordinator, started as the app does; another engine is never used instead
+    import sqlite3; d = sqlite3.connect('history.db'); d.executescript("create table rooms(id integer primary key,local text default ''); create table turns(id integer primary key,room int,attached text default '',files text default '[]'); insert into rooms(id) values(1); insert into turns(id,room) values(5,1);"); d.commit(); d.close()   # the message is in a chat that may be given away
     def start(q):
         p = subprocess.Popen([sys.executable, '-I', 'coordinator.py'], stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, text=True, start_new_session=True, env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'}); procs.append(p)
-        p.stdin.write(json.dumps([5, q, []]) + '\n'); p.stdin.close(); return p
+        p.stdin.write(json.dumps([5, q, [], given(r)]) + '\n'); p.stdin.close(); return p
     p = start('Hello?'); lines = [json.loads(l) for l in p.stdout]; assert lines[-1]['answer'] == 'Hello there.' and lines[-1]['stats'] | dict(load=0) == dict(tokens=12, speed=60.0, read=26, load=0, cut=False) and dict(status='Waiting for Ollama') in lines, lines
     f.gone.clear(); p = start('forever'); next(l for l in p.stdout if 'stream' in json.loads(l)); began = time.time(); os.killpg(p.pid, signal.SIGTERM); p.wait(2); assert f.gone.wait(3) and time.time() - began < 3
     p = start('lost'); assert 'Could not finish: The connection to Ollama was lost' in [json.loads(l) for l in p.stdout][-1]['answer']
@@ -100,7 +104,8 @@ try:
     f.mode = ''; f.rows = [dict(key='a', type='llm', quantization='x', loaded_instances=[1, dict(config=5), dict(config=dict(context_length='x'))], max_context_length=-4), 5, dict(key='b\n')]; assert S.choose('lmstudio', 'a')['context'] is None; f.rows = None
     # A key, if LM Studio wants one: only for this address, never in an error or a file
     f.token = 'lm-SECRET-1'; refused('asks for a key', S.connect, 'lmstudio', f.at); e = refused('did not accept the key', S.connect, 'lmstudio', f.at, False, 'lm-WRONG'); assert 'WRONG' not in str(e); refused('look like a key', S.connect, 'lmstudio', f.at, False, 'a\r\nX: y')
-    S.connect('lmstudio', f.at, False, 'lm-SECRET-1'); assert 'SECRET' not in P('servers.json').read_text(); os.environ['HARBOR_SERVER_TOKEN'] = 'lm-SECRET-1'; m = S.Model(r); assert 'HARBOR_SERVER_TOKEN' not in os.environ
+    S.connect('lmstudio', f.at, False, 'lm-SECRET-1'); assert 'SECRET' not in P('servers.json').read_text(); os.environ['HARBOR_SERVER_TOKEN'] = 'lm-SECRET-1'; S.allow(given(r)); refused('asks for a key', S.Model, r); del os.environ['HARBOR_SERVER_TOKEN']   # an environment is not where a key comes from
+    S.allow(dict(given(r), token='lm-SECRET-1')); m = S.Model(r)
     x = say('PRIVATE'); assert text(x) == 'Hello there.' and (x[-1].count, x[-1].prompt_tokens, x[-1].cut) == (12, 26, False) and x[-1].generation_tps > 0; body = f.seen[-1][2]
     assert set(body) == {'model', 'messages', 'temperature', 'max_tokens', 'stream', 'stream_options'} and body['messages'] == ask('PRIVATE') and f.seen[-1][3]['Authorization'] == 'Bearer lm-SECRET-1'
     assert say('no numbers')[-1].count == 3 and say('cut')[-1].cut and text(say('calls a tool')) == 'Hello there.' and text(say('inline')) == 'Hello there.'

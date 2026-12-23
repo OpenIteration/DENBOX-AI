@@ -12,7 +12,7 @@ print(json.dumps(dict(status='Waiting for available memory')),flush=True)
 fcntl.flock(lock,fcntl.LOCK_EX)
 request=input()
 i,question,past,*rest=json.loads(request);request=json.dumps([i,question,past])
-grant=rest[0] if rest else None   # only for a cloud answer: the text the owner said yes to, and the key (outgoing.py). It goes on through a pipe, never into an environment
+grant=rest[0] if rest else None   # only for a cloud model or another program: where to, the key, and the text the owner said yes to (outgoing.py). It goes on through a pipe, never into an environment
 import re
 # The model for this answer. A record that names no usable engine is not replaced by another one: whatever needs a model ends
 # here with the way to repair it. Sums, web research and the case tools that need no model still work.
@@ -20,10 +20,12 @@ try:chosen,unusable=runpy.run_path('backends.py')['chosen'](),''
 except ValueError as e:chosen,unusable={},str(e)
 def needs_model():
  if unusable:print(json.dumps(dict(answer=unusable)),flush=True);sys.exit(0)
-cloudy=chosen.get('runtime')=='cloud'
+outgoing=runpy.run_path('outgoing.py');asks=outgoing['asks'](chosen)   # whether each answer needs the owner's yes
+yes=grant if asks and isinstance(grant,dict) and grant.get('mark') else None
 def needs_yes():
- if cloudy and not grant:
-  print(json.dumps(dict(answer=('Your files were read on this Mac. Nothing was sent. Press Regenerate to see the text that would go to the cloud model, and decide.' if attached else 'Nothing was sent. A cloud model is chosen, and each cloud answer needs your yes after you have seen what would be sent. A scheduled task cannot ask, so it needs a model on this Mac: choose one in Preferences, Models.'))),flush=True);sys.exit(0)
+ if asks and not yes:
+  where=outgoing['program'](chosen);where=where+' on another computer' if where else 'the cloud model'
+  print(json.dumps(dict(answer=('Your files were read on this Mac. Nothing was sent. Press Regenerate to see the text that would go to '+where+', and decide.' if attached else 'Nothing was sent. The chosen model is not on this Mac, and each of its answers needs your yes after you have seen what would be sent. A scheduled task cannot ask, so it needs a model on this Mac: choose one in Preferences, Models.'))),flush=True);sys.exit(0)
 attached=json.loads(os.environ.get('HARBOR_ATTACH') or '[]')
 if attached:
  needs_model()
@@ -34,14 +36,14 @@ if attached:
   try:vision='vision_config' in json.load(open(pathlib.Path(json.load(open('q4.json'))['id'].split('/')[-1])/'config.json'))
   except (OSError,ValueError,KeyError):vision=False
  else:vision=chosen.get('kind')=='vision' and chosen.get('runtime')=='bundled'
- more={} if not cloudy else None;viewer=reader['viewer']();viewer['clear']()   # pictures of an earlier video that was stopped half way
+ more={} if not asks else None;viewer=reader['viewer']();viewer['clear']()   # pictures of an earlier video that was stopped half way
  import atexit;atexit.register(viewer['clear'])
  def tell(s):signal.alarm(720);print(json.dumps(dict(status=s)),flush=True)   # a long recording may take its time as long as it moves on
- # For a cloud answer the text is the one the owner saw. Text that nobody has seen yet is shown first.
- block,images=(grant['block'],[]) if grant else reader['read_all'](attached,tell,vision,os.environ.get('HARBOR_VIDEO','Balanced'),more)[:2]
+ # If the owner had to say yes, the text is the one they saw. Text that nobody has seen yet is shown first.
+ block,images=(yes['block'],[]) if yes else reader['read_all'](attached,tell,vision,os.environ.get('HARBOR_VIDEO','Balanced'),more)[:2]
  print(json.dumps(dict(extract=block,turn=i)),flush=True)
  needs_yes();more=more or {}
- question=question or runpy.run_path('outgoing.py')['NO_WORDS']
+ question=question or outgoing['NO_WORDS']
  os.environ['HARBOR_IMAGES']=json.dumps(images)
  # The file text is passed apart from the owner's words, so nothing written inside a file can choose what the app does.
  request=json.dumps([i,question,past,block,more.get('parts',[])])

@@ -155,6 +155,31 @@ def cloud():
     assert not tried; says('', lambda: list(m.stream(hi, 9))); assert len(tried) == 1; tried.clear()   # and the open state really is open
 
 
+@way('D30')
+def program():
+    sys.path.insert(0, str(here)); kinds = dict(ollama=11434, lmstudio=1234); o = load('outgoing.py')
+    with contextlib.chdir(tempfile.mkdtemp()):
+        db = sqlite3.connect('history.db'); db.executescript("create table rooms(id integer primary key,local text default ''); create table turns(id integer primary key,room int,attached text default '',files text default '[]'); insert into rooms values(1,''),(2,'case'),(3,'voice'); insert into turns(id,room) values(1,1),(2,2),(3,3)"); db.commit()
+        for kind, port in kinds.items():
+            for host, far in (('127.0.0.1', False), ('192.0.2.7', True), ('my-mac.local', True)):
+                a = dict(runtime=kind, address='http://%s:%d' % (host, port), model='m'); assert o['asks'](a) is far; P('servers.json').write_text(json.dumps({kind: dict(address=a['address'], confirmed=far)}))
+                g = load('servers.py', link=Never('link')); says('Nothing was sent', g['Model'], a); g['allow'](dict(a, address='http://127.0.0.1:1')); says('Nothing was sent', g['Model'], a); assert not tried
+                says('legal case', o['gate'], a, dict(a, mark='m'), 2, 'm'); says('spoken', o['gate'], a, dict(a, mark='m'), 3, 'm'); says('in no chat', o['gate'], a, dict(a, mark='m'), 9, 'm'); says('Nothing was sent', o['gate'], a, None, 1, 'm')
+                if far: says('needs your yes', o['gate'], a, a, 1, 'm'); says('not what you were shown', o['gate'], a, dict(a, mark='other'), 1, 'm')
+                assert o['gate'](a, dict(a, mark='m') if far else a, 1, 'm') is None;
+                for k, v in (('HARBOR_CASE', 'x'), ('HARBOR_KNOWLEDGE', '1')):
+                    os.environ[k] = v
+                    try: says('only by models DENBOX AI runs itself', g['Model'], a)
+                    finally: del os.environ[k]
+        db.close()
+    assert not tried and 'HARBOR_SERVER_TOKEN' not in ''.join(f.read_text() for f in here.glob('*.py')), 'the key of LM Studio is in an environment again'
+
+
+@way('D26')
+def limiter():
+    g = load('companion_perf.py'); assert g['ASK'] == ('gpu-memory', 'now'); asked = []; l = g['Link'](False, lambda: asked.append(1)); l.refresh(); l.born('answer', None); assert not asked and l.view()['state'] == 'off', 'PerfLimiter was asked while it is off'
+
+
 @way('D2', 'D3')
 def models():
     import urllib.request

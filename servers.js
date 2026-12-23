@@ -1,5 +1,6 @@
 // Preferences → Models: another AI program the owner already runs (servers.py). Nothing is contacted before Connect is pressed.
 const serverAt=a=>(hubState?.servers?.find(s=>s.kind===a.runtime)?.name||a.runtime)+' at '+a.address.split('://')[1]
+const serverHere=a=>hubState?.servers?.find(s=>s.kind===a.runtime)?.local===true
 function drawServers(pane,v){
  if(!v.servers?.length)return
  el(pane,'h3','Another AI program (optional)')
@@ -8,7 +9,7 @@ function drawServers(pane,v){
 function drawServer(box,s,v){
  box.replaceChildren();el(box,'b',s.name)
  el(box,'p',`If you already use ${s.name}, it can answer here. ${s.name} then sees your message, the recent conversation and text read from your attachments. It loads the model in its own memory, which DENBOX AI cannot count or free, and what it keeps or passes on is up to its own settings. ${s.about}`,'muted')
- el(box,'p','DENBOX AI contacts only the address you enter here and never switches to another engine by itself. It has not been tested with the real '+s.name+' yet. Not used for legal cases, Knowledge, live voice or coding tasks.','muted')
+ el(box,'p','DENBOX AI contacts only the address you enter here and never switches to another engine by itself. It has not been tested with the real '+s.name+' yet. Not used for legal cases, Knowledge, live voice or coding tasks, nor in a chat that holds any of them. If the address is not on this Mac, you see the exact text and decide before each answer.','muted')
  const say=el(box,'p','','toolerror');say.hidden=true;say.setAttribute('role','alert')
  const fail=e=>{say.textContent=e.message;say.hidden=false}
  const go=async(op,args,then)=>{say.hidden=true;try{return then(await hubAsk(op,{kind:s.kind,...args}))}catch(e){fail(e)}}

@@ -404,7 +404,7 @@ def modelhub(x):
     if x.get('kind') not in hub.SERVER['KINDS']:return fail('Unknown program.')
     was=hub.forget_server(x['kind']);hubvault.drop('server.'+x['kind']);reply(dict(listing(),notice='That program was answering. No model is chosen now: pick another before sending a message.' if was else None))
    elif op=='useserver':
-    if job:return fail('Wait until the current answer has finished.')
+    if job or talk or agent.busy():return fail('Something is being answered with the model DENBOX AI runs itself. Wait for it or stop it, then choose this one.')
     kind=str(x.get('kind'));hub.set_active(server=hub.SERVER['choose'](kind,x.get('model'),servertoken(kind)));onmain(cool);reply(listing())
    elif op=='source':
     i=hub.details(str(x.get('repo','')),token=token())
@@ -586,11 +586,14 @@ def agentask(x):
 plans=runpy.run_path('schedule.py')['Schedule'](db)
 background=None
 def idle():return (not job or background is not None) and not chatting()
-def launch(script,i,payload,env):
+def given(model,**yes):
+ """What a worker gets through its pipe for a model that DENBOX does not run itself: where to, the key, and for what the owner said yes."""
+ return dict(runtime=model['runtime'],address=model.get('address') or '',model=model['model'],token=hubvault.get('huggingface') if model['runtime']=='cloud' else servertoken(model['runtime']),**yes)
+def launch(script,i,payload,env,grant=None):
  global job
  job=subprocess.Popen([sys.executable,'-I',script],env=env,stdin=-1,stdout=-1,text=True,start_new_session=True)
  if (hub.active() or {}).get('runtime')!='cloud':link.born('answer',job)
- threading.Thread(target=run,args=(job,i,payload),daemon=True).start()
+ threading.Thread(target=run,args=(job,i,payload,*([grant] if grant else [])),daemon=True).start()
 def perform(task,early=False):
  """Runs a scheduled task in its own chat without changing which chat is open."""
  global background
@@ -601,7 +604,8 @@ def perform(task,early=False):
  past=db.execute("select question,response,files from turns where room=? and active=1 order by slot desc limit 2",(room,)).fetchall()[::-1]
  i=store.insert(prompt,room=room);background=(room,title)
  env={**os.environ,**tuned(),'HARBOR_MEMORY':json.dumps(store.notes(room))};env.pop('HARBOR_CASE',None)
- launch('coordinator.py',i,[i,prompt,past],env);history();send({'schedules':plans.view(),'notice':'“%s” started in its own chat'%title})
+ model=hub.active() or {}   # nobody can say yes here, so only a program on this Mac gets what it needs to answer
+ launch('coordinator.py',i,[i,prompt,past],env,given(model) if outgoing.program(model) and not outgoing.asks(model) else None);history();send({'schedules':plans.view(),'notice':'“%s” started in its own chat'%title})
 def tick():
  AppHelper.callLater(20,tick)
  if policy.live:threading.Thread(target=lambda:AppHelper.callAfter(due,perf.sense()),daemon=True).start()
@@ -886,7 +890,7 @@ def staging(paths,room,tokens):
 def run(p,i,payload,grant=None):
  result={'answer':'Stopped or interrupted.'};partial='';complete=False
  try:
-  p.stdin.write(json.dumps(payload[:3]+([grant] if grant else []))+'\n');p.stdin.close()   # the key for a cloud answer goes only through this pipe
+  p.stdin.write(json.dumps(payload[:3]+([grant] if grant else []))+'\n');p.stdin.close()   # the key for a cloud model or another program goes only through this pipe
   next_save=0
   for line in p.stdout:
    lastline[0]=time.monotonic()
@@ -943,7 +947,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
   global job,voice
   action=x.get('action')
   if action in ('cloudYes','cloudNo'):
-   # The answer to "Send this to the cloud?". It counts once, for the text that was shown and the chat it was shown in.
+   # The answer to "Send this to the cloud?" (or to another computer). It counts once, for the text that was shown and the chat it was shown in.
    p,asked[0]=asked[0],None
    if action=='cloudNo':return
    if not isinstance(p,dict) or p['mark']!=x.get('mark') or p['room']!=store.current:return send({'notice':'That question is no longer open, so nothing was sent. Send the message again.'})
@@ -1227,8 +1231,10 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if useknow and model['runtime']=='cloud':return retry(('This assistant answers from your documents, and they stay on this Mac. Choose a model on this Mac in Preferences, Models.' if helper and helper['docs'] else 'Knowledge answers stay on this Mac. Switch Knowledge off below the message box, or choose a model on this Mac in Preferences, Models.'),needModel=1)
    cloud=model['runtime']=='cloud'
    if cloud and caseenv().get('HARBOR_CASE'):return retry('Legal cases stay on this Mac, so cloud answers are not used here. Choose a model on this Mac in Preferences, Models.',needModel=1)
-   if not hub.ENGINE['own'](model['runtime']) and not cloud and (useknow or caseenv().get('HARBOR_CASE')):return retry(hub.SERVER['PRIVATE'],needModel=1)
-   why=outgoing.blocked(db,store.current,chosen,spoken=bool(talk) or x.get('style')=='Spoken') if cloud else ''
+   away=not hub.ENGINE['own'](model['runtime']);asks=outgoing.asks(model)   # a cloud model or another program answers; the owner is asked each time
+   if x.get('_yes') and not asks:return retry('The model that answers changed after you were asked, so nothing was sent. Send the message again.')
+   if away and not cloud and (useknow or caseenv().get('HARBOR_CASE')):return retry(hub.SERVER['PRIVATE'],needModel=1)
+   why=outgoing.blocked(db,store.current,chosen,spoken=bool(talk) or x.get('style')=='Spoken',other=outgoing.program(model)) if away else ''
    if why:return retry(why)
    if cloud and (store.prefs.get('cloud.consent')!='1' or not hubvault.get('huggingface')):return retry('Cloud answers are not set up. Open Preferences, Models.',needModel=1)
    skill=''
@@ -1251,19 +1257,19 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     if not who:return instructions,None
     mode=cast.pick(store.prefs,who,q)
     return cast.prompt(who,store.prefs,q,mode)+('\nFor this chat also: '+instructions if instructions else ''),dict(mode=mode,mood=cast.feel(q))
-   grant=None
-   if cloud:
+   grant=given(model) if away and not asks else None
+   if asks:
     # Nothing is stored or started before the owner has seen the text and said yes to it.
     told=dict(instructions=guide()[0],notes=store.notes(),style=STYLES.get(x.get('style'),''),skill=skill)
     earlier=store.past(original[2]);yes=x.get('_yes');files=chosen or reused;origin_=dict(x)
     def show(block):
-     v=outgoing.preview(model['model'],q,earlier,block,files,**told);origin_.pop('_yes',None)
+     v=outgoing.preview(model,q,earlier,block,files,**told);origin_.pop('_yes',None)
      asked[0]=dict(mark=v['mark'],room=origin,x=origin_,block=block)
      send(dict(cloudAsk=v,skill=x.get('skill'),**(dict(keep=x.get('q',''),retryRoom=x.get('room'),retryEdit=x.get('replace')) if not x.get('replace') or x.get('edit') else {})))
     if yes:
-     v=outgoing.preview(model['model'],q,earlier,yes['block'],files,**told)
+     v=outgoing.preview(model,q,earlier,yes['block'],files,**told)
      if v['mark']!=yes['mark'] or any(s['id'] not in yes['secrets'] for s in v['secrets']):return show(yes['block'])
-     grant=dict(token=hubvault.get('huggingface'),model=model['model'],mark=v['mark'],secrets=yes['secrets'],block=yes['block'])
+     grant=given(model,mark=v['mark'],secrets=yes['secrets'],block=yes['block'])
     elif not files:return show('')
     elif any(a['kind']=='sound' for a in files):
      # Sound and video take the coordinator to read. It does only that without a yes, and then asks for Regenerate, which
@@ -1282,15 +1288,14 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
       AppHelper.callAfter(ready)
      threading.Thread(target=reading,daemon=True).start();return
    slot=store.replacing(x['replace']) if x.get('replace') else None
-   past=earlier if cloud else store.past(slot)
+   past=earlier if asks else store.past(slot)
    instructions,companion=guide()
    if companion:send({'companion':dict(room=store.current,**companion)})
    env=caseenv({**tuned(),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**({'HARBOR_MODEL':json.dumps(hub._record(model.get('key'),model))} if x.get('model') is not None else {})})
-   if model['runtime'] in hub.SERVER['KINDS']:env['HARBOR_SERVER_TOKEN']=servertoken(model['runtime'])
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin)
    answered_by[i]=str(model.get('repo') or model.get('model') or model.get('key') or '').split('/')[-1][:80]
    x['_stored']=i
-   if useknow or x.get('style')=='Spoken':store.keep_local('knowledge' if useknow else 'voice')   # later answers here can repeat it, so this chat never goes to a cloud model
+   if useknow or x.get('style')=='Spoken':store.keep_local('knowledge' if useknow else 'voice')   # later answers here can repeat it, so this chat never goes to a cloud model or another program
    # Only a committed message supersedes pending input. Regeneration has no composer room.
    if type(x.get('room')) is int:typed.pop(x['room'],None)
    if attached:

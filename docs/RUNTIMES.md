@@ -78,7 +78,11 @@ stand-ins built from their published interfaces (`tests/fakeserver.py`).
   proxy settings. An address outside this Mac is not contacted before a second yes; a name counts as outside, except `localhost`.
 - **What it sees.** The message, the recent conversation and text read from attachments, as with a cloud model. Because another program
   can keep or pass on what it gets, `backends.own()` keeps these engines (and cloud) away from legal cases, Knowledge, live voice and
-  coding tasks. `servers.Model` refuses the first two again by itself.
+  coding tasks. The same goes for a chat that holds any of them, and for their files (`rooms.local` and the checks in `outgoing.py`): the
+  window refuses, and `worker4.py` checks again against the history. `servers.Model` sends nothing that did not pass there.
+- **The question.** At an address on this Mac the connection is the yes, and the line below the message box names the program and the
+  address. At any other address each answer is asked about first, as for the cloud, and look-alike keys and passwords need their own tick.
+- **Can the text leave this Mac?** Yes, through LM Link, through a model Ollama runs online, or at another address: docs/DATA_PATHS.md.
 - **Before each answer** the program is asked for the model again. If it is gone, or something else answers there, nothing is sent.
 - **No fallback.** A program that is not running is named, and the choice stays as it is.
 - **Memory.** The model is in the memory of the other program. DENBOX does not count, free or unload it.
@@ -103,8 +107,8 @@ github.com/lmstudio-ai/docs.
 
 - `GET /api/v1/models` (LM Studio 0.4.0 and later) and `POST /v1/chat/completions` with `stream`. The chat of `/api/v1` is not used: it takes
   one message and continues a conversation that LM Studio stores.
-- A key (API token) is sent if the owner entered one. It is kept in the Keychain, given to one worker in its environment, and removed on
-  Disconnect. A new connection starts without the old key.
+- A key (API token) is sent if the owner entered one. It is kept in the Keychain, given to one worker through its pipe, never in an environment, and
+  removed on Disconnect. A new connection starts without the old key.
 - Not possible through this interface, and shown so: its version is always "unknown", its models have no fingerprint, reasoning cannot be
   switched on or off (it is left out of the answer unless asked for), and the context length is the one set in LM Studio. A conversation
   that surely does not fit the loaded length is not sent.

@@ -75,3 +75,9 @@ Limitations:
 
 ## 2026-12-23 · connections and plugins (card M46)
 - The current MCP version, 2026-07-28, is not supported: it works without the greeting that DENBOX AI starts with. Servers that also accept older versions work. The full table and the open points for cards M47 to M49 are in docs/MCP_COMPATIBILITY.md.
+
+## 2026-12-23 · what a cloud model or another program gets (cards P17, M28)
+- **0.16.0 (fixed in 0.16.1): private text can reach a cloud model through the chat history.** 0.16.0 checks only whether the chat is in a legal case and whether Knowledge is on at the moment of sending. The last messages go along, so text from a chat that was moved out of a case, earlier answers from Knowledge, agent reports and spoken words can be sent to the cloud model you chose. Case and Knowledge files attached to an ordinary chat are sent as well. Only people who switched cloud answers on are affected. **What to do in 0.16.0: start a new chat for a cloud model, and attach no case or Knowledge files to it.** What was already sent cannot be called back; ask the provider named in your Hugging Face account about deletion.
+- With LM Link on, LM Studio can run a model on another of your devices and does not tell DENBOX AI. Switch LM Link off if the text must stay on this Mac. The same goes for a tunnel or proxy behind 127.0.0.1.
+- Whether a model of Ollama runs online is known only from what Ollama says. Neither Ollama nor LM Studio was run for the tests.
+- Keys and passwords are recognized by their shape. At an address on this Mac they are not asked about.
