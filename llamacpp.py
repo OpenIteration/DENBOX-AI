@@ -106,12 +106,9 @@ class Chunk:
     def __init__(self, text, count, tps=0.0, prompt_tokens=0): self.text, self.count, self.generation_tps, self.prompt_tokens = text, count, tps, prompt_tokens
 
 
-class Processor:
-    served = text_only = True   # the server applies the model's own chat template; pictures do not reach it
-    tokenizer = None
-
-
 class Model:
+    sees = False   # pictures do not reach the server
+
     def __init__(self, entry):
         parts = files(entry); server = SERVER.resolve()
         if not server.is_file(): raise EngineError('This copy of DENBOX AI is missing the built-in llama.cpp engine. Download the app again.')
@@ -162,9 +159,10 @@ class Model:
         if kind == 'exceed_context_size_error': return EngineError('This is too long for the model: it can take in about %d words at once. Shorten the message or start a new chat.' % (self.context * 2 // 3 // 100 * 100))
         return EngineError('The GGUF engine refused the request: %s' % (text[:140] or 'no reason given'))
 
-    def stream(self, messages, limit, temperature=0.0, think=False):
+    def stream(self, messages, limit, temperature=0.0, think=False, images=()):
         """The answer, step by step. Reasoning comes first and ends with </think>, as with the other engines; when it was not
         asked for it is left out. The last step has no text, only the final numbers."""
+        if images: raise EngineError('This model reads text only. Choose a model that reads pictures in Preferences, Models.')
         body = dict(messages=messages, max_tokens=int(limit), temperature=float(temperature), stream=True, timings_per_token=True, chat_template_kwargs=dict(enable_thinking=bool(think)))
         count = 0; open_, said, reasoned, end, t = bool(think), False, False, None, {}; c = None
         try:

@@ -292,11 +292,6 @@ class Step:
     def __init__(self, text, n, speed=0.0, read=0): self.text, self.count, self.generation_tps, self.prompt_tokens = text, n, speed, read
 
 
-class Processor:
-    served = text_only = True
-    tokenizer = None
-
-
 class Model:
     """What qwen.py gives a worker. The program is asked first whether it still has this model: only then a conversation is sent."""
     def __init__(self, entry):
@@ -305,7 +300,12 @@ class Model:
         if bad: raise ServerError(bad)
         self.link = link(entry['runtime'], entry['address'], token); self.entry = dict(entry, **self.link.look(entry['model']))
 
-    def stream(self, messages, limit, temperature=0.0, think=False):
+    sees = False   # pictures are not sent
+
+    def close(self): pass   # the model is in the other program
+
+    def stream(self, messages, limit, temperature=0.0, think=False, images=()):
+        if images: raise ServerError('Pictures are not sent to other programs. Choose a model on this Mac that reads pictures in Preferences, Models.')
         limit = int(limit); n, size, said, open_, end, last = 0, 0, False, bool(think), None, {}; began = first = None
         steps = self.link.steps(self.entry, messages, limit, float(temperature), bool(think)); split = Inline()
         try:
