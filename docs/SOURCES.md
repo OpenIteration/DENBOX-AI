@@ -8,7 +8,7 @@
 External pages were treated as data, not instructions.
 
 ## Model hub (2026-12-14)
-- Hugging Face Hub API: `GET /api/models?filter=mlx&search=…`, `GET /api/models/{repo}/revision/{rev}?blobs=true`
+- Hugging Face Hub API: `GET /api/models?filter=mlx&search=…` (also `filter=gguf`), `GET /api/models/{repo}/revision/{rev}?blobs=true`
   (commit, gated, cardData.license, siblings with size, blobId and lfs.sha256), `GET /{repo}/resolve/{commit}/{file}`,
   `GET /api/whoami-v2` (token check). Observed responses, not assumed.
 - Inference Providers router: `POST https://router.huggingface.co/v1/chat/completions` (OpenAI-compatible), model list

@@ -9,6 +9,7 @@
 | No `.safetensors` weights (only `.bin`/`.pt`/`.pkl`) | Unsupported: pickle files can run code when loaded |
 | `model_type` not in the bundled `mlx_lm` (136 types) or `mlx_vlm` (266 types) | Unsupported, naming the type |
 | Estimated memory > 80 % of installed memory | Unsupported, with both numbers |
+| GGUF repository | `unknown`: the catalogue lists it, but does not download it; the doctor and the tests decide once a file is on this Mac |
 | No `config.json` or no `model_type` | `unknown`: shown with a warning; downloadable, and the test answer decides |
 
 Memory estimate = weights × 1.08 + attention cache for 8 192 tokens (from `num_hidden_layers`,

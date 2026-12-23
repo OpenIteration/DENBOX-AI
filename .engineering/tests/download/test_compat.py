@@ -203,7 +203,7 @@ def main(base):
     def ordinary_details(M):
         got = details_of(M, hub_answer([('config.json', 600), ('model.safetensors', 4 * GB), ('tokenizer.json', 9000), ('README.md', 3000), ('.gitattributes', 100),
                                         ('chat_template.jinja', 50), ('images/demo.png', 70000), ('sub/../escape.json', 5)]))
-        assert sorted(got) == sorted(['repo', 'commit', 'gated', 'private', 'license', 'pipeline', 'updated', 'downloads', 'files', 'source', 'model_type', 'custom_code', 'download', 'size'])
+        assert sorted(got) == sorted(['repo', 'commit', 'gated', 'private', 'license', 'pipeline', 'updated', 'downloads', 'files', 'source', 'model_type', 'custom_code', 'download', 'size', 'gguf']) and got['gguf'] == []
         assert (got['repo'], got['commit'], got['gated'], got['private'], got['license'], got['pipeline'], got['downloads'], got['model_type'], got['custom_code']) == ('org/synthetic', SHA, False, False, 'mit', 'text-generation', 7, 'qwen3', False)
         assert got['source'] == 'https://huggingface.co/org/synthetic/tree/' + SHA and len(got['files']) == 8
         assert [x['name'] for x in got['download']] == ['config.json', 'model.safetensors', 'tokenizer.json', 'chat_template.jinja'] and got['size'] == 600 + 4 * GB + 9000 + 50

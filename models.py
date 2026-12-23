@@ -1,7 +1,7 @@
 """Model hub: the installed-model registry, the Hugging Face catalog, verified downloads and compatibility.
 
 Runs in the app (host side). Only documented Hugging Face HTTPS endpoints are used:
-  GET https://huggingface.co/api/models?search=&filter=&sort=&limit=&expand=…        (catalog search)
+  GET https://huggingface.co/api/models?search=&filter=&sort=&limit=&expand=…        (catalog search; only what was typed, no token)
   GET https://huggingface.co/api/models/{repo}/revision/{rev}?blobs=true          (files, sizes, hashes)
   GET https://huggingface.co/{repo}/resolve/{commit}/{file}                         (file download)
 Nothing here runs code from a model repository. Models that need custom code are refused, except an owner's
@@ -120,7 +120,7 @@ def _next_cursor(link):
 
 # Asked for by name: the hub's list answer only carries parameter counts ("safetensors") when they are requested this way,
 # and it never carries file sizes. Observed 2026-12-15; see .engineering/coordination/SUP-01/HANDOFF.md.
-EXPAND = ('downloads', 'gated', 'lastModified', 'library_name', 'likes', 'pipeline_tag', 'safetensors', 'siblings', 'tags')
+EXPAND = ('downloads', 'gated', 'gguf', 'lastModified', 'library_name', 'likes', 'pipeline_tag', 'safetensors', 'sha', 'siblings', 'tags')
 
 
 def _weight_metadata(d):
@@ -150,7 +150,7 @@ def _weight_metadata(d):
     return None, None, None
 
 
-def _row(d):
+def _row(d, form='mlx'):
     """One search result as a plain row, or None for anything that is not a chat model with a usable name."""
     repo = d.get('id') or d.get('modelId') if isinstance(d, dict) else None
     # Chat models only: speech, embedding and picture-making models cannot answer messages here
@@ -158,16 +158,18 @@ def _row(d):
     tags = d.get('tags') if isinstance(d.get('tags'), list) else []
     number = lambda v: v if type(v) in (int, float) else None
     fmt, size, most = _weight_metadata(d)
+    if form == 'gguf': fmt, size, most = 'GGUF', None, None   # such a repository holds one model in many sizes, and the list does not say which
+    gguf = d.get('gguf') if isinstance(d.get('gguf'), dict) else {}; word = lambda v: v if isinstance(v, str) and re.fullmatch(r'[\w.-]{1,60}', v) else None
     return dict(repo=repo, format=fmt, weightBytes=size, weightCeiling=most, downloads=number(d.get('downloads')), likes=number(d.get('likes')), updated=d.get('lastModified'),
                 pipeline=d.get('pipeline_tag'), gated=d.get('gated'), license=next((t[8:] for t in tags if isinstance(t, str) and t.startswith('license:')), None),
-                library=d.get('library_name'))
+                library=d.get('library_name'), commit=d.get('sha') if COMMIT.match(str(d.get('sha') or '')) else None, architecture=word(gguf.get('architecture')), custom_code='custom_code' in tags)
 
 
-def search(text='', kind='', sort='downloads', page=0, limit=30, token=None, *, warnings=None):
-    """Searches MLX models on Hugging Face. Returns plain rows; unknown fields stay None.
+def search(text='', kind='', sort='downloads', page=0, limit=30, token=None, *, warnings=None, form='mlx', tries=4, when=None):
+    """Searches MLX or GGUF models (form) on Hugging Face. when: gets the times at which the parts were fetched. Returns plain rows; unknown fields stay None.
     Pages do not overlap. A page shorter than `limit` means the list ended, or no more of it could be fetched."""
     page, limit = max(0, int(page)), max(1, min(100, int(limit)))
-    q = dict(search=text.strip()[:80], filter='mlx', sort=sort if sort in ('downloads', 'likes', 'lastModified', 'trendingScore') else 'downloads',
+    q = dict(search=text.strip()[:80], filter='gguf' if form == 'gguf' else 'mlx', sort=sort if sort in ('downloads', 'likes', 'lastModified', 'trendingScore') else 'downloads',
              direction='-1', limit=str(limit), expand=list(EXPAND))
     if kind in ('text-generation', 'image-text-to-text'): q['pipeline_tag'] = kind
     base, who = HUB + '/api/models?' + urllib.parse.urlencode(q, doseq=True), hashlib.sha256((token or '').encode()).hexdigest()[:16]
@@ -184,22 +186,82 @@ def search(text='', kind='', sort='downloads', page=0, limit=30, token=None, *, 
         if not hit or time.time() - hit[0] >= 600:
             try:
                 links = []
-                got = _json(key[0], token, links=links)
+                got = _json(key[0], token, tries, links=links)
                 if not isinstance(got, list): raise HubError('Hugging Face sent an answer that could not be read. Try again.')
             except HubError as error:
                 if len(rows) <= page * limit: raise
                 if warnings is not None: warnings.append(str(error))
                 break
-            hit = (time.time(), [r for r in map(_row, got) if r], len(got), _next_cursor(links[0]))
+            hit = (time.time(), [r for r in (_row(d, form) for d in got) if r], len(got), _next_cursor(links[0]))
             with _cache_lock:
                 for k in list(_cache):
                     if time.time() - _cache[k][0] >= 600 or len(_cache) >= 64: _cache.pop(k, None)
                 _cache[key] = hit
         was_cursor, cursor = cursor, hit[3]
+        if when is not None: when.append(hit[0])
         for r in hit[1]:
             if r['repo'] not in seen: seen.add(r['repo']); rows.append(dict(r))
         if len(rows) >= want or (not cursor and (was_cursor or hit[2] < limit)): break
     return rows[page * limit:want]
+
+
+CATALOG = ROOT / 'catalog.json'     # the last pages of the catalogue, for use without a connection. It stays on this Mac.
+_saved_lock = threading.Lock()
+
+
+def _saved():
+    try: v = json.loads(CATALOG.read_text())
+    except (OSError, ValueError, RecursionError): return []
+    good = lambda r: isinstance(r, dict) and REPO.fullmatch(str(r.get('repo'))) and {'format', 'weightBytes', 'weightCeiling', 'pipeline', 'gated', 'commit', 'architecture', 'custom_code', 'downloads', 'likes', 'updated'} <= r.keys()
+    return [p for p in v if isinstance(p, dict) and type(p.get('at')) in (int, float) and isinstance(p.get('name'), list) and isinstance(p.get('rows'), list) and all(map(good, p['rows']))] if isinstance(v, list) else []
+
+
+def _save_page(page):
+    with _saved_lock:
+        try:
+            ROOT.mkdir(mode=0o700, exist_ok=True); tmp = CATALOG.with_suffix('.tmp'); tmp.write_text(json.dumps([p for p in _saved() if p['name'] != page['name']][-39:] + [page])); tmp.replace(CATALOG)
+        except OSError: pass   # a full disk: the page is shown, only not kept
+
+
+def catalog(text='', kind='', sort='downloads', page=0, form='mlx', ceiling=None):
+    """One page of the catalogue for the owner: dict(rows, more, at, saved, warning). form: mlx, gguf or both. No token is sent, so what is
+    asked for is not tied to an account. If Hugging Face cannot be reached, the saved copy is given with its date; for words never searched
+    before, what fits them in all saved pages. Each row says what is known about it here (_known)."""
+    text = ' '.join(text.split())[:80]; page = max(0, int(page)); forms = [form] if form in ('mlx', 'gguf') else ['mlx', 'gguf']
+    name = [text.lower(), kind, sort, page, form]; have = _saved(); old = next((p for p in have if p['name'] == name), None); warnings, when, rows, more, saved = [], [], {}, False, False
+    order = {'likes': 'likes', 'lastModified': 'updated'}.get(sort, 'downloads'); by = lambda r: r[order] if isinstance(r[order], str if order == 'updated' else (int, float)) else '' if order == 'updated' else -1
+    try:
+        for f in forms:
+            got = search(text, kind, sort, page, warnings=warnings, form=f, tries=1 if old else 2 if have else 4, when=when); more = more or len(got) == 30
+            for r in got: rows.setdefault(r['repo'], r)
+        rows = sorted(rows.values(), key=by, reverse=True) if len(forms) > 1 else list(rows.values()); at = min(when, default=time.time())
+        if not warnings: _save_page(dict(name=name, at=at, more=more, rows=rows))
+    except HubError as e:
+        saved = True; warnings = [str(e)]
+        if old: rows, more, at = old['rows'], old.get('more') is True, old['at']
+        else:
+            fits = lambda r: all(w in r['repo'].lower() for w in text.lower().split()) and kind in ('', r['pipeline']) and ('gguf' if r['format'] == 'GGUF' else 'mlx') in forms
+            used = [(p['at'], r) for p in have[::-1] for r in p['rows'] if fits(r)] if not page else []
+            if not used: raise
+            for _, r in used: rows.setdefault(r['repo'], r)
+            rows, at = sorted(rows.values(), key=by, reverse=True), min(t for t, _ in used)
+    return dict(rows=_known(rows, ceiling), more=more, at=at, saved=saved, warning=warnings[0] if warnings else None)
+
+
+def _known(rows, ceiling=None):
+    """Adds to rows of the catalogue what this Mac knows: tested (passed, failed or untested: of exactly this commit, with the engine as it is
+    now), fits (within, over or unknown) and blocked (why it cannot run here, or ''). What is not known is said to be unknown."""
+    have = {e.get('commit'): (k, e) for k, e in installed().items() if e.get('commit')}; known = {r['revision'] for f in (TESTED['FILE'], TESTED['SHIPPED']) for r in TESTED['_read'](f)['rows']}; out = []
+    for r in rows:
+        k, e = have.get(r['commit']) or (r['repo'], dict(runtime='bundled', repo=r['repo'], commit=r['commit'], kind='vision' if r['pipeline'] == 'image-text-to-text' else 'text'))
+        look = TESTED['look'](k, e) if r['commit'] and r['format'] != 'GGUF' and 'commit ' + r['commit'] in known else dict(state='untested', text='')
+        size, most, limit = r['weightBytes'], r['weightBytes'] or r['weightCeiling'], room(ceiling)
+        if r['repo'] in seen: fits = dict(fits='within', over='over').get(fit(*seen[r['repo']], ceiling=ceiling)['verdict'], 'unknown')
+        else: fits = 'over' if size and size > limit else 'within' if most and estimate(dict(size=most)) * 2**30 <= limit else 'unknown'
+        blocked = 'Needs access approval from its publisher.' if r['gated'] else 'Needs program code from the model repository, which DENBOX AI does not run.' if r['custom_code'] and r['format'] != 'GGUF' else \
+            'The built-in llama.cpp engine does not support this kind of model (%s).' % r['architecture'] if r['format'] == 'GGUF' and r['architecture'] and r['architecture'] not in doctor()['GGUF_ARCHS'] else ''
+        out.append(dict(r, tested=look['state'], testedText=look['text'], fits=fits, blocked=blocked))
+    return out
 
 
 def details(repo, revision='main', token=None):
@@ -218,6 +280,7 @@ def details(repo, revision='main', token=None):
                 custom_code=bool(cfg.get('auto_map')) or any(f['name'].endswith('.py') for f in files))
     info['download'] = [f for f in files if NEEDED.search(f['name']) and SAFE_FILE.match(f['name']) and not f['name'].startswith('.')]
     info['size'] = sum(f['size'] or 0 for f in info['download'])
+    info['gguf'] = [dict(name=f['name'], size=f['size']) for f in files if f['name'].lower().endswith('.gguf')] if not any(f['name'].endswith('.safetensors') for f in files) else []
     return info
 
 
@@ -278,6 +341,7 @@ seen = {}               # repository → (size in bytes or None, config): models
 
 def look(info, config):
     """Remembers what fit() needs to know about a model on Hugging Face. The last 60 are enough."""
+    if info.get('gguf'): return   # the size depends on which file is chosen
     known = all(f.get('size') is not None for f in info.get('download', []))
     seen.pop(info['repo'], None); seen[info['repo']] = (info['size'] if known else None, config)
     while len(seen) > 60: seen.pop(next(iter(seen)))
@@ -382,6 +446,9 @@ def compatibility(info, supported, config=None, ceiling=None):
     that would be installed are ones the runtime reads, and their size and config are known. A raised memory limit (see room()) lets a
     larger model through; a lowered one never refuses one, because it can be raised again: the page then says that it does not fit."""
     reasons, doubts = [], []
+    if info.get('gguf'):   # nothing is known before the file itself is here and the doctor has read it
+        blocked = ['Needs access approval from its publisher on Hugging Face.'] if info.get('gated') else []
+        return 'incompatible' if blocked else 'unknown', blocked + ['DENBOX AI does not download GGUF files yet. Get one from its page on Hugging Face, then add it with “Use a model folder already on this Mac”: it is checked and tested then.'], 'text'
     cfg = config if isinstance(config, dict) else {}
     if info.get('gated'): reasons.append('Needs access approval from its publisher on Hugging Face.')
     if info.get('custom_code') or cfg.get('auto_map'): reasons.append('Needs program code from the model repository, which DENBOX AI does not run.')

@@ -314,20 +314,19 @@ def modelhub(x):
     now,mb=fitted(x.get('context'))
     reply(dict(fits=now,room=hub.room(mb),link=linked(),preferred=hub.recommended_repo(suggested,hub.memory_gb())))
    elif op=='search':
-    warnings=[]
-    rows=hub.search(str(x.get('text',''))[:80],x.get('kind',''),x.get('sort','downloads'),int(x.get('page',0)),token=token(),warnings=warnings)
-    reply(dict(rows=rows,warning=warnings[0] if warnings else None))
+    # Without the token: what the owner looks for is not tied to their account
+    reply(hub.catalog(str(x.get('text',''))[:80],str(x.get('kind','')),str(x.get('sort','downloads')),int(x.get('page',0)),str(x.get('form','mlx')),link.mb()))
    elif op=='details':
-    i=hub.details(str(x.get('repo','')),token=token())
-    try:cfg=json.loads(hub._get('%s/%s/resolve/%s/config.json'%(hub.HUB,i['repo'],i['commit']),token()).read(200000))
+    i=hub.details(str(x.get('repo','')))
+    try:cfg=json.loads(hub._get('%s/%s/resolve/%s/config.json'%(hub.HUB,i['repo'],i['commit'])).read(200000))
     except (hub.HubError,ValueError):cfg=None
     st,why,kind=judge(i,cfg)
-    try:card=hub.readme(i['repo'],i['commit'],token())
+    try:card=hub.readme(i['repo'],i['commit'])
     except hub.HubError:card=''
     config=cfg if isinstance(cfg,dict) else {}
     nested=config.get('text_config') or {}
     context=config.get('max_position_embeddings') or (nested.get('max_position_embeddings') if isinstance(nested,dict) else None)
-    known=all(f['size'] is not None for f in i['download'])
+    known=all(f['size'] is not None for f in i['download']) and not i['gguf']
     reply(dict(i,files=i['download'],size=i['size'] if known else None,status=st,reasons=why,kind=kind,
                need=hub.estimate(i,config) if config and known else None,context=context if type(context) is int and context>0 else None,card=card[:20000]))
    elif op=='download':

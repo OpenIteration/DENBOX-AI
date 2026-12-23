@@ -85,7 +85,7 @@ model: worker → guard → `llama-server`, all in the process group of the answ
 - **Pictures** go to a model with a picture part that passed its test (`mmproj` in the record; docs/MODEL_COMPATIBILITY.md). They are sent as data
   inside the request; the server may not open files or addresses named in a message (`--media-path` is not set, and the sandbox allows neither).
   Not tested with a real picture model.
-- **Not yet.** Coding agent tasks, GGUF downloads from the catalogue. Like every
+- **Not yet.** Coding agent tasks; downloading a GGUF file from the catalogue, which only lists them. Like every
   model it is loaded again for each answer; voice chat keeps it loaded.
 
 ## Other AI programs (`servers.py`)
