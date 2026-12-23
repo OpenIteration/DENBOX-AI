@@ -204,7 +204,8 @@ def noted(mode, state, steps, saved):
         if not any(c for _, c in came): add('No action was recorded')
     if slips := sum(bool(s.get('unused')) for s in steps): add(many(slips, 'step of the AI model could not be used, and nothing was done with it', 'steps of the AI model could not be used, and nothing was done with them'))
     for what, text in (('failed', ('step failed', 'steps failed')), ('declined', ('step was declined', 'steps were declined')), ('skipped', ('step was not run', 'steps were not run')), ('working', ('step was under way at the end. It is not known whether it happened', 'steps were under way at the end. It is not known whether they happened'))):
-        hit = [s for s in steps if s['state'] == what and not s.get('unused')]
+        # An action that was sent stands above, once. That its step was cut short afterwards does not make it another one.
+        hit = [s for s in steps if s['state'] == what and not s.get('unused') and (mode in MODES or (s.get('receipt') or {}).get('state') not in ('verified', 'unknown'))]
         if hit: add(many(len(hit), *text), [(title(s), '') for s in hit])
     return out
 
@@ -815,7 +816,7 @@ class Agent:
         run['hand'].task = run['task']
         if self.gate:
             run['hand'].gate = self.gate(self.stopping, self.journal, run['id'], self.holding, engine={'Browse': 'DENBOX Browser window', 'Computer': 'macOS Accessibility'}.get(run['mode'], run['mode']))
-        run['hand'].busy('The agent is using this window. Press Stop Agent or ⌘. to end it.')
+        run['hand'].busy('The agent is working. Stop: ⌃⌥⌘.' if run['mode'] == 'Computer' else 'The agent is using this window. Press Stop Agent or ⌘. to end it.')   # each names the key that works there
         if self.gate and hasattr(run['hand'], 'taken'):
             run['hand'].gate.person = lambda: self.taken(run)
             threading.Thread(target=self.watch, args=(run,), daemon=True).start()

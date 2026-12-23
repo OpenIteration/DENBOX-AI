@@ -1,0 +1,26 @@
+<script>
+// The person in the clip: opens Help, asks, starts the task, answers the questions and presses Stop. Every press is the page's own button, focused first
+// so that it can be seen. Nothing is drawn or changed for the clip.
+(async()=>{
+ const wait=ms=>new Promise(r=>setTimeout(r,ms)),mark=t=>post('error',{text:'MARK '+t}),STOP=+REQUEST_HERE
+ const until=async(f,what,ms=20000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what);await wait(15)}}
+ const find=(root,t)=>[...root.querySelectorAll('button')].find(b=>(b.title===t||b.textContent.trim()===t)&&b.getClientRects().length)
+ const press=async(root,t,see=900)=>{let b=typeof t==='string'?find(root,t):t;if(!b)throw Error('no button '+t);b.focus({focusVisible:true});await wait(see);b.click()}
+ const type=async(e,t)=>{e.focus();for(let i=1;i<=t.length;i++){e.value=t.slice(0,i);e.oninput?.();await wait(42)}}
+ const card=()=>document.querySelector('#agentchat .approval'),asked=async n=>{await until(()=>agentUI.live?.waiting?.ask&&card()&&new RegExp(n).test(card().textContent),n,30000);await wait(200)}
+ try{
+  await until(()=>document.readyState==='complete'&&$('go')&&all,'load',30000);setPref('theme','Light');await wait(1500);mark('LOADED');await wait(4000)
+  mark('START');await wait(1500)
+  await press(document,[...document.querySelectorAll('button')].find(b=>/^Commands/.test(b.textContent.trim())&&b.getClientRects().length));await wait(700);await press(modal,'Help');await until(()=>pane?.querySelector('.helpseek'),'Help');await wait(1300)
+  await type(pane.querySelector('.helpseek'),'stop the agent in a Mac app');await wait(1000);mark('help question');await wait(900);await press(pane,'Let the agent work in Mac apps');await wait(300);mark('help answer');await wait(8000)
+  modal.close();await wait(900)
+  await press(document,$('agentuse'),700);await wait(500);await press($('menu'),'Task in Mac apps',700);await wait(500);await type($('q'),'Give the new note the title “Plant the tulips on Monday”. Then set the greenhouse to 25 °C.');await wait(900);await press(document,$('go'),700)
+  await asked('Let the agent use');mark('target');await wait(4500);await press(card(),'Allow this app')
+  await asked('Type into');mark('exact action');await wait(5000);await press(card(),card().querySelector('.primary'));mark('approved')
+  await asked('Greenhouse');await wait(1200);let done=[...document.querySelectorAll('#agentchat details.agentstep')].find(d=>/Type into/.test(d.textContent));await press(done,done.querySelector('summary'),700);await wait(300);mark('observed');await wait(6500);await press(card(),'Move it');mark('slider approved');await wait(80);if($('go').title!=='Stop')throw Error('no Stop: '+$('go').title);$('go').focus({focusVisible:true});await wait(STOP-80);$('go').click();mark('stop pressed')
+  await until(()=>!agentUI.live&&!busy,'stopped',15000);mark('stopped');await wait(2500);let d=[...document.querySelectorAll('details.agentsteps')].at(-1);await press(d,d.querySelector('summary'),700);await wait(700);d.lastElementChild.scrollIntoView({block:'nearest',behavior:'smooth'});mark('record');await wait(7000);mark('END')
+  post('error',{text:'SAID '+JSON.stringify([rows.at(-1),[...document.querySelectorAll('.recorded,details.agentsteps')].map(e=>e.innerText)])})
+  await wait(1500);post('test',{result:'[["script",true]]'})
+ }catch(e){mark('FAILED '+e.message);post('test',{result:JSON.stringify([['script',false,e.message+' '+(card()?.textContent||'')+' '+JSON.stringify(agentUI.live||agentUI.runs.at(-1)||'').slice(0,700)]])})}
+})()
+</script>
