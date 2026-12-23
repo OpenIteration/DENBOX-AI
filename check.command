@@ -21,6 +21,7 @@ PY
 "$P" -I tests/test_chats.py
 "$P" -I tests/test_donate.py
 "$P" -I tests/test_backup.py
+"$P" -I tests/test_restore.py
 "$P" -I tests/test_erase.py
 "$P" -I tests/test_doctor.py
 "$P" -I tests/test_redact.py

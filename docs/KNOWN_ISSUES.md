@@ -67,3 +67,8 @@ Limitations:
 - Excel cells with a formula and no saved result, speaker notes, footnotes, headers and text inside pictures of Office files are not read.
 - Arabic text recognition was tried only with a picture drawn without joined letters; its order and quality are not verified. Chinese and Japanese text recognition is tested, searching such text in Knowledge finds whole phrases only.
 - The check of a quotation compares words. A citation that is right for the words but wrong for the meaning is not noticed.
+
+## 2026-12-23 · backup, restore and versions (card M53)
+- A backup does not hold plugins, the private folders of connections (`tooldata`), agent undo copies, downloaded models or passwords. After a restore on another Mac, plugins show as blocked until they are added again.
+- Going back to 0.16.0 with data of this version was tested: it opens and writes the history, and characters are still set afterwards. The history file has no version number, so a later version that changes it in another way could not be refused by an older app.
+- The interrupted restore was tested by killing the process at every step, not by cutting the power: files are not forced to the disk one by one.
