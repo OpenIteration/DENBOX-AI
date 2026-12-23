@@ -38,6 +38,12 @@ def own(engine):
     return engine in ENGINES and ENGINES[engine].get('own', True)
 
 
+def loading(entry):
+    """What the line under a question says while this model is loaded: its name, if the record has one."""
+    r = entry.get('runtime')
+    return 'Loading ' + (str(entry.get('repo') or '').split('/')[-1] or 'the model') if own(r) else 'Waiting for ' + ENGINES[r]['name']
+
+
 LONGEST = 32768   # tokens a local model may be given with one message
 
 

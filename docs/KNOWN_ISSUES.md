@@ -220,8 +220,7 @@ Limitations:
 - pillow 13.0.0 has a public security notice without a corrected version (docs/DEPENDENCIES.md). DENBOX AI does not use the part it is about.
 
 ## 2026-12-23 · 0.16.1, 0.16.2 and this version
-- Open in 0.16.0, 0.16.1 and 0.16.2, corrected in this version: no check of free memory before the test answer of a model; Quit does not end a model test; of two apps with the same name a task can take the open one instead of the usual one; a model deleted during its test shows up again; a second click on "Check again" starts a second test; a model test during voice chat loads a second model; a file of a scheduled task stays when its chat was deleted for good meanwhile; the line above an answer in a chat says "Loading Qwen4" for every model, and blames the memory while a model test runs.
-- Still open in this version: in a legal case that line says "Loading Qwen4" whatever model is used.
+- Open in 0.16.0, 0.16.1 and 0.16.2, corrected in this version: no check of free memory before the test answer of a model; Quit does not end a model test; of two apps with the same name a task can take the open one instead of the usual one; a model deleted during its test shows up again; a second click on "Check again" starts a second test; a model test during voice chat loads a second model; a file of a scheduled task stays when its chat was deleted for good meanwhile; the line above an answer, in a chat and in a legal case, says "Loading Qwen4" for every model, and blames the memory while a model test runs.
 - An answer cannot take on the look of the app's own questions (0.16.1 and this version), but it can still say in plain words that DENBOX asks for something.
 - After going back to 0.16.0 or 0.16.1, the problems corrected later are there again.
 - A project whose Git data was changed by a command before 0.16.2 is not cleaned or recognised by the update. If you do not trust what ran there, get a fresh copy of the project.

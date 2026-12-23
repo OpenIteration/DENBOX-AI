@@ -204,6 +204,14 @@ with tempfile.TemporaryDirectory() as t:
     gate = open(P(t, 'gpu.lock'), 'w'); fcntl.flock(gate, fcntl.LOCK_EX); p = subprocess.Popen([sys.executable, '-I', 'coordinator.py'], cwd=t, stdin=-1, stdout=-1, text=True, start_new_session=True); line = json.loads(p.stdout.readline())['status']; os.killpg(p.pid, signal.SIGKILL); p.wait()
     check('an answer that waits for a model test does not blame the memory', 'memory' not in line.lower() and 'free' in line, line)
 worker = P('worker4.py').read_text(); check('an answer names the model that is loaded, not always Qwen4', "'Loading Qwen4" not in worker and "admit']('Qwen4'" not in P('coordinator.py').read_text())
+# The line in a legal case, from the real worker; only the loading itself is a stand-in.
+with tempfile.TemporaryDirectory() as t:
+    for f in P('.').glob('*.py'): shutil.copy(f, t)
+    P(t, 'qwen.py').write_text("def load4(): raise ValueError('stand-in')\n"); P(t, 'denbox-runtime/bin').mkdir(parents=True); P(t, 'denbox-runtime/bin/python3').touch(); P(t, 'm').mkdir(); said = []
+    for repo in ('mlx-community/Qwen3-8B-4bit', 'local/My-model', None):
+        P(t, 'active-model.json').write_text(json.dumps(dict(runtime='bundled', path=str(P(t, 'm')), kind='text', **(dict(repo=repo) if repo else {}))))
+        r = subprocess.run([sys.executable, '-s', 'legalworker.py'], cwd=t, input=json.dumps([1, 'Summarize the case', []]) + '\n', capture_output=True, text=True, timeout=60, env={**os.environ, 'HARBOR_CASE': 'Alder'}); said.append((json.loads(r.stdout.splitlines()[0]).get('status') if r.stdout else r.stderr[-200:]))
+    check('in a legal case too, the line names the model that is loaded, or none if it is not known', said == ['Loading Qwen3-8B-4bit', 'Loading My-model', 'Loading the model'], said)
 # ---- what the README says about ways out
 check('the README names every way an answer leaves the app', 'Ollama' in P('README.md').read_text().split('Nothing is sent anywhere')[1].split('\n')[0])
 if bad: raise SystemExit('%d of these failed: %s' % (len(bad), '; '.join(bad)))

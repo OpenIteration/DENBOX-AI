@@ -102,7 +102,7 @@
 - **A model for a project or a kind of task.** Preferences → Models → "Models for projects and tasks": choose one of the models on this Mac for chats, for messages with documents, and for coding and agent tasks, everywhere or in one project. The button at the message box shows which model will answer and lets you pick another one for one message only; Regenerate, Edit and branches keep that pick. Scheduled tasks and voice chat follow the same choice.
 - If a model you chose there is gone, not ready or does not fit now, DENBOX AI says so and asks you. It never uses another model or the cloud instead. If another model would answer than the one on the screen, nothing is asked.
 - **Fixed:** quitting during a model test left the test running for a while, with the model in memory. Deleting a model during its test left a failed entry in the list, and a second click on "Check again" tested it twice.
-- **Fixed:** the line under an answer always said "Loading Qwen4", whatever model was used. It names the model now, and says so when an answer waits for a model test instead of blaming the memory.
+- **Fixed:** the line under an answer always said "Loading Qwen4", whatever model was used. It names the model now, also in a legal case, and says so when an answer waits for a model test instead of blaming the memory.
 - **Fixed:** a file made by a scheduled task whose chat was deleted for good in the meantime stayed on the disk.
 
 ## 0.16.2 (developer preview: ad hoc signed, not notarized, pre-release) — 2026-12-23

@@ -27,11 +27,11 @@ def main():
  told=dict(instructions=os.environ.get('HARBOR_INSTRUCTIONS',''),notes=json.loads(os.environ.get('HARBOR_MEMORY') or '[]'),style=os.environ.get('HARBOR_STYLE',''),skill=os.environ.get('HARBOR_SKILL',''))
  signal.alarm(480)
  if int(subprocess.check_output(['sysctl','-n','kern.memorystatus_vm_pressure_level']))>1:raise ValueError('Memory pressure is elevated. Close unused applications and retry.')
- from backends import ENGINES,chosen,own;entry=chosen();engine=entry['runtime']
+ from backends import chosen,loading,own;entry=chosen();engine=entry['runtime']
  if not own(engine):
   mark=outgoing.mark(entry,q,past,attached_text,**told);check=lambda:outgoing.gate(entry,grant,i,mark);check()
   import cloud,servers;cloud.allow(grant,mark,check) if engine=='cloud' else servers.allow(grant,check)
- emit(status='Loading '+(str(entry.get('repo') or '').split('/')[-1] or 'the model') if own(engine) else 'Waiting for '+ENGINES[engine]['name'])
+ emit(status=loading(entry))
  import mlx.core as mx
  from qwen import load4,predict,predict_images
  images=json.loads(os.environ.get('HARBOR_IMAGES') or '[]');room=16384 if os.environ.get('HARBOR_THINK')=='16384' else 8192;import time;began=time.monotonic()

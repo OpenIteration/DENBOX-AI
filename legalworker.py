@@ -488,7 +488,8 @@ def main():
     case_name = os.environ['HARBOR_CASE']
     db = cs.connect()
     cid = cs.case_id(db, case_name)
-    emit(status='Loading Qwen4 · Metal')
+    from backends import chosen, loading
+    emit(status=loading(chosen()))
     from qwen import load4
     model, processor = load4()
     choice = ask_json(CLASSIFY, q[:1500], 40, dict, 'Understanding request') or {}
