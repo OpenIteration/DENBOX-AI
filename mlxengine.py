@@ -28,6 +28,7 @@ class Model:
         self.model, self.processor, self.vision = model, processor, vision   # vision: which library runs it
         self.sees = vision if sees is None else sees
         self.tokenizer = processor.tokenizer if vision else processor
+        t = getattr(self.tokenizer, 'chat_template', None); self.thinks = not isinstance(t, str) or '<think>' in t or 'enable_thinking' in t   # whether it can be asked to think
 
     def ids(self, messages, think=False, **more):
         """The exact prompt. more: tools, for the agent."""
@@ -48,11 +49,15 @@ class Model:
             if not self.sees: raise ValueError('This model reads text only. Choose a model that reads pictures in Preferences, Models.')
             import mlx_vlm
             messages = messages[:-1] + [dict(role='user', content=[*({'type': 'image', 'image': im} for im in images), {'type': 'text', 'text': messages[-1]['content']}])]
+            self._fits(self.ids(messages, think))   # the words; each picture adds what it needs
             prompt = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, enable_thinking=think)
-            return self._steps(mlx_vlm.stream_generate(self.model, self.processor, prompt, image=list(images), max_tokens=limit, temperature=temperature), limit)
+            return self._steps(mlx_vlm.stream_generate(self.model, self.processor, prompt, image=list(images), max_tokens=limit, temperature=temperature), limit, think)
         ids = self.ids(messages, think)
+        self._fits(ids)
+        return self._steps(self.run(ids, limit, temperature), limit, think)
+
+    def _fits(self, ids):
         if len(ids) > int(os.environ.get('HARBOR_BENCH_LIMIT', '32768')): raise ValueError('Request too long')
-        return self._steps(self.run(ids, limit, temperature), limit)
 
     def size(self, messages, tools, think=False):
         """How many tokens the prompt of call() has."""
@@ -72,8 +77,11 @@ class Model:
             calls += [(c['name'], json.loads(c['arguments']) if isinstance(c['arguments'], str) else c['arguments']) for c in (got if isinstance(got, list) else [got])]
         return said.strip(), calls
 
-    def _steps(self, run, limit):
-        for n, r in enumerate(run, 1): yield Step(r.text, n, r.generation_tps, r.prompt_tokens, n >= limit)
+    def _steps(self, run, limit, think=False):
+        """With think an answer comes after </think>, from every engine. A model that knows no thinking answers at once, so the mark is put first."""
+        mark = '</think>' if think and not self.thinks else ''
+        for n, r in enumerate(run, 1):
+            n = getattr(r, 'generation_tokens', n); yield Step(mark + r.text, n, r.generation_tps, r.prompt_tokens, n >= limit); mark = ''   # mlx_vlm ends with a step that is no token
 
     def close(self): self.model = self.processor = self.tokenizer = None   # MLX frees the memory when nothing holds the model
 

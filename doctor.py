@@ -82,6 +82,7 @@ ACTIONS = {
     'CARD_COMMANDS': 'Nothing to do: DENBOX AI shows the model card as text and never runs commands written in it.',
     'CODE_IGNORED': 'Nothing to do: DENBOX AI never runs code that comes with a model.',
     'PICKLE_IGNORED': 'Nothing to do: the safetensors files are used and the pickle files are never opened.',
+    'INDEX_IGNORED': 'Nothing to do. If the model later does not load, download it again.',
     'NOT_A_MODEL': 'Choose the GGUF file of a chat model. Its name often ends in Instruct or Chat and the compression, for example Q4_K_M.',
     'SEVERAL_MODELS': 'Choose the one .gguf file you want to use instead of the folder. For a model in parts, choose its first part.',
     'PROJECTOR_REFUSED': 'Text works without it. For pictures, put the mmproj file from the page of this same model beside it, and add the model again.',
@@ -523,6 +524,8 @@ def inspect(folder, supported=None, memory_gb=None):
         base = pathlib.Path(idx).parent
         files = {str(base / v) if str(base) != '.' else v for v in wm.values() if isinstance(v, str)}
         absent = sorted(f for f in files if f not in names and f not in named)
+        if absent and len(absent) == len(files) and (str(base / 'model.safetensors') if str(base) != '.' else 'model.safetensors') in headers:   # MLX reads that file then, and finds out itself whether a part is missing
+            findings.append(_f('INDEX_IGNORED', 'note', '%s belongs to another packing of this model: none of the files it lists is here. The weights are read from model.safetensors.' % idx, file=idx)); continue
         if absent:
             findings.append(_f('COMPANION_MISSING', 'blocker', '%s lists %d weight file%s that %s not in the folder: %s.'
                                % (idx, len(absent), 's' if len(absent) > 1 else '', 'are' if len(absent) > 1 else 'is', ', '.join(absent[:4]) + ('…' if len(absent) > 4 else ''))))

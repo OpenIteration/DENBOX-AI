@@ -21,7 +21,7 @@ that answer's process, and win over the file. `q4run` reads `runtime` to pick th
 | Live voice, "describe this picture" on import | `talkworker.py`, `visual.py` through `q4run` | `active-model.json` |
 | Legal case | `coordinator.py` → `legalflow.py` → `q4run legalworker.py`; cloud is refused before it starts | as for an answer |
 | Cloud answer | `ask` shows the text and waits for a yes (`outgoing.py`), then `coordinator.py` → `worker4.py` → `cloud.py`; no other worker can use the cloud | `active-model.json`, and the model named in the yes |
-| Tests after a download or import (text, pictures, data, tools) | `modelcheck.py` with `probes.py`, one process for each test, always in the built-in runtime | the registry row (`models/registry.json`) |
+| Tests after a download or import (text, pictures, data, tools) | `modelcheck.py` with `probes.py`, one process for text and pictures and one for data and tools (one more after a test that broke off), always in the built-in runtime | the registry row (`models/registry.json`) |
 
 ## What was wrong
 
@@ -56,7 +56,7 @@ oMLX), `llamacpp.py`, `servers.py` or `cloud.py`. A worker uses only these (`tes
 
 - `sees`: whether the model itself gets pictures.
 - `stream(messages, limit, temperature, think, images)`: steps with `text`, `count` (tokens so far), `generation_tps`, `prompt_tokens` and
-  `cut` (all the room was used). Reasoning comes first and ends with `</think>`. `images` are opened pictures (`qwen.pictures()`) for the
+  `cut` (all the room was used). Asked to think, every engine ends the reasoning with `</think>`; a model that cannot think has that mark before its first word. `images` are opened pictures (`qwen.pictures()`) for the
   last message; a model that does not see refuses them in words.
 - `close()`: frees the memory, as far as it is DENBOX's own.
 
@@ -69,6 +69,22 @@ The agent (`agentworker.py`) has two ways to take a step. An MLX model that read
 is not imported for it. What the model asks for goes to `agent.py` in the same form both ways, so the questions, the sandbox, the undo
 copies and the record do not depend on the model (`tests/test_textagent.py`). A context below 32,768 tokens is respected: older results
 are shortened earlier, and a task that does not fit ends with a sentence that says so.
+
+### Proposal, not built: MLX text models that keep what they have read
+
+With an MLX text model, every step of a coding task reads the whole conversation again (card M40): `run()` starts mlx_lm without a cache.
+mlx_lm can take one (`prompt_cache`) and cut it back (`trim_prompt_cache`). Tried on 2026-12-23 with Qwen3-0.6B, 14 steps up to 16,252 tokens: all 14
+answers were the same as when read anew, and the waiting for the first words fell from 34.5 s to 9.3 s in total. It is safe only like this:
+
+1. Keep the tokens that were read together with the cache. Before a step, compare them with the new prompt and cut the cache back to the common beginning.
+   The beginning changes when an older result is shortened or the chat template drops earlier thinking; one step then reads most of it again.
+2. Take the length from the cache (`offset`), not from counting words: after an answer that reached its limit it holds one token more than after one that ended by itself.
+3. Only if `can_trim_prompt_cache()` is true, asked before every step. Many kinds of model keep a window or a running state that cannot be cut back
+   (Gemma 3 and 4, gpt-oss, Qwen3.5, Mamba and others); they go on reading everything.
+4. The cache lives in one worker process for one task, is never written to disk, and is thrown away after an error or a stop. Its memory grows with the
+   conversation and has to be part of `need()`.
+
+Ordinary answers gain nothing: each one loads the model anew. The place is `Model.call()` in `mlxengine.py`, with the picture engine's own cache as the pattern.
 
 An engine that DENBOX AI does not run itself (`cloud.py`, `servers.py`) calls `outgoing.before()` in `stream()`, directly before each request.
 It looks into the history again, so nothing goes out for a chat that is or has just become private, and nothing without the owner's yes

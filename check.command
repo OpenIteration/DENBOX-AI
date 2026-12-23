@@ -26,6 +26,7 @@ PY
 "$P" -I tests/test_servers.py
 "$P" -I tests/test_tested.py
 "$P" -I tests/test_adapters.py
+"$P" -I tests/qualify_mlx.py --quick
 "$P" -I tests/test_probes.py
 "$P" -I tests/test_bench.py
 "$P" -I tests/test_catalog.py
@@ -35,10 +36,12 @@ PY
 "$P" -I tests/test_donate.py
 "$P" -I tests/test_backup.py
 "$P" -I tests/test_restore.py
+"$P" -I tests/test_repairs.py
 "$P" -I tests/test_erase.py
 "$P" -I tests/test_doctor.py
 "$P" -I tests/test_redact.py
 "$P" -I tests/test_scan_release.py
+"$P" -I tests/test_lock.py
 "$P" -I tests/test_workflows.py
 "$P" -I tests/test_cases.py
 "$P" -I tests/test_knowledge.py

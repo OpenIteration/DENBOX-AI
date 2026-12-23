@@ -40,7 +40,8 @@ Limitations:
 - Download speed depends on Hugging Face's CDN: 1.6–2 MB/s was observed here, so the 3.1 GB compact model took ~25 min.
 - Memory estimates are formulas, labelled as estimates; they were checked against one measurement per model on one Mac.
 - Crypto presets ($3–$50) apply to the card option only; the app fetches no prices, so it cannot convert dollars to crypto amounts.
-- Microphone status is known only after a first voice chat.
+- The state of the microphone is from the last voice chat or the last "Check now" in Preferences, Setup. macOS does not tell DENBOX when it changes.
+- A repair can be undone only until the next one that can be undone. After a crash in the middle of a repair, the next start puts everything back; until then a few copies may be in `repair-holding`.
 - Window stalls are recorded but cannot be prevented; the app cannot promise zero crashes.
 - Verify Model Files reads about 20 GB (a minute or two).
 - Window tests write a Bitcoin address to the clipboard (support test).
@@ -77,7 +78,6 @@ Limitations:
 - Downloading a GGUF variant was tested with a stand-in for Hugging Face only, never from the real site. A download needs a published SHA-256 for every file. Access to models that need approval is not supported, with or without a token. Pictures with GGUF models were never tried with a real picture model.
 - The catalogue with GGUF, filters and the saved copy was tested against a stand-in for Hugging Face only. The filters except use, format and order look at the loaded pages only.
 - The first screen (“Get started”) was tested with made-up models and a stand-in for Hugging Face. It suggests one of three models by rule and estimate, from figures that come with the app. None of the three has a passed test with this version in `tested.json`, and the screen says so. The new way with a real download, which `./stage.command fresh` tries, has not been run since it was changed. No Mac with 8 or 16 GB was tried.
-- **Macs with less than about 32 GB of memory:** before each answer DENBOX wants 25 GB of free memory for every MLX model, whatever its size (`need` in `backends.py`). The three recommended models are MLX models that need 3 to 7 GB. On a Mac with 8, 16 or 24 GB such a model would pass its test and then refuse to answer. GGUF models are counted by their real size.
 - Typed text on a full disk: it stays in the message box, and DENBOX asks before it closes. If the Mac switches off or the app is ended by force before there is room again, the text since the last saving is lost.
 - Not available: DENBOX choosing a model by itself for each kind of task (you can choose one for a project or a kind of task), fine-tuning, dragging in other apps. The app does not claim them.
 - Fixed 2026-12-15 on claude/sup-01: a save into a folder that cannot be written was not handled (answer, diagnostic report, made file). Each now says it could not save.
@@ -162,3 +162,13 @@ Limitations:
 - Another program that works only in the middle of a run is not noticed, because the load is read before and after it.
 - A result cannot be published as a record of docs/PERFORMANCE_PROTOCOL.md, because the app does not know the commit it was built from.
 - Tests of models ask one question for each ability (three for pictures). The page gives the number. Repeated tests with a rate would need more questions.
+
+## 2026-12-23 · MLX models in the built-in engine (card M36)
+- Pictures with MLX were not tried with a real model in this version, only with a tiny one of random numbers: the picture reaches the model, but whether it is understood is not shown. docs/MODEL_COMPATIBILITY.md has the one command that closes this gap, with a public model of 1.8 GB.
+- None of the three recommended models was run with this version. MLX text was run for real with the weights of one small GGUF model, packed for MLX.
+- Models that mark their thinking in another way than `<think>` (Gemma 4, gpt-oss) were not tried. With Deep their answer may be replaced by “The reasoning budget was reached”.
+- An MLX text model reads the whole conversation again at every step of a task. docs/RUNTIMES.md has a proposal.
+
+## 2026-12-23 · the lists of Python packages (for 0.17.0)
+- The lists in `package/*.lock` were checked against what PyPI publishes about each file. No runtime was built from them yet, and the changed `runtime.command`, `build.command` and `check.yml` were not run with the real packages. The real pip was run with made-up packages only.
+- pillow 13.0.0 has a public security notice without a corrected version (docs/DEPENDENCIES.md). DENBOX AI does not use the part it is about.

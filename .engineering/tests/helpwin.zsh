@@ -37,6 +37,7 @@ def looked(version,f,page=guide['page']):
  if pathlib.Path('broken').exists():raise OSError('made-up fault')
  return page(version,f)
 guide['page']=looked""")
+swap("checks=health.check(VERSION,*planned()) if op=='run'","checks=(time.sleep(1.5),health.check(VERSION,*planned()))[1] if op=='run'")   # so that Help points at a control while the checks still run
 swap("   if x.get('fsmonitor')","""   if x.get('make'):
     for n in x['make']:pathlib.Path(n).parent.mkdir(exist_ok=True);pathlib.Path(n).write_text('{}')
    if x.get('fsmonitor')""")

@@ -251,6 +251,13 @@ def discard():
     for folder in (PENDING, PENDING.with_name(PENDING.name + '.incoming'), DONE): _drop(folder)
 
 
+def give_up():
+    """The owner does not want the waiting restore any more. One step takes it away, so a failure leaves it waiting as it was."""
+    _drop(DONE)
+    os.replace(PENDING, DONE)
+    discard()
+
+
 def _in_use():
     return [n for n in [*FILES, *('history.db' + s for s in SIDE), *DIRS] if os.path.lexists(n)]
 
@@ -332,7 +339,8 @@ REMOVE = pathlib.Path('remove-pending.json')
 GROUPS = (
     ('chats', 'Chats, files, legal cases, knowledge, skills, plugins, connections and settings',
      ('history.db', 'history.db-wal', 'history.db-shm', 'history.db-journal', 'history.before-v2.db', 'session.json',
-      'artifacts', 'drafts', 'imports', 'cases', 'knowledge', 'agent-journal', 'checkpoints', 'skills', 'plugins', 'tooldata', 'servers.json')),
+      'artifacts', 'drafts', 'imports', 'cases', 'knowledge', 'agent-journal', 'checkpoints', 'skills', 'plugins', 'tooldata', 'servers.json',
+      'repair-holding', 'repair-undo.json', 'repair-doing.json')),
     ('models', 'Downloaded AI models and the model cache', ('models', 'hf-local')),
     ('logs', 'Logs and diagnostic records',
      ('app.log', 'app.log.1', 'health.jsonl', 'resources.jsonl', 'speed.json')),

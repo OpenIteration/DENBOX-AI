@@ -3,10 +3,11 @@ exactly the MLX libraries are given. Stand-ins for mlx, mlx_lm and mlx_vlm: no m
 import inspect, json, os, pathlib, runpy, shutil, subprocess, sys, tempfile, types
 here = pathlib.Path.cwd(); P = pathlib.Path
 FAKE = '''
-import json, types
+import json, os, types
 LOG = open('calls.jsonl', 'a')
 def note(*a): LOG.write(json.dumps(a) + '\\n'); LOG.flush()
 class Tok:
+    chat_template = os.environ.get('TEMPLATE')
     def apply_chat_template(self, messages, **k):
         note('template', [dict(role=m['role'], content=m['content'] if isinstance(m['content'], str) else [c['type'] if c['type'] == 'image' else c['text'] for c in m['content']]) for m in messages], k)
         said = json.dumps([m['content'] if isinstance(m['content'], str) else 'PICTURES' for m in messages])
@@ -77,6 +78,10 @@ with tempfile.TemporaryDirectory() as t:
     for kind, lib in (('text', 'lm'), ('vision', 'vlm')):
         P('config.json').write_text(json.dumps(dict(vision_config={}) if kind == 'vision' else {})); out, calls, err = run('modelcheck.py', kind, args=['probe', 'text', str(d)]); assert last(out)['ok'] and last(out)['kind'] == kind and calls[-1][0] == lib, (out, err)
         out, calls, err = run('modelcheck.py', kind, args=['probe', 'picture', str(d)]); assert not last(out)['ok'] and ('reads text only' if kind == 'text' else 'did not recognise') in last(out)['why'], (out, err)   # this stand-in looks for two shapes, not one
+    out, calls, _ = run('worker4.py', 'vision', ask, HARBOR_IMAGES='["known.png"]', HARBOR_BENCH_LIMIT='50'); assert 'too long' in last(out)['answer'] and not [c for c in calls if c[0] == 'vlm' and c[3]], out   # with a picture too
+    # Asked to think: a model whose chat template knows nothing of thinking answers at once, and that is its answer. One that can think and never ends has none
+    for template, says in (('<|im_start|>', 'Hello ready'), ("{% if enable_thinking is false %}<think>", 'The reasoning budget was reached.')):
+        out, calls, _ = run('worker4.py', 'text', ask, HARBOR_DEPTH='Deep', TEMPLATE=template); assert last(out)['answer'].startswith(says), (template, out); assert ('stream' in out) == (says == 'Hello ready'), out
     print('ok   MLX text and pictures: the exact prompt, settings and picture sizes; a known picture is answered by a stand-in that looks at it')
 
     # One interface. A worker needs to know nothing else about an engine
