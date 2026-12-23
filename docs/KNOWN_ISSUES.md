@@ -147,3 +147,7 @@ Limitations:
 - None of the three recommended models was run with this version. MLX text was run for real with the weights of one small GGUF model, packed for MLX.
 - Models that mark their thinking in another way than `<think>` (Gemma 4, gpt-oss) were not tried. With Deep their answer may be replaced by “The reasoning budget was reached”.
 - An MLX text model reads the whole conversation again at every step of a task. docs/RUNTIMES.md has a proposal.
+
+## 2026-12-23 · the lists of Python packages (for 0.17.0)
+- The lists in `package/*.lock` were checked against what PyPI publishes about each file. No runtime was built from them yet, and the changed `runtime.command`, `build.command` and `check.yml` were not run with the real packages. The real pip was run with made-up packages only.
+- pillow 13.0.0 has a public security notice without a corrected version (docs/DEPENDENCIES.md). DENBOX AI does not use the part it is about.

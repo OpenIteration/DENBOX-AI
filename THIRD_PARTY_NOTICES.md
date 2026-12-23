@@ -18,7 +18,7 @@ These files are unmodified upstream releases. The matching `vendor/*.npm` files 
 ## Inside the built app (not in this repository)
 
 The Mac app bundles a Python runtime built by `package/runtime.command` from pinned versions
-(`package/runtime-requirements.txt`). Each component, its source, licence and the obligations that apply are listed in
+(`package/runtime.lock` and `package/runtime-macos14.lock`, with the SHA-256 of each file). Each component, its source, licence and the obligations that apply are listed in
 [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md). The built app ships every licence as `RUNTIME-LICENSES.txt` and each
 package's own `dist-info`. One notable obligation: OpenCV's bundled FFmpeg libraries are LGPL-2.1 and are shipped as
 separate, unmodified dynamic libraries.
