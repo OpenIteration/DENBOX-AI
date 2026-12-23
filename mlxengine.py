@@ -3,6 +3,10 @@ What the model reads is made here and nowhere else: the model's own chat templat
 import json, os
 
 
+class Unreadable(ValueError):
+    """The model wrote a tool call that nobody can read. Asking again may help."""
+
+
 class Step:
     """One step of an answer, as from every engine: its text, the tokens so far, speed, size of the prompt, and whether the answer
     has used all the room it was given."""
@@ -50,17 +54,21 @@ class Model:
         if len(ids) > int(os.environ.get('HARBOR_BENCH_LIMIT', '32768')): raise ValueError('Request too long')
         return self._steps(self.run(ids, limit, temperature), limit)
 
-    def call(self, messages, tools, limit):
+    def size(self, messages, tools, think=False):
+        """How many tokens the prompt of call() has."""
+        return len(self.ids(messages, think, tools=tools))
+
+    def call(self, messages, tools, limit, think=False):
         """One turn in which the model may use tools: (what it says, [(name, arguments)]). Nothing is run here."""
         import importlib
         from mlx_lm.tokenizer_utils import _infer_tool_parser
         kind = _infer_tool_parser(self.tokenizer)
         if not kind: raise ValueError('The chat template of this model does not say how it calls tools.')
         form = importlib.import_module('mlx_lm.tool_parsers.' + kind); start, end = form.tool_call_start, form.tool_call_end
-        said, *parts = ''.join(r.text for r in self.run(self.ids(messages, tools=tools), limit)).rpartition('</think>')[2].split(start); calls = []
+        said, *parts = ''.join(r.text for r in self.run(self.ids(messages, think, tools=tools), limit)).rpartition('</think>')[2].split(start); calls = []
         for p in parts:
             try: got = form.parse_tool_call(p.split(end)[0] if end else p, tools)
-            except Exception: raise ValueError('It wrote a tool call that cannot be read.')
+            except Exception: raise Unreadable('It wrote a tool call that cannot be read.')
             calls += [(c['name'], json.loads(c['arguments']) if isinstance(c['arguments'], str) else c['arguments']) for c in (got if isinstance(got, list) else [got])]
         return said.strip(), calls
 

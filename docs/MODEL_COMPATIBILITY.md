@@ -87,14 +87,15 @@ up at random each time, and the question never holds the answer to a picture or 
 | `text-2` | repeat three random words | the model is `FAILED` and cannot be chosen |
 | `picture-2` | name the colour and the shape in three pictures, whose colours differ (1 chance in 3,240) | it goes on with text; GGUF without its picture part, MLX loaded as before but given no pictures |
 | `structured-1` | turn a note into a JSON object with given keys and types, with nothing around it | only the record says so |
-| `tools-1` | call the right one of two tools with the right number, and answer with what only that call told it | no coding, app or web tasks with this model |
+| `tools-1` | call the right one of two tools with the right number, and answer with what only that call told it | no coding, app or web tasks with this model; not tested yet: no coding tasks |
 
 - The words "I will use the tool", or a call written as an example, are not a call. A call counts in the form of the model's own chat template (read
   by `mlx_lm`, or by llama.cpp for GGUF).
 - A test that ends without a verdict (a crash, 15 minutes) leaves "not tested". Pictures stay off then too.
 - The model can be used once text and pictures are tested; answers as data and tools follow while it is in use, and wait for an answer
   being written. Loading a large model four times takes a while.
-- None of this says how good answers are, or that a long conversation or a task of many steps works.
+- None of this says how good answers are, or that a long conversation or a task of many steps works. Qwen3-0.6B passed `tools-1` and did 0 of 6
+  small coding tasks (docs/KNOWN_ISSUES.md). No text model has done a real coding task yet; the way there is tested with stand-ins.
 
 Tried for real on 2026-12-23 with Qwen3-0.6B (a text model): 12 of 12 rounds of text, 20 of 20 of data and 12 of 12 of tools passed. Told it
 could see, it answered "red circle" and failed 20 of 20; told of the tools only in words, it explained how it would use them and failed 20 of 20.

@@ -9,8 +9,14 @@ it carries its own and downloads a model from Hugging Face on first launch.
 Limitations:
 - Public build: speech (voice chat, transcription), picture and video engines are not shipped; those features say so.
   On the owner's Mac they keep working through the linked Harbor engines.
-- The coding agent needs a local model that reads pictures (oMLX Qwen4 or a bundled vision model); with a text-only
-  or cloud model it explains this instead of starting. Picture descriptions in dropped files likewise.
+- A coding task needs a model on this Mac that passed the tool test (Preferences, Models), or oMLX, which DENBOX AI cannot test. Tasks in Mac
+  apps and on the web need a local model that reads pictures (oMLX Qwen4 or an MLX picture model). Otherwise DENBOX AI says so instead
+  of starting. Picture descriptions in dropped files need a model that reads pictures too.
+- The tool test is one short question. A model can pass it and still be too weak for real coding work. Tried on 2026-12-23: Qwen3-0.6B (GGUF)
+  passed the test and then did 0 of 6 small tasks (correct one line, run the check). In 3 of them its report claimed a success that did not
+  happen. The report of a coding task is the model's own claim; the steps and changes listed with it are what DENBOX AI recorded.
+- With an MLX text model the coding agent reads the whole conversation again at each step, so long tasks get slow, and the text of a step
+  appears only when it is complete. GGUF models show it when complete too.
 - Cloud answers are text only and never used in legal cases or voice.
 - mlx-vlm's image-processor loader asks transformers for `trust_remote_code=True` internally; harmless here because
   repository code is never downloaded and models declaring `auto_map` are refused.

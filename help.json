@@ -99,7 +99,7 @@
     {"text": "Allow Accessibility for DENBOX Control: choose [[Ask macOS]]. If macOS already allows it, that button is not shown.", "page": "Computer use", "label": "Record of actions"},
     {"text": "Open [[Commands]] and choose [[Task for the agent in Mac apps]]."},
     {"text": "Read each question before you agree. Afterwards [[Show record]] lists what was done.", "page": "Computer use", "label": "Show record"}],
-   "facts": [{"says": "It needs a local model that reads pictures.", "file": "docs/KNOWN_ISSUES.md", "quote": "The coding agent needs a local model that reads pictures"}],
+   "facts": [{"says": "It needs a local model that reads pictures.", "file": "docs/KNOWN_ISSUES.md", "quote": "apps and on the web need a local model that reads pictures"}],
    "see": ["permissions"]},
   {"id": "tools", "topic": "Working with DENBOX", "title": "Connect tools, plugins and skills", "words": "mcp connection connections plugin plugins skill skills tool tools extension server web service",
    "text": ["A connection lets the coding agent use a program or web service that speaks MCP. DENBOX asks you before each call. Normal chats and legal cases do not use connections. Services that need you to sign in through a browser are not supported."],

@@ -103,5 +103,18 @@ with tempfile.TemporaryDirectory() as t:
     with contextlib.suppress(ValueError): list(m.stream([dict(role='user', content='x')], 9, images=['p'])); raise SystemExit('a picture was sent to a model that failed the picture test')
     os.chdir(here)
 # The coding agent needs tools: a model that failed that test gets no task, one that was never tested still does
-assert "['can'].get('tools') is False:raise Problem(" in src and 'a.get(\'kind\')==\'vision\' or bool(a.get(\'blind\')),False if a.get(\'blind\') else None' in P('qwen.py').read_text()
+# The app itself, on the way to a task: nothing starts without a passed tool test, and the reason is said
+class Stop(Exception): pass
+began = []; now = {}; fn = {}; exec(compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'agentask'], []), 'studio.py', 'exec'), dict(
+    job=None, talk=None, Problem=Stop, agents=runpy.run_path(str(here / 'agent.py')), dev=types.SimpleNamespace(unsaved=0), far={}, agent=types.SimpleNamespace(start=lambda *a: began.append(a[1])),
+    hub=types.SimpleNamespace(active=lambda: now['model'], trouble=lambda: 'No AI model is chosen.', TESTED=dict(look=lambda key, m: dict(can=dict(tools=now['tools']))))), fn)
+def start(model, tools):
+    now.update(model=model, tools=tools); began.clear()
+    try: fn['agentask'](dict(op='start', args=dict(task='x', mode='Agent')))
+    except Stop as e: assert not began; return str(e)
+    assert began == ['Agent']; return ''
+for runtime, kind in (('llama', 'text'), ('bundled', 'text'), ('bundled', 'vision')):
+    m = dict(runtime=runtime, kind=kind, key='k'); assert 'failed the tool test' in start(m, False) and 'not been tested' in start(m, None) and start(m, True) == '', m
+assert 'runs itself' in start(dict(runtime='ollama', kind='text', key='k'), True) and start(None, None) == 'No AI model is chosen.' and start(dict(runtime='omlx'), None) == ''
+assert 'a.get(\'kind\')==\'vision\' or bool(a.get(\'blind\')),False if a.get(\'blind\') else None' in P('qwen.py').read_text()
 print('PASS what a model can do')

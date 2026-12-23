@@ -11,6 +11,19 @@ import contextlib, difflib, fnmatch, hashlib, json, os, pathlib, re, shutil, sig
 
 P = pathlib.Path
 MODES = ('Ask', 'Plan', 'Edit', 'Agent')
+TEST = ' Choose another model, or test it %s, in Preferences, Models.'
+
+
+def fit(model, can, mode):
+    """Why this model may not do a task in this mode, for the owner, or ''. can: what its tests showed (tested.py): True, False or None for tools.
+    A project needs tools only, so a text model that passed the tool test will do. Apps and web pages also need a model that sees."""
+    engine, project = model.get('runtime'), mode in MODES
+    if engine == 'omlx': return ''   # the owner's own installation, which DENBOX cannot test
+    if engine not in ('bundled', 'llama'): return 'The coding agent needs a model that DENBOX AI runs itself on this Mac. Choose one in Preferences, Models.'
+    if not project and (engine, model.get('kind')) != ('bundled', 'vision'): return 'Tasks in Mac apps and on the web need a model on this Mac that reads text and pictures (for example the recommended compact model). Choose one in Preferences, Models.'
+    if can.get('tools') is False: return 'This model failed the tool test on this Mac, so it cannot do tasks that need tools. Chats still work.' + TEST % 'again'
+    if project and can.get('tools') is not True: return 'This model has not been tested with tools on this Mac, so it is not known whether it can do coding tasks. Chats still work.' + TEST % 'first'
+    return ''
 SECRET = ('.env', '.env.*', '*.pem', '*.key', '*.p12', '*.pfx', '*.keychain*', 'id_rsa*', 'id_ed25519*', 'id_ecdsa*', '.netrc', '.npmrc', '.pypirc', 'credentials', 'credentials.*', 'secrets.*', '*.mobileprovision')
 CHANGES = ('edit_file', 'create_file')
 

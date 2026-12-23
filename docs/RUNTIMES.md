@@ -17,7 +17,7 @@ that answer's process, and win over the file. `q4run` reads `runtime` to pick th
 | Answer again with another model (the one-answer override; Side by side only shows the results) | the page sends `model`, `ask` checks that it is READY and not cloud | `HARBOR_MODEL` |
 | Try again, Regenerate, an edited message | `ask` with `replace` | `active-model.json`: the model chosen **now**, not the one that wrote the first version |
 | Branch | copies the turns into a new chat, no model involved; its next answer is a normal answer | `active-model.json` |
-| Agent task (project, Mac app, web) | `agentask` allows only oMLX, or the built-in engine with a picture model; then `agent.py` starts `q4run agentworker.py` | `active-model.json`; there is no override for tasks |
+| Agent task (project, Mac app, web) | `agent.fit()` decides before the start: a coding task needs oMLX, or a model of a built-in engine (MLX or GGUF) that passed the tool test; Mac apps and the web need oMLX or an MLX picture model. Then `agent.py` starts `q4run agentworker.py` | `active-model.json`; there is no override for tasks |
 | Live voice, "describe this picture" on import | `talkworker.py`, `visual.py` through `q4run` | `active-model.json` |
 | Legal case | `coordinator.py` → `legalflow.py` → `q4run legalworker.py`; cloud is refused before it starts | as for an answer |
 | Cloud answer | `ask` shows the text and waits for a yes (`outgoing.py`), then `coordinator.py` → `worker4.py` → `cloud.py`; no other worker can use the cloud | `active-model.json`, and the model named in the yes |
@@ -60,11 +60,15 @@ oMLX), `llamacpp.py`, `servers.py` or `cloud.py`. A worker uses only these (`tes
   last message; a model that does not see refuses them in words.
 - `close()`: frees the memory, as far as it is DENBOX's own.
 
-- `call(messages, tools, limit)`, built-in engines only: one turn in which the model may use tools, as (what it says, the calls). It runs
-  nothing. Used by the tool test (`probes.py`); the agent does not use it yet.
+- `call(messages, tools, limit, think)`, built-in engines only: one turn in which the model may use tools, as (what it says, the calls). It
+  runs nothing. A call that nobody can read raises `Unreadable`. Used by the tool test (`probes.py`) and by the agent.
+- `size(messages, tools, think)`, built-in engines only: how many tokens that prompt has. llama-server counts it itself.
 
-Two things are special to MLX and used only by the agent, which needs a picture model in MLX: `ids()`, the exact prompt with tools, and
-`run()`, which can keep the read part of a conversation between steps.
+The agent (`agentworker.py`) has two ways to take a step. An MLX model that reads pictures uses `ids()`, the exact prompt with tools, and
+`run()`, which can keep the read part of a conversation between steps. Every other built-in model uses `size()` and `call()`, and `mlx_vlm`
+is not imported for it. What the model asks for goes to `agent.py` in the same form both ways, so the questions, the sandbox, the undo
+copies and the record do not depend on the model (`tests/test_textagent.py`). A context below 32,768 tokens is respected: older results
+are shortened earlier, and a task that does not fit ends with a sentence that says so.
 
 An engine that DENBOX AI does not run itself (`cloud.py`, `servers.py`) calls `outgoing.before()` in `stream()`, directly before each request.
 It looks into the history again, so nothing goes out for a chat that is or has just become private, and nothing without the owner's yes
@@ -90,7 +94,8 @@ model: worker → guard → `llama-server`, all in the process group of the answ
 - **Pictures** go to a model with a picture part that passed its test (`mmproj` in the record; docs/MODEL_COMPATIBILITY.md). They are sent as data
   inside the request; the server may not open files or addresses named in a message (`--media-path` is not set, and the sandbox allows neither).
   Not tested with a real picture model.
-- **Not yet.** Coding agent tasks; downloading a GGUF file from the catalogue, which only lists them. Like every
+- **Coding tasks** after a passed tool test, in a project folder only. Not for tasks in Mac apps or on the web.
+- **Not yet.** Downloading a GGUF file from the catalogue, which only lists them. Like every
   model it is loaded again for each answer; voice chat keeps it loaded.
 
 ## Other AI programs (`servers.py`)

@@ -21,6 +21,10 @@ class EngineError(ValueError):
     """The text is for the owner."""
 
 
+class Unreadable(EngineError):
+    """The model wrote a tool call that nobody can read. Asking again may help."""
+
+
 def files(entry):
     """The .gguf file of a record, or all parts of a split model; and last the picture part, if it has one."""
     folder = pathlib.Path(entry['path'])
@@ -199,18 +203,30 @@ class Model:
         last = Chunk('', t.get('predicted_n') or count, t.get('predicted_per_second') or 0.0, (t.get('prompt_n') or 0) + (t.get('cache_n') or 0)); last.cut = end == 'length'
         yield last
 
-    def call(self, messages, tools, limit):
-        """One turn in which the model may use tools: (what it says, [(name, arguments)]). Nothing is run here."""
+    def _given(self, messages, tools, think):
+        """A conversation with tools as the server reads it: what a call was given has to be text."""
         out = lambda m: dict(m, tool_calls=[dict(c, function=dict(c['function'], arguments=json.dumps(c['function']['arguments']))) for c in m['tool_calls']]) if m.get('tool_calls') else m
-        c, r = self._post('/v1/chat/completions', dict(messages=[out(m) for m in messages], tools=tools, max_tokens=int(limit), temperature=0.0, chat_template_kwargs=dict(enable_thinking=False)))
+        return dict(messages=[out(m) for m in messages], tools=tools, chat_template_kwargs=dict(enable_thinking=bool(think)))
+
+    def _reply(self, path, body):
+        c = None
         try:
-            raw = r.read()
+            c, r = self._post(path, body); raw = r.read()
             if r.status != 200: raise self._refused(raw)
-            m = json.loads(raw)['choices'][0]['message']; return (m.get('content') or '').strip(), [(x['function']['name'], json.loads(x['function']['arguments'] or '{}')) for x in m.get('tool_calls') or []]
-        except (ValueError, KeyError, IndexError, TypeError) as e:
-            if isinstance(e, EngineError): raise
-            raise EngineError('It wrote a tool call that cannot be read.')
-        finally: c.close()
+            return json.loads(raw)
+        except (OSError, http.client.HTTPException, json.JSONDecodeError): raise EngineError('The GGUF engine stopped in the middle of the answer. This Mac may be short of memory: close unused applications and try again.')
+        finally:
+            if c: c.close()
+
+    def size(self, messages, tools, think=False):
+        """How many tokens the prompt of call() has, counted by the server itself."""
+        return len(self._reply('/tokenize', dict(content=self._reply('/apply-template', self._given(messages, tools, think))['prompt'], add_special=True, parse_special=True))['tokens'])
+
+    def call(self, messages, tools, limit, think=False):
+        """One turn in which the model may use tools: (what it says, [(name, arguments)]). Nothing is run here."""
+        v = self._reply('/v1/chat/completions', dict(self._given(messages, tools, think), max_tokens=int(limit), temperature=0.0))
+        try: m = v['choices'][0]['message']; return (m.get('content') or '').strip(), [(x['function']['name'], json.loads(x['function']['arguments'] or '{}')) for x in m.get('tool_calls') or []]
+        except (ValueError, KeyError, IndexError, TypeError): raise Unreadable('It wrote a tool call that cannot be read.')
 
 
 def footprint(pid):

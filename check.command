@@ -44,6 +44,7 @@ PY
 "$P" -I tests/test_compare.py
 "$P" -I tests/test_devspace.py
 "$P" -I tests/test_agent.py
+"$P" -I tests/test_textagent.py
 "$P" -I tests/test_gate.py
 "$P" -I tests/test_goal.py
 "$P" -I tests/test_video.py

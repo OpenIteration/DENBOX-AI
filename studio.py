@@ -589,9 +589,9 @@ def agentask(x):
   if job:raise Problem('Wait for the chat answer to finish first. Both use the same model.')
   if talk:raise Problem('End voice chat first. Both use the same model.')
   m=hub.active() or {}
-  if not(m.get('runtime')=='omlx' or (m.get('runtime')=='bundled' and m.get('kind')=='vision')):
-   raise Problem('The coding agent needs a model on this Mac that reads text and pictures (for example the recommended compact model). Choose one in Preferences, Models.' if m else hub.trouble() or 'Choose an AI model first: Preferences, Models.')
-  if hub.TESTED['look'](m.get('key',''),m)['can'].get('tools') is False:raise Problem('This model failed the tool test on this Mac, so it cannot do tasks that need tools. Chats still work. Choose another model, or test it again, in Preferences, Models.')
+  if not m:raise Problem(hub.trouble() or 'Choose an AI model first: Preferences, Models.')
+  bad=agents['fit'](m,hub.TESTED['look'](m.get('key',''),m)['can'],a.get('mode'))
+  if bad:raise Problem(bad)
   go=lambda:agent.start(a.get('task',''),a.get('mode'),dev.unsaved,a.get('think',False),a.get('resume'))
   if a.get('room') is None:return go()
   if a.get('mode') not in far:raise Problem('Only tasks in Mac apps or on the web start in a chat.')
