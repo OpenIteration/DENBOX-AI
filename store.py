@@ -335,8 +335,9 @@ class Store:
         self.prefs['lastturn'] = str(top)
         return top
 
-    def insert(self, q, slot=None, kind='', room=None, *, commit=True):
-        """Add a message, or with `slot` a new active version of an existing one. Returns its id."""
+    def insert(self, q, slot=None, kind='', room=None, *, commit=True, typed=True):
+        """Add a message, or with `slot` a new active version of an existing one. Returns its id. typed: it was the text in the
+        message box, which is empty now. Otherwise what is typed there is another message, and stays saved."""
         db, room = self.db, room or self.current
         if not db.execute('select 1 from turns where room=?', (room,)).fetchone():
             db.execute("update rooms set title=? where id=? and title in ('New chat','First conversation')", (' '.join(q.split())[:58], room))
@@ -345,19 +346,19 @@ class Store:
             db.execute('update turns set active=0 where room=? and slot=?', (room, slot))
         db.execute("insert into turns(id,question,files,room,slot,active,kind) values(?,?,'[]',?,?,1,?)",
                    (i, q, room, i if slot is None else slot, kind))
-        db.execute("update rooms set updated=?,draft='' where id=?", (time.time(), room))
+        db.execute("update rooms set updated=?%s where id=?" % (",draft=''" if typed else ''), (time.time(), room))
         if commit:
             db.commit()
         return i
 
-    def submit(self, text, slot, chosen, reused, drafts, *, staged_room=None):
+    def submit(self, text, slot, chosen, reused, drafts, *, staged_room=None, typed=True):
         """Commit message and card ownership together. Originals survive a failed copy."""
         import shutil
         copies, sources = [], []
         attached = list(reused)
         try:
             title = text or 'Attached: ' + ', '.join(c['name'] for c in chosen)
-            turn = self.insert(title, slot, commit=False)
+            turn = self.insert(title, slot, commit=False, typed=typed)
             for card in chosen:
                 source = drafts / pathlib.Path(card['file']).name
                 name = 'Harbor-%d%s' % (self.next_turn(), card['ext'])

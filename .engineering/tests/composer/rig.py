@@ -113,7 +113,7 @@ class Backend:
     """release.py's message handler, run on a real Store in the current (temporary) folder."""
 
     NAMES = ('ours', 'userContentController_didReceiveScriptMessage_', 'act', 'staging', 'history', 'idle', 'caseenv',
-             'leave', 'applicationShouldTerminate_', 'windowShouldClose_', 'applicationWillTerminate_', 'windowWillClose_')
+             'keeptyped', 'leave', 'applicationShouldTerminate_', 'windowShouldClose_', 'applicationWillTerminate_', 'windowWillClose_')
     STATE = ('typed',)                                        # module-level variables taken from release.py when it has them
 
     def __init__(self, release_py):
@@ -176,7 +176,7 @@ class Backend:
             threading=ns(Thread=Thread), subprocess=ns(Popen=popen),
             attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10, stage=stage, Refused=Refused),
             outgoing=ns(**runpy.run_path(str(PROJECT / 'outgoing.py'))), hub=ns(active=active, trouble=lambda: "", ENGINE=dict(own=lambda r: r != 'cloud'), SERVER=dict(KINDS={})), agent=ns(busy=lambda: False, stop=nothing, sweep=nothing), chatting=lambda: False, link=ns(born=lambda kind, process: None, close=nothing), tuned=lambda: dict(HARBOR_POWER='Balanced'), powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None),
-            leaving=False, health=ns(end=nothing), quitting=ns(set=nothing), talkstop=nothing, webwin=ns(close=nothing), appwin=ns(close=nothing),
+            leaving=False, begun=lambda: None, health=ns(end=nothing), quitting=ns(set=nothing), talkstop=nothing, webwin=ns(close=nothing), appwin=ns(close=nothing),
             dev=ns(shut=nothing, terms={}, unsaved=0), app=ns(terminate_=terminate),
             A=ns(NSTerminateNow=1, NSTerminateCancel=0, NSAlertSecondButtonReturn=1001, NSAlert=Alert),
             extend=ns(skill=lambda name: {'text': ''}), Trouble=type('Trouble', (Exception,), {}),

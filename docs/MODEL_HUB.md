@@ -1,8 +1,8 @@
 # Model hub
 
 How DENBOX AI finds, downloads, checks and runs AI models. Code: `models.py` (catalog, downloads, registry),
-`modelcheck.py` and `probes.py` (tests, inside the bundled runtime), `cloud.py` (opt-in cloud), `hub.js` (Preferences → Models and
-the first-run screen), and `modelhub()`/`smoke()` in `release.py`.
+`modelcheck.py` and `probes.py` (tests, inside the bundled runtime), `cloud.py` (opt-in cloud), `hub.js` (Preferences → Models),
+`firstrun.py` and `firstrun.js` (the first start, docs/ONBOARDING.md), and `modelhub()`/`smoke()` in `release.py`.
 
 ## Where things live (data folder, `~/Library/Application Support/DENBOX AI`)
 
@@ -19,7 +19,7 @@ the first-run screen), and `modelhub()`/`smoke()` in `release.py`.
 ## The catalogue
 
 Preferences, Models, "Browse Hugging Face". Nothing is asked before the owner presses "Open the catalogue"; then the recommended models are
-checked and the first page is loaded. (The first-run screen checks the recommended models by itself.)
+checked and the first page is loaded. The first screen, “Get started”, asks nobody by itself.
 
 - **Requests.** `GET https://huggingface.co/api/models` with the words typed (80 characters at most), `filter=mlx` or `filter=gguf`, order, kind and
   page. "MLX and GGUF" makes one request for each. Opening a model reads its details, `config.json` and model card. No access token is sent with
@@ -81,6 +81,8 @@ disk (its lower end is therefore 0).
 
 Chosen by installed memory (`sysctl hw.memsize`), all from `mlx-community`, safetensors only, no repository code,
 pinned to the commit the app resolves at download time:
+
+The first screen puts them in another order for each purpose (docs/ONBOARDING.md). Its sizes and memory figures are in `firstrun.py`.
 
 | Tier | Repo | Download | Shown when |
 |---|---|---|---|

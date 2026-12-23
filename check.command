@@ -50,6 +50,7 @@ PY
 "$P" -I tests/test_companion.py
 "$P" -I tests/test_companion_review.py
 "$P" -I tests/test_fit.py
+"$P" -I tests/test_firstrun.py
 "$P" -I tests/test_pages.py
 "$P" -I tests/test_voice.py
 "$P" -I tests/test_extend.py

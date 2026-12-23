@@ -98,6 +98,7 @@ with tempfile.TemporaryDirectory() as t:
     os.chdir(here)
 
 # The page: nothing before the owner opens the catalogue, and no token with a search
-hub = P('hub.js').read_text(); page = hub[hub.index("PAGES['Model']=async()"):hub.index('function browseHub(')]; assert "hubAsk('recommend')" not in page and "hubAsk('search'" not in page and 'if(!hubOpen)' in page and hub.count('hubOpen=true') == 2
+hub = P('hub.js').read_text(); page = hub[hub.index("PAGES['Model']=async()"):hub.index('function browseHub(')]; assert "hubAsk('recommend')" not in page and "hubAsk('search'" not in page and 'if(!hubOpen)' in page and hub.count('hubOpen=true') == 1
+first = P('firstrun.js').read_text(); assert first.count('hubOpen=true') == 1 and "'Browse AI models',()=>{hubOpen=true" in first and "hubAsk('recommend'" not in first and "hubAsk('search'" not in first   # the first screen: only its button opens the catalogue
 src = P('studio.py').read_text(); part = src[src.index("   elif op=='search':"):src.index("   elif op=='download':")]; assert 'hub.catalog(' in part and 'token()' not in part
 print('PASS catalogue of models')

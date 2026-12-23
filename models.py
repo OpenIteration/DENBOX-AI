@@ -740,6 +740,8 @@ class Download:
 
     def _progress(self):
         if time.time() - getattr(self, '_shown', 0.0) < 0.4: return
+        if shutil.disk_usage(ROOT).free < 2**29:   # chats and typed text are saved on the same disk
+            raise HubError('This Mac is almost full, so the download stopped before your chats could no longer be saved. What was received is kept. Free some space, then go on.')
         self._shown = time.time(); took = max(0.1, time.time() - self.started); speed = (self.done - self.base) / took
         self.emit(dict(key=self.key, state='DOWNLOADING', done=self.done, total=self.total, speed=speed,
                        eta=(self.total - self.done) / speed if speed > 0 else None))

@@ -86,7 +86,7 @@ if os.environ.get('HARBOR_CASE'):
   print(json.dumps(legal),flush=True);sys.exit(0)
  signal.alarm(720)
 needs_model();needs_yes()
-try:resources['admit']('Qwen4',runpy.run_path('backends.py')['need'](chosen))
+try:resources['admit'](str(chosen.get('repo') or 'the model').split('/')[-1],runpy.run_path('backends.py')['need'](chosen))
 except RuntimeError as e:
  print(json.dumps(dict(answer=str(e))),flush=True);sys.exit(0)
 plan=None

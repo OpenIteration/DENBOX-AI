@@ -1,0 +1,77 @@
+"""The first start in the real window: from "Get started" to the first answer, with a model load that fails on purpose, a restart and a full disk.
+Hugging Face, the models and the engine are made up; every other connection is refused. Start with ./stage.command firstrun."""
+import hashlib, json, os, pathlib, shutil, subprocess, sys, time
+P = pathlib.Path; P('project').mkdir(exist_ok=True)
+def swap(f, a, b): s = P(f).read_text(); assert s.count(a) == 1, (f, a); P(f).write_text(s.replace(a, b))
+swap('stageapp.py', ' try:\n  for room,text in typed.items():', " try:\n  if pathlib.Path('project/full').exists() and pathlib.Path('project/full').read_text():raise sqlite3.OperationalError('database or disk is full')\n  for room,text in typed.items():")
+swap('stageapp.py', 'downloads={};download_gate=', """def refuse(event,args):
+ if event in ('socket.connect','socket.getaddrinfo'):
+  open('network-attempt','a').write(repr(args)[:200]+'\\n');raise OSError('The test blocks the network')
+sys.addaudithook(refuse)
+_manage=store.manage
+def full(x):
+ if x.get('action')=='draft' and pathlib.Path('project/full').exists() and pathlib.Path('project/full').read_text():raise sqlite3.OperationalError('database or disk is full')
+ return _manage(x)
+store.manage=full
+downloads={};download_gate=""")
+# A made-up Hugging Face inside models.py: it writes down who asked for what and when, and sends a small model slowly.
+P('models.py').write_text(P('models.py').read_text() + '''
+
+import io as _io
+_SHA = 'd' * 40; _head = json.dumps({'t': {'dtype': 'U8', 'shape': [24 << 20], 'data_offsets': [0, 24 << 20]}}).encode()
+_FILES = {'config.json': b'{"model_type": "qwen3", "num_hidden_layers": 2, "num_key_value_heads": 2, "head_dim": 8}', 'tokenizer.json': b'{"version": "1.0", "model": {"vocab": {"a": 0}}}', 'model.safetensors': len(_head).to_bytes(8, 'little') + _head + bytes(24 << 20)}
+class _Slow(_io.BytesIO):
+    def read(self, n=-1): time.sleep(.25 if n == 1 << 20 else 0); return super().read(n)
+def _get(url, token=None, timeout=20, headers=None):
+    how = pathlib.Path('project/hub').read_text() if pathlib.Path('project/hub').exists() else ''
+    with open('asked.log', 'a') as f: f.write(json.dumps([time.time(), url, bool(token)]) + '\\n')
+    if how == 'offline': raise HubError('No connection to Hugging Face. Check your internet connection and try again.')
+    start = int((headers or {}).get('Range', 'bytes=0-')[6:-1])
+    if '/api/models/' in url: body = json.dumps(dict(id=url.split('/api/models/')[1].split('/revision')[0], sha=_SHA, siblings=[dict(rfilename=n, size=len(b), lfs=dict(sha256=hashlib.sha256(b).hexdigest())) for n, b in _FILES.items()], cardData=dict(license='apache-2.0'), config=dict(model_type='qwen3'))).encode()
+    else: body = _FILES[url.split('/resolve/%s/' % _SHA)[1]][start:]
+    r = _Slow(body); r.status = 206 if start else 200; r.headers = {}; return r
+''')
+P('modelcheck.py').write_text('''import json, pathlib, sys, time
+if sys.argv[1] == 'supported': print(json.dumps(dict(lm=['qwen3'], vlm=[]))); sys.exit()
+time.sleep(1.5); f = pathlib.Path('project/load-fails'); bad = f.exists() and f.read_text()
+print(json.dumps(dict(ok=False, error='MemoryError: a made-up failure of the load') if bad else dict(ok=True, load_s=1, tokens_per_s=9.0, peak_gb=1.0, kind='text')))
+''')
+# The answer goes the real way (coordinator.py, q4run, worker4.py, qwen.py) up to the engine.
+P('mlxengine.py').write_text('''import pathlib, time, types
+class Model:
+    sees = False; processor = None
+    def stream(self, messages, limit, temperature=0.0, think=False, images=()):
+        out = 'A made-up answer: the tide follows the moon.'.split(' ')
+        for i, w in enumerate(out): time.sleep(.05); yield types.SimpleNamespace(text=w + ' ', count=i + 1, generation_tps=20.0, prompt_tokens=9, cut=False)
+    def close(self): pass
+def load(*a, **k):
+    time.sleep(1.5); f = pathlib.Path('project/answer-fails')
+    if f.exists() and f.read_text(): raise MemoryError('a made-up failure of the load')
+    return Model()
+''')
+made = P('project/My model'); made.mkdir(); (made / 'config.json').write_text('{"model_type": "qwen3"}'); (made / 'tokenizer.json').write_text('{"version": "1.0", "model": {"vocab": {"a": 0}}}')
+h = json.dumps({'t': {'dtype': 'U8', 'shape': [4096], 'data_offsets': [0, 4096]}}).encode(); (made / 'model.safetensors').write_bytes(len(h).to_bytes(8, 'little') + h + bytes(4096))
+broken = P('project/Broken model'); broken.mkdir(); (broken / 'config.json').write_text('{"model_type": "qwen3"}')
+page = P('firstrun.html'); page.write_text(page.read_text().replace('FOLDERS_HERE', json.dumps([str(broken.resolve()), str(made.resolve())])))
+rows, asked = [], lambda: [json.loads(l) for l in P('asked.log').read_text().splitlines()] if P('asked.log').exists() else []
+
+
+def part(name):
+    out = subprocess.run([sys.executable, '-I', 'stageapp.py', 'firstrun.html', name], stdout=-1, text=True, timeout=110).stdout
+    got = json.loads(next((l for l in out.splitlines() if l.startswith('[[')), '[["no result",false,""]]')); rows.extend([name + ': ' + n, ok, d] for n, ok, d in got if n != 'pressed')
+    for l in out.splitlines():
+        if not l.startswith(('[[', 'snapshot')): print('PAGE', l[:300])
+    return out, next((float(d) / 1000 for n, _, d in got if n == 'pressed'), None)
+
+
+part('own'); rows.append(['own: huggingface.co was never asked', not asked(), asked()[:3]])
+for f in ('history.db', 'active-model.json'): P(f).unlink()
+shutil.rmtree('models')
+_, pressed = part('start'); log = asked(); rows.append(['start: huggingface.co was asked only after the press, about this model only, without a key', bool(log) and pressed and all(t >= pressed - .05 and 'mlx-community/Qwen3-8B-4bit' in u and not k for t, u, k in log), log[:2] + [pressed]])
+before = len(log); part('again'); rows.append(['again: the restart asked nothing by itself, and the download went on where it stopped', len(asked()) - before <= 4 and P('active-model.json').exists(), asked()[before:]])
+part('full'); part('kept')
+out, _ = part('lost'); rows.append(['lost: quitting on a full disk asks first and says why', 'QUIT? The message you typed could not be saved' in out and 'disk is full' in out, out[-300:]])
+rows.append(['no other connection was tried', not P('network-attempt').exists(), P('network-attempt').read_text() if P('network-attempt').exists() else ''])
+bad = 0
+for name, ok, detail in rows: print(('ok   ' if ok else 'FAIL ') + name, '' if ok else '| %s' % (detail,)); bad += not ok
+print('PASS the first start, simulated' if not bad else '%d FAILED' % bad); sys.exit(bool(bad))

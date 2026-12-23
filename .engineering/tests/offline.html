@@ -5,24 +5,16 @@
  const click=text=>{const b=[...modal.querySelectorAll('button')].find(b=>b.innerText.includes(text));b.focus();b.click()}
  const focused=text=>{if(document.activeElement?.getAttribute('aria-label')!==text)throw Error('focus missing on '+text)}
  try{
-  await see('Checking local')
-  for(const t of ['GB memory','free storage','Browse','Skip for now','Set up cloud'])await see(t)
-  focused('Browse')
-  await see('Could not check')
-  focused('Browse')
-  click('Retry check')
-  await see('Free up');await see('4.0 GB free storage')
-  focused('Retry check')
+  for(const t of ['GB memory','free storage','Browse','Skip for now','Set up cloud','Choose a model folder'])await see(t)
+  await see('It does not fit on the disk');await see('2.5 GB are free')
+  focused('Everyday questions')
   if(modal.innerText.includes('Download and set up'))throw Error('low disk download')
   post('snapshot',{file:'low-space'})
   await wait(450)
-  click('Retry check')
+  click('Check the disk again')
   await see('Download and set up')
   focused('Download and set up')
-  post('harness',{nav:'tab'})
-  await wait(250)
-  focused('Browse')
-  for(const [nav,label] of [['tab','Set up cloud'],['tab','Skip for now'],['tab','Download and set up'],['back','Skip for now']]){
+  for(const [nav,label] of [['back','I have a model already'],['back','Coding'],['back','My documents'],['back','Everyday questions'],['back','Skip for now'],['back','Use a cloud model, no download'],['tab','Skip for now'],['tab','Everyday questions'],['tab','My documents']]){
    post('harness',{nav});await wait(170);focused(label)
   }
   post('harness',{nav:'escape'})
@@ -31,21 +23,13 @@
   if(document.activeElement!==q)throw Error('composer focus not restored')
   getStarted()
   await see('Download and set up')
-  focused('Browse')
-  const select=modal.querySelector('select')
-  if(!select||select.value!=='fixture/compact'||!modal.innerText.includes('arm64'))throw Error('hardware or default')
-  const choose=t=>{select.value='fixture/'+t;select.dispatchEvent(new Event('change'))}
-  await see('Text and pictures')
-  choose('balanced');await see('Free up')
-  if(modal.innerText.includes('Download and set up'))throw Error('oversize choice allowed')
-  choose('incompatible');await see('Test unsupported architecture')
-  if(modal.innerText.includes('Download and set up'))throw Error('unsupported choice allowed')
-  choose('small');await see('Text only');await see('download 1.0 GB')
-  let captured
-  startDownload=(...args)=>{captured=args}
-  settings=()=>{}
-  click('Download and set up')
-  if(captured?.[0]!=='fixture/small'||captured[1]!=='a'.repeat(40)||captured[2]!==2**30)throw Error('wrong selected model')
+  focused('Everyday questions')
+  if(!modal.innerText.includes('Suggested for: Everyday questions\nQwen3-VL-4B'))throw Error('default')
+  const choose=t=>modal.querySelector(`[aria-label="Choose ${t}"]`).click()
+  choose('Qwen3-8B-4bit');await see('Your choice for: Everyday questions\nQwen3-8B');focused('Download and set up')
+  choose('Qwen3-1.7B-4bit');await see('Your choice for: Everyday questions\nQwen3-1.7B')
+  click('Download and set up');await see('stopped by the test: mlx-community/Qwen3-1.7B-4bit 1000000000 True')
+  click('Skip for now');await wait(200)   // so that the next start opens without this screen
   post('test',{result:'PASS offline recovery'})
  }catch(e){post('test',{result:'FAIL '+e.message})}
 })()

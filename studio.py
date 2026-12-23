@@ -209,6 +209,7 @@ def linked():
  """PerfLimiter's side and ours: older names model processes of DENBOX that began under another limit."""
  return dict(link.view(),busy=bool(job))
 hub=__import__('types').SimpleNamespace(**runpy.run_path('models.py'))
+firstrun=__import__('types').SimpleNamespace(**runpy.run_path('firstrun.py'))
 machine_info={}
 downloads={};download_gate=threading.Lock();hubvault=extends['Vault']();hub.recover()
 outgoing=__import__('types').SimpleNamespace(**runpy.run_path('outgoing.py'));asked=[None]   # the cloud answer the owner is being asked about: its words, files and chat
@@ -235,6 +236,9 @@ def probe(key,e,what):
  except subprocess.TimeoutExpired:return dict(ok=False,error='The test took longer than 15 minutes. This Mac may not have enough memory for this model.')
  except OSError as err:return dict(ok=False,error='The built-in runtime could not start (%s). Download DENBOX AI again.'%(err.strerror or err))
  except (ValueError,IndexError):return dict(ok=False,error='The model check stopped unexpectedly.')
+def abilities(key):
+ for what in ('structured','tools'):
+  if e:=hub.installed().get(key):probe(key,dict(e,key=key),what)
 def smoke(key):
  """LOADING, SMOKE TEST, then READY only after the model really answered on this Mac. Pictures are on only after their own test. Answers as
  data and tools are tested while the model can already be used; a failure there changes nothing but what the record says about them."""
@@ -247,19 +251,34 @@ def smoke(key):
   hub.unpair(key,off)
   if e['runtime']=='llama':return smoke(key)   # once more, without the picture part
  if v.get('ok'):
-  hub.update(key,state='READY',check=v,error=None,**(dict(kind='text') if off or not eye else dict(kind='vision',blind=None,unpaired=None)))
+  hub.update(key,state='READY',check=v,error=None,first=None,**(dict(kind='text') if off or not eye else dict(kind='vision',blind=None,unpaired=None)))
   if (hub.active() or {}).get('key')==key:hub.set_active(key)   # the workers read whether it takes pictures
   health.record('model_ready',key.split('@')[0])
-  for what in ('structured','tools'):
-   if e:=hub.installed().get(key):probe(key,dict(e,key=key),what)
+  if e.get('first'):
+   # The model of the first start answers from now on, unless one was chosen meanwhile or it is not known which was (trouble).
+   if not hub.active() and not hub.trouble():hub.set_active(key)
+   # The other tests load the model again. The first question goes before them.
+   def later():
+    asked=False
+    for _ in range(warmup*2):
+     if quitting.wait(.5):return
+     if job:asked=True
+     elif asked:break
+    abilities(key)
+   threading.Thread(target=later,daemon=True).start()
+  else:abilities(key)
  else:
   hub.update(key,state='FAILED',error=v.get('error') or v.get('why') or 'It loaded but did not give a usable answer.',check=v);health.record('model_failed',key.split('@')[0])
  AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=(now:=hub.installed().get(key,{})).get('state'),message=now.get('error'),check=v)})
+warmup=120   # seconds the other tests of the first model wait for the first question
 suggested=[]   # the recommended models as last checked, so a new memory limit needs no new request
 def servertoken(kind):
  """The key of another AI program, if the owner gave one. It is kept in the Keychain."""
  try:return hubvault.get('server.'+kind) or ''
  except Exception:return ''
+def begun():
+ """The model of the first start that is not ready yet, or None."""
+ return firstrun.waiting(hub.registry())
 def modelhub(x):
  """Preferences, Models and the first-run setup. Network and disk work runs off the main thread."""
  op=x.get('op');rid=x.get('id')
@@ -273,7 +292,7 @@ def modelhub(x):
   if not machine_info:
    machine_info.update(chip=health.sysctl('machdep.cpu.brand_string'),architecture=os.uname().machine)
   return dict(machine_info,installed=[dict(v,key=k,tested=hub.TESTED['look'](k,v)) for k,v in have.items()],active=a,trouble=hub.trouble(),downloads=[dict(key=k,state='DOWNLOADING',done=d.done,total=d.total) for k,d in list(downloads.items()) if d],
-              memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/2**30),servers=[dict(s,token=bool(s['key'] and s['address'] and servertoken(s['kind']))) for s in map(hub.SERVER['state'],hub.SERVER['KINDS'])],token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
+              memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/2**30),first=begun(),servers=[dict(s,token=bool(s['key'] and s['address'] and servertoken(s['kind']))) for s in map(hub.SERVER['state'],hub.SERVER['KINDS'])],token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
               paused=[dict(v,key=k) for k,v in hub.registry().items() if isinstance(v,dict) and v.get('state') in ('PAUSED','FAILED') and not (hub._folder(v) and hub._folder(v).is_dir())])
  def fitted(context=None):
   """The memory every known model needs against the limit that applies now, also noted on the recommended ones."""
@@ -290,18 +309,29 @@ def modelhub(x):
   st,why,kind=judge(i,cfg)
   if st!='supported':return fail(' '.join(why) or 'This model cannot be used.')
   i['kind']=kind
+  about=x.get('about')
+  if type(about) in (int,float) and i['size']>about*1.2:return reply(dict(larger=i['size']))   # more than the first screen said: the owner decides again
   def emit(v):
    AppHelper.callAfter(send,{'modelProgress':v})
    if v['state'] in ('INSTALLED','FAILED','PAUSED','CANCELED','BUSY'):
     downloads.pop(v['key'],None)
     if v['state']=='INSTALLED':threading.Thread(target=smoke,args=(v['key'],),daemon=True).start()
-  d=hub.Download(i,emit,token());downloads[d.key]=d
+  d=hub.Download(i,emit,token())
+  if x.get('first') is True:
+   if (was:=begun()) and was['key']!=d.key:hub.update(was['key'],first=None)
+   hub.update(d.key,first=True,repo=i['repo'],commit=i['commit'],size=i['size'])   # known from the start, so Try again works after any failure
+  downloads[d.key]=d
   health.record('model_download',i['repo'])
   threading.Thread(target=d.run,daemon=True).start();reply(dict(key=d.key,size=i['size']))
  def work():
   nonlocal op
   try:
    if op=='list':reply(listing())
+   elif op=='firstrun':   # known here; nobody is asked
+    t=hub.TESTED;rows=t['_read'](t['SHIPPED'])['rows']
+    free=shutil.disk_usage(hub.ROOT if hub.ROOT.exists() else '.').free
+    proof=lambda name,kind:firstrun.proof(rows,name,t['version'](dict(runtime='bundled',kind=kind)),t['PROBE']['text'])
+    reply(dict(listing(),available=free,purposes=firstrun.choices(hub.RECOMMENDED,hub.memory_gb(),hub.room(link.mb()),free,proof)))
    elif op=='recommend':
     out=[]
     available=shutil.disk_usage(hub.ROOT if hub.ROOT.exists() else '.').free
@@ -366,6 +396,9 @@ def modelhub(x):
     try:key=hub.import_folder(folder,supported())
     except hub.DoctorBlocked as e:
      doctorlast[0]=e.report;return reply(dict(listing(),doctor=e.report))
+    if x.get('first') is True and not hub.active():
+     if (was:=begun()) and was['key']!=key:hub.update(was['key'],first=None)
+     hub.update(key,first=True)
     smoke(key);reply(listing())
    elif op=='doctor':
     # Checks a folder without importing it: read only, nothing from the folder runs, nothing leaves the Mac.
@@ -429,6 +462,7 @@ def modelhub(x):
    elif op=='consent':onmain(lambda:store.setting('cloud.consent','1' if x.get('on') else '0'));reply(listing())
    else:fail('Unknown request')
   except (hub.HubError,hub.SERVER['ServerError']) as e:fail(e)
+  except OSError as e:fail(store.FULL if store.diskfull(e) else '%s: %s'%(type(e).__name__,str(e)[:200]))
   except Exception as e:fail('%s: %s'%(type(e).__name__,str(e)[:200]))
  threading.Thread(target=work,daemon=True).start()
 doctorlast=[None]   # the last compatibility report shown, for Save report
@@ -754,13 +788,23 @@ def talkanswer(i,answer):
 leaving=False
 # Latest unsaved input by room. The page still debounces normal database writes.
 typed={}
+def keeptyped():
+ """Saves text typed a moment ago. Returns why that did not work, or ''."""
+ if not typed:return ''
+ try:
+  for room,text in typed.items():
+   db.execute('update rooms set draft=? where id=? and temp=0',(text,room))
+  db.commit();typed.clear();return ''
+ except Exception as e:
+  traceback.print_exc();db.rollback();return store.FULL if store.diskfull(e) else 'It could not be written to the chat database.'
 def leave():
- """Asks before quitting loses unsaved code or stops a running command."""
+ """Asks before quitting loses unsaved code or typed text, or stops a running command."""
  global leaving
  busy=sum(t.running() for t in dev.terms.values())
- if leaving or not dev.unsaved and not busy and not agent.busy():return True
+ lost='' if leaving else keeptyped()
+ if leaving or not dev.unsaved and not busy and not agent.busy() and not lost:return True
  alert=A.NSAlert.alloc().init();alert.setMessageText_('Quit DENBOX AI?')
- alert.setInformativeText_(' '.join(([f'{dev.unsaved} file(s) have unsaved changes that will be lost.'] if dev.unsaved else [])+([f'{busy} terminal(s) are running a command that will be stopped.'] if busy else [])+(['The coding agent is still working and will be stopped.'] if agent.busy() else [])))
+ alert.setInformativeText_(' '.join((['The message you typed could not be saved and will be lost. '+lost] if lost else [])+([f'{dev.unsaved} file(s) have unsaved changes that will be lost.'] if dev.unsaved else [])+([f'{busy} terminal(s) are running a command that will be stopped.'] if busy else [])+(['The coding agent is still working and will be stopped.'] if agent.busy() else [])))
  alert.addButtonWithTitle_('Cancel');alert.addButtonWithTitle_('Quit Anyway')
  leaving=alert.runModal()==A.NSAlertSecondButtonReturn
  return leaving
@@ -1146,7 +1190,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if f.suffix=='.json':
     try:json.loads(body)
     except ValueError as e:return send({'notice':'Not saved. The JSON has a mistake: '+str(e)})
-   i=store.insert('My edited version of '+x['name'],kind='edit');name='Harbor-%d%s'%(i,f.suffix)
+   i=store.insert('My edited version of '+x['name'],kind='edit',typed=False);name='Harbor-%d%s'%(i,f.suffix)
    with open(pathlib.Path('artifacts')/name,'x',encoding='utf-8',newline='') as out:out.write(body)
    fence='`'*max(3,1+max([len(m) for m in __import__('re').findall('`+',body)] or [0]))
    db.execute('update turns set response=?,files=? where id=?',('Saved as a new version. '+x['name']+' is unchanged.\n\n'+fence+'\n'+body[:2500]+('\n…' if len(body)>2500 else '')+'\n'+fence,json.dumps([name]),i));db.commit();send({'savedEdit':name});history()
@@ -1224,7 +1268,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
      tmp.write(base64.b64decode(x['data'],validate=True))
      f=pathlib.Path(tmp.name)
    display=pathlib.Path(str(x.get('name') or f.name)).name[:120] if action=='drop' else f.name
-   cool();i=store.insert("Read "+display,kind="import");db.commit();history()
+   cool();i=store.insert("Read "+display,kind="import",typed=False);db.commit();history()
    job=subprocess.Popen([sys.executable,'-I','importfile.py'],env=caseenv(),stdin=-1,stdout=-1,text=True,start_new_session=True)
    threading.Thread(target=run,args=(job,i,[i,str(f),display,'temp' if action=='drop' else 'keep']),daemon=True).start()
   elif action=='ask':
@@ -1247,6 +1291,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     other=hub.installed().get(x['model']) if isinstance(x['model'],str) else None
     if not x.get('replace') or not other or other.get('state')!='READY' or other.get('runtime')=='cloud':return retry('That model is no longer ready on this Mac, so nothing was asked. Check it in Preferences, Models.')
     model=dict(other,key=x['model'])
+   if not model and not hub.trouble() and begun():return retry('No model is ready yet. Your message stays in the message box; the line above it shows how far the model is.')
    if not model:return retry(hub.trouble() or 'Choose an AI model first: Preferences, Models.',needModel=1)
    helper=store.assistant(db.execute('select assistant from rooms where id=?',(store.current,)).fetchone()[0])
    if helper and helper['docs'] is None:return retry('The settings of the assistant “%s” are damaged, so it did not answer. Open Preferences, Assistants, choose its documents again and save.'%helper['name'])
@@ -1316,7 +1361,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    instructions,companion=guide()
    if companion:send({'companion':dict(room=store.current,**companion)})
    env=caseenv({**tuned(),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**({'HARBOR_MODEL':json.dumps(hub._record(model.get('key'),model))} if x.get('model') is not None else {})})
-   i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin)
+   i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin,typed=not x.get('replace') or bool(x.get('edit')))
    answered_by[i]=str(model.get('repo') or model.get('model') or model.get('key') or '').split('/')[-1][:80]
    x['_stored']=i
    if useknow or x.get('style')=='Spoken':store.keep_local('knowledge' if useknow else 'voice')   # later answers here can repeat it, so this chat never goes to a cloud model or another program
@@ -1353,13 +1398,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
  def windowShouldClose_(self,w):return leave()
  def windowDidBecomeKey_(self,n):view.evaluateJavaScript_completionHandler_("window.receive&&receive({focus:1})",None)
  def applicationWillTerminate_(self,n):
-  if typed:
-   try:
-    for room,text in typed.items():
-     db.execute('update rooms set draft=? where id=? and temp=0',(text,room))
-    db.commit();typed.clear()
-   except Exception:
-    traceback.print_exc();db.rollback()
+  keeptyped()
   link.close();health.end();quitting.set();talkstop();agent.stop();webwin.close();appwin.close();stop();knowstop();cool();dev.shut()
   if voice and voice.poll() is None:voice.terminate()
   store.current=-1;store.drop_temporary();db.commit();db.close()

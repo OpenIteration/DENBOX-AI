@@ -1,6 +1,9 @@
 # Changelog
 ## 0.16.1 (development) — unreleased
 
+- **A new first start.** Say what you want to do (everyday questions, documents, coding, or use a model you have) and DENBOX suggests a model that suits the memory of your Mac, with the reason and two alternatives. Nothing is asked or downloaded before you press a button; until now this screen asked huggingface.co by itself. Without internet you can choose a model folder from a disk. A line above the message box shows download, check and test answer. You can type meanwhile, and the model is used as soon as its test answer has passed.
+- **What you typed is not lost.** It stays when a model cannot be loaded, after a restart, and on a full disk, where DENBOX now asks before it closes. **Fixed:** after Regenerate, saving a file or reading evidence, text waiting in the message box was gone when DENBOX was closed and opened again.
+- A model download stops before it takes the last free space, which your chats need.
 - **GGUF models.** Preferences → Models → "Use a model folder already on this Mac" also takes a GGUF file, or a folder with all parts of a split one. It runs with a packaged llama.cpp on the graphics chip, in a sandbox without internet access. Text only for now; coding tasks still need an MLX model that reads pictures.
 - **Cloud answers ask first, every time.** Before anything is sent you see the exact text (message, earlier messages, instructions, notes, text from files), the model and the provider, and decide. Things that look like keys or passwords are named and need their own yes.
 - **What stays on this Mac:** a chat with a legal case, answers from Knowledge, an agent report or spoken words is never used with a cloud model, Ollama or LM Studio, also after it was copied, moved, branched or imported.

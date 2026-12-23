@@ -59,7 +59,7 @@ loses('text', 'did not repeat', word=lambda w: 'ready')
 print('ok   a text model that claims to see, a model that only talks about a tool, and JSON with words around it are found out')
 
 # In the app: every test is a process of its own, its result is a row of its own, and only a missing picture ability changes the model
-src = P('studio.py').read_text(); tree = ast.parse(src); code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('probe', 'smoke')], []), 'studio.py', 'exec')
+src = P('studio.py').read_text(); tree = ast.parse(src); code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('probe', 'abilities', 'smoke')], []), 'studio.py', 'exec')
 CHECK = '''import json, os, pathlib, sys
 what, folder = sys.argv[2:4]; how = json.loads(pathlib.Path('how.json').read_text()); entry = json.loads(sys.argv[4]) if len(sys.argv) > 4 else None
 with open('runs.jsonl', 'a') as f: f.write(json.dumps([what, os.getpid(), entry]) + '\\n')
