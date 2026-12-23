@@ -114,4 +114,11 @@ agent.module, agent.extend, agent.onmain, shown[:] = E, type('X', (), dict(permi
 real = D['Dev'](sqlite3.connect(':memory:', check_same_thread=False), lambda v: None, lambda p: None); r = project('edit'); real.open(r); real.trust(); agent.dev, shown[:] = real, []; agent.change(dict(run, root=r), {}, 'edit_file', 'a.txt', dict(old='1', new='a\u202eb')); assert '\\u202e' in shown[0]['diff'] and '\u202e' not in shown[0]['diff'] and (r / 'a.txt').read_text() == '1\n', shown
 print('ok   a command or an input with invisible characters cannot look like another one')
 
+# ---- a legal search with a name from the case
+os.chdir(T); [os.symlink(f, T / f.name) for f in HERE.glob('*.py')]; au = runpy.run_path('authority.py'); cs = au['cs']; db = cs.connect(); cid = cs.case_id(db, 'T'); f = T / 's.txt'; f.write_text('x')
+cs.add_document(db, cid, f, 's.txt', [['DECLARATION OF MIRA KESTREL.', 'Tomasz Brandt attacked me near Vellmar. She told Ali. When the officer came, they refused to help. The court did not answer.']]); db.commit(); held = lambda q: au['private_terms'](db, cid, q)
+for q in ('asylum for kestrel', 'KESTREL credibility', 'attack by Tomasz', 'persecution in Vellmar', 'threats against Ali'): assert held(q), q
+for q in ('corroboration requirement for asylum', 'when the officer refused to help', 'one year filing deadline', 'the declaration of an applicant'): assert not held(q), (q, held(q))
+sent = []; au['handle'].__globals__['get'] = lambda url, post=None: sent.append(url) or '{}'; au['set_online'](db, cid, True); said = au['handle'](db, cid, 'search regulations about KESTREL credibility'); assert 'Nothing was sent' in said and not sent, said
+print('ok   a name from the case is held back however it is written there')
 os.chdir(HERE); import shutil; shutil.rmtree(T); print('PASS boundaries')
