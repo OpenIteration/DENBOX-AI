@@ -21,9 +21,12 @@ COMMON = set('asylum withholding removal convention against torture persecution 
              'regulation regulations rule rules authority authorities section united states department homeland security '
              'justice employment authorization country conditions evidence standard standards officer officers police office district station clinic hospital government party member members unknown applicant witness'.split())
 
+ORDINARY = set('the and but for nor not you she her his him its our their they them this that these those there here when where what who whom why how which while then than after before from with '
+               'without into onto over under about are was were has had have did does will would can could may might must shall any all some each every both declaration affidavit statement exhibit page law act'.split())
+
 
 def get(url, post=None):
-    command = ['/usr/bin/curl', '-fsS', '--compressed', '--max-filesize', '6000000', '--max-time', '25', '-A', AGENT]
+    command = ['/usr/bin/curl', '-q', '-fsS', '--compressed', '--max-filesize', '6000000', '--max-time', '25', '-A', AGENT]
     if post:
         for key, value in post.items():
             command += ['--data-urlencode', f'{key}={value}']
@@ -48,7 +51,10 @@ def private_terms(db, cid, query):
         known.update(w.lower() for w in re.findall(r"[^\W\d_]{4,}", (row[0] or '') + ' ' + (row[1] or '')))
     for row in db.execute('select text from passages p join documents d on d.id=p.doc_id where d.case_id=? and d.category not like ?', (cid, 'Legal authority%')):
         known.update(w.lower() for w in re.findall(r'(?<=[a-z,;] )[A-Z][a-z]{3,}\b', row[0]) if w.lower() not in COMMON)
-    return sorted({w for w in re.findall(r"[^\W\d_]{4,}", query.lower()) if w in known and w not in COMMON})
+    # Names also stand at the start of a sentence and in capitals: every word that these documents write with a capital and never without one.
+    words = [w for row in db.execute('select text from passages p join documents d on d.id=p.doc_id where d.case_id=? and d.category not like ?', (cid, 'Legal authority%')) for w in re.findall(r"[^\W\d_]{3,}", row[0])]
+    known |= {w.lower() for w in words if w[0].isupper()} - {w for w in words if w[0].islower()} - ORDINARY
+    return sorted({w for w in re.findall(r"[^\W\d_]{3,}", query.lower()) if w in known and w not in COMMON})
 
 
 def cfr_section(db, cid, title, section):
