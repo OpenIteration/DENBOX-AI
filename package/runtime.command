@@ -13,7 +13,7 @@ curl -fsSL --proto '=https' -o "$C/SHA256SUMS" "$URL/SHA256SUMS"
 WANT=$(grep " $NAME\$" "$C/SHA256SUMS" | cut -d' ' -f1); GOT=$(shasum -a 256 "$C/$NAME" | cut -d' ' -f1)
 [[ -n "$WANT" && "$WANT" == "$GOT" ]] || { echo "Python download does not match its published checksum"; rm -f "$C/$NAME"; exit 1 }
 rm -rf "$R"; mkdir -p "$R"; tar -xzf "$C/$NAME" -C "$R" --strip-components 1
-"$R/bin/python3" -I -m pip install --no-cache-dir --disable-pip-version-check --only-binary=:all: -q -r package/runtime-requirements.txt
+"$R/bin/python3" -I -m pip install --no-cache-dir --disable-pip-version-check --only-binary=:all: -q -r package/runtime-requirements.txt -c package/runtime-constraints.txt
 # pip picks the MLX build for the macOS doing the build. Ship the macOS 14 build instead, so DENBOX AI runs on
 # macOS 14 and later (the oldest version this app supports). Then refuse anything built for a newer macOS.
 SP="$R/lib/python3.12/site-packages"
@@ -32,6 +32,8 @@ rm -rf "$SP/reportlab/fonts" "$SP/mlx_audio/ui" "$SP"/mlx_vlm/{decide.py,models/
 [[ -z "$(print -r -- "$SP"/{cv2,opencv*,reportlab/fonts,mlx_audio/ui,mlx_vlm/models/d1_lfm3*,*/models/sapiens2,*/models/tipsv2_dpt}(N))" ]] || { echo "A part that must be left out is still in the runtime"; exit 1 }
 "$R/bin/python3" -I package/gpl.py "$R" || { echo "The runtime holds something under the GPL (above). Nothing may ship with it."; exit 1 }
 "$R/bin/python3" -I -m pip list --format=freeze >"$R/RUNTIME-VERSIONS.txt"
+OTHER=$(grep -vxF -f package/runtime-constraints.txt "$R/RUNTIME-VERSIONS.txt" | grep -v '^pip==' || true)
+[[ -z "$OTHER" ]] || { echo "The runtime holds packages that package/runtime-constraints.txt does not name in this version: $OTHER"; exit 1 }
 "$R/bin/python3" -I - <<'PY' >"$R/RUNTIME-LICENSES.txt"
 import importlib.metadata as m
 for d in sorted(m.distributions(), key=lambda d: d.metadata['Name'].lower()):

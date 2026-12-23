@@ -1,9 +1,12 @@
 # Changelog
 ## 0.16.3 (developer preview: ad hoc signed, not notarized, pre-release) — unreleased, DATE GOES HERE
-A correction of what the app contains and of its licence notes. Nothing new. Data of 0.16.0, 0.16.1 and 0.16.2 is used as it is.
+A correction of what the app contains and of its licence notes. Nothing new. It has all security corrections of 0.16.2. Data of 0.16.0, 0.16.1 and 0.16.2 is used as it is.
 - **0.16.0, 0.16.1 and 0.16.2 contained video libraries under the GPL, and our notes named the wrong licence.** They came inside OpenCV (`opencv-python`), a picture library that one of the libraries for models asks for. Our notes said LGPL-2.1. The eight FFmpeg libraries themselves say "GPL version 3 or later", and they were built with x264, x265, vid.stab and Rubber Band, which were inside as well. This version does not contain OpenCV or any of them.
+- **They also contained fonts we found no permission for.** 16 fonts inside the package that makes PDFs (`reportlab`) are marked "Adobe Systems … All Rights Reserved", and the package says nothing about using them. One more font there was under the GPL. All of them are gone; documents use the fonts of macOS.
+- **Some program code for models had licences with conditions of their own,** which our notes did not name: D1 of Liquid AI (LFM Open License v1.0) and Sapiens2 (Sapiens2 License). That code is gone as well.
 - What no longer works: picture models of the type `multi_modality` (Janus, DeepSeek-VL), MiniCPM-OCR if its settings ask to measure small writing (the published model's do not), D1 models of Liquid AI, and Sapiens2. DENBOX says so in the catalog, when you add a folder and before it loads a model you added earlier. The recommended models and all other kinds are as before; pictures, screenshots, PDFs and videos are read in the same way.
-- Also left out, because of their licences or because nothing uses them: the fonts that come with `reportlab` (one was under the GPL; documents use the fonts of macOS), Windows files of the sound library, a web page of `mlx-audio`, and the program parts for D1 and Sapiens2.
+- Also left out, because nothing uses them: Windows files of the sound library and a web page of `mlx-audio`.
+- The versions of all packages are now fixed for the build. In 0.16.2 three of them (`httpcore2`, `httpx2`, `regex`) differed between the image that was tested and the one that was published.
 - The build stops if a library, font or package that says it is under the GPL gets into the app again (`package/gpl.py`). Tried on the 0.16.2 image, it finds 15 files.
 ## 0.16.2 (developer preview: ad hoc signed, not notarized, pre-release) — 2026-12-23
 Corrections only, nothing new. Data of 0.16.0 and 0.16.1 is used as it is.
