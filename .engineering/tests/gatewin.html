@@ -41,7 +41,7 @@
  }catch(e){check('script',false,e.message+' '+(e.stack||'').slice(0,200)+' '+JSON.stringify(agentUI.live||agentUI.runs.at(-1)||'').slice(0,500))}
  post('test',{result:JSON.stringify(log)})
  async function record(){
-   settings('Computer use');await until(()=>find(modal,'Show record')||!modal.querySelector('.toolerror')?.hidden,'computer page');press(modal,'Show record');await until(()=>modal.querySelector('.actionlist details'),'record');modal.querySelector('.actionlist details').open=true;modal.querySelector('.actionlist').scrollIntoView();check('the record lists steps and results',/Type into “Note” in Garden Notes/.test(modal.textContent)&&/Confirmed:/.test(modal.textContent),modal.textContent.slice(-600));await snap('gate-record')
+   settings('Computer use');await until(()=>find(modal,'Show record')||!modal.querySelector('.toolerror')?.hidden,'computer page');press(modal,'Show record');await until(()=>modal.querySelector('.actionlist details'),'record');modal.querySelector('.actionlist details').open=true;modal.querySelector('.actionlist').scrollIntoView();check('the record lists steps and results',/Type into “Note” in Garden Notes/.test(modal.textContent)&&/Done: The field now holds the text/.test(modal.textContent)&&/Sent, result not seen:/.test(modal.textContent),modal.textContent.slice(-600));await snap('gate-record')
    press(modal,'Erase record');await wait(400);press(modal,'Erase');await until(()=>find(modal,'Show record'),'page again');press(modal,'Show record');await until(()=>modal.textContent.includes('Nothing recorded yet'),'empty record');check('the record can be erased',true);modal.close()
  }
 })()
