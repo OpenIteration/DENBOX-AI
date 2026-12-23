@@ -23,6 +23,10 @@ The Mac app bundles a Python runtime built by `package/runtime.command` from pin
 package's own `dist-info`. One notable obligation: OpenCV's bundled FFmpeg libraries are LGPL-2.1 and are shipped as
 separate, unmodified dynamic libraries.
 
+GGUF models run in `llama-server` from [llama.cpp](https://github.com/ggml-org/llama.cpp) 1.2.0, Copyright (c) 2023-2026 The ggml
+authors, MIT (`vendor/llama.license`), added unmodified by `package/llama.command`. It contains cpp-httplib, nlohmann/json, BoringSSL,
+Wuffs and miniaudio, under their own permissive licences.
+
 ## AI models
 
 No model weights are in this repository or in the app. Models are downloaded by the person using the app, from their

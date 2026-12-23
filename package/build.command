@@ -28,6 +28,7 @@ notarize() {
   [[ "$st" == "Accepted" ]] || { echo "RELEASE BLOCKER: Apple did not accept the $2 (status: ${st:-no answer}); see dist/notary-${2// /-}-log.json"; return 4 }
   echo "Apple accepted the $2 (submission $id)"
 }
+[[ -x "$RT/llama/llama-server" && -f "$RT/llama/VERSION" ]] || { echo "The runtime has no GGUF engine: run package/llama.command first"; exit 1 }
 TOO_NEW=$(grep -l "macosx_1[5-9]\|macosx_2[0-9]" "$RT"/lib/python3.12/site-packages/*.dist-info/WHEEL || true)
 [[ -z "$TOO_NEW" ]] || { echo "The runtime holds packages built for a macOS newer than 14: $TOO_NEW. Run package/runtime.command again."; exit 1 }
 ./check.command >/dev/null || { echo "check.command failed; nothing built"; exit 1 }

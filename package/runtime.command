@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Builds the self-contained Python runtime that ships inside DENBOX AI.app, into build/runtime.
 # Python comes from python-build-standalone (checked against its published SHA-256); packages are the exact
-# versions in runtime-requirements.txt from PyPI over HTTPS. Nothing here touches the installed Harbor.
+# versions in runtime-requirements.txt from PyPI over HTTPS; the GGUF engine is added by llama.command. Nothing here touches the installed Harbor.
 set -eu
 cd "${0:A:h:h}"
 TAG=20261211; PY=3.12.16
@@ -32,4 +32,6 @@ for d in sorted(m.distributions(), key=lambda d: d.metadata['Name'].lower()):
     if not lic or len(lic) > 60: lic = next((c.split('::')[-1].strip() for c in md.get_all('Classifier') or [] if c.startswith('License ::')), lic[:60] or 'unknown')
     print(f"{md['Name']}=={d.version}\t{lic}")
 PY
+# The GGUF engine (llama.cpp with Metal), pinned the same way.
+package/llama.command "$R"
 echo "Built $R ($(du -sh "$R" | cut -f1)); Python $PY from $NAME, checksum $GOT"
