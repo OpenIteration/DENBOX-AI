@@ -19,7 +19,12 @@ Limitations:
 - What 0.16.0 already sent to a cloud model cannot be called back.
 - An answer can no longer take on the look of the app's own questions (0.16.1), but it can
   still say in plain words that DENBOX asks for something.
-- After going back to 0.16.0, the problems corrected in 0.16.1 are there again.
+- After going back to 0.16.0 or 0.16.1, the problems corrected later are there again.
+- A project whose Git data was changed by a command before 0.16.2 is not cleaned or recognised by the update. If you do not trust what ran there, get a fresh
+  copy of the project.
+- A command of the agent cannot make a new Git repository, change Git's settings or, since 0.16.2, commit in a submodule or a linked worktree. The Code page
+  can commit there.
+- The agent's sandbox closes files with passwords and keys by their usual names (`.env`, `.pem`, `id_rsa` and others). Under another name it cannot know them.
 - "Remove data from this Mac" does not remove passwords of connections or your Hugging Face token from the Keychain. Remove the connections and the
   token in Preferences first, or delete them in the app Keychain Access ("DENBOX AI connection").
 - The free memory an answer needs (0.16.1) is an estimate. It was measured on one Mac (M4 Max, 48 GB) with made-up models in the shape of small real

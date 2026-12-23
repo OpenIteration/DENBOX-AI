@@ -26,6 +26,9 @@
 ## Computer agent, voice start and video (0.11.0)
 | Threat | Control |
 |---|---|
+| A command prepares the project so that DENBOX's own Git starts a program outside the sandbox | Commands and connected programs cannot change, rename or replace `.git`, its settings, hooks, submodules and worktrees; Git takes only ordinary repositories (`safe.bareRepository=explicit`) (0.16.2) |
+| Something takes the place of the window and calls the app | The window opens nothing but its own page; frames get only previews and pages made in a chat, and calls from frames are ignored (0.16.2) |
+| A page made in a chat sends data out | Content policy, a block rule for every address, and WebRTC switched off, because it heeds neither (0.16.2) |
 | Text in a page, app or picture tells the agent what to do | Marked as data for the model; every step that does something still needs the gate's permission; tested with planted instructions and the real model |
 | The agent presses the wrong place in a picture | Asked every time, with the place ringed; the helper checks the window and the surroundings again just before the press and gives up if they changed |
 | The agent repeats a press that cannot be confirmed | At most twice per task, by whatever way |

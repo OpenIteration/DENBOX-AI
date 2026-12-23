@@ -1,4 +1,16 @@
 # Changelog
+## 0.16.2 (developer preview: ad hoc signed, not notarized, pre-release) — unreleased, DATE GOES HERE
+Corrections only, nothing new. Data of 0.16.0 and 0.16.1 is used as it is.
+- **A command could get out of its limits.** A command of the agent that you approved, or a connected program that may change a project, could replace Git's own data in the project. DENBOX's Code page, which runs Git without those limits, could then start a program from there. Both can no longer rename, replace or redirect a `.git` folder, and DENBOX's Git no longer accepts a folder made to look like a repository. A project changed before the update is not cleaned by it.
+- Files with passwords and keys (such as `.env` and `.pem`) could be read by such a command after it had renamed them. It can no longer rename them.
+- **A dropped file could take the place of the window.** A web page file let go on a preview at an unlucky moment opened in place of DENBOX and could ask the app for everything. The window now keeps the page it started with.
+- **A page made in a chat could send something out** through WebRTC, which browsers use for calls. That is switched off in the window. Where macOS cannot switch it off, such a page is shown without its script.
+- Browse asks before it opens an address the agent put together itself, also on a site you allowed. Addresses from your task or from a page it read need no question.
+- A command with invisible characters is refused. In the inputs of a connected tool and in the change of a file they are written out.
+- Web lookups in a legal case also hold back names written in capitals or at the start of a sentence, and names of three letters.
+- Web search and law lookup ignore the settings file of `curl`, as reading a web page already did.
+- Changed on purpose: a command of the agent can no longer commit in a submodule or a linked worktree of Git. The Code page still can.
+- The release workflow waits until GitHub lists a new draft. For 0.16.1 it stopped there once and had to be run again.
 ## 0.16.1 (developer preview: ad hoc signed, not notarized, pre-release) — 2026-12-23
 Corrections only, nothing new. Data of 0.16.0 is used as it is.
 - **A model folder could run its own program code.** If you added a model from a folder yourself, and it is a picture model whose `config.json` names a `model_file`, the library that loads it ran that Python file. For two kinds of model (`got`, `inkling`), `auto_map` did the same when it was put into the folder after the model was added. DENBOX now refuses such models when you add them and again before every load, also those added earlier, and says what to do. Models downloaded inside DENBOX were not affected, because their Python files are never downloaded.
