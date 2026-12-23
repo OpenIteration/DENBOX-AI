@@ -20,6 +20,9 @@ Limitations:
 - After going back to 0.16.0, the problems corrected in 0.16.1 are there again.
 - "Remove data from this Mac" does not remove passwords of connections or your Hugging Face token from the Keychain. Remove the connections and the
   token in Preferences first, or delete them in the app Keychain Access ("DENBOX AI connection").
+- The memory an answer needs (0.16.1) is an estimate. It was tested with made-up readings, not on a real Mac with 8, 16 or 24 GB. A model whose need
+  cannot be worked out, and your own oMLX, still ask for 25 GB. A very large model that 0.16.0 tried to load can now be refused.
+- Open in 0.16.0 and 0.16.1: the test answer after a download is not preceded by a check of free memory.
 - Open in 0.16.0 and 0.16.1: Quit and "Restart AI Engine" do not end a model test that is running; it goes on until it is done.
 - Open in 0.16.0 and 0.16.1: a model deleted while it is tested can show up again in the list. Delete it once more.
 - Open in 0.16.0 and 0.16.1: a second click on "Check again" starts a second test after the first.

@@ -69,7 +69,7 @@ if os.environ.get('HARBOR_CASE'):
  if legal is not None:
   print(json.dumps(legal),flush=True);sys.exit(0)
  signal.alarm(720)
-try:resources['admit']('Qwen4',25)
+try:resources['admit']('Qwen4',25,request)
 except RuntimeError as e:
  print(json.dumps(dict(answer=str(e))),flush=True);sys.exit(0)
 plan=None
