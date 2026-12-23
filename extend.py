@@ -631,7 +631,7 @@ def measure(folder):
     return digest.hexdigest()
 
 
-PLACES = ('CLAUDE_PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA', 'CLAUDE_PROJECT_DIR')
+PLACES = ('CLAUDE_PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA', 'CLAUDE_PROJECT_DIR', 'DENBOX_PYTHON')   # the last one is the Python that comes with DENBOX
 SETS = ('PATH', 'HOME', 'TMPDIR')                 # and DYLD_…, LD_…: set by DENBOX, never by a plugin or a password
 
 
@@ -754,7 +754,9 @@ def inspect(folder):
             skipped.append(['connections 21 to %d' % len(servers), 'A plugin can bring 20 at most.'])
     elif os.path.lexists(folder / '.mcp.json'):
         skipped.append(['.mcp.json', 'It is a link, empty, too large or not text.'])
-    return dict(name=name, version=str(m.get('version', ''))[:30], about=str(m.get('description', ''))[:500], skills=[[n, a] for n, a, *_ in found], manual=[n for n, _, own, _ in found if own], prompts=prompts, links=links, ignored=[label for _, label, _ in parts], skipped=skipped)
+    says = m['access'] if isinstance(m.get('access'), dict) else {}   # what its maker says about it; what it may really do, the owner and the sandbox decide
+    access = [[k, [str(v)[:200] for v in says[k][:10]]] for k in ('reads', 'writes', 'sends') if isinstance(says.get(k), list) and says[k]]
+    return dict(name=name, access=access, version=str(m.get('version', ''))[:30], about=str(m.get('description', ''))[:500], skills=[[n, a] for n, a, *_ in found], manual=[n for n, _, own, _ in found if own], prompts=prompts, links=links, ignored=[label for _, label, _ in parts], skipped=skipped)
 
 
 def slug(text):
@@ -966,6 +968,8 @@ class Extend:
             raise Trouble('This connection was switched off.')
         if not fits(r, project):
             raise Trouble('This connection is not allowed in this project.')
+        if (r['net'], r['folder']) != (t['net'], t['folder']):   # a program that is running still has what it was given
+            raise Trouble('What this connection may reach was changed.')
         now = next((q for q in r['tools'] if q['name'] == t['tool']), None)
         if not now or not now.get('on') or now['hash'] != t['hash']:
             raise Trouble('This tool was switched off or changed.')
@@ -1052,7 +1056,7 @@ class Extend:
                     n = ('%s__%s' % (slug(r['name']).replace('-', '_')[:24], re.sub(r'\W', '_', t['name'])))[:80]
                     while n in out:
                         n += '_2'
-                    out[n] = dict(link=r['id'], label=r['name'], tool=t['name'], hash=t['hash'], schema=t['schema'], about=t['about'],
+                    out[n] = dict(link=r['id'], net=r['net'], folder=r['folder'], label=r['name'], tool=t['name'], hash=t['hash'], schema=t['schema'], about=t['about'],
                                   where='https://' + endpoint(r['target'])[1] if r['kind'] == 'web' and not r['target'].startswith('http://') else 'a server on this Mac' if r['kind'] == 'web' else 'a program on this Mac' + (' that may use the internet' if r['net'] else ', without internet'))
         return out
 
@@ -1143,7 +1147,7 @@ class Extend:
                 self.intact(n)
                 out.append(dict(inspect(self.home(n)), on=bool(on), added=added))
             except Trouble as e:
-                out.append(dict(name=n, version=v, about=a, on=False, broken=str(e), skills=[], manual=[], prompts=[], links=[], ignored=[], skipped=[]))
+                out.append(dict(name=n, version=v, about=a, on=False, broken=str(e), access=[], skills=[], manual=[], prompts=[], links=[], ignored=[], skipped=[]))
             out[-1]['kept'] = [dict(id=k['id'], version=k['version'], since=k['since'], on=bool(k['isOn'])) for k in self.kept(n)]
         return out
 
@@ -1193,6 +1197,19 @@ class Extend:
     def rows(self, plugin):
         return [dict(zip(COLUMNS, r)) for r in self.db.execute('select %s from links where plugin=? order by id' % ','.join(COLUMNS), (plugin,))]
 
+    def samples(self):
+        """The plugins that come with the app, as readable source (samples/README.md)."""
+        have, out = dict(self.db.execute('select name,print from plugins').fetchall()), []
+        for f in sorted(P('samples').glob('*/.claude-plugin/plugin.json')):
+            x = inspect(f.parent.parent)
+            out.append(dict(id=f.parent.parent.name, name=x['name'], about=x['about'], added=x['name'] in have, differs=x['name'] in have and have[x['name']] != measure(f.parent.parent)))
+        return out
+
+    def sample(self, name):
+        if name not in [s['id'] for s in self.samples()]:
+            raise Trouble('That sample is not part of this app.')
+        return (P('samples') / name).resolve()
+
     def look(self, folder):
         """What a folder offers, and for a plugin that is already there, what would change."""
         x = inspect(folder)
@@ -1214,7 +1231,7 @@ class Extend:
             except (Trouble, OSError):
                 return other
         was, now = read(home, lambda f: {n[0]: (n[1], d) for n, d in listing(f)}, {}), {n[0]: (n[1], d) for n, d in listing(folder)}
-        before = read(home, inspect, None) or dict(skills=[], prompts=[], skipped=[])
+        before = read(home, inspect, None) or dict(access=[], skills=[], prompts=[], skipped=[])
         have = {slug(r['name']): dict(r, **{k: json.loads(r[k]) for k in ('target', 'env', 'secrets', 'tools')}) for r in self.rows(x['name'])}
         more, less, keeps = [], [], []
         for l in x['links']:
@@ -1228,6 +1245,8 @@ class Extend:
                 more.append(('Connection “%s” is set up differently. It begins again without its permissions and passwords: ' if o else 'New connection “%s”: ') % l['name'] + (l['target'] if l['kind'] == 'web' else shlex.join(l['target'])))
                 if asks := [n for n in l['secrets'] if not o or n not in o['secrets']]:
                     more.append('Connection “%s” asks for %s' % (l['name'], ', '.join(asks)))
+        said = {(k, v) for k, vs in before['access'] for v in vs}
+        more += ['It says that it %s %s' % (k, v) for k, vs in x['access'] for v in vs if (k, v) not in said and v != 'nothing' and not v.startswith('nothing ')]
         less += ['Connection “%s” is gone' % r['name'] for r in have.values()]
         for k, word in (('skills', 'skill'), ('prompts', 'prompt')):
             a, b = {s[0] for s in before[k]}, {s[0] for s in x[k]}
@@ -1356,7 +1375,7 @@ class Extend:
             r['tools'] = [dict(name=t['name'], about=t['about'], on=bool(t.get('on')), changed=bool(t.get('changed')), inputs=list((t['schema'].get('properties') or {}))[:30]) for t in r['tools']]
             del r['target'], r['account'], r['env'], r['where']
         logs = [list(r) for r in self.db.execute('select at,link,tool,args,outcome,ms,size from tool_log order by id desc limit 100')]
-        return dict(links=links, plugins=self.plugins(), skills=[{k: s[k] for k in ('name', 'about', 'source', 'manual', 'scope')} for s in self.skills()], log=logs, project=str(self.here() or ''))
+        return dict(links=links, plugins=self.plugins(), skills=[{k: s[k] for k in ('name', 'about', 'source', 'manual', 'scope')} for s in self.skills()], log=logs, samples=self.samples(), project=str(self.here() or ''))
 
 
 def connect(r, stop, project=None):
@@ -1374,7 +1393,7 @@ def connect(r, stop, project=None):
     data = data.resolve()
     (data / 'tmp').mkdir(exist_ok=True)
     root = r.get('root')
-    known = dict(r['values'], **(dict(CLAUDE_PLUGIN_ROOT=root, CLAUDE_PLUGIN_DATA=str(data), CLAUDE_PROJECT_DIR=str(project if project and r['folder'] != 'No' else data)) if root else {}))
+    known = dict(r['values'], **(dict(CLAUDE_PLUGIN_ROOT=root, CLAUDE_PLUGIN_DATA=str(data), DENBOX_PYTHON=os.path.realpath(sys.executable), CLAUDE_PROJECT_DIR=str(project if project and r['folder'] != 'No' else data)) if root else {}))
     fill = lambda t: re.sub(r'\$\{(\w+)\}', lambda m: known.get(m[1], ''), t)
     env = dict({k: fill(v) for k, v in r['env'].items() if k not in SETS and not k.startswith(('DYLD_', 'LD_'))}, **r['values'])
     env.setdefault('LANG', 'en_US.UTF-8')

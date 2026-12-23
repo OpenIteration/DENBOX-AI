@@ -451,6 +451,8 @@ def toolask(op,a):
  elif op=='skill':return extend.skill(a['name'])
  elif op=='write':extend.write(a)
  elif op=='erase':extend.erase(a['name'])
+ elif op=='look' and a.get('sample'):path=str(extend.sample(a['sample']));looked=(path,extends['measure'](path));return extend.look(path)
+ elif op=='source':A.NSWorkspace.sharedWorkspace().selectFile_inFileViewerRootedAtPath_(str(extend.sample(a['sample'])/'server.py'),'')
  elif op=='look':
   panel=A.NSOpenPanel.openPanel();panel.setCanChooseDirectories_(True);panel.setCanChooseFiles_(False);panel.setPrompt_('Look Inside')
   if panel.runModal()!=A.NSModalResponseOK:return None

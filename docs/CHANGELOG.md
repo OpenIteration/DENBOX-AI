@@ -32,6 +32,7 @@
 - Skills marked `disable-model-invocation` are used only when you choose them. A skill that is too long says that its end was left out.
 - **Update a plugin and go back.** Choose its new folder: DENBOX shows which files differ, what it wants more and what stays allowed. The earlier version is kept beside the new one, with its permissions, passwords and data, and can be used again with one button. What you took away in the meantime stays taken away.
 - **Skills for chosen projects.** Preferences → Skills shows where the agent may use a skill by itself. Skills you already have stay as they are.
+- **Two sample plugins** (Preferences → Plugins → Samples), as readable source: notes in a private folder, and a look into one git repository on this Mac, without GitHub. samples/README.md lists what each can read and send.
 - **Stop now really ends a call to a connected tool.** The program or service is told, and helpers a program left running are ended too. Before, such helpers stayed, and Stop did nothing for some web services.
 - A password of a connection is given only to the program or address it was entered for, also after an older backup was restored, and is removed from everything a connected tool sends back or prints. Tools that cannot be used are named.
 ## 0.16.0 (developer preview: ad hoc signed, not notarized, pre-release) — 2026-12-16

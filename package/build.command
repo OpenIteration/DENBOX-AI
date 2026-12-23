@@ -55,6 +55,7 @@ for f in "$A/Contents/Resources/runtime/bin"/*; do
 done
 rm -rf "$A/Contents/Resources/runtime/lib/python3.12/site-packages/bin"   # two more such scripts (mlx.launch, mlx.distributed_config)
 cp -Rp donate "$R/donate"
+cp -Rp samples "$R/samples"
 for h in browser control microphone; do
   mkdir "$R/$h"; ditto "$h/DENBOX ${(C)h}.app" "$R/$h/DENBOX ${(C)h}.app"
   codesign --verify --strict "$R/$h/DENBOX ${(C)h}.app"
@@ -70,6 +71,7 @@ done
 # (/Users/runner) is inside upstream wheels that were themselves built on such runners.
 LEAK=$( { grep -rlF "$HOME" "$A/Contents"; grep -rlF "$PWD" "$A/Contents"; } 2>/dev/null | sort -u | head -5 || true)
 [[ -z "$LEAK" ]] || { echo "The app would contain this Mac's home or source folder path in: $LEAK"; exit 1 }
+rm -rf "$R"/samples/*/__pycache__(N)   # the samples are readable source and nothing else
 # File list for Preferences > Diagnostics > Check Application Integrity (helper apps carry their own signatures).
 ( cd "$R" && find . -type f ! -name MANIFEST.sha256 ! -path './browser/*' ! -path './control/*' ! -path './microphone/*' | sed 's#^\./##' | LC_ALL=C sort | while IFS= read -r f; do print -r -- "$(shasum -a 256 "$f" | cut -d' ' -f1)  $f"; done ) >"$R/MANIFEST.sha256"
 # Native code inside the runtime, deepest first, so each signature is made before what contains it.

@@ -1,0 +1,10 @@
+{
+  "name": "repository",
+  "version": "1.0",
+  "description": "A sample: lets the agent look into one git repository, the open project. It needs no GitHub account.",
+  "access": {
+    "reads": ["files of the open project that git keeps track of, if you allow it to read the project", "the branch and the local record of commits"],
+    "writes": ["nothing"],
+    "sends": ["nothing over the network"]
+  }
+}

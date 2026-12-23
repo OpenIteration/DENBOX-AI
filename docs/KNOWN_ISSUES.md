@@ -79,4 +79,5 @@ Limitations:
 - A project is known by its folder. After moving or renaming the folder, allow its connections again.
 - A plugin has no signature. A folder with the same name is shown as an update, with what differs; its connections get the passwords and permissions of the earlier ones only if they are set up in the same way, and only after you connect again.
 - After an update of a plugin, version 0.16.0 of the app shows the plugin as blocked. If the app is killed during an update, a copy can stay in `plugins` until the plugin is removed.
+- The sample for a repository reads only plain git folders with SHA-1 and an index of version 2 or 3; others, and additional worktrees, are refused with a message. Its history is the local record, so a fresh copy shows one entry.
 - If the app itself is ended by force during a call, a connected program that ignores the end of its input can go on running.

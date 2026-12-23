@@ -4,7 +4,7 @@ Checked on 2026-12-23 (UTC) against the public documents listed at the end. The 
 
     build/runtime/bin/python3 -I tests/test_compat.py -v
 
-Rows marked "connect" are in `tests/test_connect.py`, against the same server (`build/runtime/bin/python3 -I tests/test_connect.py`). Rows marked "import" are in `tests/test_import.py`, "versions" in `tests/test_versions.py`.
+Rows marked "connect" are in `tests/test_connect.py`, against the same server (`build/runtime/bin/python3 -I tests/test_connect.py`). Rows marked "import" are in `tests/test_import.py`, "versions" in `tests/test_versions.py`, "samples" in `tests/test_samples.py`.
 
 No real outside server, account or published plugin was used. "Read in the code" means there is no example. The model sees and calls a tool only after the owner allowed it; see PERMISSIONS.md.
 
@@ -84,6 +84,7 @@ DENBOX AI is a client for **tools**. It speaks the MCP versions that start with 
 | Updates | Choose the new folder; the version in use is kept beside it. See below | versions |
 | Marketplaces, looking for updates | No | read in the code |
 | `plugin.json`: `engines` | Not compared with the app; named | read in the code |
+| `plugin.json`: `access` with `reads`, `writes`, `sends` (own to DENBOX AI) | Shown as what the maker says. It gives no permission | samples |
 
 ### SKILL.md
 
@@ -109,6 +110,7 @@ DENBOX AI is a client for **tools**. It speaks the MCP versions that start with 
 | `${NAME:-default}` | The default is used; the owner is not asked | J3, import |
 | `${CLAUDE_PLUGIN_ROOT}` | Yes, in `command`, `args` and `env` | J1; run in `tests/test_extend.py` |
 | `${CLAUDE_PLUGIN_DATA}` | The private folder of the connection | import (kept in the entry); its use is read in the code |
+| `${DENBOX_PYTHON}` (own to DENBOX AI) | The Python that comes with the app, so a plugin needs nothing installed | samples |
 | `${CLAUDE_PROJECT_DIR}` | The project folder if the owner lets the connection see it, otherwise the private folder | read in the code |
 | `${user_config.…}` | The connection is left out, with the reason | import |
 | `PATH`, `HOME`, `TMPDIR`, `DYLD_…`, `LD_…` in `env` | The connection is left out: DENBOX AI sets these itself | import |
@@ -136,6 +138,8 @@ DENBOX AI is a client for **tools**. It speaks the MCP versions that start with 
 | Going back | The other version gets back the permissions, passwords and data it had, and works at once if it was on. Changed files are refused. Data saved since then stays with the version that saved it | versions |
 | Taken away | A tool, project, connection or access that the owner takes away is taken away in all kept versions. What is allowed for one version does not count for another | versions |
 | Cut off in the middle | The change is one step in the database, so one complete version is in use, also when the app is killed or the disk is full | versions |
+
+Two sample plugins come with the app as source, for notes and for one repository. What each can read and send: samples/README.md.
 
 ## Open points
 
