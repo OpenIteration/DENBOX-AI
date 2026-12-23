@@ -101,18 +101,21 @@ def _run(path, wait):
         p.stdout.close(); _open.discard(p)
 
 
-def read(places=PLACES, top='/', wait=5, total=None):
+def read(places=PLACES, top='/', wait=5, total=None, still=lambda: True):
     """One reading. Takes up to `wait` seconds, so never call it on the main thread.
     state: ready (then `mb` is the limit in MiB) | missing | denied | old | hung | malformed. `at` is when the question was asked, so
-    the age of an answer is never understated. The arguments are for tests; the app uses none of them."""
+    the age of an answer is never understated. still: asked right before the start, because checking the file takes a moment in which
+    the owner may have disconnected. The other arguments are for tests; the app uses none of them."""
     total = total or total_mb(); found = None
     for path in places:
         if not os.path.lexists(path): continue
         at, when = clock(), time.time()
         got = dict(state='denied', why=trust(path, top), mb=None, total=total, at=at, when=when)
         if not got['why']:
-            before = _mark(_chain(path, top)[:1])
+            before = _known[path][:1]                              # the file as it was checked, not as it is by now
             try:
+                if not still(): return dict(got, why='No longer connected.')
+                if _mark(_chain(path, top)[:1]) != before: got.update(why='It changed after it was checked.'); found = found or got; continue
                 code, raw = _run(path, wait)
                 mb = number(raw, total)
                 if _mark(_chain(path, top)[:1]) != before: got.update(why='It was replaced while it was answering.')
@@ -131,19 +134,25 @@ class Link:
     """The connection the owner switches on in Preferences, Performance. Off until then, and off means nothing is ever started.
     A reading lives only in memory, so it cannot outlast the app or a restart of the Mac, which resets the limit."""
 
-    def __init__(self, on=False, read=read):
-        self.on, self._read, self.last, self.good = bool(on), read, None, None
+    def __init__(self, on=False, read=None):
+        self.on, self._read, self.last, self.good = bool(on), read or self._ask, None, None
         self._gate, self._lock, self._turn, self._born = threading.Lock(), threading.Lock(), 0, {}
 
-    def switch(self, on):
-        with self._lock: self.on, self.last, self.good, self._turn = bool(on), None, None, self._turn + 1
+    def _ask(self):
+        turn = self._turn
+        return read(still=lambda: self.on and turn == self._turn)
 
-    def close(self):
-        """DENBOX quits: nothing more is asked, and a question still open is ended with everything it started."""
-        self.switch(False); _over.set()
+    def switch(self, on):
+        """Connects or disconnects. A question from before is ended with everything it started: nobody waits for its answer."""
+        with self._lock: self.on, self.last, self.good, self._turn = bool(on), None, None, self._turn + 1
         for p in list(_open):
+            if p.poll() is not None: continue                      # it has ended, and its number may belong to another program by now
             try: os.killpg(p.pid, signal.SIGKILL)
             except (ProcessLookupError, PermissionError): pass
+
+    def close(self):
+        """DENBOX quits: nothing more is asked, and a question still open is ended."""
+        _over.set(); self.switch(False)
 
     def refresh(self, age=0):
         """Asks PerfLimiter unless the last answer is younger than `age` seconds. Never on the main thread. An answer that arrives
@@ -166,10 +175,11 @@ class Link:
     def born(self, kind, p):
         """Notes the limit that a model process DENBOX has just started begins with: a program keeps the limit from its start. Returns at
         once; the reading runs beside it. kind: voice (kept loaded between turns), answer or agent (they end with their work)."""
+        turn = self._turn
         def ask():
-            got = self._read()
-            if got['state'] == 'ready':
-                with self._lock: self._born[kind] = (p, got['mb'], got['at'])
+            got = self._read() if turn == self._turn else dict(state='off')
+            with self._lock:
+                if got['state'] == 'ready' and turn == self._turn: self._born[kind] = (p, got['mb'], got['at'])
         if self.on: threading.Thread(target=ask, daemon=True).start()
 
     def older(self):

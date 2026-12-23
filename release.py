@@ -99,7 +99,7 @@ def outsidenews(e):
  if e=='stop':agent.stopping.set();AppHelper.callAfter(agent.stop)   # refused from this moment, even if the window is busy
 webwin=browse['Window'](outsidenews);appwin=control['Window'](outsidenews)
 far={'Browse':lambda stop,ask:browse['Browse'](webwin,stop,ask),'Computer':lambda stop,ask:control['Control'](appwin,stop,ask)}
-agent=agents['Agent'](db,dev,fromagent,Problem,extend=extend,module=extends,onmain=onmain,far=far,gate=gate['Gate'],journal=gate['Journal']());agent.born=lambda p:link.born('agent',p)
+agent=agents['Agent'](db,dev,fromagent,Problem,extend=extend,module=extends,onmain=onmain,far=far,gate=gate['Gate'],journal=gate['Journal']());agent.born=lambda p:link.born('agent',p) if ours(hub.active()) else None
 def record():
  """What the agent did in apps and on the web, newest task first, with the task's own words."""
  names=onmain(lambda:dict(db.execute('select id,task from agent_runs').fetchall()))
@@ -163,7 +163,7 @@ def diagnose(x):
     reply(onmain(turn))
    elif op=='companion':
     do=x.get('do')
-    if do in ('connect','disconnect'):onmain(lambda:store.setting('perflimiter','1' if do=='connect' else '0'));link.switch(do=='connect')
+    if do in ('connect','disconnect'):onmain(lambda:(store.setting('perflimiter','1' if do=='connect' else '0'),link.switch(do=='connect')))   # together, so that a quick second click cannot come between
     link.refresh(0 if do in ('connect','read') else 5);reply(linked())
    elif op=='reload':done=onmain(reheat);reply(dict(linked(),done=done))
    elif op=='models':
@@ -202,6 +202,9 @@ def diagnose(x):
    else:fail('Unknown request')
   except Exception as e:fail(e)
  threading.Thread(target=work,daemon=True).start()
+def ours(model):
+ """Whether DENBOX itself loads this model on this Mac. Ollama, LM Studio and the cloud do that themselves, so the limit at the start of our process says nothing."""
+ return (model or {}).get('runtime') not in ('cloud',*hub.SERVER['KINDS'])
 def linked():
  """PerfLimiter's side and ours: older names model processes of DENBOX that began under another limit."""
  return dict(link.view(),busy=bool(job))
@@ -591,7 +594,7 @@ def idle():return (not job or background is not None) and not chatting()
 def launch(script,i,payload,env):
  global job
  job=subprocess.Popen([sys.executable,'-I',script],env=env,stdin=-1,stdout=-1,text=True,start_new_session=True)
- if (hub.active() or {}).get('runtime')!='cloud':link.born('answer',job)
+ if ours(hub.active()):link.born('answer',job)
  threading.Thread(target=run,args=(job,i,payload),daemon=True).start()
 def perform(task,early=False):
  """Runs a scheduled task in its own chat without changing which chat is open."""
@@ -1259,7 +1262,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     job=warm;threading.Thread(target=converse,args=(job,i,dict(q=q,past=past,instructions=instructions,notes=store.notes())),daemon=True).start();return
    cool()
    job=subprocess.Popen([sys.executable,'-I','coordinator.py'],env=env,stdin=-1,stdout=-1,text=True,start_new_session=True)
-   if model['runtime']!='cloud':link.born('answer',job)
+   if ours(model):link.born('answer',job)
    if env['HARBOR_POWER']=='Maximum performance':perf.awake(job.pid)
    threading.Thread(target=run,args=(job,i,[i,q,past]),daemon=True).start()
   elif idle() or action in ('pref','find','draft','memory','memoryAdd','memoryUpdate','memoryDelete','library','prompts','promptSave','promptDelete','promptHistory','promptRestore','feedback','assistantSave','assistantDelete','versions','characterReset','memoryClear'):
