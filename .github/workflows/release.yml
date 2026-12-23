@@ -111,6 +111,9 @@ jobs:
       - name: Scan the source for secrets and personal data
         shell: bash
         run: git ls-files -z | xargs -0 python3 -I .release-tools/package/scan_release.py | tee "$RUNNER_TEMP/scan-source.log"
+      # Fetched before the long build, so that a missing or different archive ends the run early and nothing is published.
+      - name: Fetch the source archives for the release page (libiconv and lxml, pinned)
+        run: python3 -I package/sources.py release
       - name: Build the bundled runtime (checksum-checked Python, pinned wheels)
         run: zsh package/runtime.command
       - name: Build the app and disk image (runs the unit tests first)
@@ -173,7 +176,7 @@ jobs:
             grep -q 'https://support.apple.com/en-us/102445' "$R/RELEASE_NOTES.md" || { echo "::error::preview notes must link Apple's guide https://support.apple.com/en-us/102445"; exit 1; }
             grep -qi 'not notarized' "$R/RELEASE_NOTES.md" || { echo "::error::preview notes must say the app is not notarized"; exit 1; }
           fi
-          (cd "$R" && shasum -a 256 "$DMG" "DENBOX-AI-v$VERSION-SBOM.cdx.json" > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)
+          (cd "$R" && shasum -a 256 "$DMG" "DENBOX-AI-v$VERSION-SBOM.cdx.json" libiconv-1.18.tar.gz lxml-6.2.1.tar.gz > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)
           {
             echo "# DENBOX AI v$VERSION — build verification"; echo
             echo "Produced by the release workflow, run $GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT), on $(sw_vers -productName) $(sw_vers -productVersion), $(uname -m)."; echo

@@ -8,8 +8,12 @@ Exit status: 0 clean, 1 something found, 2 a path could not be read.
 
 ALLOWED lists findings that are known and public: a test fixture shipped inside an upstream
 library, or the contact address in a bundled library's licence. Each entry names the rule and a
-path ending, so the same text anywhere else still fails.
+path ending, so the same text anywhere else still fails. The licence texts of other projects name their
+authors' public addresses: an address is allowed in a text that licences/index.json lists with this
+exact content, and nowhere else in that folder. Every other rule applies to these texts as well.
 """
+import hashlib
+import json
 import os
 import pathlib
 import re
@@ -76,6 +80,18 @@ def public_key(path, match):
     return any(lib in path and body.startswith(keys) for lib, keys in KNOWN_PUBLIC_KEYS.items())
 
 
+def licence_text(path, data):
+    """True for an unchanged text from the list of licences beside it."""
+    top, found, name = path.replace(os.sep, '/').rpartition('licences/texts/')
+    if not found:
+        return False
+    try:
+        listed = json.loads(pathlib.Path(top, 'licences/index.json').read_text('utf-8'))['texts'][name]['sha256']
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return listed == hashlib.sha256(data).hexdigest()
+
+
 def files(root):
     root = pathlib.Path(root)
     if root.is_file():
@@ -105,7 +121,7 @@ def scan(paths):
             if text:
                 rules.update(TEXT_RULES)
             for name, rx in rules.items():
-                if allowed(name, s):
+                if allowed(name, s) or name == 'e-mail address' and licence_text(s, data):
                     continue
                 for m in re.finditer(rx, data):
                     if name == 'private key' and public_key(s, m.group(0)):

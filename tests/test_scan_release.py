@@ -1,7 +1,7 @@
 """The release secret scan, on made-up files in a temporary folder: each kind of secret is found, the value is never
 printed, header-only key constants and reserved test addresses pass, a known public library key passes only in that
 library and only by its own body, and an unreadable file is reported rather than skipped."""
-import contextlib, io, os, pathlib, random, runpy, string, tempfile
+import contextlib, hashlib, io, json, os, pathlib, random, runpy, string, tempfile
 
 S = runpy.run_path(str(pathlib.Path.cwd() / 'package' / 'scan_release.py'))
 rnd = random.Random(11)
@@ -54,6 +54,17 @@ with tempfile.TemporaryDirectory() as t:
     (t / 'other').mkdir(); (t / 'other' / 'libother.dylib').write_bytes(b'-----BEGIN ' + b'RSA PRIVATE KEY-----\n' + known + word(60).encode() + b'\n')
     code, out = run(lib, t / 'other')
     assert code == 1 and out.count('FOUND  private key') == 2, out
+
+    # Licence texts name their authors' addresses. Only a listed text with exactly this content may, and only addresses.
+    texts = t / 'repo' / 'licences' / 'texts'; texts.mkdir(parents=True); address = 'Written by ' + 'jane' + '@' + 'mailbox.org' + '\n'
+    def listed(**names): (texts.parent / 'index.json').write_text(json.dumps(dict(texts={n + '.txt': dict(sha256=hashlib.sha256(v.encode()).hexdigest()) for n, v in names.items()})))
+    (texts / 'a.txt').write_text(address); listed(a=address); code, out = run(t / 'repo'); assert code == 0, out
+    (texts / 'a.txt').write_text(address + 'changed\n'); code, out = run(t / 'repo'); assert code == 1 and out.count('FOUND  e-mail address') == 1, out
+    (texts / 'a.txt').write_text(address); (texts / 'b.txt').write_text(address); code, out = run(t / 'repo'); assert code == 1 and out.count('FOUND') == 1 and 'b.txt' in out, out
+    (texts / 'b.txt').unlink(); (texts.parent / 'note.txt').write_text(address); code, out = run(t / 'repo'); assert code == 1 and 'note.txt' in out, out
+    (texts.parent / 'note.txt').unlink(); leak = address + SECRETS['GitHub token']; (texts / 'a.txt').write_text(leak); listed(a=leak)
+    code, out = run(t / 'repo'); assert code == 1 and 'FOUND  GitHub token' in out and 'e-mail' not in out, 'a secret in a listed text must still be found: ' + out
+    (texts.parent / 'index.json').write_text('{'); code, out = run(t / 'repo'); assert code == 1 and 'e-mail address' in out, out
 
     if os.geteuid() != 0:
         locked = t / 'locked.txt'; locked.write_text('x'); locked.chmod(0)

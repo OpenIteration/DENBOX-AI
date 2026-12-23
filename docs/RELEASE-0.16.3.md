@@ -11,12 +11,16 @@ and settings stay as they are. It has all security corrections of 0.16.2.
   about using them. One more font there was under the GPL.
 - **Model code under licences with conditions of their own:** D1 of Liquid AI (LFM Open License v1.0) and Sapiens2 (Sapiens2 License). More code for D1 was
   taken from its publisher's and names no licence.
-- Texts of several other licences were missing in the app.
+- **Licence texts.** Texts for the page, for some packages and for many libraries inside packages were missing in the app. For the fonts that show formulas (KaTeX) our
+  notes said MIT; the fonts say SIL Open Font License 1.1.
 
 **What is different now**
 - The app does not contain OpenCV, these video libraries, these fonts or this model code. A new check stops our build if
   a library, font or package that plainly says it is under the GPL gets in again.
-- The licence notes are corrected.
+- The licence notes are corrected, and the app contains the licence texts: right-click DENBOX AI, "Show Package Contents", then `Contents/Resources/licences/LICENCES.txt`.
+  Four gaps remain where we could not find a text or an exact version. They are named under "Known gaps" here:
+  https://github.com/OpenIteration/DENBOX-AI/blob/v0.16.3/THIRD_PARTY_NOTICES.md
+- This page also has the source of libiconv (`libiconv-1.18.tar.gz`, under the LGPL, built into lxml) and of lxml (`lxml-6.2.1.tar.gz`). You do not need them to use the app.
 
 **What it means for you**
 - If you only use DENBOX AI: nothing to do except to update.

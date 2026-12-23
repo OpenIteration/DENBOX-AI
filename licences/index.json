@@ -1,0 +1,4288 @@
+{
+ "about": "What the bundled runtime and the page contain, under which licence, and where each text comes from. Checked and copied into the app by package/licences.py.",
+ "packages": {
+  "annotated-doc": {
+   "licence": "MIT"
+  },
+  "annotated-types": {
+   "licence": "MIT"
+  },
+  "anyio": {
+   "licence": "MIT"
+  },
+  "certifi": {
+   "licence": "MPL-2.0",
+   "texts": [
+    "general/MPL-2.0.txt"
+   ],
+   "source": "https://github.com/certifi/python-certifi"
+  },
+  "cffi": {
+   "licence": "MIT-0"
+  },
+  "charset-normalizer": {
+   "licence": "MIT"
+  },
+  "click": {
+   "licence": "BSD-3-Clause"
+  },
+  "cryptography": {
+   "licence": "Apache-2.0 OR BSD-3-Clause",
+   "parts": [
+    "rust/cryptography",
+    "rust/std",
+    "cryptography/openssl"
+   ],
+   "version": "51.0.1"
+  },
+  "datasets": {
+   "licence": "Apache-2.0"
+  },
+  "defusedxml": {
+   "licence": "PSF-2.0"
+  },
+  "dill": {
+   "licence": "BSD-3-Clause"
+  },
+  "et-xmlfile": {
+   "licence": "MIT"
+  },
+  "fastapi": {
+   "licence": "MIT"
+  },
+  "filelock": {
+   "licence": "MIT"
+  },
+  "fsspec": {
+   "licence": "BSD-3-Clause"
+  },
+  "h11": {
+   "licence": "MIT"
+  },
+  "hf-xet": {
+   "licence": "Apache-2.0",
+   "parts": [
+    "rust/hf-xet",
+    "rust/std"
+   ],
+   "version": "1.8.2"
+  },
+  "httpcore": {
+   "licence": "BSD-3-Clause"
+  },
+  "httpcore2": {
+   "licence": "BSD-3-Clause"
+  },
+  "httpx": {
+   "licence": "BSD-3-Clause"
+  },
+  "httpx2": {
+   "licence": "BSD-3-Clause"
+  },
+  "huggingface-hub": {
+   "licence": "Apache-2.0"
+  },
+  "idna": {
+   "licence": "BSD-3-Clause"
+  },
+  "jinja2": {
+   "licence": "BSD-3-Clause"
+  },
+  "kernels": {
+   "licence": "Apache-2.0",
+   "texts": [
+    "packages/kernels.txt"
+   ],
+   "version": "0.19.3",
+   "parts": [
+    "rust/kernels",
+    "rust/std"
+   ]
+  },
+  "llguidance": {
+   "licence": "MIT",
+   "parts": [
+    "rust/llguidance",
+    "rust/std"
+   ],
+   "version": "1.11.0"
+  },
+  "lxml": {
+   "licence": "BSD-3-Clause",
+   "parts": [
+    "lxml/libxml2",
+    "lxml/libxslt",
+    "lxml/zlib",
+    "lxml/libiconv"
+   ],
+   "version": "6.2.1"
+  },
+  "markdown-it-py": {
+   "licence": "MIT"
+  },
+  "markupsafe": {
+   "licence": "BSD-3-Clause"
+  },
+  "mdurl": {
+   "licence": "MIT"
+  },
+  "miniaudio": {
+   "licence": "MIT",
+   "parts": [
+    "miniaudio/miniaudio"
+   ],
+   "version": "1.73"
+  },
+  "mlx": {
+   "licence": "MIT",
+   "parts": [
+    "mlx/nanobind",
+    "mlx/robin-map"
+   ],
+   "version": "0.32.5"
+  },
+  "mlx-audio": {
+   "licence": "MIT",
+   "parts": [
+    "mlx-audio/nemotron",
+    "mlx-audio/moshi",
+    "mlx-audio/apache"
+   ],
+   "version": "0.6.13"
+  },
+  "mlx-lm": {
+   "licence": "MIT"
+  },
+  "mlx-metal": {
+   "licence": "MIT",
+   "parts": [
+    "mlx/nlohmann-json",
+    "mlx/acknowledged",
+    "mlx/fmt",
+    "mlx/gguflib",
+    "mlx/juffa"
+   ],
+   "version": "0.32.5"
+  },
+  "mlx-vlm": {
+   "licence": "MIT",
+   "parts": [
+    "mlx-vlm/nemotron",
+    "mlx-vlm/apache"
+   ],
+   "version": "0.8.1"
+  },
+  "multiprocess": {
+   "licence": "BSD-3-Clause"
+  },
+  "numpy": {
+   "licence": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+   "parts": [
+    "numpy/pocketfft",
+    "numpy/highway",
+    "numpy/pythoncapi-compat",
+    "numpy/libdivide",
+    "numpy/lapack-lite",
+    "numpy/ma",
+    "numpy/random",
+    "numpy/own"
+   ],
+   "version": "2.3.5"
+  },
+  "openpyxl": {
+   "licence": "MIT"
+  },
+  "opentelemetry-api": {
+   "licence": "Apache-2.0"
+  },
+  "packaging": {
+   "licence": "Apache-2.0 OR BSD-2-Clause"
+  },
+  "pandas": {
+   "licence": "BSD-3-Clause",
+   "parts": [
+    "pandas/own"
+   ],
+   "version": "3.1.2"
+  },
+  "pillow": {
+   "licence": "MIT-CMU",
+   "parts": [
+    "pillow/own"
+   ],
+   "version": "13.0.0"
+  },
+  "pip": {
+   "licence": "MIT"
+  },
+  "protobuf": {
+   "licence": "BSD-3-Clause",
+   "parts": [
+    "protobuf/utf8_range"
+   ],
+   "version": "7.37.1"
+  },
+  "pyarrow": {
+   "licence": "Apache-2.0",
+   "parts": [
+    "pyarrow/own",
+    "pyarrow/abseil",
+    "pyarrow/aws-sdk-cpp",
+    "pyarrow/aws-crt-cpp",
+    "pyarrow/aws-c-auth",
+    "pyarrow/aws-c-cal",
+    "pyarrow/aws-c-common",
+    "pyarrow/aws-c-compression",
+    "pyarrow/aws-c-event-stream",
+    "pyarrow/aws-c-http",
+    "pyarrow/aws-c-io",
+    "pyarrow/aws-c-mqtt",
+    "pyarrow/aws-c-s3",
+    "pyarrow/aws-c-sdkutils",
+    "pyarrow/aws-checksums",
+    "pyarrow/s2n",
+    "pyarrow/azure-core-cpp",
+    "pyarrow/brotli",
+    "pyarrow/bzip2",
+    "pyarrow/c-ares",
+    "pyarrow/curl",
+    "pyarrow/crc32c",
+    "pyarrow/google-cloud-cpp",
+    "pyarrow/grpc",
+    "pyarrow/libxml2",
+    "pyarrow/lz4",
+    "pyarrow/nlohmann-json",
+    "pyarrow/openssl",
+    "pyarrow/opentelemetry-cpp",
+    "pyarrow/orc",
+    "pyarrow/protobuf",
+    "pyarrow/re2",
+    "pyarrow/rapidjson",
+    "pyarrow/simdjson",
+    "pyarrow/snappy",
+    "pyarrow/thrift",
+    "pyarrow/uriparser",
+    "pyarrow/utf8proc",
+    "pyarrow/xsimd",
+    "pyarrow/zlib",
+    "pyarrow/zstd",
+    "pyarrow/mimalloc",
+    "pyarrow/substrait"
+   ],
+   "version": "27.0.0"
+  },
+  "pycparser": {
+   "licence": "BSD-3-Clause"
+  },
+  "pydantic": {
+   "licence": "MIT"
+  },
+  "pydantic-core": {
+   "licence": "MIT",
+   "parts": [
+    "rust/pydantic-core",
+    "rust/std"
+   ],
+   "version": "2.50.5"
+  },
+  "pygments": {
+   "licence": "BSD-2-Clause"
+  },
+  "pyobjc-core": {
+   "licence": "MIT",
+   "texts": [
+    "packages/pyobjc-core.txt"
+   ],
+   "version": "13.1"
+  },
+  "pyobjc-framework-cocoa": {
+   "licence": "MIT"
+  },
+  "pyobjc-framework-coreml": {
+   "licence": "MIT",
+   "texts": [
+    "packages/pyobjc-framework-CoreML.txt"
+   ],
+   "version": "13.1"
+  },
+  "pyobjc-framework-quartz": {
+   "licence": "MIT"
+  },
+  "pyobjc-framework-vision": {
+   "licence": "MIT",
+   "texts": [
+    "packages/pyobjc-framework-Vision.txt"
+   ],
+   "version": "13.1"
+  },
+  "pyobjc-framework-webkit": {
+   "licence": "MIT"
+  },
+  "pypdf": {
+   "licence": "BSD-3-Clause"
+  },
+  "python-dateutil": {
+   "licence": "BSD-3-Clause"
+  },
+  "python-docx": {
+   "licence": "MIT"
+  },
+  "python-multipart": {
+   "licence": "Apache-2.0"
+  },
+  "python-pptx": {
+   "licence": "MIT"
+  },
+  "pyyaml": {
+   "licence": "MIT",
+   "parts": [
+    "pyyaml/libyaml"
+   ],
+   "version": "6.0.5"
+  },
+  "regex": {
+   "licence": "Apache-2.0 AND CNRI-Python"
+  },
+  "reportlab": {
+   "licence": "BSD-3-Clause"
+  },
+  "requests": {
+   "licence": "Apache-2.0"
+  },
+  "rich": {
+   "licence": "MIT"
+  },
+  "safetensors": {
+   "licence": "Apache-2.0",
+   "parts": [
+    "rust/safetensors",
+    "rust/std"
+   ],
+   "version": "0.8.0"
+  },
+  "scipy": {
+   "licence": "BSD-3-Clause",
+   "parts": [
+    "scipy/list",
+    "scipy/fast-matrix-market",
+    "scipy/fast-float",
+    "scipy/ryu",
+    "scipy/superlu",
+    "scipy/arpack",
+    "scipy/propack",
+    "scipy/qhull",
+    "scipy/ducc0",
+    "scipy/uarray",
+    "scipy/biasedurn",
+    "scipy/packaging",
+    "scipy/dop",
+    "scipy/ndimage",
+    "scipy/direct",
+    "scipy/tnc",
+    "scipy/prima",
+    "scipy/array-api-compat",
+    "scipy/array-api-extra",
+    "scipy/boost-math",
+    "scipy/cobyqa",
+    "scipy/highs",
+    "scipy/unuran",
+    "scipy/xsf",
+    "scipy/pystreambuf"
+   ],
+   "version": "1.18.1"
+  },
+  "sentencepiece": {
+   "licence": "Apache-2.0",
+   "texts": [
+    "packages/sentencepiece.txt"
+   ],
+   "version": "0.2.3",
+   "parts": [
+    "sentencepiece/darts-clone",
+    "sentencepiece/libsais",
+    "sentencepiece/abseil",
+    "sentencepiece/protobuf",
+    "sentencepiece/rapidhash"
+   ]
+  },
+  "shellingham": {
+   "licence": "ISC"
+  },
+  "sounddevice": {
+   "licence": "MIT",
+   "parts": [
+    "portaudio"
+   ],
+   "version": "0.5.6"
+  },
+  "starlette": {
+   "licence": "BSD-3-Clause"
+  },
+  "tiktoken": {
+   "licence": "MIT",
+   "parts": [
+    "rust/tiktoken",
+    "rust/std"
+   ],
+   "version": "0.14.0"
+  },
+  "tokenizers": {
+   "licence": "Apache-2.0",
+   "texts": [
+    "packages/tokenizers.txt"
+   ],
+   "version": "0.23.3",
+   "parts": [
+    "rust/tokenizers",
+    "rust/std"
+   ]
+  },
+  "tomlkit": {
+   "licence": "MIT"
+  },
+  "tqdm": {
+   "licence": "MPL-2.0 AND MIT",
+   "texts": [
+    "general/MPL-2.0.txt"
+   ],
+   "source": "https://github.com/tqdm/tqdm"
+  },
+  "transformers": {
+   "licence": "Apache-2.0"
+  },
+  "truststore": {
+   "licence": "MIT"
+  },
+  "typer": {
+   "licence": "MIT"
+  },
+  "typing-extensions": {
+   "licence": "PSF-2.0"
+  },
+  "typing-inspection": {
+   "licence": "MIT"
+  },
+  "tzdata": {
+   "licence": "Apache-2.0"
+  },
+  "urllib3": {
+   "licence": "MIT"
+  },
+  "uvicorn": {
+   "licence": "BSD-3-Clause"
+  },
+  "websockets": {
+   "licence": "BSD-3-Clause"
+  },
+  "xlsxwriter": {
+   "licence": "BSD-2-Clause"
+  },
+  "xxhash": {
+   "licence": "BSD-2-Clause",
+   "parts": [
+    "xxhash/xxHash"
+   ],
+   "version": "4.1.0"
+  }
+ },
+ "parts": {
+  "cryptography/openssl": {
+   "name": "OpenSSL",
+   "version": "4.1.1",
+   "licence": "Apache-2.0",
+   "texts": [
+    "cryptography/openssl.txt"
+   ]
+  },
+  "itcl": {
+   "name": "[incr Tcl]",
+   "version": "4.3.9",
+   "licence": "TCL",
+   "texts": [
+    "tcl/itcl.txt"
+   ]
+  },
+  "lxml/libiconv": {
+   "name": "GNU libiconv",
+   "version": "1.18",
+   "licence": "LGPL-2.1-or-later",
+   "texts": [
+    "lgpl/libiconv-COPYING.LIB"
+   ],
+   "source": "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.18.tar.gz"
+  },
+  "lxml/libxml2": {
+   "name": "libxml2",
+   "version": "2.14.6",
+   "licence": "MIT",
+   "texts": [
+    "lxml/libxml2.txt",
+    "lxml/libxml2-2.14.6-backport1.patch"
+   ],
+   "source": "https://download.gnome.org/sources/libxml2/2.14/libxml2-2.14.6.tar.xz"
+  },
+  "lxml/libxslt": {
+   "name": "libxslt and libexslt",
+   "version": "1.1.43",
+   "licence": "MIT",
+   "texts": [
+    "lxml/libxslt.txt"
+   ],
+   "source": "https://download.gnome.org/sources/libxslt/1.1/libxslt-1.1.43.tar.xz"
+  },
+  "lxml/zlib": {
+   "name": "zlib",
+   "version": "1.4",
+   "licence": "Zlib",
+   "texts": [
+    "lxml/zlib-1.4.txt"
+   ]
+  },
+  "miniaudio/miniaudio": {
+   "name": "miniaudio and stb_vorbis",
+   "version": "as in miniaudio 1.73",
+   "licence": "MIT",
+   "texts": [
+    "own"
+   ]
+  },
+  "mlx-audio/apache": {
+   "name": "Files with an Apache header (Spark-TTS, OmniVoice and others; the holder is named in each file)",
+   "version": "as in mlx-audio 0.6.13",
+   "licence": "Apache-2.0",
+   "texts": [
+    "general/Apache-2.0.txt"
+   ]
+  },
+  "mlx-audio/moshi": {
+   "name": "Moshi and Mimi code by Kyutai",
+   "version": "version not named by mlx-audio",
+   "licence": "MIT",
+   "texts": [
+    "kyutai/moshi_mlx.txt"
+   ],
+   "files": [
+    "mlx_audio/codec/models/mimi",
+    "mlx_audio/sts/models/moshi"
+   ]
+  },
+  "mlx-audio/nemotron": {
+   "name": "Nemotron audio code",
+   "version": "as in mlx-audio 0.6.13",
+   "licence": "OpenMDW-1.1",
+   "texts": [
+    "mlx_vlm/openmdw-1.1.txt"
+   ],
+   "files": [
+    "mlx_audio/sts/models/nemotron_reuse",
+    "mlx_audio/vad/models/nemotron_diarization"
+   ]
+  },
+  "mlx-vlm/apache": {
+   "name": "Files with an Apache header (LFM3, Inkling, LLaDA and others; the holder is named in each file)",
+   "version": "as in mlx-vlm 0.8.1",
+   "licence": "Apache-2.0",
+   "texts": [
+    "mlx_vlm/lfm3-apache.txt"
+   ]
+  },
+  "mlx-vlm/nemotron": {
+   "name": "Nemotron Parse code",
+   "version": "as in mlx-vlm 0.8.1",
+   "licence": "OpenMDW-1.1",
+   "texts": [
+    "mlx_vlm/openmdw-1.1.txt"
+   ],
+   "files": [
+    "mlx_vlm/models/nemotron_parse_v3_5"
+   ]
+  },
+  "mlx/acknowledged": {
+   "name": "PocketFFT and metal-cpp",
+   "version": "as in MLX 0.32.5",
+   "licence": "BSD-3-Clause AND Apache-2.0",
+   "texts": [
+    "mlx/acknowledgments.md"
+   ]
+  },
+  "mlx/fmt": {
+   "name": "{fmt}",
+   "version": "12.1.0",
+   "licence": "MIT",
+   "texts": [
+    "mlx/fmt.txt"
+   ]
+  },
+  "mlx/gguflib": {
+   "name": "gguflib",
+   "version": "8fa6eb6",
+   "licence": "MIT",
+   "texts": [
+    "mlx/gguflib.txt"
+   ]
+  },
+  "mlx/juffa": {
+   "name": "expm1f by Norbert Juffa",
+   "version": "as in MLX 0.32.5",
+   "licence": "BSD-2-Clause",
+   "texts": [
+    "mlx/juffa-expm1f.txt"
+   ]
+  },
+  "mlx/nanobind": {
+   "name": "nanobind",
+   "version": "3.1.0",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "mlx/nanobind.txt"
+   ]
+  },
+  "mlx/nlohmann-json": {
+   "name": "JSON for Modern C++",
+   "version": "3.11.3",
+   "licence": "MIT",
+   "texts": [
+    "mlx/nlohmann-json.txt"
+   ]
+  },
+  "mlx/robin-map": {
+   "name": "robin-map",
+   "version": "1.3.0",
+   "licence": "MIT",
+   "texts": [
+    "mlx/robin_map.txt"
+   ]
+  },
+  "numpy/highway": {
+   "name": "Highway",
+   "version": "as in NumPy 2.3.5",
+   "licence": "Apache-2.0 OR BSD-3-Clause",
+   "texts": [
+    "numpy/highway-LICENSE",
+    "numpy/highway-LICENSE-BSD3"
+   ]
+  },
+  "numpy/lapack-lite": {
+   "name": "LAPACK (lapack_lite)",
+   "version": "as in NumPy 2.3.5",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "numpy/lapack_lite.txt"
+   ]
+  },
+  "numpy/libdivide": {
+   "name": "libdivide",
+   "version": "as in NumPy 2.3.5",
+   "licence": "Zlib OR BSL-1.0",
+   "texts": [
+    "numpy/libdivide.txt"
+   ]
+  },
+  "numpy/ma": {
+   "name": "numpy.ma",
+   "version": "as in NumPy 2.3.5",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "numpy/ma.txt"
+   ]
+  },
+  "numpy/own": {
+   "name": "Dragon4 and the other parts named there",
+   "version": "as in NumPy 2.3.5",
+   "licence": "see the licence file of NumPy",
+   "texts": [
+    "own"
+   ]
+  },
+  "numpy/pocketfft": {
+   "name": "PocketFFT",
+   "version": "as in NumPy 2.3.5",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "numpy/pocketfft.md"
+   ]
+  },
+  "numpy/pythoncapi-compat": {
+   "name": "pythoncapi-compat",
+   "version": "as in NumPy 2.3.5",
+   "licence": "0BSD",
+   "texts": [
+    "numpy/pythoncapi-compat.txt"
+   ]
+  },
+  "numpy/random": {
+   "name": "Random generators (MT19937, PCG64, Philox, SFC64, SplitMix64, distributions)",
+   "version": "as in NumPy 2.3.5",
+   "licence": "NCSA AND MIT AND BSD-3-Clause AND CC0-1.0",
+   "texts": [
+    "numpy/random.md",
+    "numpy/random-distributions.md",
+    "numpy/random-mt19937.md",
+    "numpy/random-pcg64.md",
+    "numpy/random-philox.md",
+    "numpy/random-sfc64.md",
+    "numpy/random-splitmix64.md"
+   ]
+  },
+  "pandas/own": {
+   "name": "klib, ultrajson, fast_float, xsimd, musl and the other parts named there",
+   "version": "as in pandas 3.1.2",
+   "licence": "see the licence files of pandas",
+   "texts": [
+    "own"
+   ]
+  },
+  "pillow/own": {
+   "name": "FreeType, HarfBuzz, libjpeg-turbo, libtiff, libwebp, libpng, libavif with AOM and dav1d, Little CMS, OpenJPEG, Raqm, XZ, Brotli, bzip2, zlib-ng, libxcb and libXau",
+   "version": "as in Pillow 13.0.0",
+   "licence": "see the licence file of Pillow",
+   "texts": [
+    "own"
+   ]
+  },
+  "portaudio": {
+   "name": "PortAudio",
+   "version": "19.7.0-devel, revision not stated in the file",
+   "licence": "MIT",
+   "texts": [
+    "portaudio/portaudio.txt"
+   ]
+  },
+  "protobuf/utf8_range": {
+   "name": "utf8_range",
+   "version": "as in Protocol Buffers 37.1",
+   "licence": "MIT",
+   "texts": [
+    "protobuf/utf8_range.txt"
+   ]
+  },
+  "pyarrow/abseil": {
+   "name": "Abseil",
+   "version": "20260107.1",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/abseil.txt"
+   ]
+  },
+  "pyarrow/aws-c-auth": {
+   "name": "aws-c-auth",
+   "version": "1.1.0",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/aws-c-auth.txt",
+    "pyarrow/aws-c-auth-NOTICE.txt"
+   ]
+  },
+  "pyarrow/aws-c-cal": {
+   "name": "aws-c-cal",
+   "version": "1.0.0",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/aws-c-cal.txt",
+    "pyarrow/aws-c-cal-NOTICE.txt"
+   ]
+  },
+  "pyarrow/aws-c-common": {
+   "name": "aws-c-common",
+   "version": "1.0.6",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/aws-c-common.txt",
+    "pyarrow/aws-c-common-NOTICE.txt"
+   ]
+  },
+  "pyarrow/aws-c-compression": {
+   "name": "aws-c-compression",
+   "version": "1.0.0",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/aws-c-compression.txt",
+    "pyarrow/aws-c-compression-NOTICE.txt"
+   ]
+  },
+  "pyarrow/aws-c-event-stream": {
+   "name": "aws-c-event-stream",
+   "version": "1.0.0",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/aws-c-event-stream.txt",
+    "pyarrow/aws-c-event-stream-NOTICE.txt"
+   ]
+  },
+  "pyarrow/aws-c-http": {
+   "name": "aws-c-http",
+   "version": "1.3.1",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/aws-c-http.txt",
+    "pyarrow/aws-c-http-NOTICE.txt"
+   ]
+  },
+  "pyarrow/aws-c-io": {
+   "name": "aws-c-io",
+   "version": "1.1.2",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/aws-c-io.txt",
+    "pyarrow/aws-c-io-NOTICE.txt"
+   ]
+  },
+  "pyarrow/aws-c-mqtt": {
+   "name": "aws-c-mqtt",
+   "version": "1.1.3",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/aws-c-mqtt.txt",
+    "pyarrow/aws-c-mqtt-NOTICE.txt"
+   ]
+  },
+  "pyarrow/aws-c-s3": {
+   "name": "aws-c-s3",
+   "version": "1.5.2",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/aws-c-s3.txt",
+    "pyarrow/aws-c-s3-NOTICE.txt"
+   ]
+  },
+  "pyarrow/aws-c-sdkutils": {
+   "name": "aws-c-sdkutils",
+   "version": "1.0.1",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/aws-c-sdkutils.txt",
+    "pyarrow/aws-c-sdkutils-NOTICE.txt"
+   ]
+  },
+  "pyarrow/aws-checksums": {
+   "name": "aws-checksums",
+   "version": "1.0.1",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/aws-checksums.txt"
+   ]
+  },
+  "pyarrow/aws-crt-cpp": {
+   "name": "AWS CRT for C++",
+   "version": "0.44.5",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/aws-crt-cpp.txt",
+    "pyarrow/aws-crt-cpp-NOTICE.txt"
+   ]
+  },
+  "pyarrow/aws-sdk-cpp": {
+   "name": "AWS SDK for C++",
+   "version": "1.11.920",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/aws-sdk-cpp.txt",
+    "pyarrow/aws-sdk-cpp-NOTICE.txt"
+   ]
+  },
+  "pyarrow/azure-core-cpp": {
+   "name": "Azure SDK for C++ (core, identity, storage)",
+   "version": "1.16.4",
+   "licence": "MIT",
+   "texts": [
+    "pyarrow/azure-sdk.txt"
+   ]
+  },
+  "pyarrow/brotli": {
+   "name": "Brotli",
+   "version": "1.2.1",
+   "licence": "MIT",
+   "texts": [
+    "pyarrow/brotli.txt"
+   ]
+  },
+  "pyarrow/bzip2": {
+   "name": "bzip2",
+   "version": "1.0.8",
+   "licence": "bzip2-1.0.6",
+   "texts": [
+    "pyarrow/bzip2.txt"
+   ]
+  },
+  "pyarrow/c-ares": {
+   "name": "c-ares",
+   "version": "1.34.9",
+   "licence": "MIT",
+   "texts": [
+    "pyarrow/c-ares.txt"
+   ]
+  },
+  "pyarrow/crc32c": {
+   "name": "crc32c",
+   "version": "1.1.2",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "pyarrow/crc32c.txt"
+   ]
+  },
+  "pyarrow/curl": {
+   "name": "curl",
+   "version": "8.23.0",
+   "licence": "curl",
+   "texts": [
+    "pyarrow/curl.txt"
+   ]
+  },
+  "pyarrow/google-cloud-cpp": {
+   "name": "Google Cloud C++ libraries",
+   "version": "2.37.0",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/google-cloud-cpp.txt"
+   ]
+  },
+  "pyarrow/grpc": {
+   "name": "gRPC",
+   "version": "1.84.0",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/grpc.txt",
+    "pyarrow/grpc-NOTICE.txt"
+   ]
+  },
+  "pyarrow/libxml2": {
+   "name": "libxml2",
+   "version": "2.15.4",
+   "licence": "MIT",
+   "texts": [
+    "pyarrow/libxml2.txt"
+   ]
+  },
+  "pyarrow/lz4": {
+   "name": "LZ4",
+   "version": "1.11.1",
+   "licence": "BSD-2-Clause",
+   "texts": [
+    "pyarrow/lz4.txt"
+   ]
+  },
+  "pyarrow/mimalloc": {
+   "name": "mimalloc",
+   "version": "3.4.1",
+   "licence": "MIT",
+   "texts": [
+    "pyarrow/mimalloc.txt"
+   ]
+  },
+  "pyarrow/nlohmann-json": {
+   "name": "JSON for Modern C++",
+   "version": "3.12.0",
+   "licence": "MIT",
+   "texts": [
+    "pyarrow/nlohmann-json.txt"
+   ]
+  },
+  "pyarrow/openssl": {
+   "name": "OpenSSL",
+   "version": "3.6.5",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/openssl.txt"
+   ]
+  },
+  "pyarrow/opentelemetry-cpp": {
+   "name": "OpenTelemetry C++",
+   "version": "1.30.0",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/opentelemetry-cpp.txt"
+   ]
+  },
+  "pyarrow/orc": {
+   "name": "Apache ORC",
+   "version": "2.2.2",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/orc.txt",
+    "pyarrow/orc-NOTICE.txt"
+   ]
+  },
+  "pyarrow/own": {
+   "name": "FlatBuffers, xxHash, double-conversion, utfcpp, date, musl strptime and the other parts named there",
+   "version": "as in Apache Arrow 27.0.0",
+   "licence": "see the licence file of pyarrow",
+   "texts": [
+    "own"
+   ]
+  },
+  "pyarrow/protobuf": {
+   "name": "Protocol Buffers",
+   "version": "7.36.2",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "pyarrow/protobuf.txt"
+   ]
+  },
+  "pyarrow/rapidjson": {
+   "name": "RapidJSON",
+   "version": "2025-02-26",
+   "licence": "MIT",
+   "texts": [
+    "pyarrow/rapidjson-24b5e7a.txt"
+   ]
+  },
+  "pyarrow/re2": {
+   "name": "RE2",
+   "version": "2025-11-05",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "pyarrow/re2.txt"
+   ]
+  },
+  "pyarrow/s2n": {
+   "name": "s2n-tls",
+   "version": "1.7.14",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/s2n-tls.txt",
+    "pyarrow/s2n-tls-NOTICE.txt"
+   ]
+  },
+  "pyarrow/simdjson": {
+   "name": "simdjson",
+   "version": "5.3.0",
+   "licence": "Apache-2.0 OR MIT",
+   "texts": [
+    "pyarrow/simdjson.txt",
+    "pyarrow/simdjson-apache.txt"
+   ]
+  },
+  "pyarrow/snappy": {
+   "name": "Snappy",
+   "version": "1.2.2",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "pyarrow/snappy.txt"
+   ]
+  },
+  "pyarrow/substrait": {
+   "name": "Substrait",
+   "version": "0.44.0",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/substrait.txt"
+   ]
+  },
+  "pyarrow/thrift": {
+   "name": "Apache Thrift",
+   "version": "0.25.0",
+   "licence": "Apache-2.0",
+   "texts": [
+    "pyarrow/thrift.txt",
+    "pyarrow/thrift-NOTICE.txt"
+   ]
+  },
+  "pyarrow/uriparser": {
+   "name": "uriparser",
+   "version": "1.0.3",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "pyarrow/uriparser.txt"
+   ]
+  },
+  "pyarrow/utf8proc": {
+   "name": "utf8proc",
+   "version": "2.12.0",
+   "licence": "MIT",
+   "texts": [
+    "pyarrow/utf8proc.txt"
+   ]
+  },
+  "pyarrow/xsimd": {
+   "name": "xsimd",
+   "version": "14.3.0",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "pyarrow/xsimd.txt"
+   ]
+  },
+  "pyarrow/zlib": {
+   "name": "zlib",
+   "version": "1.4",
+   "licence": "Zlib",
+   "texts": [
+    "pyarrow/zlib.txt"
+   ]
+  },
+  "pyarrow/zstd": {
+   "name": "Zstandard",
+   "version": "1.5.7",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "pyarrow/zstd.txt"
+   ]
+  },
+  "python": {
+   "name": "Python",
+   "version": "3.12.16",
+   "licence": "PSF-2.0",
+   "texts": [
+    "python/incorporated-software.rst"
+   ],
+   "origin": "https://github.com/astral-sh/python-build-standalone, release 20261211",
+   "own": "lib/python3.12/LICENSE.txt"
+  },
+  "python/blake2": {
+   "name": "BLAKE2",
+   "version": "as in Python 3.12.16",
+   "licence": "CC0-1.0",
+   "texts": [
+    "python/blake2.txt",
+    "general/CC0-1.0.txt"
+   ]
+  },
+  "python/bzip2": {
+   "name": "bzip2",
+   "version": "1.0.8",
+   "licence": "bzip2-1.0.6",
+   "texts": [
+    "python/bzip2.txt"
+   ]
+  },
+  "python/expat": {
+   "name": "Expat",
+   "version": "2.11.0",
+   "licence": "MIT",
+   "texts": [
+    "python/expat.txt"
+   ]
+  },
+  "python/hacl": {
+   "name": "HACL*",
+   "version": "as in Python 3.12.16",
+   "licence": "MIT",
+   "texts": [
+    "python/hacl-sha3.txt"
+   ]
+  },
+  "python/libffi": {
+   "name": "libffi",
+   "version": "version not stated in the file",
+   "licence": "MIT",
+   "texts": [
+    "python/libffi.txt"
+   ]
+  },
+  "python/mpdecimal": {
+   "name": "mpdecimal",
+   "version": "version not stated in the file",
+   "licence": "BSD-2-Clause",
+   "texts": [
+    "python/mpdecimal.txt"
+   ]
+  },
+  "python/openssl": {
+   "name": "OpenSSL",
+   "version": "3.5.10",
+   "licence": "Apache-2.0",
+   "texts": [
+    "python/openssl-3.txt"
+   ]
+  },
+  "python/sqlite": {
+   "name": "SQLite",
+   "version": "3.55.0",
+   "licence": "public domain",
+   "texts": [
+    "python/sqlite.txt"
+   ]
+  },
+  "python/xz": {
+   "name": "XZ Utils (liblzma)",
+   "version": "5.8.5",
+   "licence": "0BSD",
+   "texts": [
+    "python/liblzma.txt"
+   ]
+  },
+  "pyyaml/libyaml": {
+   "name": "libyaml",
+   "version": "0.2.6",
+   "licence": "MIT",
+   "texts": [
+    "yaml/libyaml-0.2.6.txt"
+   ]
+  },
+  "rust/std": {
+   "name": "Rust standard library",
+   "version": "as named in each file (/rustc/...)",
+   "licence": "MIT OR Apache-2.0",
+   "texts": [
+    "rust/COPYRIGHT",
+    "rust/LICENSE-MIT",
+    "rust/LICENSE-APACHE"
+   ]
+  },
+  "scipy/arpack": {
+   "name": "ARPACK (C version)",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "scipy/arpack.txt"
+   ]
+  },
+  "scipy/array-api-compat": {
+   "name": "array-api-compat",
+   "version": "as in SciPy 1.18.1",
+   "licence": "MIT",
+   "texts": [
+    "scipy/array-api-compat.txt"
+   ]
+  },
+  "scipy/array-api-extra": {
+   "name": "array-api-extra",
+   "version": "as in SciPy 1.18.1",
+   "licence": "MIT",
+   "texts": [
+    "scipy/array-api-extra.txt"
+   ]
+  },
+  "scipy/biasedurn": {
+   "name": "BiasedUrn",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "scipy/biasedurn.txt"
+   ]
+  },
+  "scipy/boost-math": {
+   "name": "Boost.Math",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSL-1.0",
+   "texts": [
+    "scipy/boost-math.txt"
+   ]
+  },
+  "scipy/cobyqa": {
+   "name": "COBYQA",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "scipy/cobyqa.txt"
+   ]
+  },
+  "scipy/direct": {
+   "name": "DIRECT",
+   "version": "as in SciPy 1.18.1",
+   "licence": "MIT",
+   "texts": [
+    "scipy/direct.txt"
+   ]
+  },
+  "scipy/dop": {
+   "name": "DOP853 and DOPRI5",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSD-2-Clause",
+   "texts": [
+    "scipy/dop.txt"
+   ]
+  },
+  "scipy/ducc0": {
+   "name": "ducc0",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "scipy/duccfft.md"
+   ]
+  },
+  "scipy/fast-float": {
+   "name": "fast_float",
+   "version": "as in SciPy 1.18.1",
+   "licence": "MIT",
+   "texts": [
+    "scipy/fast_float.txt"
+   ]
+  },
+  "scipy/fast-matrix-market": {
+   "name": "fast_matrix_market",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSD-2-Clause",
+   "texts": [
+    "scipy/fast_matrix_market.txt"
+   ]
+  },
+  "scipy/highs": {
+   "name": "HiGHS",
+   "version": "as in SciPy 1.18.1",
+   "licence": "MIT",
+   "texts": [
+    "scipy/highs.txt",
+    "scipy/highs-boost.txt",
+    "scipy/highs-filereaderlp.txt",
+    "scipy/highs-pdqsort.txt"
+   ]
+  },
+  "scipy/list": {
+   "name": "List of the parts in SciPy, by SciPy",
+   "version": "1.18.1",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "scipy/LICENSES_bundled.txt"
+   ]
+  },
+  "scipy/ndimage": {
+   "name": "ndimage",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "scipy/ndimage.txt"
+   ]
+  },
+  "scipy/packaging": {
+   "name": "packaging.version",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "scipy/packaging.txt"
+   ]
+  },
+  "scipy/prima": {
+   "name": "PRIMA (pyprima)",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "scipy/pyprima.txt"
+   ]
+  },
+  "scipy/propack": {
+   "name": "PROPACK (C version)",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "scipy/propack.txt"
+   ]
+  },
+  "scipy/pystreambuf": {
+   "name": "pystreambuf",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "scipy/pystreambuf.txt"
+   ]
+  },
+  "scipy/qhull": {
+   "name": "Qhull",
+   "version": "as in SciPy 1.18.1",
+   "licence": "Qhull",
+   "texts": [
+    "scipy/qhull.txt"
+   ]
+  },
+  "scipy/ryu": {
+   "name": "Ryu",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSL-1.0",
+   "texts": [
+    "scipy/ryu.txt"
+   ]
+  },
+  "scipy/superlu": {
+   "name": "SuperLU",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "scipy/superlu.txt"
+   ]
+  },
+  "scipy/tnc": {
+   "name": "TNC",
+   "version": "as in SciPy 1.18.1",
+   "licence": "MIT",
+   "texts": [
+    "scipy/tnc.txt"
+   ]
+  },
+  "scipy/uarray": {
+   "name": "uarray",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "scipy/uarray.txt"
+   ]
+  },
+  "scipy/unuran": {
+   "name": "UNU.RAN",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "scipy/unuran.txt"
+   ]
+  },
+  "scipy/xsf": {
+   "name": "xsf",
+   "version": "as in SciPy 1.18.1",
+   "licence": "BSD-3-Clause AND MIT AND Apache-2.0 WITH LLVM-exception",
+   "texts": [
+    "scipy/xsf.txt",
+    "scipy/xsf-bundled.txt"
+   ]
+  },
+  "sentencepiece/abseil": {
+   "name": "Abseil",
+   "version": "20260817.0",
+   "licence": "Apache-2.0",
+   "texts": [
+    "sentencepiece/abseil.txt"
+   ]
+  },
+  "sentencepiece/darts-clone": {
+   "name": "Darts-clone",
+   "version": "as in sentencepiece 0.2.3",
+   "licence": "BSD-2-Clause",
+   "texts": [
+    "sentencepiece/darts_clone.txt"
+   ]
+  },
+  "sentencepiece/libsais": {
+   "name": "libsais",
+   "version": "as in sentencepiece 0.2.3",
+   "licence": "Apache-2.0",
+   "texts": [
+    "sentencepiece/libsais.txt"
+   ]
+  },
+  "sentencepiece/protobuf": {
+   "name": "Protocol Buffers",
+   "version": "36.2",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "sentencepiece/protobuf.txt"
+   ]
+  },
+  "sentencepiece/rapidhash": {
+   "name": "rapidhash",
+   "version": "as in sentencepiece 0.2.3",
+   "licence": "BSD-2-Clause",
+   "texts": [
+    "sentencepiece/rapidhash.txt"
+   ]
+  },
+  "tcl": {
+   "name": "Tcl",
+   "version": "9.0.5",
+   "licence": "TCL",
+   "texts": [
+    "tcl/tcl.txt"
+   ]
+  },
+  "tcl/public-suffix-list": {
+   "name": "Public Suffix List (in Tcl's cookiejar)",
+   "version": "as in Tcl 9.0.5",
+   "licence": "MPL-2.0",
+   "texts": [
+    "general/MPL-2.0.txt"
+   ],
+   "source": "https://github.com/publicsuffix/list",
+   "files": [
+    "lib/tcl9.0/cookiejar0.2/public_suffix_list.dat.gz"
+   ]
+  },
+  "tcl/zlib": {
+   "name": "zlib",
+   "version": "1.4",
+   "licence": "Zlib",
+   "texts": [
+    "python/zlib.txt"
+   ]
+  },
+  "thread": {
+   "name": "Tcl Thread",
+   "version": "3.0.7",
+   "licence": "TCL",
+   "texts": [
+    "tcl/thread.txt"
+   ]
+  },
+  "tk": {
+   "name": "Tk",
+   "version": "9.0.5",
+   "licence": "TCL",
+   "texts": [
+    "tcl/tk.txt"
+   ]
+  },
+  "xxhash/xxHash": {
+   "name": "xxHash",
+   "version": "0.8.4",
+   "licence": "BSD-2-Clause",
+   "texts": [
+    "xxhash/xxHash-0.8.4.txt"
+   ]
+  }
+ },
+ "files": {
+  "bin/python3.12": [
+   "python",
+   "python/openssl",
+   "python/blake2"
+  ],
+  "lib/itcl4.3.9/libitcl4.3.9.dylib": [
+   "itcl"
+  ],
+  "lib/itcl4.3.9/libitclstub.a": [
+   "itcl"
+  ],
+  "lib/itcl4.3.9/libitclstub4.3.9.a": [
+   "itcl"
+  ],
+  "lib/itcl4.3.9/libtcl9itcl4.3.9.dylib": [
+   "itcl"
+  ],
+  "lib/libpython3.12.dylib": [
+   "python",
+   "python/openssl",
+   "python/blake2"
+  ],
+  "lib/libtcl9.0.dylib": [
+   "tcl",
+   "tcl/zlib"
+  ],
+  "lib/libtcl9tk9.0.dylib": [
+   "tk"
+  ],
+  "lib/python3.12/lib-dynload/_asyncio.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_bisect.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_blake2.cpython-312-darwin.so": [
+   "python",
+   "python/blake2"
+  ],
+  "lib/python3.12/lib-dynload/_bz2.cpython-312-darwin.so": [
+   "python",
+   "python/bzip2"
+  ],
+  "lib/python3.12/lib-dynload/_codecs_cn.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_codecs_hk.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_codecs_iso2022.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_codecs_jp.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_codecs_kr.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_codecs_tw.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_contextvars.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_crypt.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_csv.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_ctypes.cpython-312-darwin.so": [
+   "python",
+   "python/libffi"
+  ],
+  "lib/python3.12/lib-dynload/_curses.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_curses_panel.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_datetime.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_dbm.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_decimal.cpython-312-darwin.so": [
+   "python",
+   "python/mpdecimal"
+  ],
+  "lib/python3.12/lib-dynload/_elementtree.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_heapq.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_json.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_lsprof.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_lzma.cpython-312-darwin.so": [
+   "python",
+   "python/xz"
+  ],
+  "lib/python3.12/lib-dynload/_md5.cpython-312-darwin.so": [
+   "python",
+   "python/hacl"
+  ],
+  "lib/python3.12/lib-dynload/_multibytecodec.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_multiprocessing.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_opcode.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_pickle.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_posixshmem.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_posixsubprocess.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_queue.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_random.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_scproxy.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_sha1.cpython-312-darwin.so": [
+   "python",
+   "python/hacl"
+  ],
+  "lib/python3.12/lib-dynload/_sha2.cpython-312-darwin.so": [
+   "python",
+   "python/hacl"
+  ],
+  "lib/python3.12/lib-dynload/_sha3.cpython-312-darwin.so": [
+   "python",
+   "python/hacl"
+  ],
+  "lib/python3.12/lib-dynload/_socket.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_sqlite3.cpython-312-darwin.so": [
+   "python",
+   "python/sqlite"
+  ],
+  "lib/python3.12/lib-dynload/_statistics.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_struct.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_tkinter.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_uuid.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_xxinterpchannels.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_xxsubinterpreters.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_xxtestfuzz.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/_zoneinfo.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/array.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/audioop.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/binascii.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/cmath.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/fcntl.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/grp.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/math.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/mmap.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/pyexpat.cpython-312-darwin.so": [
+   "python",
+   "python/expat"
+  ],
+  "lib/python3.12/lib-dynload/readline.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/resource.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/select.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/syslog.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/termios.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/unicodedata.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/xxsubtype.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/lib-dynload/zlib.cpython-312-darwin.so": [
+   "python"
+  ],
+  "lib/python3.12/site-packages/AppKit/_AppKit.cpython-312-darwin.so": "pyobjc-framework-cocoa",
+  "lib/python3.12/site-packages/AppKit/_inlines.cpython-312-darwin.so": "pyobjc-framework-cocoa",
+  "lib/python3.12/site-packages/CoreFoundation/_CoreFoundation.cpython-312-darwin.so": "pyobjc-framework-cocoa",
+  "lib/python3.12/site-packages/CoreFoundation/_inlines.cpython-312-darwin.so": "pyobjc-framework-cocoa",
+  "lib/python3.12/site-packages/CoreML/_CoreML.cpython-312-darwin.so": "pyobjc-framework-coreml",
+  "lib/python3.12/site-packages/Foundation/_Foundation.cpython-312-darwin.so": "pyobjc-framework-cocoa",
+  "lib/python3.12/site-packages/Foundation/_inlines.cpython-312-darwin.so": "pyobjc-framework-cocoa",
+  "lib/python3.12/site-packages/JavaScriptCore/_JavaScriptCore.cpython-312-darwin.so": "pyobjc-framework-webkit",
+  "lib/python3.12/site-packages/PIL/.dylibs/libXau.6.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/libavif.16.4.2.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/libbrotlicommon.1.2.0.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/libbrotlidec.1.2.0.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/libfreetype.6.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/libharfbuzz.0.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/libjpeg.62.4.0.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/liblcms2.2.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/liblzma.5.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/libopenjp2.2.5.4.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/libpng16.16.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/libsharpyuv.0.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/libtiff.6.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/libwebp.7.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/libwebpdemux.2.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/libwebpmux.3.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/libxcb.1.1.0.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/.dylibs/libz.1.3.1.zlib-ng.dylib": "pillow",
+  "lib/python3.12/site-packages/PIL/_avif.cpython-312-darwin.so": "pillow",
+  "lib/python3.12/site-packages/PIL/_imaging.cpython-312-darwin.so": "pillow",
+  "lib/python3.12/site-packages/PIL/_imagingcms.cpython-312-darwin.so": "pillow",
+  "lib/python3.12/site-packages/PIL/_imagingft.cpython-312-darwin.so": "pillow",
+  "lib/python3.12/site-packages/PIL/_imagingmath.cpython-312-darwin.so": "pillow",
+  "lib/python3.12/site-packages/PIL/_imagingmorph.cpython-312-darwin.so": "pillow",
+  "lib/python3.12/site-packages/PIL/_imagingtk.cpython-312-darwin.so": "pillow",
+  "lib/python3.12/site-packages/PIL/_webp.cpython-312-darwin.so": "pillow",
+  "lib/python3.12/site-packages/Quartz/CoreGraphics/_CoreGraphics.cpython-312-darwin.so": "pyobjc-framework-quartz",
+  "lib/python3.12/site-packages/Quartz/CoreGraphics/_callbacks.cpython-312-darwin.so": "pyobjc-framework-quartz",
+  "lib/python3.12/site-packages/Quartz/CoreGraphics/_inlines.cpython-312-darwin.so": "pyobjc-framework-quartz",
+  "lib/python3.12/site-packages/Quartz/CoreGraphics/_sortandmap.cpython-312-darwin.so": "pyobjc-framework-quartz",
+  "lib/python3.12/site-packages/Quartz/CoreVideo/_CoreVideo.cpython-312-darwin.so": "pyobjc-framework-quartz",
+  "lib/python3.12/site-packages/Quartz/ImageKit/_ImageKit.cpython-312-darwin.so": "pyobjc-framework-quartz",
+  "lib/python3.12/site-packages/Quartz/PDFKit/_PDFKit.cpython-312-darwin.so": "pyobjc-framework-quartz",
+  "lib/python3.12/site-packages/Quartz/QuartzCore/_QuartzCore.cpython-312-darwin.so": "pyobjc-framework-quartz",
+  "lib/python3.12/site-packages/Quartz/QuickLookUI/_QuickLookUI.cpython-312-darwin.so": "pyobjc-framework-quartz",
+  "lib/python3.12/site-packages/Vision/_Vision.cpython-312-darwin.so": "pyobjc-framework-vision",
+  "lib/python3.12/site-packages/WebKit/_WebKit.cpython-312-darwin.so": "pyobjc-framework-webkit",
+  "lib/python3.12/site-packages/_cffi_backend.cpython-312-darwin.so": "cffi",
+  "lib/python3.12/site-packages/_miniaudio.abi3.so": "miniaudio",
+  "lib/python3.12/site-packages/_sounddevice_data/portaudio-binaries/libportaudio.dylib": "sounddevice",
+  "lib/python3.12/site-packages/charset_normalizer/cd.cpython-312-darwin.so": "charset-normalizer",
+  "lib/python3.12/site-packages/charset_normalizer/md.cpython-312-darwin.so": "charset-normalizer",
+  "lib/python3.12/site-packages/cryptography/hazmat/bindings/_rust.abi3.so": "cryptography",
+  "lib/python3.12/site-packages/google/_upb/_message.abi3.so": "protobuf",
+  "lib/python3.12/site-packages/hf_xet/hf_xet.abi3.so": "hf-xet",
+  "lib/python3.12/site-packages/kernels/_rust.abi3.so": "kernels",
+  "lib/python3.12/site-packages/llguidance/_lib.abi3.so": "llguidance",
+  "lib/python3.12/site-packages/lxml/_elementpath.cpython-312-darwin.so": "lxml",
+  "lib/python3.12/site-packages/lxml/builder.cpython-312-darwin.so": "lxml",
+  "lib/python3.12/site-packages/lxml/etree.cpython-312-darwin.so": "lxml",
+  "lib/python3.12/site-packages/lxml/html/_difflib.cpython-312-darwin.so": "lxml",
+  "lib/python3.12/site-packages/lxml/html/diff.cpython-312-darwin.so": "lxml",
+  "lib/python3.12/site-packages/lxml/objectify.cpython-312-darwin.so": "lxml",
+  "lib/python3.12/site-packages/lxml/sax.cpython-312-darwin.so": "lxml",
+  "lib/python3.12/site-packages/markupsafe/_speedups.cpython-312-darwin.so": "markupsafe",
+  "lib/python3.12/site-packages/mlx/core.cpython-312-darwin.so": "mlx",
+  "lib/python3.12/site-packages/mlx/lib/libjaccl.dylib": "mlx-metal",
+  "lib/python3.12/site-packages/mlx/lib/libmlx.dylib": "mlx-metal",
+  "lib/python3.12/site-packages/mlx/lib/mlx.metallib": "mlx-metal",
+  "lib/python3.12/site-packages/numpy/_core/_multiarray_tests.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/_core/_multiarray_umath.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/_core/_operand_flag_tests.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/_core/_rational_tests.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/_core/_simd.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/_core/_struct_ufunc_tests.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/_core/_umath_tests.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/_core/lib/libnpymath.a": "numpy",
+  "lib/python3.12/site-packages/numpy/fft/_pocketfft_umath.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/linalg/_umath_linalg.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/linalg/lapack_lite.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/random/_bounded_integers.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/random/_common.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/random/_generator.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/random/_mt19937.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/random/_pcg64.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/random/_philox.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/random/_sfc64.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/random/bit_generator.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/numpy/random/lib/libnpyrandom.a": "numpy",
+  "lib/python3.12/site-packages/numpy/random/mtrand.cpython-312-darwin.so": "numpy",
+  "lib/python3.12/site-packages/objc/_machsignals.cpython-312-darwin.so": "pyobjc-core",
+  "lib/python3.12/site-packages/objc/_objc.cpython-312-darwin.so": "pyobjc-core",
+  "lib/python3.12/site-packages/pandas/_libs/_cyutility.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/_ujson.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/algos.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/arrays.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/byteswap.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/groupby.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/hashing.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/hashtable.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/index.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/indexing.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/internals.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/interval.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/join.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/lib.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/missing.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/ops.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/ops_dispatch.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/pandas_datetime.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/pandas_parser.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/parsers.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/properties.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/reshape.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/sas.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/sparse.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/testing.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslib.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/base.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/ccalendar.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/conversion.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/dtypes.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/fields.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/nattype.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/np_datetime.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/offsets.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/parsing.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/period.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/strptime.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/timedeltas.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/timestamps.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/timezones.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/tzconversion.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/tslibs/vectorized.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/window/aggregations.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/window/indexers.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pandas/_libs/writers.cpython-312-darwin.so": "pandas",
+  "lib/python3.12/site-packages/pip/_vendor/distlib/t32.exe": "pip",
+  "lib/python3.12/site-packages/pip/_vendor/distlib/t64-arm.exe": "pip",
+  "lib/python3.12/site-packages/pip/_vendor/distlib/t64.exe": "pip",
+  "lib/python3.12/site-packages/pip/_vendor/distlib/w32.exe": "pip",
+  "lib/python3.12/site-packages/pip/_vendor/distlib/w64-arm.exe": "pip",
+  "lib/python3.12/site-packages/pip/_vendor/distlib/w64.exe": "pip",
+  "lib/python3.12/site-packages/pyarrow/_acero.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_azurefs.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_compute.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_csv.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_dataset.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_dataset_orc.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_dataset_parquet.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_dataset_parquet_encryption.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_feather.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_flight.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_fs.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_gcsfs.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_hdfs.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_json.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_orc.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_parquet.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_parquet_encryption.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_pyarrow_cpp_tests.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_s3fs.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/_substrait.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/lib.cpython-312-darwin.so": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow.2700.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_acero.2700.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_azure.2700.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_compute.2700.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_dataset.2700.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_flight.2700.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_gcs.2700.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_python.2700.0.0.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_python.2700.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_python.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_python_flight.2700.0.0.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_python_flight.2700.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_python_flight.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_python_parquet_encryption.2700.0.0.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_python_parquet_encryption.2700.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_python_parquet_encryption.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_s3.2700.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libarrow_substrait.2700.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pyarrow/libparquet.2700.dylib": "pyarrow",
+  "lib/python3.12/site-packages/pydantic_core/_pydantic_core.cpython-312-darwin.so": "pydantic-core",
+  "lib/python3.12/site-packages/regex/_regex.cpython-312-darwin.so": "regex",
+  "lib/python3.12/site-packages/safetensors/_safetensors_rust.abi3.so": "safetensors",
+  "lib/python3.12/site-packages/scipy/_cyutility.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/_lib/_ccallback_c.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/_lib/_fpumode.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/_lib/_test_ccallback.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/_lib/_test_deprecation_call.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/_lib/_test_deprecation_def.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/_lib/_uarray/_uarray.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/_lib/messagestream.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/cluster/hierarchy/_hierarchy.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/cluster/hierarchy/_optimal_leaf_ordering.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/cluster/vq/_vq.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/fft/_duccfft/pyduccfft.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/fftpack/convolve.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/integrate/_dop.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/integrate/_odepack.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/integrate/_quadpack.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/integrate/_test_multivariate.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/integrate/_vode.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/interpolate/_dierckx.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/interpolate/_fitpack.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/interpolate/_interpnd.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/interpolate/_ppoly.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/interpolate/_rbfinterp_pythran.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/interpolate/_rgi_cython.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/io/_fast_matrix_market/_fmm_core.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/io/matlab/_mio5_utils.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/io/matlab/_mio_utils.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/io/matlab/_streams.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/linalg/_batched_linalg.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/linalg/_cythonized_array_utils.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/linalg/_decomp_interpolative.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/linalg/_decomp_update.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/linalg/_fblas.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/linalg/_flapack.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/linalg/_internal_matfuncs.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/linalg/_linalg_pythran.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/linalg/_matfuncs_sqrtm_triu.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/linalg/_solve_toeplitz.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/linalg/cython_blas.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/linalg/cython_lapack.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/ndimage/_ctest.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/ndimage/_cytest.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/ndimage/_nd_image.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/ndimage/_ni_label.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/ndimage/_rank_filter_1d.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/optimize/_bglu_dense.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/optimize/_direct.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/optimize/_group_columns.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/optimize/_highspy/_core.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/optimize/_highspy/_highs_options.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/optimize/_lbfgsb.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/optimize/_lsap.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/optimize/_lsq/givens_elimination.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/optimize/_minpack.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/optimize/_moduleTNC.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/optimize/_pava_pybind.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/optimize/_slsqplib.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/optimize/_trlib/_trlib.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/optimize/_zeros.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/optimize/cython_optimize/_zeros.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/signal/_max_len_seq_inner.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/signal/_peak_finding_utils.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/signal/_sigtools.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/signal/_sosfilt.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/signal/_spline.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/signal/_upfirdn_apply.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/sparse/_csparsetools.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/sparse/_sparsetools.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/sparse/csgraph/_flow.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/sparse/csgraph/_matching.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/sparse/csgraph/_min_spanning_tree.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/sparse/csgraph/_reordering.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/sparse/csgraph/_shortest_path.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/sparse/csgraph/_tools.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/sparse/csgraph/_traversal.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/sparse/linalg/_dsolve/_superlu.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/sparse/linalg/_eigen/arpack/_arpacklib.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/sparse/linalg/_propack.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/spatial/_ckdtree.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/spatial/_distance_pybind.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/spatial/_distance_wrap.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/spatial/_hausdorff.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/spatial/_qhull.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/spatial/_voronoi.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/spatial/transform/_rigid_transform_cy.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/spatial/transform/_rotation_cy.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/special/_comb.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/special/_ellip_harm_2.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/special/_gufuncs.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/special/_specfun.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/special/_special_ufuncs.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/special/_test_internal.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/special/_ufuncs.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/special/_ufuncs_cxx.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/special/cython_special.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/stats/_ansari_swilk_statistics.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/stats/_biasedurn.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/stats/_levy_stable/levyst.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/stats/_qmc_cy.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/stats/_qmvnt_cy.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/stats/_rcont/rcont.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/stats/_sobol.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/stats/_stats.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/stats/_stats_pythran.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/scipy/stats/_unuran/unuran_wrapper.cpython-312-darwin.so": "scipy",
+  "lib/python3.12/site-packages/sentencepiece/_sentencepiece.cpython-312-darwin.so": "sentencepiece",
+  "lib/python3.12/site-packages/tiktoken/_tiktoken.cpython-312-darwin.so": "tiktoken",
+  "lib/python3.12/site-packages/tokenizers/tokenizers.abi3.so": "tokenizers",
+  "lib/python3.12/site-packages/websockets/speedups.cpython-312-darwin.so": "websockets",
+  "lib/python3.12/site-packages/xxhash/_xxhash.cpython-312-darwin.so": "xxhash",
+  "lib/python3.12/site-packages/yaml/_yaml.cpython-312-darwin.so": "pyyaml",
+  "lib/thread3.0.7/libtcl9thread3.0.7.dylib": [
+   "thread"
+  ],
+  "lib/thread3.0.7/libthread3.0.7.dylib": [
+   "thread"
+  ]
+ },
+ "page": {
+  "highlight.js": {
+   "name": "highlight.js",
+   "npm": "@highlightjs/cdn-assets",
+   "version": "11.12.0",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "vendor:cdn-assets.license"
+   ],
+   "files": [
+    "highlight.min.js"
+   ]
+  },
+  "katex": {
+   "name": "KaTeX",
+   "npm": "katex",
+   "version": "0.19.1",
+   "licence": "MIT",
+   "texts": [
+    "vendor:katex.license"
+   ],
+   "files": [
+    "katex.min.js",
+    "katex.min.css",
+    "auto-render.min.js"
+   ]
+  },
+  "katex-fonts": {
+   "name": "KaTeX fonts",
+   "version": "0.19.1",
+   "licence": "OFL-1.1",
+   "texts": [
+    "katex/fonts-notice.txt",
+    "katex/OFL-openfontlicense.txt"
+   ],
+   "files": [
+    "fonts/*"
+   ]
+  },
+  "lucide": {
+   "name": "Lucide",
+   "npm": "lucide",
+   "version": "1.91.0",
+   "licence": "ISC AND MIT",
+   "texts": [
+    "vendor:lucide.license"
+   ],
+   "files": [
+    "lucide.min.js"
+   ]
+  },
+  "marked": {
+   "name": "marked",
+   "npm": "marked",
+   "version": "18.4.1",
+   "licence": "MIT AND BSD-3-Clause",
+   "texts": [
+    "vendor:marked.license"
+   ],
+   "files": [
+    "marked.umd.js"
+   ]
+  },
+  "dompurify": {
+   "name": "DOMPurify",
+   "npm": "dompurify",
+   "version": "3.5.1",
+   "licence": "Apache-2.0 OR MPL-2.0",
+   "texts": [
+    "vendor:LICENSE",
+    "vendor:LICENSE-MPL"
+   ],
+   "files": [
+    "purify.min.js"
+   ]
+  }
+ },
+ "left_out": [
+  {
+   "what": "OpenCV with FFmpeg, x264, x265, vid.stab and Rubber Band",
+   "paths": [
+    "cv2",
+    "opencv*"
+   ]
+  },
+  {
+   "what": "reportlab's own fonts",
+   "paths": [
+    "reportlab/fonts"
+   ]
+  },
+  {
+   "what": "the web page of mlx-audio",
+   "paths": [
+    "mlx_audio/ui"
+   ]
+  },
+  {
+   "what": "scipy.odr with libgfortran, libquadmath and libgcc_s",
+   "paths": [
+    "scipy/odr",
+    "scipy/.dylibs"
+   ]
+  },
+  {
+   "what": "PortAudio for Windows",
+   "paths": [
+    "_sounddevice_data/portaudio-binaries/*.dll"
+   ]
+  },
+  {
+   "what": "D1 of Liquid AI",
+   "paths": [
+    "mlx_vlm/models/d1*",
+    "mlx_vlm/decide.py"
+   ]
+  },
+  {
+   "what": "Sapiens2, and tipsv2_dpt, which needs it",
+   "paths": [
+    "mlx_vlm/models/sapiens2",
+    "transformers/models/sapiens2",
+    "transformers/models/tipsv2_dpt"
+   ]
+  }
+ ],
+ "incomplete": [
+  {
+   "what": "block2 0.6.2",
+   "why": "The publisher gives a note that names the licences, but no licence text. The note is included. The standard texts of the MIT and Apache licences are in this folder with other parts."
+  },
+  {
+   "what": "dispatch2 0.3.1",
+   "why": "The publisher gives a note that names the licences, but no licence text. The note is included. The standard texts of the MIT and Apache licences are in this folder with other parts."
+  },
+  {
+   "what": "objc2 0.6.4",
+   "why": "The publisher gives a note that names the licences, but no licence text. The note is included. The standard texts of the MIT and Apache licences are in this folder with other parts."
+  },
+  {
+   "what": "objc2-core-foundation 0.3.2",
+   "why": "The publisher gives a note that names the licences, but no licence text. The note is included. The standard texts of the MIT and Apache licences are in this folder with other parts."
+  },
+  {
+   "what": "objc2-encode 4.1.0",
+   "why": "The publisher gives a note that names the licences, but no licence text. The note is included. The standard texts of the MIT and Apache licences are in this folder with other parts."
+  },
+  {
+   "what": "objc2-foundation 0.3.2",
+   "why": "The publisher gives a note that names the licences, but no licence text. The note is included. The standard texts of the MIT and Apache licences are in this folder with other parts."
+  },
+  {
+   "what": "objc2-io-kit 0.3.2",
+   "why": "The publisher gives a note that names the licences, but no licence text. The note is included. The standard texts of the MIT and Apache licences are in this folder with other parts."
+  },
+  {
+   "what": "objc2-metal 0.3.2",
+   "why": "The publisher gives a note that names the licences, but no licence text. The note is included. The standard texts of the MIT and Apache licences are in this folder with other parts."
+  },
+  {
+   "what": "objc2-open-directory 0.3.2",
+   "why": "The publisher gives a note that names the licences, but no licence text. The note is included. The standard texts of the MIT and Apache licences are in this folder with other parts."
+  },
+  {
+   "what": "objc2-system-configuration 0.3.2",
+   "why": "The publisher gives a note that names the licences, but no licence text. The note is included. The standard texts of the MIT and Apache licences are in this folder with other parts."
+  },
+  {
+   "what": "L-BFGS-B in SciPy 1.18.1",
+   "why": "SciPy's list names the BSD-3-Clause licence and points to a file that is not in SciPy 1.18.1; its C file has no licence header."
+  },
+  {
+   "what": "Moshi and Mimi code in mlx-audio 0.6.13",
+   "why": "The files point to a LICENSE file that is not in the package. The text included is the one in the publisher's repository on 2026-12-23; the version of the copied code is not known."
+  },
+  {
+   "what": "PortAudio in sounddevice 0.5.6",
+   "why": "The library says \"19.7.0-devel, revision unknown\". The text included is the one of the published version 19.7.0."
+  }
+ ],
+ "texts": {
+  "crates/aws-lc-sys-LICENSE": {
+   "from": "https://raw.githubusercontent.com/aws/aws-lc-rs/aws-lc-sys/v0.45.0/aws-lc-sys/LICENSE",
+   "sha256": "728536b4160e051f86d7c9c388f704866b3d512cd7df97ac3516c65279523c4e"
+  },
+  "crates/defmt-APACHE": {
+   "from": "https://raw.githubusercontent.com/knurling-rs/defmt/4a8cdb44891ed57b8ff5a023b6bec7137c48708f/LICENSE-APACHE",
+   "sha256": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90"
+  },
+  "crates/defmt-MIT": {
+   "from": "https://raw.githubusercontent.com/knurling-rs/defmt/4a8cdb44891ed57b8ff5a023b6bec7137c48708f/LICENSE-MIT",
+   "sha256": "2710a622a896bba67356913d4d0492cab5465f61b2ecce6d880aeb483834fb50"
+  },
+  "crates/hf-hub-LICENSE": {
+   "from": "https://raw.githubusercontent.com/huggingface/hf-hub/fda205e21db9be05bc0de80c73f82eca75d620a2/LICENSE",
+   "sha256": "8c6db340475136df3c1201d458fa5755698eace76e510471ecc9d857d6083dac"
+  },
+  "crates/kernels-common-LICENSE": {
+   "from": "https://raw.githubusercontent.com/huggingface/kernels/v0.19.3/LICENSE",
+   "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  "crates/objc2-7b1abfd750a2cacaea71d6a56ecfb83cb7de560b": {
+   "from": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+   "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+  },
+  "crates/objc2-8852b424193ca41602281b3d7540d7c8ed51e49a": {
+   "from": "https://raw.githubusercontent.com/madsmtm/objc2/8852b424193ca41602281b3d7540d7c8ed51e49a/LICENSE.md",
+   "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+  },
+  "crates/objc2-8d214f5477365ffcbcbb7de058c86ed9a518efb7": {
+   "from": "https://raw.githubusercontent.com/madsmtm/objc2/8d214f5477365ffcbcbb7de058c86ed9a518efb7/LICENSE.md",
+   "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+  },
+  "crates/objc2-b4167b582b2f75f9a1be75495c41b765344fd03c": {
+   "from": "https://raw.githubusercontent.com/madsmtm/objc2/b4167b582b2f75f9a1be75495c41b765344fd03c/LICENSE.md",
+   "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+  },
+  "crates/tiktoken-rs-LICENSE": {
+   "from": "https://raw.githubusercontent.com/zurawiki/tiktoken-rs/v0.7.0/LICENSE",
+   "sha256": "f7c6ddf9d84fd7b8ad5917e4074d4c05e4c1dfb752a28a0058f06bd0f5e2edcc"
+  },
+  "crates/xet-core-1.6.0": {
+   "from": "https://raw.githubusercontent.com/huggingface/xet-core/de71453d952bd8b806edaa997c72313051a49050/LICENSE",
+   "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  "crates/xet-core-1.8.2": {
+   "from": "https://raw.githubusercontent.com/huggingface/xet-core/c05a25baaf30add97de88c22fd79ad3e7b764865/LICENSE",
+   "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  "cryptography/openssl.txt": {
+   "from": "https://raw.githubusercontent.com/openssl/openssl/openssl-4.1.1/LICENSE.txt",
+   "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+  },
+  "general/Apache-2.0.txt": {
+   "from": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "general/CC0-1.0.txt": {
+   "from": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt",
+   "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+  },
+  "general/MPL-2.0.txt": {
+   "from": "https://www.mozilla.org/media/MPL/2.0/index.txt",
+   "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04"
+  },
+  "katex/OFL-openfontlicense.txt": {
+   "from": "https://openfontlicense.org/documents/OFL.txt",
+   "sha256": "1d361a8f8e8ce6e68457dcd93fb56e162e6baa3bbb7e7573a290d44399f6b57e"
+  },
+  "katex/fonts-notice.txt": {
+   "from": "the notice inside each font of KaTeX 0.19.1 (vendor/fonts, name table, entry 13)",
+   "sha256": "253dec29171bc6656906f9688cbc646bd04ef9590d39cabc28ccfdbb61f36708"
+  },
+  "kyutai/moshi_mlx.txt": {
+   "from": "https://raw.githubusercontent.com/kyutai-labs/moshi/main/moshi_mlx/LICENSE",
+   "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+   "note": "The publisher's repository on 2026-12-23 (commit e6a55d2722a65870ef52a6c9f6ecfc0e90f38362); mlx-audio does not say which version its copy comes from."
+  },
+  "lgpl/libiconv-COPYING.LIB": {
+   "from": "https://git.savannah.gnu.org/cgit/libiconv.git/plain/COPYING.LIB?h=v1.18",
+   "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95"
+  },
+  "lxml/libxml2-2.14.6-backport1.patch": {
+   "from": "https://raw.githubusercontent.com/lxml/lxml/lxml-6.2.1/libxml2-2.14.6-backport1.patch",
+   "sha256": "b26c6dbd7eae62b62e701a4ed47ed17d5f5aebe56035126bed4fbcc347caa484"
+  },
+  "lxml/libxml2.txt": {
+   "from": "https://raw.githubusercontent.com/GNOME/libxml2/v2.14.6/Copyright",
+   "sha256": "5d4873884a890122a4b9b20ad56ac6f7da1d796a5bfcf04a427970ac96217626"
+  },
+  "lxml/libxslt.txt": {
+   "from": "https://raw.githubusercontent.com/GNOME/libxslt/v1.1.43/Copyright",
+   "sha256": "7e48e290b6bfccc2ec1b297023a1d77f2fd87417f71fbb9f50aabef40a851819"
+  },
+  "lxml/zlib-1.4.txt": {
+   "from": "https://raw.githubusercontent.com/madler/zlib/v1.4/LICENSE",
+   "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+  },
+  "mlx/acknowledgments.md": {
+   "from": "https://raw.githubusercontent.com/ml-explore/mlx/v0.32.5/ACKNOWLEDGMENTS.md",
+   "sha256": "f0c28f5bccbbf37e1a6cb9d0fc1b34a46901788770bd5b5d654dd78854da60c4"
+  },
+  "mlx/fmt.txt": {
+   "from": "https://raw.githubusercontent.com/fmtlib/fmt/12.1.0/LICENSE",
+   "sha256": "07580f2a3b35709ce703d523f447b242f6dfec7582a8c0df102c7fa2849375f8"
+  },
+  "mlx/gguflib.txt": {
+   "from": "https://raw.githubusercontent.com/antirez/gguf-tools/8fa6eb65236618e28fd7710a0fba565f7faa1848/LICENSE",
+   "sha256": "7cce16d2bf2e2ce6a7d70b5ecd5fb43c6409a97aa0750ff75c11823e6e8c9d05"
+  },
+  "mlx/juffa-expm1f.txt": {
+   "from": "https://raw.githubusercontent.com/ml-explore/mlx/v0.32.5/mlx/backend/metal/kernels/expm1f.h",
+   "sha256": "c33db242e462d9e9381d1e23b9a80eb6e1156ee77174632c0dc1745b3fb55864",
+   "lines": "8-32"
+  },
+  "mlx/nanobind.txt": {
+   "from": "https://raw.githubusercontent.com/wjakob/nanobind/v3.1.0/LICENSE",
+   "sha256": "f305091a4e57805870b217a28ea4b1f16610eece8457d2370f822a9696b75836"
+  },
+  "mlx/nlohmann-json.txt": {
+   "from": "https://raw.githubusercontent.com/nlohmann/json/v3.11.3/LICENSE.MIT",
+   "sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14"
+  },
+  "mlx/robin_map.txt": {
+   "from": "https://raw.githubusercontent.com/Tessil/robin-map/v1.3.0/LICENSE",
+   "sha256": "11f2c685ba565a31aef1219f63a7a8845602c97bff70016b9e3278dfe51a2ec5"
+  },
+  "mlx_vlm/lfm3-apache.txt": {
+   "from": "https://raw.githubusercontent.com/Blaizzy/mlx-vlm/v0.8.1/mlx_vlm/models/lfm3/LICENSE",
+   "sha256": "77fd4710def9ec3c0f6225800e0235f15a425abd4a8b03559127fcd782612049"
+  },
+  "mlx_vlm/openmdw-1.1.txt": {
+   "from": "https://raw.githubusercontent.com/Blaizzy/mlx-vlm/v0.8.1/mlx_vlm/models/nemotron_parse_v3_5/LICENSE",
+   "sha256": "3375384ee1050a54d69c98c74d6499841166cd7db823ed90358f430df8c39856"
+  },
+  "numpy/highway-LICENSE": {
+   "from": "https://raw.githubusercontent.com/google/highway/37c08e5528f63ead9c7e4fd99ba454c1b1a3e3f7/LICENSE",
+   "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1"
+  },
+  "numpy/highway-LICENSE-BSD3": {
+   "from": "https://raw.githubusercontent.com/google/highway/37c08e5528f63ead9c7e4fd99ba454c1b1a3e3f7/LICENSE-BSD3",
+   "sha256": "d25e82e26acd42ca3ccc9993622631163425b869b9e16284226d534cff6470f2"
+  },
+  "numpy/lapack_lite.txt": {
+   "from": "https://raw.githubusercontent.com/numpy/numpy/v2.3.5/numpy/linalg/lapack_lite/LICENSE.txt",
+   "sha256": "a14cc25e10d40a3aa705b7de2fb764a6535d8ee9b2db4e1724900585457dfd55"
+  },
+  "numpy/libdivide.txt": {
+   "from": "https://raw.githubusercontent.com/numpy/numpy/v2.3.5/numpy/_core/include/numpy/libdivide/LICENSE.txt",
+   "sha256": "fbc539f47d0cf83bc61378080fb873d5c14630126cacbfe754035c3926daa5ec"
+  },
+  "numpy/ma.txt": {
+   "from": "https://raw.githubusercontent.com/numpy/numpy/v2.3.5/numpy/ma/LICENSE",
+   "sha256": "05f3b88351988ecfad10abe92c0c50e5875c6452d5009a0084cc291551ffcca6"
+  },
+  "numpy/pocketfft.md": {
+   "from": "https://raw.githubusercontent.com/mreineck/pocketfft/33ae5dc94c9cdc7f1c78346504a85de87cadaa12/LICENSE.md",
+   "sha256": "a85ca13fdf90160b64a0698215868c13b74d835ad0a4e2ba44713b8c5058a056"
+  },
+  "numpy/pythoncapi-compat.txt": {
+   "from": "https://raw.githubusercontent.com/python/pythoncapi-compat/90c06a4cae557bdbfa4f231a781d2b5c1a8f6d1c/COPYING",
+   "sha256": "3f2c1ffa76383a55ae0aac01c9737cd70050dff63e1f026694fbe9d662573c98"
+  },
+  "numpy/random-distributions.md": {
+   "from": "https://raw.githubusercontent.com/numpy/numpy/v2.3.5/numpy/random/src/distributions/LICENSE.md",
+   "sha256": "469778be8f33d54e1bcaab28c281cc472916d2d273f835e55bc487d30503face"
+  },
+  "numpy/random-mt19937.md": {
+   "from": "https://raw.githubusercontent.com/numpy/numpy/v2.3.5/numpy/random/src/mt19937/LICENSE.md",
+   "sha256": "0e111337b25494a773106695f0e799f642b8567aaacca4f116a74a8177179156"
+  },
+  "numpy/random-pcg64.md": {
+   "from": "https://raw.githubusercontent.com/numpy/numpy/v2.3.5/numpy/random/src/pcg64/LICENSE.md",
+   "sha256": "e7d4f4fb20358f314210a892ae17351e04993813646f697ec387385ca2a36918"
+  },
+  "numpy/random-philox.md": {
+   "from": "https://raw.githubusercontent.com/numpy/numpy/v2.3.5/numpy/random/src/philox/LICENSE.md",
+   "sha256": "6f5828a57223d4cc7f8ea505a2623e7b978b242752c1515e355f46ba2cec1800"
+  },
+  "numpy/random-sfc64.md": {
+   "from": "https://raw.githubusercontent.com/numpy/numpy/v2.3.5/numpy/random/src/sfc64/LICENSE.md",
+   "sha256": "9d4098846018319cd68e228ee6220361787f73bccbf00237a85e4fc9621b998f"
+  },
+  "numpy/random-splitmix64.md": {
+   "from": "https://raw.githubusercontent.com/numpy/numpy/v2.3.5/numpy/random/src/splitmix64/LICENSE.md",
+   "sha256": "268b0ca06759d31ea3ca68dd35f20e877916e927b1c2a835e4592a3c4354b1f9"
+  },
+  "numpy/random.md": {
+   "from": "https://raw.githubusercontent.com/numpy/numpy/v2.3.5/numpy/random/LICENSE.md",
+   "sha256": "103166b62b80443afb9eb3488e052ea06be0cff566b908f199e561fde49af19f"
+  },
+  "packages/kernels.txt": {
+   "from": "https://raw.githubusercontent.com/huggingface/kernels/v0.19.3/LICENSE",
+   "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  "packages/pyobjc-core.txt": {
+   "from": "https://raw.githubusercontent.com/ronaldoussoren/pyobjc/v13.1/pyobjc-core/License.txt",
+   "sha256": "0ca04b07928d4872b9d9bb22187ca0426dd8bfab08f26eada0999a71dc81aaff"
+  },
+  "packages/pyobjc-framework-CoreML.txt": {
+   "from": "https://raw.githubusercontent.com/ronaldoussoren/pyobjc/v13.1/pyobjc-framework-CoreML/License.txt",
+   "sha256": "0ca04b07928d4872b9d9bb22187ca0426dd8bfab08f26eada0999a71dc81aaff"
+  },
+  "packages/pyobjc-framework-Vision.txt": {
+   "from": "https://raw.githubusercontent.com/ronaldoussoren/pyobjc/v13.1/pyobjc-framework-Vision/License.txt",
+   "sha256": "0ca04b07928d4872b9d9bb22187ca0426dd8bfab08f26eada0999a71dc81aaff"
+  },
+  "packages/sentencepiece.txt": {
+   "from": "https://raw.githubusercontent.com/google/sentencepiece/v0.2.3/LICENSE",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "packages/tokenizers.txt": {
+   "from": "https://raw.githubusercontent.com/huggingface/tokenizers/v0.23.3/LICENSE",
+   "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  "portaudio/portaudio.txt": {
+   "from": "https://raw.githubusercontent.com/PortAudio/portaudio/v19.7.0/LICENSE.txt",
+   "sha256": "ec52a1952d701f94e5135719a47376da4ee0b4a0201f1cafb49f61db6480ac3d"
+  },
+  "protobuf/utf8_range.txt": {
+   "from": "https://raw.githubusercontent.com/protocolbuffers/protobuf/v37.1/third_party/utf8_range/LICENSE",
+   "sha256": "02de69b64fc36d9e938f418e52723e42f0b2b226d58a9cb3c8dcbdf7059f5074"
+  },
+  "pyarrow/abseil.txt": {
+   "from": "https://raw.githubusercontent.com/abseil/abseil-cpp/20260107.1/LICENSE",
+   "sha256": "c79a7fea0e3cac04cd43f20e7b648e5a0ff8fa5344e644b0ee09ca1162b62747"
+  },
+  "pyarrow/aws-c-auth-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-auth/v1.1.0/NOTICE",
+   "sha256": "f228f9b9f0405035d8bc2dbd9f018533b641136c7110f9e6a34edec7dd52e310"
+  },
+  "pyarrow/aws-c-auth.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-auth/v1.1.0/LICENSE",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "pyarrow/aws-c-cal-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-cal/v1.0.0/NOTICE",
+   "sha256": "06da05ec640017cc2bc80e4856cf14a9002efdd57b1ed4655714bfe5e777d216"
+  },
+  "pyarrow/aws-c-cal.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-cal/v1.0.0/LICENSE",
+   "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b"
+  },
+  "pyarrow/aws-c-common-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-common/v1.0.6/NOTICE",
+   "sha256": "f43576ad8c3330cd2647c8e8dc3572d8bf7dfc47a13d56dbdb8c1abbef900367"
+  },
+  "pyarrow/aws-c-common.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-common/v1.0.6/LICENSE",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "pyarrow/aws-c-compression-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-compression/v1.0.0/NOTICE",
+   "sha256": "758db6c88293e55e9790adc73e9e58066405c408797afa9d48bef18d308eb49e"
+  },
+  "pyarrow/aws-c-compression.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-compression/v1.0.0/LICENSE",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "pyarrow/aws-c-event-stream-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-event-stream/v1.0.0/NOTICE",
+   "sha256": "ca6098641e6982418933b0eb3973e56f544e94932f1244cb9352db60321a040f"
+  },
+  "pyarrow/aws-c-event-stream.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-event-stream/v1.0.0/LICENSE",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "pyarrow/aws-c-http-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-http/v1.3.1/NOTICE",
+   "sha256": "2d1f498ef5ec8f71a7590ad3447688de6f0276434c619b5c4ce6e53c068ea33e"
+  },
+  "pyarrow/aws-c-http.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-http/v1.3.1/LICENSE",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "pyarrow/aws-c-io-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-io/v1.1.2/NOTICE",
+   "sha256": "f0604df9ed45fb474874f8b363700aa2e493705799ffd6e1362b899aa70653e4"
+  },
+  "pyarrow/aws-c-io.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-io/v1.1.2/LICENSE",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "pyarrow/aws-c-mqtt-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-mqtt/v1.1.3/NOTICE",
+   "sha256": "09211ec471e551c78cd57aba8344847091f297a6ae389288beb5d55076ab2c76"
+  },
+  "pyarrow/aws-c-mqtt.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-mqtt/v1.1.3/LICENSE",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "pyarrow/aws-c-s3-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-s3/v1.5.2/NOTICE",
+   "sha256": "d4290ed64c2edd0fce1d84e3f9dfb2881240fe534def76b8cd29ed6af683e287"
+  },
+  "pyarrow/aws-c-s3.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-s3/v1.5.2/LICENSE",
+   "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b"
+  },
+  "pyarrow/aws-c-sdkutils-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-sdkutils/v1.0.1/NOTICE",
+   "sha256": "d4290ed64c2edd0fce1d84e3f9dfb2881240fe534def76b8cd29ed6af683e287"
+  },
+  "pyarrow/aws-c-sdkutils.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-c-sdkutils/v1.0.1/LICENSE",
+   "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b"
+  },
+  "pyarrow/aws-checksums.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-checksums/v1.0.1/LICENSE",
+   "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+  },
+  "pyarrow/aws-crt-cpp-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-crt-cpp/v0.44.5/NOTICE",
+   "sha256": "90f9b4a63a71d4a70420242c414b2fe24ee809c094c2dbac3b8871a646469293"
+  },
+  "pyarrow/aws-crt-cpp.txt": {
+   "from": "https://raw.githubusercontent.com/awslabs/aws-crt-cpp/v0.44.5/LICENSE",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "pyarrow/aws-sdk-cpp-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/aws/aws-sdk-cpp/1.11.920/NOTICE.txt",
+   "sha256": "8f43c4888a1e14f48c102b3f5556d581d02ea3afc9cbe31a2b714dae9383ef36"
+  },
+  "pyarrow/aws-sdk-cpp.txt": {
+   "from": "https://raw.githubusercontent.com/aws/aws-sdk-cpp/1.11.920/LICENSE.txt",
+   "sha256": "d721f7df04e3f82ff104de91a734c4e2ea40e8e4bb2f89dc4d4c7dd6ebbecb40"
+  },
+  "pyarrow/azure-sdk.txt": {
+   "from": "https://raw.githubusercontent.com/Azure/azure-sdk-for-cpp/azure-core_1.16.4/LICENSE.txt",
+   "sha256": "9906940f61b1f0b533fa7d99baf55178b2808fbe113ea51dfbfad8572ccd5f2b"
+  },
+  "pyarrow/brotli.txt": {
+   "from": "https://raw.githubusercontent.com/google/brotli/v1.2.1/LICENSE",
+   "sha256": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94"
+  },
+  "pyarrow/bzip2.txt": {
+   "from": "https://sourceware.org/git/?p=bzip2.git;a=blob_plain;f=LICENSE;hb=refs/tags/bzip2-1.0.8",
+   "sha256": "c6dbbf828498be844a89eaa3b84adbab3199e342eb5cb2ed2f0d4ba7ec0f38a3"
+  },
+  "pyarrow/c-ares.txt": {
+   "from": "https://raw.githubusercontent.com/c-ares/c-ares/v1.34.9/LICENSE.md",
+   "sha256": "460f5e768fda3752ca2169a95df062578a10fb126bfd65f3b9b1a1bed2f84807"
+  },
+  "pyarrow/crc32c.txt": {
+   "from": "https://raw.githubusercontent.com/google/crc32c/1.1.2/LICENSE",
+   "sha256": "a1f30b77c01e0995fa32a00119e00749e8731ee8a3c4c3549bce74083c72b0b6"
+  },
+  "pyarrow/curl.txt": {
+   "from": "https://raw.githubusercontent.com/curl/curl/curl-8_23_0/COPYING",
+   "sha256": "82f2f4427d6545ee5aaac4f0b80428da6cc8ba41c2cf5da3a03680ec327b9681"
+  },
+  "pyarrow/google-cloud-cpp.txt": {
+   "from": "https://raw.githubusercontent.com/googleapis/google-cloud-cpp/v2.37.0/LICENSE",
+   "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  "pyarrow/grpc-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/grpc/grpc/v1.84.0/NOTICE.txt",
+   "sha256": "693ff28ec216d5112ac1bbfe64ef539005867d1c7bd427b57d579683293b947f"
+  },
+  "pyarrow/grpc.txt": {
+   "from": "https://raw.githubusercontent.com/grpc/grpc/v1.84.0/LICENSE",
+   "sha256": "58c86a3f2b5cca0ebdf9ed3e7f4e6dc38e3b38796d8c3dc92064c62a4e39d0dd"
+  },
+  "pyarrow/libxml2.txt": {
+   "from": "https://raw.githubusercontent.com/GNOME/libxml2/v2.15.4/Copyright",
+   "sha256": "5d4873884a890122a4b9b20ad56ac6f7da1d796a5bfcf04a427970ac96217626"
+  },
+  "pyarrow/lz4.txt": {
+   "from": "https://raw.githubusercontent.com/lz4/lz4/v1.11.1/lib/LICENSE",
+   "sha256": "8b58c446121a109ccf32edc094bba3010a3d85e4ee3702950db55e4d3e87736c"
+  },
+  "pyarrow/mimalloc.txt": {
+   "from": "https://raw.githubusercontent.com/microsoft/mimalloc/v3.4.1/LICENSE",
+   "sha256": "82ade5d7d9b029044b5fbbc326207fc47c2d44ee4dd71e8a559c36d728217de9"
+  },
+  "pyarrow/nlohmann-json.txt": {
+   "from": "https://raw.githubusercontent.com/nlohmann/json/v3.12.0/LICENSE.MIT",
+   "sha256": "46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603"
+  },
+  "pyarrow/openssl.txt": {
+   "from": "https://raw.githubusercontent.com/openssl/openssl/openssl-3.6.5/LICENSE.txt",
+   "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+  },
+  "pyarrow/opentelemetry-cpp.txt": {
+   "from": "https://raw.githubusercontent.com/open-telemetry/opentelemetry-cpp/v1.30.0/LICENSE",
+   "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  "pyarrow/orc-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/apache/orc/v2.2.2/NOTICE",
+   "sha256": "2fbb61b828d64a29b14904edf544e0a33ab710e22bc8bf74923e92c52188d5aa"
+  },
+  "pyarrow/orc.txt": {
+   "from": "https://raw.githubusercontent.com/apache/orc/v2.2.2/LICENSE",
+   "sha256": "7722d6ce394ee750497a810b5e7c4eb52e9390128854d67ac1f5ffe29e5c0067"
+  },
+  "pyarrow/protobuf.txt": {
+   "from": "https://raw.githubusercontent.com/protocolbuffers/protobuf/v36.2/LICENSE",
+   "sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d"
+  },
+  "pyarrow/rapidjson-24b5e7a.txt": {
+   "from": "https://raw.githubusercontent.com/Tencent/rapidjson/24b5e7a8b27f42fa16b96fc70aade9106cf7102f/license.txt",
+   "sha256": "a140e5d46fe734a1c78f1a3c3ef207871dd75648be71fdda8e309b23ab8b1f32"
+  },
+  "pyarrow/re2.txt": {
+   "from": "https://raw.githubusercontent.com/google/re2/2025-11-05/LICENSE",
+   "sha256": "6040cda75d90b1738292a631d89934c411ef7ffd543c4d6a1b7edfc8edf29449"
+  },
+  "pyarrow/s2n-tls-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/aws/s2n-tls/v1.7.14/NOTICE",
+   "sha256": "b009d59fea9a0d7fed87b24f6b174a6ac41e1cf94ce77a8160e29997a4c7883c"
+  },
+  "pyarrow/s2n-tls.txt": {
+   "from": "https://raw.githubusercontent.com/aws/s2n-tls/v1.7.14/LICENSE",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "pyarrow/simdjson-apache.txt": {
+   "from": "https://raw.githubusercontent.com/simdjson/simdjson/v5.3.0/LICENSE",
+   "sha256": "5fa8894e890bd77958f93b165433e0fb0dffa5bc982bfb147e4748e95bad24e5"
+  },
+  "pyarrow/simdjson.txt": {
+   "from": "https://raw.githubusercontent.com/simdjson/simdjson/v5.3.0/LICENSE-MIT",
+   "sha256": "9ed0a34979f22fc33fc13d942233f22d44906c236d876bd05fadf18cb5abf7da"
+  },
+  "pyarrow/snappy.txt": {
+   "from": "https://raw.githubusercontent.com/google/snappy/1.2.2/COPYING",
+   "sha256": "55172044f7e241207117448a4d9d6ba1d0925c8ad66b5d4c08c70adfa9cc3de6"
+  },
+  "pyarrow/substrait.txt": {
+   "from": "https://raw.githubusercontent.com/substrait-io/substrait/v0.44.0/LICENSE",
+   "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b"
+  },
+  "pyarrow/thrift-NOTICE.txt": {
+   "from": "https://raw.githubusercontent.com/apache/thrift/v0.25.0/NOTICE",
+   "sha256": "c2534e065069887565f871f0648b013a7e5f4a422809faf4ae3c590b7c0bf561"
+  },
+  "pyarrow/thrift.txt": {
+   "from": "https://raw.githubusercontent.com/apache/thrift/v0.25.0/LICENSE",
+   "sha256": "c866aafb79e8d5885eabb9d44a0105c8fcca35d26c5088025b131a908458a8af"
+  },
+  "pyarrow/uriparser.txt": {
+   "from": "https://raw.githubusercontent.com/uriparser/uriparser/uriparser-1.0.3/COPYING.BSD-3-Clause",
+   "sha256": "287f09e6546a9610f949f89e8fb937cacfeabd7bfaa8c8a0c18312193bf04ad3"
+  },
+  "pyarrow/utf8proc.txt": {
+   "from": "https://raw.githubusercontent.com/JuliaStrings/utf8proc/v2.12.0/LICENSE.md",
+   "sha256": "3b510150d34f248a221bb88e1d811238d6c6c18b51231822c42974c39bb07256"
+  },
+  "pyarrow/xsimd.txt": {
+   "from": "https://raw.githubusercontent.com/xtensor-stack/xsimd/14.3.0/LICENSE",
+   "sha256": "501352acba62cc54e8e3d293754d606f919c9b425b962193c211f9fa29cd9940"
+  },
+  "pyarrow/zlib.txt": {
+   "from": "https://raw.githubusercontent.com/madler/zlib/v1.4/LICENSE",
+   "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+  },
+  "pyarrow/zstd.txt": {
+   "from": "https://raw.githubusercontent.com/facebook/zstd/v1.5.7/LICENSE",
+   "sha256": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
+  },
+  "python/blake2.txt": {
+   "from": "https://raw.githubusercontent.com/python/cpython/v3.12.16/Modules/_blake2/impl/blake2b.c",
+   "sha256": "df6a2a9994ff39c2ec167aae0be9d4eaab4c2b7d89168337d2c107ec66d3ceef",
+   "lines": "1-13"
+  },
+  "python/bzip2.txt": {
+   "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.bzip2.txt",
+   "sha256": "1f38bbc7caacafd65169276d759c0d88c991b753b643ce35d0e45ea1971dd441"
+  },
+  "python/expat.txt": {
+   "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.expat.txt",
+   "sha256": "122f2c27000472a201d337b9b31f7eb2b52d091b02857061a8880371612d9534"
+  },
+  "python/hacl-sha3.txt": {
+   "from": "https://raw.githubusercontent.com/python/cpython/v3.12.16/Modules/_hacl/Hacl_Hash_SHA3.c",
+   "sha256": "964361468338dbed9e90e896e2f6312140a0ad79ba503df884e0c7a2288b4087",
+   "lines": "1-22"
+  },
+  "python/incorporated-software.rst": {
+   "from": "https://raw.githubusercontent.com/python/cpython/v3.12.16/Doc/license.rst",
+   "sha256": "341832873fd316a37927e79385093fbbfd40a467428480835fe435a80cadf4e5"
+  },
+  "python/libffi.txt": {
+   "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.libffi.txt",
+   "sha256": "deaf3a42effb551a5b140fa9afefed183a27f1341c6d1bf430d106a5e6931fc0"
+  },
+  "python/liblzma.txt": {
+   "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.liblzma.txt",
+   "sha256": "9a4062de0a2c388a98cf35a35d348b62fa97c838a71c3c28ee1a2d7d0a565b02"
+  },
+  "python/mpdecimal.txt": {
+   "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.mpdecimal.txt",
+   "sha256": "669512af7219f58be03a398766d7c9da11a3b3df9d3f05cb74c5ceca25c8da3b"
+  },
+  "python/openssl-3.txt": {
+   "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.openssl-3.txt",
+   "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+  },
+  "python/sqlite.txt": {
+   "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.sqlite.txt",
+   "sha256": "38bef3d28b24f145ea293bd3b6eb4b20396982abc8303128fb493986ea5bc719"
+  },
+  "python/zlib.txt": {
+   "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.zlib.txt",
+   "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+  },
+  "rust/000cbb5bea6f2182.txt": {
+   "from": "https://static.crates.io/crates/system-configuration/0.7.0/download",
+   "sha256": "000cbb5bea6f21829c8f0d9e1fe87410bd5ef0453412ffc017845982a3e19824",
+   "file": "LICENSE-MIT"
+  },
+  "rust/005fc765ddc5115d.txt": {
+   "from": "https://static.crates.io/crates/ring/0.17.14/download",
+   "sha256": "005fc765ddc5115da796cca915baa9557abae13ff35e0a47c47affc56f6c414d",
+   "file": "LICENSE-BoringSSL"
+  },
+  "rust/00fcc7a934ddbc9e.txt": {
+   "from": "https://static.crates.io/crates/blake3/1.8.3/download",
+   "sha256": "00fcc7a934ddbc9ece2a7cc063ac788e284b703b1d705ccbba72d462aa97921e",
+   "file": "LICENSE_A2"
+  },
+  "rust/010492e490b92ec8.txt": {
+   "from": "https://static.crates.io/crates/borrow-or-share/0.2.4/download",
+   "sha256": "010492e490b92ec85db01daad2a290ea5959f29314a1c4ff25e7a172e223abf9",
+   "file": "LICENSE"
+  },
+  "rust/01c266bced4a434d.txt": {
+   "from": "https://static.crates.io/crates/aho-corasick/1.1.3/download",
+   "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f",
+   "file": "COPYING"
+  },
+  "rust/0218327e7a480793.txt": {
+   "from": "https://static.crates.io/crates/ppv-lite86/0.2.21/download",
+   "sha256": "0218327e7a480793ffdd4eb792379a9709e5c135c7ba267f709d6f6d4d70af0a",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/0444c6991eead682.txt": {
+   "from": "https://static.crates.io/crates/ahash/0.8.12/download",
+   "sha256": "0444c6991eead6822f7b9102e654448d51624431119546492e8b231db42c48bb",
+   "file": "LICENSE-MIT"
+  },
+  "rust/04ea4849dba9dcae.txt": {
+   "from": "https://static.crates.io/crates/memmap2/0.9.10/download",
+   "sha256": "04ea4849dba9dcae07113850c6f1b1a69052c625210639914eee352023f750ad",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/061dc50af2cd9340.txt": {
+   "from": "https://static.crates.io/crates/lru/0.18.5/download",
+   "sha256": "061dc50af2cd9340703daf61978af3200cf681b12ea67a323c33ba109a23a45e",
+   "file": "LICENSE"
+  },
+  "rust/0621878e61f0d0fd.txt": {
+   "from": "https://static.crates.io/crates/lazy_static/1.5.0/download",
+   "sha256": "0621878e61f0d0fda054bcbe02df75192c28bde1ecc8289cbd86aeba2dd72720",
+   "file": "LICENSE-MIT"
+  },
+  "rust/070dbc7dda03a292.txt": {
+   "from": "https://static.crates.io/crates/powerfmt/0.2.0/download",
+   "sha256": "070dbc7dda03a29296f2d58bdb9b7331af90f2abc9f31df22875d1eabaf29852",
+   "file": "LICENSE-MIT"
+  },
+  "rust/07919255c7e04793.txt": {
+   "from": "https://static.crates.io/crates/mio/1.2.4/download",
+   "sha256": "07919255c7e04793d8ea760d6c2ce32d19f9ff02bdbdde3ce90b1e1880929a9b",
+   "file": "LICENSE"
+  },
+  "rust/09785877275ffada.txt": {
+   "from": "https://static.crates.io/crates/lru-slab/0.1.2/download",
+   "sha256": "09785877275ffada6c371b652a30e95c26b435126fc0fc62f1bc2d72171f80a4",
+   "file": "LICENSE-ZLIB"
+  },
+  "rust/0982c33390159842.txt": {
+   "from": "https://static.crates.io/crates/lz4_flex/0.13.0/download",
+   "sha256": "0982c33390159842ecce8e9d6ce2e5e39961fe0e0ffbb2eec39c9ba46db6db10",
+   "file": "LICENSE"
+  },
+  "rust/0b04ee3ce0021a92.txt": {
+   "from": "https://static.crates.io/crates/zeroize/1.8.2/download",
+   "sha256": "0b04ee3ce0021a922f43f37a17fee09a5a1ee6d1f4e149d5bf75b72395a49c72",
+   "file": "LICENSE-MIT"
+  },
+  "rust/0b28172679e0009b.txt": {
+   "from": "https://static.crates.io/crates/smallvec/1.15.1/download",
+   "sha256": "0b28172679e0009b655da42797c03fd163a3379d5cfa67ba1f1655e974a2a1a9",
+   "file": "LICENSE-MIT"
+  },
+  "rust/0b74dfa0bcee5c42.txt": {
+   "from": "https://static.crates.io/crates/object/0.37.3/download",
+   "sha256": "0b74dfa0bcee5c420c6b7f67b4b2658f9ab8388c97b8e733975f2cecbdd668a6",
+   "file": "LICENSE-MIT"
+  },
+  "rust/0b83dc40cba89b99.txt": {
+   "from": "https://static.crates.io/crates/tokio-macros/2.7.1/download",
+   "sha256": "0b83dc40cba89b9922bb84b0a9c7d2768ce37c1d7e138b7424fd4549915778c9",
+   "file": "LICENSE"
+  },
+  "rust/0d25d03b5ab49576.txt": {
+   "from": "https://static.crates.io/crates/memmap2/0.9.10/download",
+   "sha256": "0d25d03b5ab49576178ad0cae7a2648d12c17ad0452fe49c07e55e4b59aa5257",
+   "file": "LICENSE-MIT"
+  },
+  "rust/0d52feec79589df3.txt": {
+   "from": "https://static.crates.io/crates/compact_str/0.9.0/download",
+   "sha256": "0d52feec79589df30138dad3800323fe5686b764b73347330a2dfef8ac83efe8",
+   "file": "LICENSE"
+  },
+  "rust/0d542e0c8804e39a.txt": {
+   "from": "https://static.crates.io/crates/pin-project/1.1.11/download",
+   "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/0dd882e53de11566.txt": {
+   "from": "https://static.crates.io/crates/base64/0.13.1/download",
+   "sha256": "0dd882e53de11566d50f8e8e2d5a651bcf3fabee4987d70f306233cf39094ba7",
+   "file": "LICENSE-MIT"
+  },
+  "rust/0f96a83840e146e4.txt": {
+   "from": "https://static.crates.io/crates/aho-corasick/1.1.3/download",
+   "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
+   "file": "LICENSE-MIT"
+  },
+  "rust/117829c3ca21efb1.txt": {
+   "from": "https://static.crates.io/crates/referencing/0.65.0/download",
+   "sha256": "117829c3ca21efb132d81a44b55363d395ab8eea18526873bc828da4c0e5f038",
+   "file": "LICENSE"
+  },
+  "rust/11789f45bb180841.txt": {
+   "from": "https://static.crates.io/crates/encoding_rs/0.8.35/download",
+   "sha256": "11789f45bb180841cd362a5eee6789c68ddb573a11105e30768c308a6add0190",
+   "file": "COPYRIGHT"
+  },
+  "rust/123a331b5dbf04c3.txt": {
+   "from": "https://static.crates.io/crates/libc/0.2.183/download",
+   "sha256": "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e",
+   "file": "LICENSE-MIT"
+  },
+  "rust/13f4cc9fbc8d4a44.txt": {
+   "from": "https://static.crates.io/crates/radium/0.7.0/download",
+   "sha256": "13f4cc9fbc8d4a447b28aa84019c10ad4abf4b5f6919db061bf6690ccc23bc02",
+   "file": "LICENSE.txt"
+  },
+  "rust/1466d9b4f3a59bb8.txt": {
+   "from": "https://static.crates.io/crates/lru-slab/0.1.2/download",
+   "sha256": "1466d9b4f3a59bb8997fc8d5fa977ce3f6a24bb2358793c09bfdf007039f6486",
+   "file": "LICENSE-MIT"
+  },
+  "rust/155420c6403d4e0f.txt": {
+   "from": "https://static.crates.io/crates/powerfmt/0.2.0/download",
+   "sha256": "155420c6403d4e0fca34105e3c03fdd6939b64c393c7ec6f95f5b72c5474eab0",
+   "file": "LICENSE-Apache"
+  },
+  "rust/1a2f5c12ddc934d5.txt": {
+   "from": "https://static.crates.io/crates/zerocopy/0.8.26/download",
+   "sha256": "1a2f5c12ddc934d58956aa5dbdd3255fe55fd957633ab7d0d39e4f0daa73f7df",
+   "file": "LICENSE-MIT"
+  },
+  "rust/1bc7e6f475b3ec99.txt": {
+   "from": "https://static.crates.io/crates/arrayref/0.3.9/download",
+   "sha256": "1bc7e6f475b3ec99b7e2643411950ae2368c250dd4c5c325f80f9811362a94a1",
+   "file": "LICENSE"
+  },
+  "rust/1c41c0e19caa2c20.txt": {
+   "from": "https://static.crates.io/crates/macro_rules_attribute/0.2.2/download",
+   "sha256": "1c41c0e19caa2c20b0adfeb8219b606b21b7c63914aa3ae74ae3e091d7ce09ca",
+   "file": "LICENSE-ZLIB"
+  },
+  "rust/1c7cf76689c837a6.txt": {
+   "from": "https://static.crates.io/crates/rustls-platform-verifier/0.6.2/download",
+   "sha256": "1c7cf76689c837a68ed8d704994e52a0f2940c087958f860d17f3186afbdcc0c",
+   "file": "LICENSE-MIT"
+  },
+  "rust/1dd8eca0f83669e7.txt": {
+   "from": "https://static.crates.io/crates/tinyvec_macros/0.1.1/download",
+   "sha256": "1dd8eca0f83669e75fa119e34fb9e1be9d16e3e9b6368962b8019db6e8ae5f7b",
+   "file": "LICENSE-MIT.md"
+  },
+  "rust/1e5d3ddaf5cbc111.txt": {
+   "from": "https://static.crates.io/crates/enum_dispatch/0.3.13/download",
+   "sha256": "1e5d3ddaf5cbc111c8517df39e6f252e4c16dbda26b7cc1ad54c9e3efb0586be",
+   "file": "LICENSE"
+  },
+  "rust/1e697ce8d21401fb.txt": {
+   "from": "https://static.crates.io/crates/strsim/0.11.1/download",
+   "sha256": "1e697ce8d21401fbf1bddd9b5c3fd4c4c79ae1e3bdf51f81761c85e11d5a89cd",
+   "file": "LICENSE"
+  },
+  "rust/1f14f9ce70a5fded.txt": {
+   "from": "https://static.crates.io/crates/sysinfo/0.39.6/download",
+   "sha256": "1f14f9ce70a5fdedab449bb32cd7d3f20e6e9d18c2a2b74221fc203db8684d43",
+   "file": "LICENSE"
+  },
+  "rust/1fd6747d2c8e80f9.txt": {
+   "from": "https://static.crates.io/crates/ndarray/0.16.1/download",
+   "sha256": "1fd6747d2c8e80f9fa766f57c5888864774621deb85cc2838ccaed727db32d45",
+   "file": "LICENSE-MIT"
+  },
+  "rust/2022c11b24fc1e50.txt": {
+   "from": "https://static.crates.io/crates/console/0.16.4/download",
+   "sha256": "2022c11b24fc1e50fa06a5959e40198a3464f560729ad3d00139abb8a328362d",
+   "file": "LICENSE"
+  },
+  "rust/209fbbe0ad52d923.txt": {
+   "from": "https://static.crates.io/crates/rand/0.9.4/download",
+   "sha256": "209fbbe0ad52d9235e37badf9cadfe4dbdc87203179c0899e738b39ade42177b",
+   "file": "LICENSE-MIT"
+  },
+  "rust/20c7855c364d57ea.txt": {
+   "from": "https://static.crates.io/crates/form_urlencoded/1.2.2/download",
+   "sha256": "20c7855c364d57ea4c97889a5e8d98470a9952dade37bd9248b9a54431670e5e",
+   "file": "LICENSE-MIT"
+  },
+  "rust/20fe7b00e904ed69.txt": {
+   "from": "https://static.crates.io/crates/allocator-api2/0.2.22/download",
+   "sha256": "20fe7b00e904ed690e3b9fd6073784d3fc428141dbd10b81c01fd143d0797f58",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/219920e865eee70b.txt": {
+   "from": "https://static.crates.io/crates/synstructure/0.13.2/download",
+   "sha256": "219920e865eee70b7dcfc948a86b099e7f4fe2de01bcca2ca9a20c0a033f2b59",
+   "file": "LICENSE"
+  },
+  "rust/21ab3c8e9af71d02.txt": {
+   "from": "https://static.crates.io/crates/iri-string/0.7.11/download",
+   "sha256": "21ab3c8e9af71d0212606c98a210f71d6a86234b179b3babff0ccc4798b90f33",
+   "file": "LICENSE-MIT.txt"
+  },
+  "rust/2234e3cefee876ae.txt": {
+   "from": "https://static.crates.io/crates/rand_pcg/0.10.2/download",
+   "sha256": "2234e3cefee876aeb686ad89e978bdb07bf118a1186ab1cf161bcdf69d4b4f57",
+   "file": "LICENSE-MIT"
+  },
+  "rust/231c837c45eb53f1.txt": {
+   "from": "https://static.crates.io/crates/deranged/0.5.8/download",
+   "sha256": "231c837c45eb53f108fb48929e488965bc4fcc14e9ea21d35f50e6b99d98685b",
+   "file": "LICENSE-MIT"
+  },
+  "rust/23860c2a7b5d96b2.txt": {
+   "from": "https://static.crates.io/crates/unicode-normalization-alignments/0.1.12/download",
+   "sha256": "23860c2a7b5d96b21569afedf033469bab9fe14a1b24a35068b8641c578ce24d",
+   "file": "COPYRIGHT"
+  },
+  "rust/23f18e03dc49df91.txt": {
+   "from": "https://static.crates.io/crates/anyhow/1.0.98/download",
+   "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+   "file": "LICENSE-MIT"
+  },
+  "rust/2537228d9a1b44a5.txt": {
+   "from": "https://static.crates.io/crates/time/0.3.47/download",
+   "sha256": "2537228d9a1b44a5dc595241349cae7090b326c8de165aaf89bfddef4a00d0fc",
+   "file": "LICENSE-MIT"
+  },
+  "rust/253cd04c6714889d.txt": {
+   "from": "https://static.crates.io/crates/tokio/1.53.3/download",
+   "sha256": "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552",
+   "file": "LICENSE"
+  },
+  "rust/268872b9816f90fd.txt": {
+   "from": "https://static.crates.io/crates/rustix/1.1.4/download",
+   "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5",
+   "file": "LICENSE-Apache-2.0_WITH_LLVM-exception"
+  },
+  "rust/2710a622a896bba6.txt": {
+   "from": "https://static.crates.io/crates/defmt/1.1.1/download",
+   "sha256": "2710a622a896bba67356913d4d0492cab5465f61b2ecce6d880aeb483834fb50",
+   "file": "LICENSE-MIT"
+  },
+  "rust/275c491d6d116055.txt": {
+   "from": "https://static.crates.io/crates/futures/0.3.32/download",
+   "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/27995d58ad5c1145.txt": {
+   "from": "https://static.crates.io/crates/rayon-cond/0.4.0/download",
+   "sha256": "27995d58ad5c1145c1a8cd86244ce844886958a35eb2b78c6b772748669999ac",
+   "file": "LICENSE-MIT"
+  },
+  "rust/2844658604074202.txt": {
+   "from": "https://static.crates.io/crates/nu-ansi-term/0.50.3/download",
+   "sha256": "284465860407420254e39be4e1bdcaaf2e7f2d18e06f9bab75bc75341a5d8501",
+   "file": "LICENSE"
+  },
+  "rust/29e9fe5074bd27e0.txt": {
+   "from": "https://static.crates.io/crates/getrandom/0.3.4/download",
+   "sha256": "29e9fe5074bd27e0e5d5d110394fbbcd841baee2651a3c4b4560a632702cede4",
+   "file": "LICENSE-MIT"
+  },
+  "rust/2afdd30d54b4d62b.txt": {
+   "from": "https://static.crates.io/crates/speedate/0.18.0/download",
+   "sha256": "2afdd30d54b4d62b6f488a6bcc1546e84ec5061f13f4209c03d012348783795a",
+   "file": "LICENSE"
+  },
+  "rust/2d01890414494742.txt": {
+   "from": "https://static.crates.io/crates/hyper/1.12.0/download",
+   "sha256": "2d01890414494742ba4a509fcec8efa40f6d8be22cbd72be7cff08d6fda4ec89",
+   "file": "LICENSE"
+  },
+  "rust/30fefc3a7d6a0041.txt": {
+   "from": "https://static.crates.io/crates/rustc-hash/2.1.1/download",
+   "sha256": "30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652",
+   "file": "LICENSE-MIT"
+  },
+  "rust/3210be7332b5bdf4.txt": {
+   "from": "https://static.crates.io/crates/write16/1.0.0/download",
+   "sha256": "3210be7332b5bdf48eb24a945258b9f38616a2cceb0dfc06e3c3c7e9740475a0",
+   "file": "COPYRIGHT"
+  },
+  "rust/32c76dbe0e73d791.txt": {
+   "from": "https://static.crates.io/crates/pyo3/0.29.1/download",
+   "sha256": "32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/333ea3aaa3cadb81.txt": {
+   "from": "https://static.crates.io/crates/foreign-types/0.3.2/download",
+   "sha256": "333ea3aaa3cadb819f4acd9f9153f9feee060a995ca8710f32bc5bd9a4b91734",
+   "file": "LICENSE-MIT"
+  },
+  "rust/3521672491a34794.txt": {
+   "from": "https://static.crates.io/crates/crypto-common/0.1.7/download",
+   "sha256": "3521672491a3479422d5fe1aca6645dd2984090f85da6e5205abfb18fb7a6897",
+   "file": "LICENSE-MIT"
+  },
+  "rust/35242e7a83f69875.txt": {
+   "from": "https://static.crates.io/crates/rand/0.9.4/download",
+   "sha256": "35242e7a83f69875e6edeff02291e688c97caafe2f8902e4e19b49d3e78b4cab",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/36516aefdc84c5d5.txt": {
+   "from": "https://static.crates.io/crates/allocator-api2/0.2.22/download",
+   "sha256": "36516aefdc84c5d5a1e7485425913a22dbda69eb1930c5e84d6ae4972b5194b9",
+   "file": "LICENSE-MIT"
+  },
+  "rust/375ee0a5ddafcdcf.txt": {
+   "from": "https://static.crates.io/crates/micromap/0.3.0/download",
+   "sha256": "375ee0a5ddafcdcf0eb9b556e06da3e5230431164279e38a8ca12daebd408bcc",
+   "file": ".github/workflows/copyrights.yml"
+  },
+  "rust/377c2e7c53250cc5.txt": {
+   "from": "https://static.crates.io/crates/rustix/1.1.4/download",
+   "sha256": "377c2e7c53250cc5905c0b0532d35973392af16ffb9596a41d99d202cf3617c9",
+   "file": "COPYRIGHT"
+  },
+  "rust/378f5840b258e277.txt": {
+   "from": "https://static.crates.io/crates/cfg-if/1.0.1/download",
+   "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+   "file": "LICENSE-MIT"
+  },
+  "rust/388e98b08de12ba8.txt": {
+   "from": "https://static.crates.io/crates/macro_rules_attribute/0.2.2/download",
+   "sha256": "388e98b08de12ba8a9d4575883c8b0386c747cea188ed459380fc58d60da15c9",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/391a5396cec6230b.txt": {
+   "from": "https://static.crates.io/crates/httparse/1.10.1/download",
+   "sha256": "391a5396cec6230bfabd4ef4eb2350eb895bc5efce377a2218f5702ed020d3e3",
+   "file": "LICENSE-MIT"
+  },
+  "rust/3bc70e239e912727.txt": {
+   "from": "https://static.crates.io/crates/fancy-regex/0.13.0/download",
+   "sha256": "3bc70e239e91272782006c638fc0452a714d384224f11f0923036b7be07cf9b5",
+   "file": "LICENSE"
+  },
+  "rust/3ddf9be5c28fe27d.txt": {
+   "from": "https://static.crates.io/crates/approx/0.5.1/download",
+   "sha256": "3ddf9be5c28fe27dad143a5dc76eea25222ad1dd68934a047064e56ed2fa40c5",
+   "file": "LICENSE"
+  },
+  "rust/3fa4ca83dcc92378.txt": {
+   "from": "https://static.crates.io/crates/utf8_iter/1.0.4/download",
+   "sha256": "3fa4ca83dcc9237839b1bdeb2e6d16bdfb5ec0c5ce42b24694d8bbf0dcbef72c",
+   "file": "LICENSE-MIT"
+  },
+  "rust/411781fd38700f23.txt": {
+   "from": "https://static.crates.io/crates/bitvec/1.0.1/download",
+   "sha256": "411781fd38700f2357a14126d0ab048164ab881f1dcb335c1bb932e232c9a2f5",
+   "file": "LICENSE.txt"
+  },
+  "rust/41ace205715d9f19.txt": {
+   "from": "https://static.crates.io/crates/tinyvec_macros/0.1.1/download",
+   "sha256": "41ace205715d9f19a3214218cc1c01d57c533e02cd0fef7c8e51a49a7fce5ac5",
+   "file": "LICENSE-ZLIB.md"
+  },
+  "rust/4249c8e6c5ebb85f.txt": {
+   "from": "https://static.crates.io/crates/tower/0.5.3/download",
+   "sha256": "4249c8e6c5ebb85f97c77e6457c6fafc1066406eb8f1ef61e796fbdc5ff18482",
+   "file": "LICENSE"
+  },
+  "rust/42fa16951ce7f24b.txt": {
+   "from": "https://static.crates.io/crates/getrandom/0.2.17/download",
+   "sha256": "42fa16951ce7f24b5a467a40e5b449a1d41e662f97ca779864f053f39e097737",
+   "file": "LICENSE-MIT"
+  },
+  "rust/436bc5a105d8e57d.txt": {
+   "from": "https://static.crates.io/crates/uuid/1.22.0/download",
+   "sha256": "436bc5a105d8e57dcd8778730f3754f7bf39c14d2f530e4cde4bd2d17a83ec3d",
+   "file": "LICENSE-MIT"
+  },
+  "rust/45f522cacecb1023.txt": {
+   "from": "https://static.crates.io/crates/bytes/1.11.1/download",
+   "sha256": "45f522cacecb1023856e46df79ca625dfc550c94910078bd8aec6e02880b3d42",
+   "file": "LICENSE"
+  },
+  "rust/45fd05c4865e7c35.txt": {
+   "from": "https://static.crates.io/crates/rustls-pki-types/1.14.0/download",
+   "sha256": "45fd05c4865e7c350b98ad7ac50e1b15462d49af4a91e9b0c9dd933dc9a69742",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/47dc9ff29128ddfb.txt": {
+   "from": "https://static.crates.io/crates/ipnet/2.12.0/download",
+   "sha256": "47dc9ff29128ddfb4d6a0435383c9f89120bc374dbcc1dd00b933a0b28aa7865",
+   "file": "LICENSE-MIT"
+  },
+  "rust/494d714b99fdedc1.txt": {
+   "from": "https://static.crates.io/crates/serde-value/0.7.0/download",
+   "sha256": "494d714b99fdedc1a7f1cc48e6b9b5f6e478792943500dd554b527080164ffb8",
+   "file": "COPYING"
+  },
+  "rust/4b2d0aca6789fa39.txt": {
+   "from": "https://static.crates.io/crates/quinn/0.11.9/download",
+   "sha256": "4b2d0aca6789fa39e03d6738e869ea0988cceba210ca34ebb59c15c463e93a04",
+   "file": "LICENSE-MIT"
+  },
+  "rust/4cada0bd02ea3692.txt": {
+   "from": "https://static.crates.io/crates/ppv-lite86/0.2.21/download",
+   "sha256": "4cada0bd02ea3692eee6f16400d86c6508bbd3bafb2b65fed0419f36d4f83e8f",
+   "file": "LICENSE-MIT"
+  },
+  "rust/4da95ec4ecb65b73.txt": {
+   "from": "https://static.crates.io/crates/arrayvec/0.7.6/download",
+   "sha256": "4da95ec4ecb65b738d470b7d762894ad9c97da93e6cbfb18b570fc2c96f4b871",
+   "file": "LICENSE-MIT"
+  },
+  "rust/4dbda04344456f09.txt": {
+   "from": "https://static.crates.io/crates/nom/7.1.3/download",
+   "sha256": "4dbda04344456f09a7a588140455413a9ac59b6b26a1ef7cdf9c800c012d87f0",
+   "file": "LICENSE"
+  },
+  "rust/4f44572785f35152.txt": {
+   "from": "https://static.crates.io/crates/tinyvec_macros/0.1.1/download",
+   "sha256": "4f44572785f35152c1fd2eadf565b7e079c0f300b4324f0af653419f9d76b735",
+   "file": "LICENSE-APACHE.md"
+  },
+  "rust/4f6bd11a0f17fe5b.txt": {
+   "from": "https://static.crates.io/crates/unicase/2.9.0/download",
+   "sha256": "4f6bd11a0f17fe5b085ace1daaedb7b002a08316850dd9577c246c6a68a68e8c",
+   "file": "LICENSE-MIT"
+  },
+  "rust/503558bfefe66ca1.txt": {
+   "from": "https://static.crates.io/crates/signal-hook/0.3.18/download",
+   "sha256": "503558bfefe66ca15e4e3f7955b3cb0ec87fd52f29bf24b336af7bd00e946d5c",
+   "file": "LICENSE-MIT"
+  },
+  "rust/5049cf464977eff4.txt": {
+   "from": "https://static.crates.io/crates/tower-http/0.6.8/download",
+   "sha256": "5049cf464977eff4b4fcfa7988d84e74116956a3eb9d5f1d451b3f828f945233",
+   "file": "LICENSE"
+  },
+  "rust/508a77d2e7b51d98.txt": {
+   "from": "https://static.crates.io/crates/ident_case/1.0.1/download",
+   "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1",
+   "file": "LICENSE"
+  },
+  "rust/516b24e051bf5630.txt": {
+   "from": "https://static.crates.io/crates/typenum/1.20.1/download",
+   "sha256": "516b24e051bf5630880ebbd55c40a25ce9552ebaf8970a53e8976eb70e522406",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/522fccc56dcbadbe.txt": {
+   "from": "https://static.crates.io/crates/security-framework/3.7.0/download",
+   "sha256": "522fccc56dcbadbe90ab5524a17b8127cde3f951c30c17002641caf44959c22a",
+   "file": "THIRD_PARTY"
+  },
+  "rust/523a42c25d245dde.txt": {
+   "from": "https://static.crates.io/crates/getrandom/0.4.2/download",
+   "sha256": "523a42c25d245dde9c015f882cec7f4555aad883382a6cf19b4b7d9b2cd5419b",
+   "file": "LICENSE-MIT"
+  },
+  "rust/57088c28c5ea50e7.txt": {
+   "from": "https://static.crates.io/crates/numpy/0.29.0/download",
+   "sha256": "57088c28c5ea50e729a06c3b04de70c41e496a5b753d75a744e2abbf60a2448f",
+   "file": "LICENSE"
+  },
+  "rust/5734ed989dfca1f6.txt": {
+   "from": "https://static.crates.io/crates/crossbeam-deque/0.8.6/download",
+   "sha256": "5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab",
+   "file": "LICENSE-MIT"
+  },
+  "rust/573e362dc50a6d9e.txt": {
+   "from": "https://static.crates.io/crates/const_panic/0.2.15/download",
+   "sha256": "573e362dc50a6d9eb444cea38ef61587e16a0645cb8098ba13a2c42fdde72acd",
+   "file": "LICENSE-ZLIB.md"
+  },
+  "rust/58545fed1565e42d.txt": {
+   "from": "https://static.crates.io/crates/tracing-core/0.1.36/download",
+   "sha256": "58545fed1565e42d687aecec6897d35c6d37ccb71479a137c0deb2203e125c79",
+   "file": "src/spin/LICENSE"
+  },
+  "rust/5a952e4a62a3022a.txt": {
+   "from": "https://static.crates.io/crates/urlencoding/2.1.3/download",
+   "sha256": "5a952e4a62a3022a7f39e9f0eb8d0638addd3efffb3f4092890923668152296e",
+   "file": "LICENSE"
+  },
+  "rust/5b698ca13897be3a.txt": {
+   "from": "https://static.crates.io/crates/rustls-webpki/0.103.16/download",
+   "sha256": "5b698ca13897be3afdb7174256fa1574f8c6892b8bea1a66dd6469d3fe27885a",
+   "file": "LICENSE"
+  },
+  "rust/5e05b024f653a5ce.txt": {
+   "from": "https://static.crates.io/crates/stable_deref_trait/1.2.1/download",
+   "sha256": "5e05b024f653a5ce199e77cbbbd42fb5553562ec714b819421ed0c3e552a75d7",
+   "file": "LICENSE-MIT"
+  },
+  "rust/603fb27ef3266ea5.txt": {
+   "from": "https://static.crates.io/crates/macro_rules_attribute/0.2.2/download",
+   "sha256": "603fb27ef3266ea516872eefd9ae587746b8c34614a35c0fb24e4e9e0c17e137",
+   "file": "LICENSE-MIT"
+  },
+  "rust/60cbee3cadaf204e.txt": {
+   "from": "https://static.crates.io/crates/crc-fast/1.10.0/download",
+   "sha256": "60cbee3cadaf204efc23e2b24d616648b2e4c9bd033ca3831c864b9fafa3e0a7",
+   "file": "LICENSE-MIT"
+  },
+  "rust/61d383b05b87d78f.txt": {
+   "from": "https://static.crates.io/crates/crc32fast/1.5.0/download",
+   "sha256": "61d383b05b87d78f94d2937e2580cce47226d17823c0430fbcad09596537efcf",
+   "file": "LICENSE-MIT"
+  },
+  "rust/62065228e42caebc.txt": {
+   "from": "https://static.crates.io/crates/core-foundation/0.10.1/download",
+   "sha256": "62065228e42caebca7e7d7db1204cbb867033de5982ca4009928915e4095f3a3",
+   "file": "LICENSE-MIT"
+  },
+  "rust/6226d0632e2e1a80.txt": {
+   "from": "https://static.crates.io/crates/atomic-waker/1.1.2/download",
+   "sha256": "6226d0632e2e1a80c23597e964da9812ae193c535fe058154afb034e94167aa5",
+   "file": "LICENSE-THIRD-PARTY"
+  },
+  "rust/62c7a1e35f564068.txt": {
+   "from": "https://static.crates.io/crates/anyhow/1.0.98/download",
+   "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/6485b8ed310d3f03.txt": {
+   "from": "https://static.crates.io/crates/log/0.4.27/download",
+   "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb",
+   "file": "LICENSE-MIT"
+  },
+  "rust/65f94e99ddaf4f5d.txt": {
+   "from": "https://static.crates.io/crates/bumpalo/3.19.0/download",
+   "sha256": "65f94e99ddaf4f5d1782a6dae23f35d4293a9a01444a13135a6887017d353cee",
+   "file": "LICENSE-MIT"
+  },
+  "rust/65fdb6c76cd61612.txt": {
+   "from": "https://static.crates.io/crates/fnv/1.0.7/download",
+   "sha256": "65fdb6c76cd61612070c066eec9ecdb30ee74fb27859d0d9af58b9f499fd0c3e",
+   "file": "LICENSE-MIT"
+  },
+  "rust/6652c868f35dfe5e.txt": {
+   "from": "https://static.crates.io/crates/futures/0.3.32/download",
+   "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+   "file": "LICENSE-MIT"
+  },
+  "rust/66a3107d5ad6a058.txt": {
+   "from": "https://static.crates.io/crates/option-ext/0.2.0/download",
+   "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+   "file": "LICENSE.txt"
+  },
+  "rust/68653aaa727a2bfa.txt": {
+   "from": "https://static.crates.io/crates/bstr/1.12.0/download",
+   "sha256": "68653aaa727a2bfa31b7a751e31701ce33c49d695c12dd291a07d1c54da4c14b",
+   "file": "COPYING"
+  },
+  "rust/68f5b9f5ea36881a.txt": {
+   "from": "https://static.crates.io/crates/unicode-ident/1.0.12/download",
+   "sha256": "68f5b9f5ea36881a0942ba02f558e9e1faf76cc09cb165ad801744c61b738844",
+   "file": "LICENSE-UNICODE"
+  },
+  "rust/696759d65dfe558f.txt": {
+   "from": "https://static.crates.io/crates/iana-time-zone/0.1.65/download",
+   "sha256": "696759d65dfe558ff7d9f031c76db19ec5c0767470fb67c4e8d990820d1e99c9",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/6a2e0ade09a7d5f8.txt": {
+   "from": "https://static.crates.io/crates/dirs/6.0.0/download",
+   "sha256": "6a2e0ade09a7d5f816f11566fee2b151b32235a7fad52b41d49cce96f833c1a9",
+   "file": "LICENSE-MIT"
+  },
+  "rust/6ac8711fb340c62c.txt": {
+   "from": "https://static.crates.io/crates/spin/0.10.1/download",
+   "sha256": "6ac8711fb340c62ce0a4ecd463342d3fa0e8e70de697c863a2e1c0c53006003c",
+   "file": "LICENSE"
+  },
+  "rust/6b7374c39a57e57f.txt": {
+   "from": "https://static.crates.io/crates/bstr/1.12.0/download",
+   "sha256": "6b7374c39a57e57fc2c38eb529c4c88340152b10f51dd5ae2d819dfa67f61715",
+   "file": "LICENSE-MIT"
+  },
+  "rust/6db6d36c8aae8c2f.txt": {
+   "from": "https://static.crates.io/crates/typewit/1.14.2/download",
+   "sha256": "6db6d36c8aae8c2f6ebec32965bab9b4769128caed09a55b8696afce4301838a",
+   "file": "LICENSE-ZLIB.md"
+  },
+  "rust/6df43f6f4b5d4587.txt": {
+   "from": "https://static.crates.io/crates/rand_core/0.9.3/download",
+   "sha256": "6df43f6f4b5d4587f3d8d71e45532c688fd168afa5fe89d571cb32fa09c4ef51",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/6e51948e0ca7bff0.txt": {
+   "from": "https://static.crates.io/crates/safe-transmute/0.11.3/download",
+   "sha256": "6e51948e0ca7bff08eb8416043f9775efbe134a82921d9327ae64bfba675ce4a",
+   "file": "LICENSE"
+  },
+  "rust/6ee2ed6c77710de9.txt": {
+   "from": "https://static.crates.io/crates/ring/0.17.14/download",
+   "sha256": "6ee2ed6c77710de911761acd5fc1ad1da00f476beb1a7ef27e78c2d1858deafc",
+   "file": "src/polyfill/once_cell/LICENSE-MIT"
+  },
+  "rust/6efb0476a1cc0850.txt": {
+   "from": "https://static.crates.io/crates/serde_spanned/0.6.9/download",
+   "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6",
+   "file": "LICENSE-MIT"
+  },
+  "rust/709e3175b4212f7b.txt": {
+   "from": "https://static.crates.io/crates/hyper-rustls/0.27.7/download",
+   "sha256": "709e3175b4212f7b13aa93971c9f62ff8c69ec45ad8c6532a7e0c41d7a7d6f8c",
+   "file": "LICENSE-MIT"
+  },
+  "rust/70ba5469ea0bab6e.txt": {
+   "from": "https://static.crates.io/crates/onig_sys/69.9.3/download",
+   "sha256": "70ba5469ea0bab6e18a32d7009068f996503168d27be57747e08da34337ff26f",
+   "file": "oniguruma/COPYING"
+  },
+  "rust/70c9d40f1f9545c3.txt": {
+   "from": "https://static.crates.io/crates/hybrid-array/0.4.13/download",
+   "sha256": "70c9d40f1f9545c3f133b8a67206e89da850f6468eed072281bb3701514114a9",
+   "file": "LICENSE-MIT"
+  },
+  "rust/71073d492e996de1.txt": {
+   "from": "https://static.crates.io/crates/pyo3-async-runtimes/0.29.0/download",
+   "sha256": "71073d492e996de196dbe1eb1e4c94c27c014c841b288161265b2efd06d0af28",
+   "file": "LICENSE"
+  },
+  "rust/71f321038b088358.txt": {
+   "from": "https://static.crates.io/crates/onig_sys/69.9.3/download",
+   "sha256": "71f321038b088358004bee991635ac09e4c703bec467d3c30c06992c0595f189",
+   "file": "LICENSE.md"
+  },
+  "rust/72c661c036bb67c0.txt": {
+   "from": "https://static.crates.io/crates/heapify/0.2.0/download",
+   "sha256": "72c661c036bb67c0990bde34b01d6f50aa2decda4198654bd0f6709041ac0bf2",
+   "file": "LICENSE-MIT"
+  },
+  "rust/7365cc8878a1d7ce.txt": {
+   "from": "https://static.crates.io/crates/equivalent/1.0.2/download",
+   "sha256": "7365cc8878a1d7ce155a58c4ca09c3d7a6be413efa5334a80ea842912b669349",
+   "file": "LICENSE-MIT"
+  },
+  "rust/73b9dc2e79c73089.txt": {
+   "from": "https://static.crates.io/crates/const-oid/0.10.2/download",
+   "sha256": "73b9dc2e79c7308998dd30296e073aefaefb944a68fb89aa412c23c0edcabcaa",
+   "file": "LICENSE-MIT"
+  },
+  "rust/74db5baf44a41b10.txt": {
+   "from": "https://static.crates.io/crates/regex-syntax/0.8.12/download",
+   "sha256": "74db5baf44a41b1000312c673544b3374e4198af5605c7f9080a402cec42cfa3",
+   "file": "src/unicode_tables/LICENSE-UNICODE"
+  },
+  "rust/751963a8b88c0e3a.txt": {
+   "from": "https://static.crates.io/crates/reqwest/0.13.2/download",
+   "sha256": "751963a8b88c0e3a9f27e98933079fbcf09b9998b2c13ac49c2e4d58444520d6",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/7576269ea71f767b.txt": {
+   "from": "https://static.crates.io/crates/either/1.15.0/download",
+   "sha256": "7576269ea71f767b99297934c0b2367532690f8c4badc695edf8e04ab6a1e545",
+   "file": "LICENSE-MIT"
+  },
+  "rust/76e972ac0f4ddb11.txt": {
+   "from": "https://static.crates.io/crates/percent-encoding/2.3.1/download",
+   "sha256": "76e972ac0f4ddb116e86e10100132a783931a596e7b9872eaa31be15cd4d751d",
+   "file": "LICENSE-MIT"
+  },
+  "rust/792d075c7bad6dac.txt": {
+   "from": "https://static.crates.io/crates/matrixmultiply/0.3.11/download",
+   "sha256": "792d075c7bad6dac258a44e799eb64cbf465e24d9932d27669be08c5ec957e27",
+   "file": "LICENSE-MIT"
+  },
+  "rust/7abd9b6960dcf7d4.txt": {
+   "from": "https://static.crates.io/crates/untrusted/0.9.0/download",
+   "sha256": "7abd9b6960dcf7d4d0a48606a5b71bfe37d472db68d70637f3a58a56785f1621",
+   "file": "LICENSE.txt"
+  },
+  "rust/7b63ecd5f1902af1.txt": {
+   "from": "https://static.crates.io/crates/bit-vec/0.6.3/download",
+   "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0",
+   "file": "LICENSE-MIT"
+  },
+  "rust/7c7134b9f7b978c0.txt": {
+   "from": "https://static.crates.io/crates/jiter/0.19.0/download",
+   "sha256": "7c7134b9f7b978c03fca875517cf398db91f19bbb8109b6685e742aa3f57468e",
+   "file": "LICENSE"
+  },
+  "rust/7cfafc877eccc46c.txt": {
+   "from": "https://static.crates.io/crates/hyper-rustls/0.27.7/download",
+   "sha256": "7cfafc877eccc46c0e346ccbaa5c51bb6b894d2b818e617d970211e232785ad4",
+   "file": "LICENSE-ISC"
+  },
+  "rust/7e12e5df4bae12cb.txt": {
+   "from": "https://static.crates.io/crates/aho-corasick/1.1.3/download",
+   "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c",
+   "file": "UNLICENSE"
+  },
+  "rust/816000f9c28f7005.txt": {
+   "from": "https://static.crates.io/crates/mime_guess/2.0.5/download",
+   "sha256": "816000f9c28f7005d931c77636eb79fa7020071eb0f6e6a995515dfccd3559cb",
+   "file": "LICENSE"
+  },
+  "rust/8173d5c29b4f956d.txt": {
+   "from": "https://static.crates.io/crates/bit-set/0.5.3/download",
+   "sha256": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/831e0f43ad0bf014.txt": {
+   "from": "https://static.crates.io/crates/sha2/0.11.0/download",
+   "sha256": "831e0f43ad0bf014c1c4fec5767aae470434c1d66d6e671be2d823e729063e25",
+   "file": "LICENSE-MIT"
+  },
+  "rust/838118388fe5c2e7.txt": {
+   "from": "https://static.crates.io/crates/encoding_rs/0.8.35/download",
+   "sha256": "838118388fe5c2e7f1dbbaeed13e1c7f3ebf88be91319c7c1d77c18e987d1a50",
+   "file": "LICENSE-WHATWG"
+  },
+  "rust/83b96379deaec449.txt": {
+   "from": "https://static.crates.io/crates/gearhash/0.1.4/download",
+   "sha256": "83b96379deaec4494ca15c974a32a04b4fe2c32fe2d6cac0f99f0cddc1c27968",
+   "file": "LICENSE-MIT"
+  },
+  "rust/83c1763356e822ad.txt": {
+   "from": "https://static.crates.io/crates/zerocopy/0.8.26/download",
+   "sha256": "83c1763356e822adde0a2cae748d938a73fdc263849ccff6b27776dff213bd32",
+   "file": "LICENSE-BSD"
+  },
+  "rust/84b34dd7608f7fb9.txt": {
+   "from": "https://static.crates.io/crates/bytemuck/1.23.1/download",
+   "sha256": "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151",
+   "file": "LICENSE-ZLIB"
+  },
+  "rust/8764a597675778dd.txt": {
+   "from": "https://static.crates.io/crates/errno/0.3.14/download",
+   "sha256": "8764a597675778ddfd4e25f81b08a05dbcf089ac05662df7613fe67f150e3aa2",
+   "file": "LICENSE-MIT"
+  },
+  "rust/87d9feb9238c6bd8.txt": {
+   "from": "https://static.crates.io/crates/ipnet/2.12.0/download",
+   "sha256": "87d9feb9238c6bd8e0024fc4733b06cff036f89f36d93b7df1c8a0549bbb7a5b",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/87e0f94be73bbdcc.txt": {
+   "from": "https://static.crates.io/crates/os_str_bytes/6.6.1/download",
+   "sha256": "87e0f94be73bbdcc65c41d19ab75a7cea005802600dfe72e4859e3e3d9d04f4e",
+   "file": "LICENSE-MIT"
+  },
+  "rust/898b1ae9821e98da.txt": {
+   "from": "https://static.crates.io/crates/tracing/0.1.44/download",
+   "sha256": "898b1ae9821e98daf8964c8d6c7f61641f5f5aa78ad500020771c0939ee0dea1",
+   "file": "LICENSE"
+  },
+  "rust/8b427f5bc5017645.txt": {
+   "from": "https://static.crates.io/crates/tempfile/3.27.0/download",
+   "sha256": "8b427f5bc501764575e52ba4f9d95673cf8f6d80a86d0d06599852e1a9a20a36",
+   "file": "LICENSE-MIT"
+  },
+  "rust/8b43ce8accd61e9d.txt": {
+   "from": "https://static.crates.io/crates/idna_adapter/1.2.1/download",
+   "sha256": "8b43ce8accd61e9d370b5ca9e9c4f953279b5c239926c62315b40e24df51b726",
+   "file": "LICENSE-MIT"
+  },
+  "rust/8b4e95f5cf0dc402.txt": {
+   "from": "https://static.crates.io/crates/tap/1.0.1/download",
+   "sha256": "8b4e95f5cf0dc40269c99f7b787203ffe04ded245ca2427422c196efa2b2f42a",
+   "file": "LICENSE.txt"
+  },
+  "rust/8b6e9feec03e7c9a.txt": {
+   "from": "https://static.crates.io/crates/rand_core/0.10.1/download",
+   "sha256": "8b6e9feec03e7c9a5facb26855cecd31662bf989b636bcfe79521bdf8ac863f0",
+   "file": "LICENSE-MIT"
+  },
+  "rust/8bb1b50b0e5c9399.txt": {
+   "from": "https://static.crates.io/crates/http/1.4.0/download",
+   "sha256": "8bb1b50b0e5c9399ae33bd35fab2769010fa6c14e8860c729a52295d84896b7a",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/8bce3b45e49ecd14.txt": {
+   "from": "https://static.crates.io/crates/strum/0.28.0/download",
+   "sha256": "8bce3b45e49ecd1461f223b46de133d8f62cd39f745cfdaf81bee554b908bd42",
+   "file": "LICENSE"
+  },
+  "rust/8c7516d4b27b1e49.txt": {
+   "from": "https://static.crates.io/crates/zeroize/1.9.2/download",
+   "sha256": "8c7516d4b27b1e495be5e38b612298b63de48d05f49cdac94f70f3cd70f8864b",
+   "file": "LICENSE-MIT"
+  },
+  "rust/8c9612877aacfa1b.txt": {
+   "from": "https://static.crates.io/crates/derive_builder/0.20.2/download",
+   "sha256": "8c9612877aacfa1b42f5e80b679e6c3c93a7ba2bb99dfaf6e87e200dca4b4e6c",
+   "file": "LICENSE-MIT"
+  },
+  "rust/8ce0830173fdac60.txt": {
+   "from": "https://static.crates.io/crates/slab/0.4.12/download",
+   "sha256": "8ce0830173fdac609dfb4ea603fdc002c2f4af0dc9b1a005653f5da9cf534b18",
+   "file": "LICENSE"
+  },
+  "rust/8ea93490d74a5a1b.txt": {
+   "from": "https://static.crates.io/crates/darling/0.20.11/download",
+   "sha256": "8ea93490d74a5a1b1af3ff71d786271b3f1e5f0bea79ac16e02ec533cef040d6",
+   "file": "LICENSE"
+  },
+  "rust/8f8dbb74f833dc8a.txt": {
+   "from": "https://static.crates.io/crates/bon/3.9.1/download",
+   "sha256": "8f8dbb74f833dc8a2619fd1e86be60b06791c706e1be9e1b559ae715bbbc4551",
+   "file": "LICENSE-MIT"
+  },
+  "rust/90eb64f0279b0d94.txt": {
+   "from": "https://static.crates.io/crates/rand/0.9.4/download",
+   "sha256": "90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5",
+   "file": "COPYRIGHT"
+  },
+  "rust/9117d922e6671255.txt": {
+   "from": "https://static.crates.io/crates/rustls-pki-types/1.14.0/download",
+   "sha256": "9117d922e667125508dde62b02c1f57ed22f5ad21eb536aa2e2d99e1c796e639",
+   "file": "LICENSE-MIT"
+  },
+  "rust/91e934255ba3b2f2.txt": {
+   "from": "https://static.crates.io/crates/security-framework/3.7.0/download",
+   "sha256": "91e934255ba3b2f21103d68c5581c23ef34aa95c4628e4405b8c901935e11c69",
+   "file": "LICENSE-MIT"
+  },
+  "rust/92b81db30f7ab6d6.txt": {
+   "from": "https://static.crates.io/crates/rand_core/0.10.1/download",
+   "sha256": "92b81db30f7ab6d693e0af5661a40d273ca1947e891123ed823924192c10cbc7",
+   "file": "COPYRIGHT"
+  },
+  "rust/9387c2d197e2370a.txt": {
+   "from": "https://static.crates.io/crates/micromap/0.3.0/download",
+   "sha256": "9387c2d197e2370a740ca457dae1662c56de56b811ee4862024343961307f9bf",
+   "file": "LICENSE.txt"
+  },
+  "rust/946c9835d8034d24.txt": {
+   "from": "https://static.crates.io/crates/chrono/0.4.44/download",
+   "sha256": "946c9835d8034d24404f8cfec5f4654cee5dad17e944afc3d06d742cf2882831",
+   "file": "LICENSE.txt"
+  },
+  "rust/95bd3988beee069f.txt": {
+   "from": "https://static.crates.io/crates/rustc-hash/2.1.1/download",
+   "sha256": "95bd3988beee069fa2848f648dab43cc6e0b2add2ad6bcb17360caf749802bcc",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/98181e7249d0c017.txt": {
+   "from": "https://static.crates.io/crates/block-buffer/0.12.1/download",
+   "sha256": "98181e7249d0c01737645ec982499ce99a0f07eb8f7d625b8840d799d10dbc01",
+   "file": "LICENSE-MIT"
+  },
+  "rust/98a817e7b85e5fe4.txt": {
+   "from": "https://static.crates.io/crates/unicode_categories/0.1.1/download",
+   "sha256": "98a817e7b85e5fe4e79d165c656a4a139793b8b643d0f3d9cbcc3538ef82ec82",
+   "file": "LICENSE-MIT"
+  },
+  "rust/99aab70a96f3ecab.txt": {
+   "from": "https://static.crates.io/crates/lexical-parse-float/1.0.6/download",
+   "sha256": "99aab70a96f3ecab683d8a319d9070af2213ae4c1601fb053fbe85e1361e32fe",
+   "file": "LICENSE.md"
+  },
+  "rust/9a3aeb3f63659c4c.txt": {
+   "from": "https://static.crates.io/crates/constant_time_eq/0.4.2/download",
+   "sha256": "9a3aeb3f63659c4c6302d315e1d98784d1e8559858a47ff9562e091bb922d28d",
+   "file": "LICENSE-MIT0"
+  },
+  "rust/9ba9b181e4adf950.txt": {
+   "from": "https://static.crates.io/crates/countio/0.3.0/download",
+   "sha256": "9ba9b181e4adf9500b855d30ed064da2d230a8b128a4f039e06b364fb0f609c7",
+   "file": "LICENSE.txt"
+  },
+  "rust/9d185ac6703c4b04.txt": {
+   "from": "https://static.crates.io/crates/zerocopy/0.8.26/download",
+   "sha256": "9d185ac6703c4b0453974c0d85e9eee43e6941009296bb1f5eb0b54e2329e9f3",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/9dc47584f810f4a0.txt": {
+   "from": "https://static.crates.io/crates/redb/3.1.1/download",
+   "sha256": "9dc47584f810f4a0f88197b590bf428b154dc5a7f87237c06a39720241e0461f",
+   "file": "LICENSE-MIT"
+  },
+  "rust/9df9ba60a11af705.txt": {
+   "from": "https://static.crates.io/crates/bytemuck/1.23.1/download",
+   "sha256": "9df9ba60a11af705f2e451b53762686e615d86f76b169cf075c3237730dbd7e2",
+   "file": "LICENSE-MIT"
+  },
+  "rust/9e0a97848ea543ae.txt": {
+   "from": "https://static.crates.io/crates/hyper-util/0.1.20/download",
+   "sha256": "9e0a97848ea543aef745c98e84fde696a9a3e0735538f6daefdd3cb1942effc1",
+   "file": "LICENSE"
+  },
+  "rust/9e0dfd2dd4173a53.txt": {
+   "from": "https://static.crates.io/crates/digest/0.10.7/download",
+   "sha256": "9e0dfd2dd4173a530e238cb6adb37aa78c34c6bc7444e0e10c1ab5d8881f63ba",
+   "file": "LICENSE-MIT"
+  },
+  "rust/9eacbcb81be66084.txt": {
+   "from": "https://static.crates.io/crates/ring/0.17.14/download",
+   "sha256": "9eacbcb81be660840c714a560a9d65ba07913db98dd4baf969f78dd499fdd60f",
+   "file": "third_party/fiat/LICENSE"
+  },
+  "rust/9fa38f610a00115d.txt": {
+   "from": "https://static.crates.io/crates/fluent-uri/0.4.1/download",
+   "sha256": "9fa38f610a00115dd1f612bdd3559e3b381ea579538b6ff25a5899da250a5fce",
+   "file": "LICENSE"
+  },
+  "rust/COPYRIGHT": {
+   "from": "https://raw.githubusercontent.com/rust-lang/rust/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/COPYRIGHT",
+   "sha256": "172020dbfd5b53a226dfde77616190a48dcff519b0bc0e6deb91a8450782c4af"
+  },
+  "rust/LICENSE-APACHE": {
+   "from": "https://raw.githubusercontent.com/rust-lang/rust/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/LICENSE-APACHE",
+   "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+  },
+  "rust/LICENSE-MIT": {
+   "from": "https://raw.githubusercontent.com/rust-lang/rust/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/LICENSE-MIT",
+   "sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1"
+  },
+  "rust/a2010f343487d3f7.txt": {
+   "from": "https://static.crates.io/crates/blake3/1.8.3/download",
+   "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+   "file": "LICENSE_CC0"
+  },
+  "rust/a47129d738752a6a.txt": {
+   "from": "https://static.crates.io/crates/matchers/0.2.0/download",
+   "sha256": "a47129d738752a6ae52247fea645b42cb320d19e9327f1eb2d1a7f99d9455ad3",
+   "file": "LICENSE"
+  },
+  "rust/a5695f57ea0c221e.txt": {
+   "from": "https://static.crates.io/crates/blake3/1.8.3/download",
+   "sha256": "a5695f57ea0c221e0e8b7d784ff774c35e88c3d3270353646a925880bb3492cc",
+   "file": "LICENSE_A2LLVM"
+  },
+  "rust/a60eea8175145316.txt": {
+   "from": "https://static.crates.io/crates/addr2line/0.25.1/download",
+   "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/a65f5d0a945d2677.txt": {
+   "from": "https://static.crates.io/crates/want/0.3.2/download",
+   "sha256": "a65f5d0a945d267751344c95665945b90c030ea107faf5c85d518929886187da",
+   "file": "LICENSE"
+  },
+  "rust/a6cba85bc92e0cff.txt": {
+   "from": "https://static.crates.io/crates/os_str_bytes/6.6.1/download",
+   "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/a825bd853ab71619.txt": {
+   "from": "https://static.crates.io/crates/typenum/1.20.1/download",
+   "sha256": "a825bd853ab71619a4923d7b4311221427848070ff44d990da39b0b274c1683f",
+   "file": "LICENSE-MIT"
+  },
+  "rust/a8ad31b1c3f40dca.txt": {
+   "from": "https://static.crates.io/crates/ctor/1.0.13/download",
+   "sha256": "a8ad31b1c3f40dca5a84119351b8fa8ddc868edd77fad8a8ebf6d8f2d16fa4ae",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/a8d47ff51ca256f5.txt": {
+   "from": "https://static.crates.io/crates/libc/0.2.174/download",
+   "sha256": "a8d47ff51ca256f56a8932dba07660672dbfe3004257ca8de708aac1415937a1",
+   "file": "LICENSE-MIT"
+  },
+  "rust/a9040321c3712d8f.txt": {
+   "from": "https://static.crates.io/crates/block-buffer/0.12.1/download",
+   "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/aaff376532ea30a0.txt": {
+   "from": "https://static.crates.io/crates/getrandom/0.3.4/download",
+   "sha256": "aaff376532ea30a0cd5330b9502ad4a4c8bf769c539c87ffe78819d188a18ebf",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/ab499c75a0f0da8e.txt": {
+   "from": "https://static.crates.io/crates/base64/0.23.1/download",
+   "sha256": "ab499c75a0f0da8e0fe83bf9ba3a27e5c39705310f07107c6c66b69958d2401c",
+   "file": "LICENSE-MIT"
+  },
+  "rust/ae9baa7beea91027.txt": {
+   "from": "https://static.crates.io/crates/cpufeatures/0.3.0/download",
+   "sha256": "ae9baa7beea910273c2f384c2a6b721fb7bd02bda3436074a1072e4ee689f985",
+   "file": "LICENSE-MIT"
+  },
+  "rust/af59cea35d7f5e27.txt": {
+   "from": "https://static.crates.io/crates/digest/0.11.3/download",
+   "sha256": "af59cea35d7f5e2777a713b8d155d65efa2c339eb43f3c14e868c6ac8506edad",
+   "file": "LICENSE-MIT"
+  },
+  "rust/af85fff507d80e6c.txt": {
+   "from": "https://static.crates.io/crates/num-conv/0.2.0/download",
+   "sha256": "af85fff507d80e6c7ff242acfc4b0a7f5de9a72286bb3c883c782772ca4b4402",
+   "file": "LICENSE-MIT"
+  },
+  "rust/afcbe3b2e6b37172.txt": {
+   "from": "https://static.crates.io/crates/pyo3/0.29.1/download",
+   "sha256": "afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6",
+   "file": "LICENSE-MIT"
+  },
+  "rust/b1181a40b2a7b25c.txt": {
+   "from": "https://static.crates.io/crates/foldhash/0.2.0/download",
+   "sha256": "b1181a40b2a7b25cf66fd01481713bc1005df082c53ef73e851e55071b102744",
+   "file": "LICENSE"
+  },
+  "rust/b16db96b93b1d7cf.txt": {
+   "from": "https://static.crates.io/crates/crossbeam-channel/0.5.15/download",
+   "sha256": "b16db96b93b1d7cf7bea533f572091ec6bca3234fbe0a83038be772ff391a44c",
+   "file": "LICENSE-THIRD-PARTY"
+  },
+  "rust/b21623012e6c453d.txt": {
+   "from": "https://static.crates.io/crates/h2/0.4.13/download",
+   "sha256": "b21623012e6c453d944b0342c515b631cfcbf30704c2621b291526b69c10724d",
+   "file": "LICENSE"
+  },
+  "rust/b38f11f6096706e6.txt": {
+   "from": "https://static.crates.io/crates/idna/1.1.0/download",
+   "sha256": "b38f11f6096706e6de553dabe2a7ed142d59b6fa8c97e290c67496154745cdd5",
+   "file": "LICENSE-MIT"
+  },
+  "rust/b39b755692699226.txt": {
+   "from": "https://static.crates.io/crates/unit-prefix/0.5.2/download",
+   "sha256": "b39b7556926992260c18201e59f9478217ed593602099546581b4092a4b9e10e",
+   "file": "LICENSE"
+  },
+  "rust/b3d734001a94efff.txt": {
+   "from": "https://static.crates.io/crates/ring/0.17.14/download",
+   "sha256": "b3d734001a94efff3579978d953391aa7115f877657d25eb54037a43875d078a",
+   "file": "LICENSE"
+  },
+  "rust/b50b376e7d24a059.txt": {
+   "from": "https://static.crates.io/crates/aws-lc-rs/1.18.1/download",
+   "sha256": "b50b376e7d24a0598488b730c3034ffcd0b58dd36c0913a24b9903a3cfd04bf7",
+   "file": "LICENSE"
+  },
+  "rust/b7c76ff4466a3aeb.txt": {
+   "from": "https://static.crates.io/crates/pem/4.0.0/download",
+   "sha256": "b7c76ff4466a3aeb6a7d903e81b651335e97d64ecb857e2ee9812a36c6fd1acf",
+   "file": "LICENSE.md"
+  },
+  "rust/b843fb7430efdf97.txt": {
+   "from": "https://static.crates.io/crates/http-body-util/0.1.3/download",
+   "sha256": "b843fb7430efdf9732c834b6814beda44fccf3f0ddf7c9e030b39da17f6b159c",
+   "file": "LICENSE"
+  },
+  "rust/b84efe109a420fa3.txt": {
+   "from": "https://static.crates.io/crates/utf16_iter/1.0.5/download",
+   "sha256": "b84efe109a420fa3ca98be33f4227327af7ffa426195812c270feb1268bc2426",
+   "file": "COPYRIGHT"
+  },
+  "rust/b85cb7b51c3f8d60.txt": {
+   "from": "https://static.crates.io/crates/symlink/0.1.0/download",
+   "sha256": "b85cb7b51c3f8d600bbac3fb8dbbfe64cde697e460a55fc80978eb0804ca1427",
+   "file": "LICENSE-MIT"
+  },
+  "rust/b8c6939380a400f5.txt": {
+   "from": "https://static.crates.io/crates/chacha20/0.10.2/download",
+   "sha256": "b8c6939380a400f53e11923d50fcc4dd2fa1ba8339fd9d04cda38a0251b6c9b0",
+   "file": "LICENSE-MIT"
+  },
+  "rust/b9eb266294324f67.txt": {
+   "from": "https://static.crates.io/crates/serde_urlencoded/0.7.1/download",
+   "sha256": "b9eb266294324f672cbe945fe8f2e32f85024f0d61a1a7d14382cdde0ac44769",
+   "file": "LICENSE-MIT"
+  },
+  "rust/bccaa8b6c09f94e8.txt": {
+   "from": "https://static.crates.io/crates/ctor/1.0.13/download",
+   "sha256": "bccaa8b6c09f94e81f06696e179dbe058464bbdfbc823b6d49cada1d71e84ac3",
+   "file": "LICENSE-MIT"
+  },
+  "rust/be6088202447fafd.txt": {
+   "from": "https://static.crates.io/crates/const-str/1.1.0/download",
+   "sha256": "be6088202447fafda206eda287b58482084aed50d19d6fb4af3b76ee610dd09a",
+   "file": "LICENSE"
+  },
+  "rust/c09aae9d3c77b531.txt": {
+   "from": "https://static.crates.io/crates/generic-array/0.14.7/download",
+   "sha256": "c09aae9d3c77b531f56351a9947bc7446511d6b025b3255312d3e3442a9a7583",
+   "file": "LICENSE"
+  },
+  "rust/c0fd5f9df8d17e13.txt": {
+   "from": "https://static.crates.io/crates/num-conv/0.2.0/download",
+   "sha256": "c0fd5f9df8d17e13587f8fe403d2326b835e60d532817d0b42ae4aea44209251",
+   "file": "LICENSE-Apache"
+  },
+  "rust/c2cfccb812fe4821.txt": {
+   "from": "https://static.crates.io/crates/derivre/0.3.13/download",
+   "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+   "file": "LICENSE"
+  },
+  "rust/c30152c94a6d75e0.txt": {
+   "from": "https://static.crates.io/crates/utf8_iter/1.0.4/download",
+   "sha256": "c30152c94a6d75e021adbc52b3a52470366a46edb917e17deae3259251af244c",
+   "file": "COPYRIGHT"
+  },
+  "rust/c3fbe6b3ba4ffe05.txt": {
+   "from": "https://static.crates.io/crates/shellexpand/3.1.2/download",
+   "sha256": "c3fbe6b3ba4ffe05a2afc603e971c9ce38e52481634a858110351595217cf027",
+   "file": "LICENSE-MIT"
+  },
+  "rust/c6596eb7be8581c1.txt": {
+   "from": "https://static.crates.io/crates/derive_builder/0.20.2/download",
+   "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/c6cf22786becd197.txt": {
+   "from": "https://static.crates.io/crates/reqwest-middleware/0.5.1/download",
+   "sha256": "c6cf22786becd197228b7b0478e4418e33f66f861fd96ce6b49dbe6a0faa507f",
+   "file": "LICENSE-MIT"
+  },
+  "rust/c6deb2d156619439.txt": {
+   "from": "https://static.crates.io/crates/asn1/0.25.1/download",
+   "sha256": "c6deb2d156619439e147f8b62e1b3928598c8e3652ec8b56cc039490696b3985",
+   "file": "LICENSE"
+  },
+  "rust/c71d239df91726fc.txt": {
+   "from": "https://static.crates.io/crates/esaxx-rs/0.1.10/download",
+   "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+   "file": "LICENSE"
+  },
+  "rust/c816a0749cdc6bf0.txt": {
+   "from": "https://static.crates.io/crates/try-lock/0.2.5/download",
+   "sha256": "c816a0749cdc6bf062a5111c159723de51b2bfac66a1dac2655abd9e6b1583eb",
+   "file": "LICENSE"
+  },
+  "rust/c9a75f18b9ab2927.txt": {
+   "from": "https://static.crates.io/crates/bit-set/0.5.3/download",
+   "sha256": "c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5",
+   "file": "LICENSE-MIT"
+  },
+  "rust/c9bff75738922193.txt": {
+   "from": "https://static.crates.io/crates/ryu/1.0.20/download",
+   "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+   "file": "LICENSE-BOOST"
+  },
+  "rust/ca2abdf695884c77.txt": {
+   "from": "https://static.crates.io/crates/more-asserts/0.3.1/download",
+   "sha256": "ca2abdf695884c77ea4b4a5b64ca7b732d9d9dbade4eebc1c2e76c53e9e3bc83",
+   "file": "UNLICENSE"
+  },
+  "rust/cb3c929a05e6cbc9.txt": {
+   "from": "https://static.crates.io/crates/same-file/1.0.6/download",
+   "sha256": "cb3c929a05e6cbc9de9ab06a4c57eeb60ca8c724bef6c138c87d3a577e27aa14",
+   "file": "LICENSE-MIT"
+  },
+  "rust/cb5aedb296c5246d.txt": {
+   "from": "https://static.crates.io/crates/winnow/0.7.15/download",
+   "sha256": "cb5aedb296c5246d1f22e9099f925a65146f9f0d6b4eebba97fd27a6cdbbab2d",
+   "file": "LICENSE-MIT"
+  },
+  "rust/cc117d90b498b32b.txt": {
+   "from": "https://static.crates.io/crates/tokio-rustls/0.26.4/download",
+   "sha256": "cc117d90b498b32b11a886f279b359da16a73c3b01efbb2f5cc004b20262334e",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/cddabf8adc6ccd6c.txt": {
+   "from": "https://static.crates.io/crates/http-body/1.0.1/download",
+   "sha256": "cddabf8adc6ccd6c3e68f5d71eac9fae3094116623cf23a46af0a5fd6b8ee813",
+   "file": "LICENSE"
+  },
+  "rust/cfc7749b96f63bd3.txt": {
+   "from": "https://static.crates.io/crates/static_assertions/1.1.0/download",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/d1ef92123fc69944.txt": {
+   "from": "https://static.crates.io/crates/hyper-rustls/0.27.7/download",
+   "sha256": "d1ef92123fc699442e1e8d971fe84921947efc8d9a1249ab037f1e661a972a6d",
+   "file": "LICENSE"
+  },
+  "rust/d1fc1bc0d155df60.txt": {
+   "from": "https://static.crates.io/crates/subtle/2.6.1/download",
+   "sha256": "d1fc1bc0d155df60b2e7705b6b2ae02a05c96f948e1cec6e2fb86360b09f346b",
+   "file": "LICENSE"
+  },
+  "rust/d2e7ec5355c96eea.txt": {
+   "from": "https://static.crates.io/crates/crypto-common/0.2.2/download",
+   "sha256": "d2e7ec5355c96eeade56b09187ceb48a6a30299da3ce7531a66d3d11405ab963",
+   "file": "LICENSE-MIT"
+  },
+  "rust/d3174ad63e721d4c.txt": {
+   "from": "https://static.crates.io/crates/dirs/6.0.0/download",
+   "sha256": "d3174ad63e721d4c9dccb8ad4320848992d314369bc46319720b5802c9153fe9",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/d74c50107edec8c4.txt": {
+   "from": "https://static.crates.io/crates/os_str_bytes/6.6.1/download",
+   "sha256": "d74c50107edec8c4a73c5cea5e9b34ca283d839c151429e71eaac67c84fc38ad",
+   "file": "COPYRIGHT"
+  },
+  "rust/da28ccc6b158fc2d.txt": {
+   "from": "https://static.crates.io/crates/iana-time-zone/0.1.65/download",
+   "sha256": "da28ccc6b158fc2d8cccc74e99794b1cff1d29bd7bbeb019442fcf0c04c6cad9",
+   "file": "LICENSE-MIT"
+  },
+  "rust/da6f59d4ba16e66b.txt": {
+   "from": "https://static.crates.io/crates/more-asserts/0.3.1/download",
+   "sha256": "da6f59d4ba16e66b7b79e07bdd049c2d99546c9f94d109cffb67d977fb9f0626",
+   "file": "LICENSE-MIT"
+  },
+  "rust/db11fec9946737df.txt": {
+   "from": "https://static.crates.io/crates/typenum/1.20.1/download",
+   "sha256": "db11fec9946737df39ca3898d9cd8c10ec6f6c3a884a6802b0ad0b81b4e8f23a",
+   "file": "LICENSE"
+  },
+  "rust/dbe1fff0fb1314b6.txt": {
+   "from": "https://static.crates.io/crates/minimal-lexical/0.2.1/download",
+   "sha256": "dbe1fff0fb1314b6af94f161511406275cf01c5a32441fbf24528a57a051d599",
+   "file": "LICENSE.md"
+  },
+  "rust/dc91f8200e4b2a1f.txt": {
+   "from": "https://static.crates.io/crates/http/1.4.0/download",
+   "sha256": "dc91f8200e4b2a1f9261035d4c18c33c246911a6c0f7b543d75347e61b249cff",
+   "file": "LICENSE-MIT"
+  },
+  "rust/dcdc8acd95dcb73f.txt": {
+   "from": "https://static.crates.io/crates/tokio-retry/0.3.1/download",
+   "sha256": "dcdc8acd95dcb73f876bc774b15bcfb6f4a2408206cc1c327b4ee55d2b6f05f4",
+   "file": "LICENSE"
+  },
+  "rust/dd7818e575815db1.txt": {
+   "from": "https://static.crates.io/crates/pathdiff/0.2.3/download",
+   "sha256": "dd7818e575815db1fc6ba5ae894cd1674dfbff78562407b1f9f44da0fb857fe4",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/dd87e27dfbaa888c.txt": {
+   "from": "https://static.crates.io/crates/reqwest/0.13.2/download",
+   "sha256": "dd87e27dfbaa888cb77ea34592648a7743636b8dce07e49543bddda0fcfc73bc",
+   "file": "LICENSE-MIT"
+  },
+  "rust/df9cfd06d8a44d9a.txt": {
+   "from": "https://static.crates.io/crates/mime/0.3.17/download",
+   "sha256": "df9cfd06d8a44d9a671eadd39ffd97f166481da015a30f45dfd27886209c5922",
+   "file": "LICENSE-MIT"
+  },
+  "rust/e20fa2b8e0a2565f.txt": {
+   "from": "https://static.crates.io/crates/tokio-rustls/0.26.4/download",
+   "sha256": "e20fa2b8e0a2565f24a792b94b4bf4b6c2b9d36f781d8a9516e218a036e6677a",
+   "file": "LICENSE-MIT"
+  },
+  "rust/e2e245f2b566d0bf.txt": {
+   "from": "https://static.crates.io/crates/num-conv/0.2.1/download",
+   "sha256": "e2e245f2b566d0bfafb0f6a04c16b82d710c4e6e7d799e39bb4ef6e541b85b98",
+   "file": "LICENSE-MIT"
+  },
+  "rust/e321cf5a36502921.txt": {
+   "from": "https://static.crates.io/crates/statrs/0.18.0/download",
+   "sha256": "e321cf5a3650292158cc8ee00fcd2f060f85dd9903f6bfe95fea13c6eb47bd1f",
+   "file": "LICENSE.md"
+  },
+  "rust/e3ba223bb1423f0a.txt": {
+   "from": "https://static.crates.io/crates/bytemuck/1.23.1/download",
+   "sha256": "e3ba223bb1423f0aad8c3dfce0fe3148db48926d41e6fbc3afbbf5ff9e1c89cb",
+   "file": "LICENSE-APACHE"
+  },
+  "rust/e4c9b06fa850cb9b.txt": {
+   "from": "https://static.crates.io/crates/utf8parse/0.2.2/download",
+   "sha256": "e4c9b06fa850cb9b540a5e400e9f6394cf15efcf4098144de477d1d3dae10150",
+   "file": "LICENSE-MIT"
+  },
+  "rust/e99d88d232bf57d7.txt": {
+   "from": "https://static.crates.io/crates/addr2line/0.25.1/download",
+   "sha256": "e99d88d232bf57d70f0fb87f6b496d44b6653f99f8a63d250a54c61ea4bcde40",
+   "file": "LICENSE-MIT"
+  },
+  "rust/e9c1238c5beb73c6.txt": {
+   "from": "https://static.crates.io/crates/onig/6.5.3/download",
+   "sha256": "e9c1238c5beb73c6cc130160418968058b21d486a7a445f0ceff27d51fbfdc44",
+   "file": "LICENSE.md"
+  },
+  "rust/ea084a2373ebc1f0.txt": {
+   "from": "https://static.crates.io/crates/static_assertions/1.1.0/download",
+   "sha256": "ea084a2373ebc1f0902c09266e7bf25a05ab3814c1805bb017ffa7308f90c061",
+   "file": "LICENSE-MIT"
+  },
+  "rust/ea5ab440900ab271.txt": {
+   "from": "https://static.crates.io/crates/openssl-macros/0.1.1/download",
+   "sha256": "ea5ab440900ab271811d5c2dc02a9de6e03a6956ac5727e85c11d76df5883d30",
+   "file": "LICENSE-MIT"
+  },
+  "rust/eafbfa606bc005ed.txt": {
+   "from": "https://static.crates.io/crates/sharded-slab/0.1.7/download",
+   "sha256": "eafbfa606bc005ed7fd2f623d65af17ffe4ef7c017221ac14405bf4140771ea9",
+   "file": "LICENSE"
+  },
+  "rust/ecc269ef87fd38a1.txt": {
+   "from": "https://static.crates.io/crates/indexmap/2.10.0/download",
+   "sha256": "ecc269ef87fd38a1d98e30bfac9ba964a9dbd9315c3770fed98d4d7cb5882055",
+   "file": "LICENSE-MIT"
+  },
+  "rust/edb9885b41e48517.txt": {
+   "from": "https://static.crates.io/crates/symlink/0.1.0/download",
+   "sha256": "edb9885b41e4851740dcdcde4d2419c60104e1f3473f7bea6293a82729a32068",
+   "file": "COPYRIGHT"
+  },
+  "rust/edd65bdd88957a20.txt": {
+   "from": "https://static.crates.io/crates/deranged/0.5.8/download",
+   "sha256": "edd65bdd88957a205c47d53fa499eed8865a70320f0f03f6391668cb304ea376",
+   "file": "LICENSE-Apache"
+  },
+  "rust/f025ccfb7dfb6bdf.txt": {
+   "from": "https://static.crates.io/crates/ring/0.17.14/download",
+   "sha256": "f025ccfb7dfb6bdfedc75ca0f67acc69e6fb4998143d834f7c2f38a29989680f",
+   "file": "LICENSE-other-bits"
+  },
+  "rust/f367c1b8e1aa2624.txt": {
+   "from": "https://static.crates.io/crates/icu_collections/2.1.1/download",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "file": "LICENSE"
+  },
+  "rust/f3d4287b4a21c517.txt": {
+   "from": "https://static.crates.io/crates/openssl/0.10.82/download",
+   "sha256": "f3d4287b4a21c5176fea2f9bd4ae800696004e2fb8e05cbc818be513f188a941",
+   "file": "LICENSE"
+  },
+  "rust/f51ac2c59a222f74.txt": {
+   "from": "https://static.crates.io/crates/bit-set/0.8.0/download",
+   "sha256": "f51ac2c59a222f7476ce507ca879960e2b64ea64bb2786eefdbeb7b0b538d1b7",
+   "file": "LICENSE-MIT"
+  },
+  "rust/f59bcb1c02654665.txt": {
+   "from": "https://static.crates.io/crates/twox-hash/2.1.2/download",
+   "sha256": "f59bcb1c02654665f78a5f290bae76b6358137675f6459f51e6d474a4623d8ea",
+   "file": "LICENSE.txt"
+  },
+  "rust/f6deca8261a8f4a3.txt": {
+   "from": "https://static.crates.io/crates/humantime/2.3.0/download",
+   "sha256": "f6deca8261a8f4a3403dc74c725c46051157fd36c27cd4b100277eb1f303ad11",
+   "file": "LICENSE-MIT"
+  },
+  "rust/f7715d38a3fa1b4a.txt": {
+   "from": "https://static.crates.io/crates/ordered-float/2.10.1/download",
+   "sha256": "f7715d38a3fa1b4ac97c5729740752505a39cb92ee83ab5b102aeb5eaa7cdea4",
+   "file": "LICENSE-MIT"
+  },
+  "rust/f790cc576999f599.txt": {
+   "from": "https://static.crates.io/crates/funty/2.0.0/download",
+   "sha256": "f790cc576999f5998c766d3d26d7d64dc368e805a98461484f65e8d961ec6d9f",
+   "file": "LICENSE.txt"
+  },
+  "rust/f7bdb3426d045cd5.txt": {
+   "from": "https://static.crates.io/crates/hex/0.4.3/download",
+   "sha256": "f7bdb3426d045cd50efd4953026e3eb5a83d0199f458a075602611b9344da5b9",
+   "file": "LICENSE-MIT"
+  },
+  "rust/f7db81051789b729.txt": {
+   "from": "https://static.crates.io/crates/unicode-ident/1.0.18/download",
+   "sha256": "f7db81051789b729fea528a63ec4c938fdcb93d9d61d97dc8cc2e9df6d47f2a1",
+   "file": "LICENSE-UNICODE"
+  },
+  "rust/f84c075c5cc09412.txt": {
+   "from": "https://static.crates.io/crates/git-version/0.3.9/download",
+   "sha256": "f84c075c5cc09412a57fccd82d5afcd426566c143c81209e2830c14c9d8b6b17",
+   "file": "COPYING"
+  },
+  "rust/f98e09091d5ae02b.txt": {
+   "from": "https://static.crates.io/crates/castaway/0.2.3/download",
+   "sha256": "f98e09091d5ae02b2f2ec1ead4f7f28c4c44d1cb98b078739ba67091637e170c",
+   "file": "LICENSE"
+  },
+  "rust/f9c375a1be4a41f7.txt": {
+   "from": "https://static.crates.io/crates/self_cell/1.3.0/download",
+   "sha256": "f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+   "file": "LICENSE-GPLv2"
+  },
+  "rust/fab3dd6bdab226f1.txt": {
+   "from": "https://static.crates.io/crates/colored/3.1.1/download",
+   "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+   "file": "LICENSE"
+  },
+  "rust/fb77f0a9c53e473a.txt": {
+   "from": "https://static.crates.io/crates/scopeguard/1.2.0/download",
+   "sha256": "fb77f0a9c53e473abe5103c8632ef9f0f2874d4fb3f17cb2d8c661aab9cee9d7",
+   "file": "LICENSE-MIT"
+  },
+  "rust/fd80a26fbb3f644a.txt": {
+   "from": "https://static.crates.io/crates/tinyvec/1.11.0/download",
+   "sha256": "fd80a26fbb3f644af1fa994134446702932968519797227e07a1368dea80f0bc",
+   "file": "LICENSE-MIT.md"
+  },
+  "rust/ff8f68cb076caf8c.txt": {
+   "from": "https://static.crates.io/crates/hashbrown/0.15.4/download",
+   "sha256": "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2",
+   "file": "LICENSE-MIT"
+  },
+  "scipy/LICENSES_bundled.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/LICENSES_bundled.txt",
+   "sha256": "45b1a2cf4eb57277812fcbca2b6af7d84e98c942a5e4dcc360610f49de16c63f"
+  },
+  "scipy/arpack.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/sparse/linalg/_eigen/arpack/arnaud/LICENSE",
+   "sha256": "f49da99252dee2c12dbd5c71762b0724063f4531de193fbcece550ad9a3b6354"
+  },
+  "scipy/array-api-compat.txt": {
+   "from": "https://raw.githubusercontent.com/data-apis/array-api-compat/145bd7d3f41d0cf98f0a7f35ba7e255874dec948/LICENSE",
+   "sha256": "4ffd978e3fa18d058d98c66771cfea7ed634aaf7023cf9612b8b55eee9a8f0fe"
+  },
+  "scipy/array-api-extra.txt": {
+   "from": "https://raw.githubusercontent.com/data-apis/array-api-extra/02afc63f8133caad1bf8991eefffb1f8d13ca700/LICENSE",
+   "sha256": "58494398fe147fdce76a68b2decd4c08ce3a1ea237b6d6785001c15f822c6ed6"
+  },
+  "scipy/biasedurn.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/stats/biasedurn/license.txt",
+   "sha256": "c2bf3b1e5a5cde539b9f8e38b5c870f49db0b5f01c7f9cdd1d1291bafc81d22f"
+  },
+  "scipy/boost-math.txt": {
+   "from": "https://raw.githubusercontent.com/boostorg/math/c114cf4a6ae958ce87ed6db4d55c1db4ec0a9c74/LICENSE",
+   "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+  },
+  "scipy/cobyqa.txt": {
+   "from": "https://raw.githubusercontent.com/cobyqa/cobyqa/69b7177b9febb9178a5f7a9d61200407f1f77d25/LICENSE",
+   "sha256": "a4d7975be6d6487b7125ce6e79f299a5396b300b1a67e3644a1cf6467b426708"
+  },
+  "scipy/direct.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/optimize/_direct/COPYING",
+   "sha256": "a7669da81aac1b0539f161cf93d6a94956d24ff476537e0b0579925997eec3f0"
+  },
+  "scipy/dop.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/integrate/src/LICENSE_DOP",
+   "sha256": "ed9bf58c6d74d3fad9d92d1d67d9bff8141d8ab60de784516b0711364fd43357"
+  },
+  "scipy/duccfft.md": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/fft/_duccfft/LICENSE.md",
+   "sha256": "c254b2b5fd30ae3c89d36ba061730563b9760fca04f1b746a1b2c3157da2c789"
+  },
+  "scipy/fast_float.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/io/_fast_matrix_market/fast_matrix_market/dependencies/fast_float/LICENSE-MIT",
+   "sha256": "e562f3f974ced7e69dd1db77b820b36bcf8f30377f1aa105723fba449c53c4e6"
+  },
+  "scipy/fast_matrix_market.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/io/_fast_matrix_market/LICENSE.txt",
+   "sha256": "4421977664ada9a02087ab1b031b50335f02b500e2cb58a1757074f31b4a89f5"
+  },
+  "scipy/highs-boost.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/HiGHs/4f96ee8f40b2d3a46e00d6137d5eb31044680776/extern/LICENCE_1_0.txt",
+   "sha256": "8d8291caf1cee26d23acf3eb67c9f9a2d58f1c681b16a4fbe8cbfb9e3c0b5a9b"
+  },
+  "scipy/highs-filereaderlp.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/HiGHs/4f96ee8f40b2d3a46e00d6137d5eb31044680776/extern/filereaderlp/LICENSE",
+   "sha256": "4374bb8064e5302f5ac6b82fd3e153a36670f04d0a6ee1bc55b3dc3faee923cc"
+  },
+  "scipy/highs-pdqsort.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/HiGHs/4f96ee8f40b2d3a46e00d6137d5eb31044680776/extern/pdqsort/license.txt",
+   "sha256": "323fc18e35fcf058d69d684022ef844f206cb8fefb2bac1298fa1767e0b9ae38"
+  },
+  "scipy/highs.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/HiGHs/4f96ee8f40b2d3a46e00d6137d5eb31044680776/LICENSE.txt",
+   "sha256": "10b39dba7b7731175f0705398b6db4320b64add1bd2ed9f9ec5b512a9ef1bd95"
+  },
+  "scipy/ndimage.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/ndimage/LICENSE.txt",
+   "sha256": "606209a000716c5f66e33e180ce08434b96ed17db4975ab9723c6b5fbcc89609"
+  },
+  "scipy/packaging.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/_external/packaging_version/src/LICENSE.BSD",
+   "sha256": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5"
+  },
+  "scipy/propack.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/sparse/linalg/_propack/PROPACK/LICENSE",
+   "sha256": "f49da99252dee2c12dbd5c71762b0724063f4531de193fbcece550ad9a3b6354"
+  },
+  "scipy/pyprima.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/subprojects/pyprima/pyprima/LICENCE.txt",
+   "sha256": "997379b2c1bf53a391d2fd3295dce75bf3c94ed28d64882ede30d1b518cb0dd6"
+  },
+  "scipy/pystreambuf.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/io/_fast_matrix_market/src/pystreambuf.h",
+   "sha256": "daa7b8ce3c49809260ef401bc37593d0a439d0a5087664436ca3517759b1a9fc",
+   "lines": "1-56"
+  },
+  "scipy/qhull.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/subprojects/qhull_r/libqhull_r/COPYING.txt",
+   "sha256": "106d55c931fd6a84822e5345d900273d059f1c27310d02567ccb313c5d18c55d"
+  },
+  "scipy/ryu.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/io/_fast_matrix_market/fast_matrix_market/dependencies/ryu/LICENSE-Boost",
+   "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+  },
+  "scipy/superlu.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/sparse/linalg/_dsolve/SuperLU/License.txt",
+   "sha256": "f0cedf52503b2d42b83411a0a16e6fefac346dfad8fddc66f50050150123470c"
+  },
+  "scipy/tnc.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/optimize/tnc/LICENSE",
+   "sha256": "3df9207af2fdb861af0ae3b22026f163b9bcfab4e525dc4943afe2ffa3f77624"
+  },
+  "scipy/uarray.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/_lib/_uarray/LICENSE",
+   "sha256": "c80c39b5fce06ba4897e14e0b0a88b54458334d951eb1361402ffad2cfb863b4"
+  },
+  "scipy/unuran.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/unuran/7e2344e93eb688acc430393c12228419fa130b9b/license.txt",
+   "sha256": "8d62d5c8e1752ee5c3d3a0f8fd0dd0b45865c243fa282cf5e63f00288a01c5ee"
+  },
+  "scipy/xsf-bundled.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/xsf/f7b85f505a94fd398024478d2e747b01dd2d7a6d/LICENSES_bundled.txt",
+   "sha256": "e28d89b1e6c248e98d1f02c946f52556e76e8757bec371cf5a67bffe7aa43cac"
+  },
+  "scipy/xsf.txt": {
+   "from": "https://raw.githubusercontent.com/scipy/xsf/f7b85f505a94fd398024478d2e747b01dd2d7a6d/LICENSE",
+   "sha256": "632f86f8bd24a264ac49c002f39866f407a38e8cbd8a6568df7596cc7fbe0048"
+  },
+  "sentencepiece/abseil.txt": {
+   "from": "https://raw.githubusercontent.com/abseil/abseil-cpp/20260817.0/LICENSE",
+   "sha256": "c79a7fea0e3cac04cd43f20e7b648e5a0ff8fa5344e644b0ee09ca1162b62747"
+  },
+  "sentencepiece/darts_clone.txt": {
+   "from": "https://raw.githubusercontent.com/google/sentencepiece/v0.2.3/third_party/darts_clone/LICENSE",
+   "sha256": "155f59997298ee336602c49f9c1110f268ac394ca2197eb02647a3555935ad52"
+  },
+  "sentencepiece/libsais.txt": {
+   "from": "https://raw.githubusercontent.com/google/sentencepiece/v0.2.3/third_party/libsais/LICENSE",
+   "sha256": "e38f5960984c2350dba530a89395789c0ea6039a1b551511b478b94dec1d5dfa"
+  },
+  "sentencepiece/protobuf.txt": {
+   "from": "https://raw.githubusercontent.com/protocolbuffers/protobuf/v36.2/LICENSE",
+   "sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d"
+  },
+  "sentencepiece/rapidhash.txt": {
+   "from": "https://raw.githubusercontent.com/google/sentencepiece/v0.2.3/third_party/rapidhash/rapidhash.h",
+   "sha256": "db672df7faf793fbe28b8074fdd10822363e1525816b45c9627754885de842b0",
+   "lines": "1-34"
+  },
+  "tcl/itcl.txt": {
+   "from": "https://raw.githubusercontent.com/tcltk/itcl/itcl-4-3-9/license.terms",
+   "sha256": "b61edfaeead97546bc62b1f205b046f2e440b83bfc517bc0932b93bc3d505865"
+  },
+  "tcl/tcl.txt": {
+   "from": "https://raw.githubusercontent.com/tcltk/tcl/core-9-0-5/license.terms",
+   "sha256": "c0a69a2bfd757361ec7e6143973b103c90409316b49e9c88db26ad6388e79f16"
+  },
+  "tcl/thread.txt": {
+   "from": "https://raw.githubusercontent.com/tcltk/thread/thread-3-0-7/license.terms",
+   "sha256": "0a03981c40f7813ce6ddbdfce9882020bcfd696ea044b21ef07619ed9b86abae"
+  },
+  "tcl/tk.txt": {
+   "from": "https://raw.githubusercontent.com/tcltk/tk/core-9-0-5/license.terms",
+   "sha256": "2cde822b93ca16ae535c954b7dfe658b4ad10df2a193628d1b358f1765e8b198"
+  },
+  "xxhash/xxHash-0.8.4.txt": {
+   "from": "https://raw.githubusercontent.com/Cyan4973/xxHash/v0.8.4/LICENSE",
+   "sha256": "6ffedbc0f7878612d2b23589f1ff2ab15633e1df7963a5d9fc750ec5500c7e7a"
+  },
+  "yaml/libyaml-0.2.6.txt": {
+   "from": "https://raw.githubusercontent.com/yaml/libyaml/0.2.6/License",
+   "sha256": "c40112449f254b9753045925248313e9270efa36d226b22d82d4cc6c43c57f29"
+  }
+ }
+}
