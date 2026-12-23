@@ -31,16 +31,16 @@ assert room() == 0.8 * 48 * GB and room(38338) == 40200306688 and room(1024) == 
 assert room(44 * 1024) == 48 * GB - 4.8 * GB and room(49152) == 43.2 * GB                      # always at least 10% (or 4 GB) for macOS and the other apps
 G['memory_gb'] = lambda: 16.0; assert room(10922) == 10922 * MB and room(16384) == 12 * GB; G['memory_gb'] = lambda: 48.0
 
-# The parts, their sources and the sum. 10 GiB of weights: least 10 + 0.2 + 1.125, most 10 x 1.08 + 1 + 1.125
+# The parts, their sources and the sum. 10 GiB of weights: least 10 + 0.2 + 1.125, most 10 x 1.08 + 1.75 + 1.125
 f = fit(10 * GB, BASE); p = {x['name']: x for x in f['parts']}
-assert abs(f['low'] / GB - 11.325) < 1e-9 and abs(f['high'] / GB - 12.925) < 1e-9 and f['verdict'] == 'fits' and f['context'] == 8192
-assert round(f['high'] / GB, 1) == M['estimate'](dict(size=10 * GB), BASE) == 12.9             # the careful figure used for downloads is the upper end
+assert abs(f['low'] / GB - 11.325) < 1e-9 and abs(f['high'] / GB - 13.675) < 1e-9 and f['verdict'] == 'fits' and f['context'] == 8192
+assert round(f['high'] / GB, 1) == M['estimate'](dict(size=10 * GB), BASE) == 13.7             # the careful figure used for downloads is the upper end
 assert [(n, p[n]['source']) for n in p] == [('model', 'file'), ('work', 'estimate'), ('talk', 'estimate')]
 # The boundary between fitting and not, to one MiB on both ends
 up, down = math.ceil(f['high'] / MB), math.ceil(f['low'] / MB); v = lambda mb: fit(10 * GB, BASE, ceiling=mb)['verdict']
 assert (v(up), v(up - 1), v(down), v(down - 1)) == ('fits', 'tight', 'tight', 'over')
-# A model whose need lies between 38338 million bytes and 38338 MiB: 1.08 x 34,461,387,614 + 1 GiB + 1.125 GiB = 39.5 thousand million
-f = fit(34461387614, BASE, ceiling=38338); assert 38338 * 10**6 < f['high'] < 38338 * MB and round(f['high'] / 1e9, 1) == 39.5 and f['verdict'] == 'fits'
+# A model whose need lies between 38338 million bytes and 38338 MiB: 1.08 x 33,715,728,166 + 1.75 GiB + 1.125 GiB = 39.5 thousand million
+f = fit(33715728166, BASE, ceiling=38338); assert 38338 * 10**6 < f['high'] < 38338 * MB and round(f['high'] / 1e9, 1) == 39.5 and f['verdict'] == 'fits'
 # The test answer writes its memory in 1,000,000,000 bytes: 3.3 is 3.07 GiB. It replaces the guess for weights, and says so
 f = fit(3.1 * GB, BASE, peak_gb=3.3); m = f['parts'][0]; assert m['source'] == 'measured' and abs(m['low'] - 3.25e9) < 1 and abs(m['high'] - 3.35e9) < 1 and round((m['low'] + m['high']) / 2 / GB, 2) == 3.07
 assert [x['source'] for x in f['parts']] == ['measured', 'estimate', 'estimate'] and f['low'] < fit(3.1 * GB, BASE)['high']
@@ -62,7 +62,7 @@ assert f['h']['verdict'] == 'unknown' and f['h']['high'] is None                
 G['installed'] = real
 # A lower limit never refuses a download, a higher one lets a larger model through
 info = lambda n: dict(files=[dict(name='model.safetensors', size=n)], size=n, gated=False, custom_code=False, model_type='qwen3'); C = lambda n, mb=None: M['compatibility'](info(n), dict(lm={'qwen3'}, vlm=set()), BASE, mb)[0]
-assert C(33 * GB) == 'supported' and C(35 * GB) == 'incompatible' and C(35 * GB, 38338) == 'incompatible' and C(35 * GB, 43 * 1024) == 'supported' and C(33 * GB, 8 * 1024) == 'supported' and C(41 * GB, 49152) == 'incompatible'
+assert C(32 * GB) == 'supported' and C(35 * GB) == 'incompatible' and C(35 * GB, 38338) == 'incompatible' and C(35 * GB, 43 * 1024) == 'supported' and C(32 * GB, 8 * 1024) == 'supported' and C(41 * GB, 49152) == 'incompatible'
 # The first choice follows the limit: one that fits, else one that may, never one that does not
 row = lambda name, verdict=None, low=0: dict(repo=name, status='supported', min_gb=low, storage=dict(shortfall=0), **(dict(fit=dict(verdict=verdict)) if verdict else {})); best = M['recommended_repo']
 assert best([row('a', 'fits'), row('b', 'fits')], 48) == 'a' and best([row('a', 'over'), row('b', 'fits')], 48) == 'b' and best([row('a', 'tight'), row('b', 'fits')], 48) == 'b' and best([row('a', 'tight'), row('b', 'over')], 48) == 'a'
@@ -79,7 +79,7 @@ with tempfile.TemporaryDirectory() as t:
     now = T['identity']('good', dict(M['installed']()['good']), True); pathlib.Path('models/tested.json').write_text(json.dumps(dict(json.loads(pathlib.Path('models/tested.json').read_text()), rows=[dict(now, ok=True, key='good', peak_gb=10.9)])))
     a = M['fits'](8192, 38338); assert set(a) == {'good', 'bad', 'list', 'none', 'org/new', 'org/nosize'} and a['good']['parts'][0]['source'] == 'measured' and a['good']['room'] == 38338 * MB
     assert all(a[n]['verdict'] == 'unknown' and a[n]['low'] > 10 * GB for n in ('bad', 'list', 'none')) and a['org/new']['verdict'] == 'fits' and a['org/nosize']['verdict'] == 'unknown'
-    b = M['fits'](8192, 8 * 1024); assert b['good']['verdict'] == 'over' and b['org/new']['verdict'] == 'fits' and M['fits']('x')['good']['context'] == 8192 == M['fits'](-5)['good']['context'] == M['fits'](None)['good']['context']
+    b = M['fits'](8192, 8 * 1024 + 320); assert b['good']['verdict'] == 'over' and b['org/new']['verdict'] == 'fits' and M['fits']('x')['good']['context'] == 8192 == M['fits'](-5)['good']['context'] == M['fits'](None)['good']['context']
     for n in range(80): M['look'](dict(repo='org/%d' % n, size=1, download=[]), None)
     assert len(G['seen']) == 60 and 'org/79' in G['seen'] and 'org/new' not in G['seen']; json.dumps(M['fits']()); os.chdir(here)
 print('PASS memory fit: conversation, windows, pictures, limits in MiB, measured and estimated parts, unknown stays unknown')

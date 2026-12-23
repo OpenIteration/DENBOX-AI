@@ -75,7 +75,7 @@ the owner's checkpoint (`local:` entry), so the owner's setup is unchanged.
 | Weights and first answer | The tests on this Mac with exactly this model and engine version, once they passed | measured, with a very short conversation |
 | Conversation | 2 × layers × key-value heads × head width × tokens × bytes, from the model's `config.json`; layers with a sliding window count only the window if the runtime uses it | estimate |
 | One picture | Patch size, width and heads of the picture part, for 1024 × 1024 points | estimate |
-| Working space | 0.2 GB (measured for two small models) up to 8% of the weights and 1 GB | estimate |
+| Working space | from 0.2 GB up to 8% of the weights and 1.75 GB (GGUF: 15% and 1.5 GB); measured for four shapes and up to 32,768 tokens, with a reserve (docs/BENCHMARKS.md) | estimate |
 
 What the config does not say makes the range wider (heads, precision, windows) or the answer "not known"; no figure is made up. The range is
 compared with the limit for GPU memory if PerfLimiter is connected (docs/PERFLIMITER.md), but at least 4 GB or 10% of the memory stays with
@@ -102,6 +102,8 @@ picture. There is no setting to switch it off.
 - **GGUF** reserves its whole context. If that is not free, the context is only as long as this answer can use.
 - **Refused** when macOS reports memory pressure, when less than this is free (free, inactive and speculative pages) after 15 seconds, when it is
   more than 80% of the memory and would leave less than 4 GB or 10% to macOS, and with less than 5 GB of disk space.
+- **One figure.** The page, the check before a download (`estimate()`) and this check use the same `fit()`; only length and pictures differ.
+- **MLX** may hold back at most 128 MB of memory it no longer uses (`mlxengine.KEEP`). The estimate counts on that.
 - **Unknown** (size, or a config that does not describe the model) counts as at least 25 GB. The owner's own oMLX model keeps its fixed 25 GB.
 
 ## Recommended models

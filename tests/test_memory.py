@@ -20,8 +20,8 @@ record = lambda name: M['_record'](name, rows[name])            # exactly what a
 need = runpy.run_path(str(here / 'backends.py'))['need']
 
 # Each Mac, nearly idle and busy. Before this rule every one of these answers wanted 25 GB. By hand, for 10,000 tokens:
-# small 1.0 x 1.08 + 1 + 1.07 = 3.15 GB, middle 4.6 x 1.08 + 1 + 1.37 = 7.34 GB, large over 45 GB
-idle = {8: 4.0, 16: 9.5, 24: 16.0, 32: 23.0, 48: 38.0}; busy = {8: 1.5, 16: 3.5, 24: 5.0, 32: 8.0, 48: 9.0}; got = {}
+# small 1.0 x 1.08 + 1.75 + 1.07 = 3.90 GB, middle 4.6 x 1.08 + 1.75 + 1.37 = 8.09 GB, large over 45 GB
+idle = {8: 4.0, 16: 9.5, 24: 16.0, 32: 23.0, 48: 38.0}; busy = {8: 1.5, 16: 4.0, 24: 5.0, 32: 8.5, 48: 9.0}; got = {}
 for total in idle:
     for state, free in (('idle', idle[total]), ('busy', busy[total])):
         for name in ('small', 'middle', 'large'): mac(total, free); got[total, state, name] = not refused(*need(record(name), 10000))
@@ -31,9 +31,9 @@ assert yes == {(t, 'idle', 'small') for t in idle} | {(t, 'busy', 'small') for t
 # The figure is the upper end the page shows for the same length
 for name in ('small', 'middle', 'large'):
     for n in (4096, 8192, 32768): assert abs(need(record(name), n)[1] - M['fits'](n)[name]['high'] / GB) < 1e-9
-assert abs(need(record('small'), 8192)[1] - (1.08 + 1 + 2 * 28 * 8 * 128 * 2 * 8192 / GB)) < 1e-6 and need(record('small'))[1] == need(record('small'), 32768)[1]   # nobody said how long: the longest there is
+assert abs(need(record('small'), 8192)[1] - (1.08 + 1.75 + 2 * 28 * 8 * 128 * 2 * 8192 / GB)) < 1e-6 and need(record('small'))[1] == need(record('small'), 32768)[1]   # nobody said how long: the longest there is
 # A record without a row in the list, for example from an older version: the size comes from the files
-rows['gone'] = rows.pop('small'); save(); (pathlib.Path('models/small/model.safetensors')).write_bytes(b'x' * 1000); at = dict(record('gone'), key='other'); assert abs(need(at, 8192)[1] - 1.875) < 1e-5
+rows['gone'] = rows.pop('small'); save(); (pathlib.Path('models/small/model.safetensors')).write_bytes(b'x' * 1000); at = dict(record('gone'), key='other'); assert abs(need(at, 8192)[1] - 2.625) < 1e-5
 pathlib.Path('models/small/model.safetensors').unlink(); assert need(at, 8192)[1] == 25                                       # no size anywhere counts as large
 rows['small'] = rows.pop('gone'); save()
 # Unknown counts as large, and says so. A damaged entry does not make it small
@@ -43,18 +43,18 @@ rows['small']['size'] = GB; save(); label, gb = need(record('strange'), 8192); a
 rows['strange']['size'] = 30 * GB; save(); assert need(record('strange'), 8192)[1] > 30; rows['strange']['size'] = 2 * GB; save()
 # A picture counts when one is there, each by itself
 cfg = dict(SHAPE['middle'][1], vision_config=eyes); pathlib.Path('models/middle/config.json').write_text(json.dumps(cfg)); a, b, c = (need(record('middle'), 8192, n)[1] for n in (0, 1, 3))
-assert abs(a - (4.6 * 1.08 + 1 + 1.125)) < 1e-6 and b == M['fits'](8192)['middle']['high'] / GB and abs((c - a) - 3 * (b - a)) < 1e-6
+assert abs(a - (4.6 * 1.08 + 1.75 + 1.125)) < 1e-6 and b == M['fits'](8192)['middle']['high'] / GB and abs((c - a) - 3 * (b - a)) < 1e-6
 pathlib.Path('models/middle/config.json').write_text(json.dumps(dict(cfg, vision_config={}))); assert need(record('middle'), 8192)[1] == a and need(record('middle'), 8192, 1)[1] == 25
 pathlib.Path('models/middle/config.json').write_text(json.dumps(SHAPE['middle'][1]))
 
 # Measured on this Mac: only for exactly this model, engine and version
 T = M['TESTED']; T['version'].__globals__['version'] = lambda e: 'mlx 1'; row = dict(T['identity']('middle', rows['middle']), ok=True, key='middle', peak_gb=4.0)
 def tested(**k): pathlib.Path('models/tested.json').write_text(json.dumps(dict(rows=[dict(row, **k)], prints={})))
-F['TESTED'] = T; inner = lambda n='middle': M['need'](record(n), 8192)[1]; estimate = 4.6 * 1.08 + 1 + 1.125
-tested(); assert abs(inner() - (4.05e9 / GB + 1 + 1.125)) < 1e-6 and M['fits'](8192)['middle']['parts'][0]['source'] == 'measured'
+F['TESTED'] = T; inner = lambda n='middle': M['need'](record(n), 8192)[1]; estimate = 4.6 * 1.08 + 1.75 + 1.125
+tested(); assert abs(inner() - (4.05e9 / GB + 1.75 + 1.125)) < 1e-6 and M['fits'](8192)['middle']['parts'][0]['source'] == 'measured'
 for other in (dict(revision='commit ' + 'b' * 40), dict(version='mlx 0'), dict(runtime='llama'), dict(ok=False), dict(peak_gb=None), dict(peak_gb='4.0')): tested(**other); assert abs(inner() - estimate) < 1e-6, other
 rows['middle']['check'] = dict(ok=True, peak_gb=0.1); save(); assert abs(inner() - estimate) < 1e-6                          # a test answer that does not say which version it was
-two = [dict(row), dict(row, probe='picture-2', peak_gb=5.0)]; pathlib.Path('models/tested.json').write_text(json.dumps(dict(rows=two, prints={}))); assert abs(inner() - (5.05e9 / GB + 1 + 1.125)) < 1e-6   # the most of all its tests
+two = [dict(row), dict(row, probe='picture-2', peak_gb=5.0)]; pathlib.Path('models/tested.json').write_text(json.dumps(dict(rows=two, prints={}))); assert abs(inner() - (5.05e9 / GB + 1.75 + 1.125)) < 1e-6   # the most of all its tests
 
 # The owner's own oMLX keeps its limit, a program that counts its own memory needs almost nothing here
 assert need(dict(runtime='omlx', repo='x/Big', path='/nowhere'))[1] == 25 and need(dict(runtime='ollama', model='m'))[1] == 1 == need(dict(runtime='cloud', model='m'))[1]
@@ -72,7 +72,7 @@ for total in idle:
 mac(48, 40); assert refused('Odd', float('nan'))
 for name in ('resources.py', 'backends.py', 'models.py'): assert not re.search(r'environ[^\n]*(MEMORY|FREE|FORCE|ADMIT|SKIP)|prefs', (here / name).read_text()), name   # no switch
 # The words: which model, how much, how much there is, what helps
-mac(16, 3.14159); text = refused(*need(record('middle'), 8192)); assert all(s in text for s in ('middle', '7.1 GB', '3.1 GB', 'Close other apps', 'smaller model', 'Preferences, Models')), text
+mac(16, 3.14159); text = refused(*need(record('middle'), 8192)); assert all(s in text for s in ('middle', '7.9 GB', '3.1 GB', 'Close other apps', 'smaller model', 'Preferences, Models')), text
 mac(16, 9); text = refused(*need(record('large'), 8192)); assert 'large' in text and '16 GB' in text and 'Close other apps' not in text and 'smaller model' in text and not slept, text
 mac(48, 9); text = refused('image', 13); assert 'picture' in text and '13.0 GB' in text and 'smaller model' not in text; assert 'video' in refused('LTX', 24)
 # Text is counted with care: digits and signs one by one, other alphabets, never more than a message may have
@@ -88,12 +88,23 @@ def answer(entry, total, free, past=(), **env):
     env = {k: v for k, v in os.environ.items() if not k.startswith('HARBOR_')} | env
     r = subprocess.run([sys.executable, '-I', 'coordinator.py'], input=json.dumps([1, 'Why is the sea salt?', list(past)]) + '\n', capture_output=True, text=True, env=env, timeout=60)
     said = [json.loads(l) for l in r.stdout.splitlines()]; assert said and 'answer' in said[-1], r.stderr[-800:]; return said[-1]['answer'], float(pathlib.Path('asked').read_text())
-said, quick = answer(record('small'), 16, 9.0, HARBOR_DEPTH='Quick'); assert said.startswith('It answered') and 2.5 < quick < 2.9, (said, quick)
+said, quick = answer(record('small'), 16, 9.0, HARBOR_DEPTH='Quick'); assert said.startswith('It answered') and 3.3 < quick < 3.6, (said, quick)
 auto = answer(record('small'), 16, 9.0)[1]; deep = answer(record('small'), 16, 9.0, HARBOR_THINK='16384')[1]; assert abs(auto - quick - 4096 * 114688 / GB) < 1e-6 and abs(deep - auto - 8192 * 114688 / GB) < 1e-6
 long = answer(record('small'), 16, 9.0, [['Tell me more. ' * 80, 'The tide is high. ' * 150, '[]']] * 8)[1]; assert auto + .8 < long < auto + 3.4, (auto, long)   # the earlier messages count
 said, _ = answer(record('middle'), 16, 3.0); assert 'middle needs about' in said and '3.0 GB is free now' in said, said
 gguf = dict(key='g', runtime='llama', kind='text', repo='org/G', path=str(pathlib.Path(start.name, 'models/small')), file='g.gguf', commit=None, size=639446688, kv=114688, context=40960)
 said, whole = answer(gguf, 48, 30); assert said == 'It answered, context ' and whole > 5; said, part = answer(gguf, 16, 4.0); assert re.search(r'context \d{4,5}$', said) and 3 < part < 4, (said, part)   # GGUF: only as much context as this answer can use
+
+# The check before a download, the page and the check before an answer give one figure
+for name, (size, cfg) in SHAPE.items(): assert M['estimate'](dict(size=int(size * GB)), cfg) == round(need(record(name), 8192)[1], 1), name
+# What the estimate counts on: MLX may not hold back more than this. Without the limit it kept nearly a second copy of a long conversation
+E = (here / 'mlxengine.py').read_text(); assert 'set_cache_limit(KEEP)' in E and 'KEEP = 128 * 2**20' in E
+# It is never below what was measured with the app's own engine on an M4 Max (docs/BENCHMARKS.md): (shape, size in GB, tokens, pictures, whole process in GB)
+MEASURED = json.loads((here / 'fixtures/memory-measured.json').read_text()); full = MEASURED['shapes']
+for shape, size, tokens, pics, whole in MEASURED['mlx']:
+    f = M['fit'](size * GB, full[shape], tokens, pictures=pics); assert f['high'] / GB >= whole + .2, (shape, tokens, pics, f['high'] / GB, whole)
+for size, tokens, whole in MEASURED['gguf']: assert (M['fit'](size, None, tokens, held=114688 * tokens))['high'] / GB >= whole + .2, (tokens, whole)
+assert len({(s, t) for s, _, t, *_ in MEASURED['mlx']}) >= 16
 
 # Nobody asks for a fixed amount for a model any more
 os.chdir(here)

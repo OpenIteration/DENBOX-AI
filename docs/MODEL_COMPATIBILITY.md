@@ -13,7 +13,7 @@
 | No `config.json` or no `model_type` | `unknown`: shown with a warning; downloadable, and the test answer decides |
 
 Memory estimate = weights × 1.08 + attention cache for 8 192 tokens (from `num_hidden_layers`,
-`num_key_value_heads`, `head_dim`) + 1 GB. Mixture-of-experts models are counted with all weights resident, which
+`num_key_value_heads`, `head_dim`) + 1.75 GB, and one picture for a model that sees: the upper end of `fit()` (docs/MODEL_HUB.md). What the config does not say counts as 25 GB. Mixture-of-experts models are counted with all weights resident, which
 is how MLX loads them. It is labelled "(estimate)" everywhere it appears.
 
 Only these files are downloaded: `*.safetensors`, `*.json`, `*.jinja`, `tokenizer.model`, `*.tiktoken`, `*.txt`
