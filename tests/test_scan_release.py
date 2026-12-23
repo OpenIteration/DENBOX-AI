@@ -1,0 +1,64 @@
+"""The release secret scan, on made-up files in a temporary folder: each kind of secret is found, the value is never
+printed, header-only key constants and reserved test addresses pass, a known public library key passes only in that
+library and only by its own body, and an unreadable file is reported rather than skipped."""
+import contextlib, io, os, pathlib, random, runpy, string, tempfile
+
+S = runpy.run_path(str(pathlib.Path.cwd() / 'package' / 'scan_release.py'))
+rnd = random.Random(11)
+word = lambda n: ''.join(rnd.choice(string.ascii_letters + string.digits) for _ in range(n))
+# Secrets are assembled at run time, so this file itself never contains one.
+SECRETS = {
+    'GitHub token': 'gh' + 'p_' + word(36),
+    'Anthropic key': 'sk-' + 'ant-' + word(40),
+    'OpenAI key': 'sk-' + 'proj-' + word(40),
+    'AWS access key': 'AK' + 'IA' + ''.join(rnd.choice(string.ascii_uppercase + string.digits) for _ in range(16)),
+    'Hugging Face token': 'h' + 'f_' + word(34),
+    'Stripe live key': 'sk' + '_live_' + word(24),
+    'private key': '-----BEGIN ' + 'RSA PRIVATE KEY-----\n' + word(64) + '\n',
+}
+
+
+def run(*paths):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = S['main']([str(p) for p in paths])
+    return code, out.getvalue()
+
+
+with tempfile.TemporaryDirectory() as t:
+    t = pathlib.Path(t)
+    for kind, value in SECRETS.items():
+        f = t / 'found' / (kind.replace(' ', '_') + '.bin'); f.parent.mkdir(exist_ok=True); f.write_text(f'x = "{value}"\n')
+    (t / 'found' / 'notes.md').write_text('write to ' + 'jane' + '@' + 'mailbox.org' + '\n')
+    (t / 'found' / 'settings.py').write_text('api_key = "' + word(20) + '"\n')
+    code, out = run(t / 'found')
+    assert code == 1, out
+    for kind in [*SECRETS, 'e-mail address', 'password assignment']:
+        assert f'FOUND  {kind}  in' in out, (kind, out)
+    for value in SECRETS.values():
+        assert value.strip() not in out and value.split('\n')[-2 if '\n' in value else 0] not in out, 'a secret value was printed'
+    assert 'jane' not in out.split('in  ')[0]
+
+    clean = t / 'clean'; clean.mkdir()
+    (clean / 'parser.bin').write_bytes(b'\x00-----BEGIN ' + b'RSA PRIVATE KEY-----\x00-----END RSA PRIVATE KEY-----\x00')
+    (clean / 'test.py').write_text('who = "a@b.test"; also = "owner@host.invalid"; pic = "background@2x.png"\n')
+    (clean / 'Contents' / 'Resources' / 'runtime').mkdir(parents=True)
+    (clean / 'Contents' / 'Resources' / 'runtime' / 'doc.py').write_text('client(api_key="' + word(20) + '")  # library documentation\n')
+    lib = clean / 'cv2' / '.dylibs'; lib.mkdir(parents=True)
+    known = S['KNOWN_PUBLIC_KEYS']['libgnutls'][0]
+    (lib / 'libgnutls.30.dylib').write_bytes(b'\x00-----BEGIN ' + b'RSA PRIVATE KEY-----\n' + known + word(60).encode() + b'\n')
+    code, out = run(clean)
+    assert code == 0, out
+
+    (lib / 'libgnutls.30.dylib').write_bytes(b'-----BEGIN ' + b'PRIVATE KEY-----\n' + word(80).encode() + b'\n')
+    (t / 'other').mkdir(); (t / 'other' / 'libother.dylib').write_bytes(b'-----BEGIN ' + b'RSA PRIVATE KEY-----\n' + known + word(60).encode() + b'\n')
+    code, out = run(lib, t / 'other')
+    assert code == 1 and out.count('FOUND  private key') == 2, out
+
+    if os.geteuid() != 0:
+        locked = t / 'locked.txt'; locked.write_text('x'); locked.chmod(0)
+        code, out = run(locked)
+        assert code == 2 and 'UNREADABLE' in out, out
+        locked.chmod(0o600)
+
+print('scan_release: secrets found and never printed, known look-alikes pass, unreadable files reported')

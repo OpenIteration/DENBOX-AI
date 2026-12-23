@@ -1,0 +1,294 @@
+# Publishes a DENBOX AI release from a version tag, with no file ever dragged into a browser.
+#
+#   validate  tag format, tag commit is on main, CHANGELOG entry and docs/RELEASE-<version>.md exist,
+#             no published release for the tag (a published release is never overwritten)
+#   build     clean Apple silicon runner: runtime, app, disk image, unit tests (inside build.command),
+#             image inspection with a real launch, secret and privacy scan of source and app,
+#             signature check that decides the channel, SHA256SUMS, SBOM, BUILD_VERIFICATION.md
+#   publish   draft release (reused if an earlier run stopped part-way), uploads with retries, every
+#             asset's size and SHA-256 compared with GitHub's own record, then published
+#   verify    anonymous download of the public files, checksums, image verify and mount, version check;
+#             on any failure the release is turned back into a draft, so no broken installer stays up
+#
+# Channels: a release is "stable" only when the app carries a Developer ID signature, Apple's
+# notarization ticket is stapled and the tag has no suffix. Anything else is published as a
+# pre-release named "Developer Preview (Unsigned / Not Notarized)" and never marked as latest.
+# This workflow does not sign: signing needs the owner's Apple Developer Program membership (docs/SIGNING.md).
+#
+# Credentials: only the run's own GITHUB_TOKEN, read-only except in the two jobs that write the release.
+# Actions are pinned to full commit IDs. Text from the tag or the inputs reaches scripts only through env.
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to release, e.g. v0.17.0'
+        required: true
+        type: string
+      dry_run:
+        description: 'Build, scan and inspect only; publish nothing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  DRY_RUN: ${{ inputs.dry_run == true }}
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      sha: ${{ steps.check.outputs.sha }}
+      suffix: ${{ steps.check.outputs.suffix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: check
+        name: Check the tag, its commit, the changelog, the notes and any existing release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error title=release refused::$1"; exit 1; }
+          [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$ ]] || fail "tag '$TAG' is not vMAJOR.MINOR.PATCH[-suffix]"
+          VERSION="${BASH_REMATCH[1]}"; SUFFIX="${BASH_REMATCH[2]}"
+          git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || fail "tag $TAG does not exist"
+          SHA=$(git rev-list -n 1 "refs/tags/$TAG")
+          git merge-base --is-ancestor "$SHA" origin/main || fail "tag $TAG ($SHA) is not on main"
+          git show "$SHA:docs/CHANGELOG.md" | grep -E "^## $VERSION " | grep -viq unreleased \
+            || fail "docs/CHANGELOG.md at $TAG has no released '## $VERSION' entry"
+          git cat-file -e "$SHA:docs/RELEASE-$VERSION.md" 2>/dev/null || fail "docs/RELEASE-$VERSION.md is missing at $TAG"
+          state=$(gh api "repos/$REPO/releases" --paginate --jq '.[] | select(.tag_name == env.TAG) | if .draft then "draft" else "published" end' | head -1)
+          if [[ "$state" == published ]]; then
+            if [[ "$DRY_RUN" == true ]]; then echo "::notice::$TAG is already published; dry run continues and changes nothing"
+            else fail "$TAG is already published; a published release is never overwritten. Use a new version."; fi
+          fi
+          [[ "$state" == draft ]] && echo "::notice::a draft for $TAG exists and will be reused"
+          { echo "version=$VERSION"; echo "sha=$SHA"; echo "suffix=$SUFFIX"; } >> "$GITHUB_OUTPUT"
+          echo "::notice title=release $TAG::version $VERSION, commit $SHA, dry run $DRY_RUN"
+
+  build:
+    needs: validate
+    runs-on: macos-15
+    timeout-minutes: 90
+    outputs:
+      channel: ${{ steps.channel.outputs.channel }}
+      title: ${{ steps.channel.outputs.title }}
+      dmg: ${{ steps.channel.outputs.dmg }}
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+      SHA: ${{ needs.validate.outputs.sha }}
+      SUFFIX: ${{ needs.validate.outputs.suffix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.sha }}
+          persist-credentials: false
+      # The scanner and its rules come from the workflow's own commit on main, not from the tagged code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          sparse-checkout: package/scan_release.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Scan the source for secrets and personal data
+        shell: bash
+        run: git ls-files -z | xargs -0 python3 -I .release-tools/package/scan_release.py | tee "$RUNNER_TEMP/scan-source.log"
+      - name: Build the bundled runtime (checksum-checked Python, pinned wheels)
+        run: zsh package/runtime.command
+      - name: Build the app and disk image (runs the unit tests first)
+        shell: bash
+        run: |
+          set -o pipefail
+          export HOME="$RUNNER_TEMP/buildhome"; mkdir -p "$HOME"
+          zsh package/build.command "$VERSION" 2>&1 | tee "$RUNNER_TEMP/build.log"
+      - name: Inspect the image and start the app from it
+        shell: bash
+        run: |
+          set -o pipefail
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          build/runtime/bin/python3 -I .engineering/tests/package/inspect_image.py "dist/DENBOX-AI-$VERSION-macOS-arm64.dmg" --launch 2>&1 | tee "$RUNNER_TEMP/inspect.log"
+      - name: Scan the app inside the image for secrets and personal data
+        shell: bash
+        run: |
+          set -euo pipefail
+          M="$RUNNER_TEMP/mnt"; mkdir -p "$M"
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$M" "dist/DENBOX-AI-$VERSION-macOS-arm64.dmg" >/dev/null
+          trap 'hdiutil detach "$M" -quiet || true' EXIT
+          python3 -I .release-tools/package/scan_release.py "$M" | tee "$RUNNER_TEMP/scan-app.log"
+          codesign --verify --deep --strict "$M/DENBOX AI.app"
+          codesign -dv "$M/DENBOX AI.app" > "$RUNNER_TEMP/codesign.txt" 2>&1
+          (spctl -a -vv "$M/DENBOX AI.app" 2>&1 || true) > "$RUNNER_TEMP/gatekeeper.txt"
+          (xcrun stapler validate "$M/DENBOX AI.app" 2>&1 || true) > "$RUNNER_TEMP/stapler.txt"
+      - id: channel
+        name: Decide the channel from the actual signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          signed=no; notarized=no
+          grep -q '^Authority=Developer ID Application' "$RUNNER_TEMP/codesign.txt" && signed=yes
+          grep -q 'The validate action worked' "$RUNNER_TEMP/stapler.txt" && grep -q 'source=Notarized Developer ID' "$RUNNER_TEMP/gatekeeper.txt" && notarized=yes
+          if [[ $signed == yes && $notarized == yes && -z "$SUFFIX" ]]; then
+            channel=stable; title="DENBOX AI v$VERSION"; dmg="DENBOX-AI-v$VERSION-macOS-arm64.dmg"
+          else
+            channel=preview; title="DENBOX AI v$VERSION — Developer Preview (Unsigned / Not Notarized)"
+            [[ $signed == yes ]] && title="DENBOX AI v$VERSION — Developer Preview (Not Notarized)"
+            [[ $signed == yes && $notarized == yes ]] && title="DENBOX AI v$VERSION — Pre-release"
+            dmg="DENBOX-AI-v$VERSION-macOS-arm64-Developer-Preview.dmg"
+          fi
+          echo "signed=$signed notarized=$notarized channel=$channel" | tee "$RUNNER_TEMP/channel.txt"
+          { echo "channel=$channel"; echo "title=$title"; echo "dmg=$dmg"; echo "signed=$signed"; echo "notarized=$notarized"; } >> "$GITHUB_OUTPUT"
+      - name: Assemble the release files
+        shell: bash
+        env:
+          CHANNEL: ${{ steps.channel.outputs.channel }}
+          DMG: ${{ steps.channel.outputs.dmg }}
+          SIGNED: ${{ steps.channel.outputs.signed }}
+          NOTARIZED: ${{ steps.channel.outputs.notarized }}
+        run: |
+          set -euo pipefail
+          R=release; mkdir -p "$R"
+          cp "dist/DENBOX-AI-$VERSION-macOS-arm64.dmg" "$R/$DMG"
+          cp "dist/DENBOX-AI-$VERSION-macOS-arm64.cdx.json" "$R/DENBOX-AI-v$VERSION-SBOM.cdx.json"
+          cp "docs/RELEASE-$VERSION.md" "$R/RELEASE_NOTES.md"
+          cp THIRD_PARTY_NOTICES.md "$R/"
+          if [[ "$CHANNEL" != stable ]]; then
+            grep -q 'https://support.apple.com/en-us/102445' "$R/RELEASE_NOTES.md" || { echo "::error::preview notes must link Apple's guide https://support.apple.com/en-us/102445"; exit 1; }
+            grep -qi 'not notarized' "$R/RELEASE_NOTES.md" || { echo "::error::preview notes must say the app is not notarized"; exit 1; }
+          fi
+          (cd "$R" && shasum -a 256 "$DMG" "DENBOX-AI-v$VERSION-SBOM.cdx.json" > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)
+          {
+            echo "# DENBOX AI v$VERSION — build verification"; echo
+            echo "Produced by the release workflow, run $GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT), on $(sw_vers -productName) $(sw_vers -productVersion), $(uname -m)."; echo
+            echo "| | |"; echo "|---|---|"
+            echo "| Tag | \`$TAG\` |"; echo "| Commit | \`$SHA\` |"; echo "| Channel | $CHANNEL |"
+            echo "| Disk image | \`$DMG\`, $(stat -f %z "$R/$DMG") bytes |"
+            echo "| SHA-256 | \`$(cut -d' ' -f1 "$R/SHA256SUMS.txt" | head -1)\` |"
+            echo "| Developer ID signature | $SIGNED |"; echo "| Notarized and stapled | $NOTARIZED |"; echo
+            echo "## Image inspection (real launch, empty data folder, no network)"; echo; echo '```'
+            grep -E '^(PASS|FAIL|NOTE  signature|NOTE  Gatekeeper|image inspection)' "$RUNNER_TEMP/inspect.log"; echo '```'; echo
+            echo "## Secret and privacy scan"; echo; echo '```'
+            echo "source: $(tail -1 "$RUNNER_TEMP/scan-source.log")"; echo "app:    $(tail -1 "$RUNNER_TEMP/scan-app.log")"; echo '```'; echo
+            echo "## Signature"; echo; echo '```'
+            grep -E '^(Identifier|Format|Signature|Authority|TeamIdentifier)=' "$RUNNER_TEMP/codesign.txt" || true
+            cat "$RUNNER_TEMP/gatekeeper.txt"; echo '```'
+          } > "$R/BUILD_VERIFICATION.md"
+          ls -l "$R"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: release/
+          retention-days: 30
+          if-no-files-found: error
+
+  publish:
+    needs: [validate, build]
+    if: ${{ inputs.dry_run != true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+    outputs:
+      url: ${{ steps.publish.outputs.url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      CHANNEL: ${{ needs.build.outputs.channel }}
+      TITLE: ${{ needs.build.outputs.title }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: release
+      - id: publish
+        name: Create or reuse the draft, upload with retries, compare every asset, publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release; shasum -a 256 -c SHA256SUMS.txt
+          prerelease=$([[ "$CHANNEL" == stable ]] && echo false || echo true)
+          latest=$([[ "$CHANNEL" == stable ]] && echo true || echo false)
+          id=$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] | select(.tag_name == env.TAG) | "\(.id) \(.draft)"' | head -1)
+          if [[ -n "$id" && "${id#* }" == false ]]; then echo "::error::$TAG was published meanwhile; nothing changed"; exit 1; fi
+          if [[ -z "$id" ]]; then
+            gh release create "$TAG" --verify-tag --draft --title "$TITLE" --notes-file RELEASE_NOTES.md $([[ $prerelease == true ]] && echo --prerelease)
+            id=$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] | select(.tag_name == env.TAG) | .id' | head -1)
+          else
+            id=${id% *}; gh release edit "$TAG" --draft --title "$TITLE" --notes-file RELEASE_NOTES.md --prerelease=$prerelease
+          fi
+          for f in *; do
+            want="sha256:$(shasum -a 256 "$f" | cut -d' ' -f1)"
+            have=$(gh api "repos/$GH_REPO/releases/$id/assets" --paginate --jq ".[] | select(.name == \"$f\") | \"\(.id) \(.digest) \(.state)\"")
+            if [[ -n "$have" ]]; then
+              read -r aid adigest astate <<< "$have"
+              if [[ "$adigest" == "$want" && "$astate" == uploaded ]]; then echo "kept $f (already uploaded, same SHA-256)"; continue; fi
+              echo "removing a different or unfinished $f from the draft"; gh api -X DELETE "repos/$GH_REPO/releases/assets/$aid"
+            fi
+            for try in 1 2 3; do gh release upload "$TAG" "$f" && break; [[ $try == 3 ]] && { echo "::error::upload of $f failed 3 times; the draft is kept, re-run this job"; exit 1; }; sleep $((try * 20)); done
+          done
+          fails=0
+          for f in *; do
+            got=$(gh api "repos/$GH_REPO/releases/$id/assets" --paginate --jq ".[] | select(.name == \"$f\") | \"\(.size) \(.digest) \(.state)\"")
+            want="$(stat -c %s "$f") sha256:$(shasum -a 256 "$f" | cut -d' ' -f1) uploaded"
+            if [[ "$got" == "$want" ]]; then echo "match  $f  $got"; else echo "::error::$f on GitHub is '$got', expected '$want'"; fails=1; fi
+          done
+          [[ $fails == 0 ]] || { echo "::error::the draft is kept unpublished"; exit 1; }
+          url=$(gh api -X PATCH "repos/$GH_REPO/releases/$id" -F draft=false -F prerelease=$prerelease -f make_latest=$latest --jq .html_url)
+          echo "url=$url" >> "$GITHUB_OUTPUT"; echo "::notice title=published::$url ($CHANNEL)"
+
+  verify:
+    needs: [build, publish]
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: write   # used only to turn the release back into a draft if a check fails
+    env:
+      DMG: ${{ needs.build.outputs.dmg }}
+      CHANNEL: ${{ needs.build.outputs.channel }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Download the public files without signing in and check them
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir pub && cd pub
+          base="https://github.com/$REPO/releases/download/$TAG"
+          for f in "$DMG" SHA256SUMS.txt; do
+            for try in 1 2 3 4 5; do curl -fsSL --proto '=https' -o "$f" "$base/$f" && break; [[ $try == 5 ]] && exit 1; sleep 30; done
+          done
+          grep -F "  $DMG" SHA256SUMS.txt | shasum -a 256 -c -
+          rel=$(curl -fsS "https://api.github.com/repos/$REPO/releases/tags/$TAG")
+          python3 -I -c 'import json,os,sys; r=json.loads(sys.argv[1]); pre=os.environ["CHANNEL"]!="stable"; assert not r["draft"] and r["prerelease"]==pre, (r["draft"], r["prerelease"]); print("public release:", r["html_url"], "pre-release:", r["prerelease"])' "$rel"
+          hdiutil verify -quiet "$DMG"
+          M="$RUNNER_TEMP/mnt"; mkdir -p "$M"
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$M" "$DMG" >/dev/null
+          trap 'hdiutil detach "$M" -quiet || true' EXIT
+          v=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$M/DENBOX AI.app/Contents/Info.plist")
+          [[ "v$v" == "${TAG%%-*}" ]] || { echo "::error::app inside says $v, tag is $TAG"; exit 1; }
+          codesign --verify --deep --strict "$M/DENBOX AI.app"
+          echo "::notice title=public download verified::$DMG, $(stat -f %z "$DMG") bytes, SHA-256 matches, app version $v"
+      - name: Withdraw the release if the public download is not right
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .id) && gh api -X PATCH "repos/$REPO/releases/$id" -F draft=true >/dev/null \
+            && echo "::error::post-publication check failed; $TAG was turned back into a draft and is no longer public"

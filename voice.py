@@ -116,8 +116,12 @@ class Voice:
             except OSError: pass
         p = self.proc
         if p and p.poll() is None:
+            # The helper can end between poll() and killpg(); macOS then answers EPERM for a group whose leader
+            # has exited but is not yet reaped. Either way it is ending: fall back to the process itself.
             try: os.killpg(p.pid, signal.SIGTERM)
-            except ProcessLookupError: pass
+            except (ProcessLookupError, PermissionError):
+                try: p.terminate()
+                except OSError: pass
 
     def done(self):
         """The person says this turn is finished, for rooms too noisy to hear a pause."""

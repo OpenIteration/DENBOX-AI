@@ -24,6 +24,19 @@ Now DENBOX asks for what the chosen model needs. For a chat of normal length tha
 Qwen3-VL-4B or Qwen3-8B. If there is less, the message says how much is needed and how much is free. The need was measured on a Mac with 48 GB
 only. No smaller Mac was tried, and with 8 GB there may not be enough free memory even for the smallest model.
 
-One more correction: a task in a Mac app no longer ends now and then because DENBOX took the open app for closed. Nothing else
-changed. This build is not signed or notarized by Apple; how to open it and the known limitations are in
-[RELEASE-0.16.0.md](RELEASE-0.16.0.md). To install, download it, compare its SHA-256 with `SHA256SUMS.txt`, quit DENBOX and replace the app.
+Two smaller corrections: a task in a Mac app no longer ends now and then because DENBOX took the open app for closed, and voice chat no longer
+stays busy when it is stopped at the moment its speech helper ends. Nothing else changed in the app.
+
+## Install
+
+You need a Mac with Apple silicon and macOS 14 or later. This app has **no Developer ID signature** and is **not notarized by Apple**: Apple has not
+checked it, and macOS will probably refuse to open it at first. Do not override that unless you trust the source and have checked the download.
+
+1. Download the disk image and `SHA256SUMS.txt` from this release. In Terminal, `shasum -a 256 <file>` must show the same number as that file.
+2. Quit DENBOX AI, open the image and drag DENBOX AI to Applications. Replace the old one.
+3. If macOS does not open it, follow Apple's guide: https://support.apple.com/en-us/102445
+
+DENBOX AI does not look for new versions by itself. If you know somebody who uses 0.16.0, please tell them.
+
+Known limitations: https://github.com/OpenIteration/DENBOX-AI/blob/v0.16.1/docs/KNOWN_ISSUES.md
+About DENBOX AI and its licence: https://github.com/OpenIteration/DENBOX-AI/blob/v0.16.1/docs/RELEASE-0.16.0.md

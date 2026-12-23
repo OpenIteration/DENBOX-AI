@@ -1,5 +1,5 @@
 # Changelog
-## 0.16.1 (developer preview: ad hoc signed, not notarized, pre-release) — not released yet
+## 0.16.1 (developer preview: ad hoc signed, not notarized, pre-release) — unreleased, DATE GOES HERE
 Corrections only, nothing new. Data of 0.16.0 is used as it is.
 - **A model folder could run its own program code.** If you added a model from a folder yourself, and it is a picture model whose `config.json` names a `model_file`, the library that loads it ran that Python file. For two kinds of model (`got`, `inkling`), `auto_map` did the same when it was put into the folder after the model was added. DENBOX now refuses such models when you add them and again before every load, also those added earlier, and says what to do. Models downloaded inside DENBOX were not affected, because their Python files are never downloaded.
 - **Private text could reach a cloud model.** If you chose a cloud model and went on in an older chat, its earlier messages were sent along. They could come from a legal case the chat was moved, copied or branched out of, from Knowledge, from an agent report, from voice chat or from files. Now a cloud model gets only what a cloud model was asked in the same chat since this version. Everything else stays on this Mac, and the answer says how much was left out.
@@ -8,6 +8,9 @@ Corrections only, nothing new. Data of 0.16.0 is used as it is.
 - **"Remove data from this Mac" left things behind.** The agent's undo copies of your files, your skills, plugins and the private folders of connections stayed in the data folder. They now go to the Trash with your chats.
 - Your saved notes still go along to a cloud model. The place where you choose one now says so.
 - Now and then a task in a Mac app ended with "That app is no longer running" although the app was open. DENBOX now asks again before it says so.
+- **Fixed:** stopping voice chat at the moment the speech helper ended could leave voice chat busy until restart (macOS answered "operation not permitted" to the stop signal, which was not handled). Found by CI on the v0.16.0 tag.
+- Releases are published by `.github/workflows/release.yml` from a version tag: build, secret and privacy scan,
+  checksums, upload with retries, anonymous download check and automatic withdrawal (docs/RELEASING.md).
 ## 0.16.0 (developer preview: ad hoc signed, not notarized, pre-release) — 2026-12-16
 - Safer diagnostic reports: Hugging Face and other access tokens, passwords written in settings or addresses, e-mail addresses and personal folder names are removed from the event log and from saved diagnostic reports, including from entries written by earlier versions.
 - Check a model folder: Preferences → Models → "Check a model folder…" reads any model folder (MLX, safetensors, GGUF) without running anything and lists every problem at once (missing shards, tokenizer or picture processor, unknown architecture, damaged files, code it asks for, too little memory), each with what to do. Using a folder that cannot work now shows that report instead of one line. Python files that nothing asks for no longer block an import; they are still never run.

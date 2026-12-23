@@ -24,6 +24,7 @@ PY
 "$P" -I tests/test_doctor.py
 "$P" -I tests/test_own_code.py
 "$P" -I tests/test_redact.py
+"$P" -I tests/test_scan_release.py
 "$P" -I tests/test_cases.py
 "$P" -I tests/test_knowledge.py
 "$P" -I tests/test_assistants.py
