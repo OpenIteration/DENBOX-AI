@@ -21,18 +21,21 @@ def messages(job):
     return out + [dict(role='user', content=job['q'])]
 
 
-def memory():
-    """GB needed by the chosen model. Spoken words go only to a model DENBOX runs itself."""
+def memory(tokens=32768):
+    """(who, GB) for the chosen model and a chat of so many tokens. Spoken words go only to a model DENBOX runs itself."""
     from backends import chosen, need, own
     entry = chosen()
     if not own(entry['runtime']): raise ValueError('Live voice works only with a model that DENBOX AI runs itself.')
-    return need(entry)
+    return need(entry, tokens)
 
 
 def main():
     gate = open('gpu.lock', 'w')
     fcntl.flock(gate, fcntl.LOCK_EX)
-    runpy.run_path('resources.py')['admit']('Qwen4', memory())
+    R = runpy.run_path('resources.py'); ask = memory()   # once, for all questions until the model is let go
+    if R['sample']('voice')['free_inactive_bytes'] < ask[1] * 2**30:   # too little for the longest chat: then only shorter ones, and the engine refuses more
+        os.environ['HARBOR_BENCH_LIMIT'] = str(min(15000, int(os.environ.get('HARBOR_BENCH_LIMIT') or 15000))); ask = memory(16384)
+    R['admit'](*ask)
     from qwen import load4, predict
     model, processor = load4()
     fcntl.flock(gate, fcntl.LOCK_UN)

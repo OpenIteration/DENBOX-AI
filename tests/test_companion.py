@@ -113,7 +113,8 @@ class Now(threading.Thread):                                                    
     def start(self): super().start(); self.join()
 env = dict(AppHelper=types.SimpleNamespace(callAfter=lambda f, *a: f(*a)), send=sent.append, onmain=lambda f: f(), store=store, threading=types.SimpleNamespace(Thread=Now), link=Link(False, lambda: dict(state='ready', mb=38338, why='', total=GB48, at=C['clock'](), when=0)))
 env.update(hub=types.SimpleNamespace(active=lambda: dict(runtime='bundled')), job=None, warm=None, boot=dict(safe=False), talk=dict(room=1), caseenv=lambda: {}, powermode=lambda: ('Balanced', ''), os=os, signal=__import__('signal'), time=time, subprocess=types.SimpleNamespace(Popen=lambda *a, **k: started.append(1) or subprocess.Popen(['/bin/cat'], stdin=-1, stdout=-1, text=True, start_new_session=True), TimeoutExpired=subprocess.TimeoutExpired)); started = []
-for name in ('diagnose', 'linked', 'quell', 'cool', 'heat', 'reheat'): exec(code(name), env)
+env.update(measuring={}, MEASURES='')
+for name in ('diagnose', 'linked', 'quell', 'cool', 'heat', 'reheat', 'endmeasure', 'reloaded'): exec(code(name), env)
 def press(**x): sent.clear(); env['diagnose'](dict(x, op='companion', id=7)); assert sent[0]['dev']['id'] == 7; return sent[0]['dev']['ok']
 assert press()['state'] == 'off' and not prefs; assert press(do='connect')['mb'] == 38338 and prefs == {'perflimiter': '1'}; assert press(do='read')['used']; assert press(do='disconnect')['state'] == 'off' and prefs == {'perflimiter': '0'}
 # Load it again: only the idle model of voice chat, never while an answer is written, never when there is none

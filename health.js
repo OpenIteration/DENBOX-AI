@@ -29,7 +29,8 @@ PAGES['Diagnostics']=()=>{
   log.replaceChildren();if(!v.events.length)el(log,'p','No events yet.','muted');for(let e of v.events.slice().reverse()){let r=el(log,'div','','shortcut');el(r,'span',e.kind.replaceAll('_',' ')+(e.detail?' — '+e.detail:''));el(r,'small',new Date(e.t*1000).toLocaleString())}
   safeBtn.lastChild.textContent=v.nextsafe?'Leave safe mode':'Enter safe mode';restoreBtn.hidden=!v.waiting.restore;keepBtn.hidden=!v.waiting.removal
   undoBtn.hidden=!v.undo;if(v.undo)undoBtn.title='Undo the last repair: '+v.undo.name+', '+healthWhen(v.undo.at),undoBtn.setAttribute('aria-label',undoBtn.title)}
- const run=async(op,args,busyText)=>{err.hidden=true;done.replaceChildren();let b=document.activeElement;for(let x of acts.querySelectorAll('button'))x.disabled=true;let wait=busyText&&el(done,'p',busyText,'muted');if(op==='models')bar.hidden=false;try{let v=await healthAsk(op,args);if(op!=='run'&&op!=='status'&&v.checks)healthRows(list,v.checks,true);show(op==='status'||op==='run'?v:{...v,checks:null,last:lastSeen})}catch(e){err.textContent=e.message;err.hidden=false}finally{if(wait)wait.remove();bar.hidden=true;if(pane.contains(acts))for(let x of acts.querySelectorAll('button'))x.disabled=false;b?.focus?.()}}
+ // The check that runs by itself when the page opens leaves the buttons usable: Help may be pointing at one of them.
+ const run=async(op,args,busyText,itself)=>{err.hidden=true;done.replaceChildren();let b=document.activeElement;if(!itself)for(let x of acts.querySelectorAll('button'))x.disabled=true;let wait=busyText&&el(done,'p',busyText,'muted');if(op==='models')bar.hidden=false;try{let v=await healthAsk(op,args);if(op!=='run'&&op!=='status'&&v.checks)healthRows(list,v.checks,true);show(op==='status'||op==='run'?v:{...v,checks:null,last:lastSeen})}catch(e){err.textContent=e.message;err.hidden=false}finally{if(wait)wait.remove();bar.hidden=true;if(pane.contains(acts))for(let x of acts.querySelectorAll('button'))x.disabled=false;if(document.activeElement===document.body)b?.focus?.()}}
  let lastSeen=0
  btn(acts,'stethoscope','Run Full Diagnostics',()=>run('run',{},'Checking…').then(()=>lastSeen=Date.now()/1000))
  btn(acts,'rotate-ccw','Restart AI Engine',()=>repairBox('restart'))
@@ -41,7 +42,7 @@ PAGES['Diagnostics']=()=>{
  btn(acts,'folder-open','Open Logs',()=>run('logs'))
  let safeBtn=btn(acts,'life-buoy','Enter safe mode',()=>repairBox(safeBtn.lastChild.textContent.startsWith('Enter')?'safe':'unsafe'))
  btn(hist,'eraser','Clear diagnostic history',()=>repairBox('history'))
- healthAsk('status').then(v=>{lastSeen=v.last;show(v);run('run',{},'Checking…')}).catch(e=>{err.textContent=e.message;err.hidden=false})
+ healthAsk('status').then(v=>{lastSeen=v.last;show(v);run('run',{},'Checking…',true)}).catch(e=>{err.textContent=e.message;err.hidden=false})
  icons()
 }
 const PERMISSIONS=[

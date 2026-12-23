@@ -257,7 +257,7 @@ def _known(rows, ceiling=None):
         look = TESTED['look'](k, e) if r['commit'] and r['format'] != 'GGUF' and 'commit ' + r['commit'] in known else dict(state='untested', text='')
         size, most, limit = r['weightBytes'], r['weightBytes'] or r['weightCeiling'], room(ceiling)
         if r['repo'] in seen: fits = dict(fits='within', over='over').get(fit(*seen[r['repo']], ceiling=ceiling)['verdict'], 'unknown')
-        else: fits = 'over' if size and size > limit else 'within' if most and estimate(dict(size=most)) * 2**30 <= limit else 'unknown'
+        else: fits = 'over' if size and size > limit else 'within' if most and bare(most) * 2**30 <= limit else 'unknown'
         blocked = 'Needs access approval from its publisher.' if r['gated'] else 'Needs program code from the model repository, which DENBOX AI does not run.' if r['custom_code'] and r['format'] != 'GGUF' else \
             'The built-in llama.cpp engine does not support this kind of model (%s).' % r['architecture'] if r['format'] == 'GGUF' and r['architecture'] and r['architecture'] not in doctor()['GGUF_ARCHS'] else ''
         out.append(dict(r, tested=look['state'], testedText=look['text'], fits=fits, blocked=blocked))
@@ -326,7 +326,7 @@ def variants(info, supported=None, ceiling=None, free=None):
         if any(f['size'] is None for f in files): doubt.append('Its size is not published.')
         if any(not re.fullmatch('[0-9a-f]{64}', str(f['sha256'])) for f in files): doubt.append('No checksum is published for it, so a download could not be checked.')
         size = sum(f['size'] for f in files) if files and not any(f['size'] is None for f in files) and not gone else None; whole = size + (eye['size'] if eye else 0) if size else None
-        need = round(estimate(dict(size=whole)) + (llama()['PICTURE'] / 2**30 if eye else 0), 1) if whole else None; limit = room(ceiling) / 2**30; most = max(memory_gb() * 0.8, limit)   # a limit that was lowered refuses nothing, because it can be raised again
+        need = round(bare(whole) + (llama()['PICTURE'] / 2**30 if eye else 0), 1) if whole else None; limit = room(ceiling) / 2**30; most = max(memory_gb() * 0.8, limit)   # a limit that was lowered refuses nothing, because it can be raised again
         if need and need > most: bad.append('Needs about %.1f GB while answering, and more for the conversation; DENBOX plans with %.1f GB for a model.' % (need, most))
         name = l if l and labels.count(l) == 1 else '%s-%s' % (l or 'file', hashlib.sha256(stem.encode()).hexdigest()[:8])
         out.append(dict(id=name, label=l or base(stem), name=base(stem), files=[f['name'] for f in files], parts=total or 1, size=whole, need=need, fits='unknown' if not need else 'over' if need > limit else 'within',
@@ -378,17 +378,23 @@ def _shape(config):
     return c, lambda k: c[k] if type(c.get(k)) is int and 0 < c[k] < 10**7 else 0
 
 
+LARGE = 25   # GB: a model whose need is not known counts as a large one
+# Working space of an answer besides weights and conversation, measured on an M4 Max for four shapes and five lengths (docs/BENCHMARKS.md):
+# up to 0.8 GB for the steps in which the prompt is read, which hardly depends on the model, 0.1 GB that MLX may hold back (KEEP in
+# mlxengine.py), up to 0.6 GB for the program with its tokenizer and picture reader, and 0.25 GB in reserve for what was not measured.
+WORK, WORK_GGUF = 1.75 * 2**30, 1.5 * 2**30   # llama.cpp was measured apart
+
+
 def estimate(info, config=None, context=8192):
-    """Memory needed while answering: all weights stay resident (also for mixture-of-experts models), plus the
-    attention cache for `context` tokens and working space. An estimate, labelled as such in the app. One careful
-    figure, used to refuse a download; fit() gives the range the page shows, and its upper end is this figure."""
-    weights = (info['size'] if type(info.get('size')) in (int, float) and info['size'] > 0 else 0) / 2**30
-    kv = 0.0
-    c, n = _shape(config)
-    head = n('head_dim') or (n('hidden_size') // n('num_attention_heads') if n('num_attention_heads') else 0)
-    if n('num_hidden_layers') and n('num_key_value_heads') and head:
-        kv = 2 * n('num_hidden_layers') * n('num_key_value_heads') * head * 2 * context / 2**30
-    return round(weights * 1.08 + kv + 1.0, 1)
+    """One careful figure in GB, used to refuse a download: the upper end of fit(), as on the page and before an answer. All weights stay
+    resident, also for mixture-of-experts models."""
+    known = all(f.get('size') is not None for f in info.get('download') or [] if f['name'].endswith('.safetensors'))
+    return round(_upper(fit(info.get('size') if known else None, config, context)), 1)
+
+
+def _upper(f):
+    """GB: the upper end of a fit(). With a part that is not known it is LARGE, or more if the known parts alone are more."""
+    return f['high'] / 2**30 if f['high'] is not None else max(LARGE, sum(p['high'] or 0 for p in f['parts']) / 2**30)
 
 
 # Text models for which the built-in runtime really keeps only a window of the conversation in their "sliding_attention" layers
@@ -449,24 +455,25 @@ def room(ceiling=None):
     return total * 0.8 if not ceiling else min(ceiling * 2**20, total - max(4 * 2**30, total * 0.1))
 
 
-def fit(size, config=None, context=8192, ceiling=None, peak_gb=None, offload=False, held=None, seeing=None):
+def fit(size, config=None, context=8192, ceiling=None, peak_gb=None, offload=False, held=None, seeing=None, pictures=1):
     """Whether a model fits, as a range with every part and where it comes from: measured, file (its size on disk), estimate or unknown.
     size: bytes of the weights. peak_gb: what the test answer on this Mac really used, in units of 1,000,000,000 bytes (modelcheck.py);
     it was a very short conversation, so the memory of a longer one is added. offload: the runtime leaves part of the model on disk.
     seeing: ((bytes from, to), tokens) for reading a picture, where config does not say it.
-    held: bytes the engine takes for `context` tokens when it loads the model, however short the conversation is (GGUF).
+    pictures: how many it looks at, if it can. held: bytes the engine takes for `context` tokens when it loads the model, however short the conversation is (GGUF).
     verdict: fits (also the upper end), tight (only the lower end), over (not even that), unknown (the upper end is not known)."""
     G = 2**30; parts = []; c, n = _shape(config)
     add = lambda name, source, low, high: parts.append(dict(name=name, source=source, low=low, high=high))
     size = size if type(size) in (int, float) and size > 0 else None
     context = min(context, n('max_position_embeddings') or context)
-    picture = seeing or picture_range(config)
+    picture = (seeing or picture_range(config)) if pictures else ()
+    if picture: picture = tuple(b * pictures for b in picture[0]), picture[1] * pictures
     if type(peak_gb) in (int, float) and peak_gb > 0:
         add('model', 'measured', (peak_gb - 0.05) * 1e9, (peak_gb + 0.05) * 1e9)    # written down with one decimal
-        add('work', 'estimate', 0, G)
+        add('work', 'estimate', 0, WORK)
     elif size:
         add('model', 'file', 0 if offload else size, size)
-        add('work', 'estimate', 0.2 * G, 0.08 * size + G)                           # measured for two small models (docs/BENCHMARKS.md): 0.2 GB
+        add('work', 'estimate', 0.2 * G, 0.15 * size + WORK_GGUF if held else 0.08 * size + WORK)                           # measured for two small models (docs/BENCHMARKS.md): 0.2 GB
     else: add('model', 'unknown', 0, None)
     talk, more = (held, held) if held else cache_range(config, context), (held, held) if held else cache_range(config, context + (picture[1] if picture else 0))
     add('talk', 'estimate', *talk) if talk else add('talk', 'unknown', 0, None)
@@ -488,12 +495,35 @@ def fits(context=8192, ceiling=None):
     """fit() for every model on this Mac, by key, and for every model looked at in this session, by repository."""
     context = context if type(context) is int and 256 <= context <= 2**20 else 8192
     out = {r: fit(size, cfg, context, ceiling) for r, (size, cfg) in list(seen.items())}
-    for k, e in installed().items():
-        check = e.get('check') if isinstance(e.get('check'), dict) else {}
-        if e.get('runtime') == 'llama':    # it takes its whole context at once, so the length planned on the page changes nothing
-            whole = llama()['window'](e); out[k] = fit(e.get('size'), None, whole, ceiling, held=(e.get('kv') or 0) * whole or None, seeing=((0, llama()['PICTURE']), 0) if e.get('mmproj') else None); continue
-        out[k] = fit(e.get('size'), config_of(e), context, ceiling, check.get('peak_gb') if check.get('ok') else None, offload=e.get('runtime') == 'omlx')
+    for k, e in installed().items(): out[k] = _fit(k, e, context, ceiling)
     return out
+
+
+def _fit(k, e, context, ceiling=None, pictures=1):
+    """fit() for an installed model. What was measured counts only if the test was made with exactly this model, engine and version."""
+    if e.get('runtime') == 'llama':    # it takes its whole context at once, so the length planned on the page changes nothing
+        whole = llama()['window'](e); return fit(e.get('size'), None, whole, ceiling, held=(e.get('kv') or 0) * whole or None, seeing=((0, llama()['PICTURE']), 0) if e.get('mmproj') else None)
+    return fit(e.get('size'), config_of(e), context, ceiling, TESTED['peak'](k, e), offload=e.get('runtime') == 'omlx', pictures=pictures)
+
+
+def bare(size):
+    """GB a GGUF model takes before its conversation is counted, with the same reserve as in fit(). For lists, where only the size is known."""
+    return (size * 1.15 + WORK_GGUF) / 2**30
+
+
+UNKNOWN = 'How much memory '   # how need() begins when it does not know
+
+
+def need(entry, context, pictures=0):
+    """(who, GB) for admit(): the upper end of fit(), for the length and the pictures of this answer. entry: the record a worker has."""
+    k = entry.get('key'); row = registry().get(k); same = isinstance(row, dict) and all(row.get(x) == entry.get(x) for x in ('path', 'commit', 'runtime'))
+    e = dict(entry, size=entry.get('size') or (row.get('size') if same else None)); folder = _folder(e); size = e['size']   # the record of an MLX model does not hold it
+    if type(size) not in (int, float) or size <= 0:
+        try: e['size'] = sum(p.stat().st_size for p in folder.glob('*.safetensors')) if folder else None
+        except OSError: e['size'] = None
+    name = (str(e.get('repo') or '').split('/')[-1] or 'The chosen model') + (' · ' + str(e['variant']) if e.get('variant') else ''); f = _fit(k, e, context, None, pictures)
+    if f['high'] is None: return UNKNOWN + '%s takes is not known, so it counts as a large model and' % name, _upper(f)
+    return name, _upper(f)
 
 
 SHARD = re.compile(r'^(.*)-(\d{5})-of-(\d{5})\.safetensors$')
@@ -538,8 +568,9 @@ def compatibility(info, supported, config=None, ceiling=None):
     if not isinstance(config, dict): doubts.append('Its config.json could not be read.')
     if any(f.get('size') is None for f in top): doubts.append('The size of its weights is not published, so the memory it needs is not known.')
     else:
-        need = estimate(info, config)
-        if need > max(memory_gb() * 0.8, room(ceiling) / 2**30): reasons.append('Needs about %.0f GB while answering; this Mac has %.0f GB.' % (need, memory_gb()))
+        need, f, most = estimate(info, config), fit(info.get('size'), config), max(memory_gb() * 0.8, room(ceiling) / 2**30); known = f['high'] is not None or need > LARGE
+        if not known and LARGE > most: doubts.append('How much memory it needs is not known, so it counts as a large model (%d GB), more than this Mac can give.' % LARGE)
+        if known and need > most: reasons.append('Needs about %.0f GB while answering; this Mac has %.0f GB.' % (need, memory_gb()))
     return ('incompatible' if reasons else 'unknown' if doubts else 'supported'), reasons + doubts, kind
 
 

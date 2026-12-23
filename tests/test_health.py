@@ -79,6 +79,17 @@ with tempfile.TemporaryDirectory() as d:
     (app / 'store.py').write_text('x=2\n')
     os.unlink('release.py')
 
+    # Memory: the figure is the one asked for before an answer, for this model and this length, not one figure for every model
+    M = runpy.run_path('models.py'); folder = P('models/k'); folder.mkdir(parents=True); (folder / 'model.safetensors').write_bytes(b'0'); shape = dict(model_type='llama', num_hidden_layers=32, num_attention_heads=32, num_key_value_heads=8, hidden_size=4096, dtype='bfloat16')
+    (folder / 'config.json').write_text(json.dumps(shape)); M['update']('k', repo='maker/Secret-Name', commit='a' * 40, path=str(folder.resolve()), runtime='bundled', kind='text', state='READY', size=4 * 2**30); M['set_active']('k')
+    memory = lambda *a: next(c for c in H['check']('t', *a) if c['key'] == 'memory'); M_ = M['ENGINE']['need']; whole = M['room']() / 2**30
+    small = M_(M['active'](), 8192, 1)[1]; assert small < 10 and memory()['status'] == ('OK' if small <= whole else 'WARN')
+    for tokens in ('4096', '32768'):   # a limit just below and just above what it needs
+        gb = M_(M['active'](), int(tokens), 1)[1]; low, high = (int((gb + d) * 1024) for d in (-.1, .1)); r = memory(tokens, low); assert r['status'] == 'WARN' and 'about %.1f GB with a conversation of %s tokens' % (gb, format(int(tokens), ',')) in r['fix'] and 'Secret' not in str(r), (gb, r)
+        assert memory(tokens, high)['status'] == ('OK' if gb <= min(high / 1024, M['room'](high) / 2**30) else 'WARN') and '25 GB' not in str(r)
+    (folder / 'config.json').write_text('{}'); assert M_(M['active'](), 8192, 1)[1] >= 25 and memory(None, 4096)['status'] == 'OK'   # not known is not called too large
+    P('active-model.json').unlink(); assert memory(None, 4096)['status'] == 'OK'
+
     # Repair only does safe, reversible things
     P('drafts').mkdir(); old = P('drafts/abc.pdf'); old.write_text('copy'); os.utime(old, (time.time() - 3 * 86400,) * 2)
     keep = P('drafts/keep.png'); keep.write_text('waiting'); os.utime(keep, (time.time() - 3 * 86400,) * 2)

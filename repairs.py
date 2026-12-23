@@ -9,7 +9,7 @@
 
 Nothing here touches macOS, another program or a file outside the data folder, and no text names a file, chat or model of the owner.
 All paths are relative to the data folder (the working directory)."""
-import errno, hashlib, json, os, pathlib, threading, time
+import contextlib, errno, hashlib, json, os, pathlib, threading, time
 
 P = pathlib.Path
 DOING, LAST, HOLD = P('repair-doing.json'), P('repair-undo.json'), P('repair-holding')
@@ -179,9 +179,16 @@ def _tidy(waiting):
 
 class Repairs:
     """The repairs of one running app. waiting(): names of files in message boxes. acts: restart and reload, each (do, check).
-    safe: whether this run is in safe mode."""
-    def __init__(self, backup, health, waiting, acts, safe=False):
-        self.backup, self.health, self.waiting, self.acts, self.safe = backup, health, waiting, acts, safe
+    safe: whether this run is in safe mode. busy(): why no repair can be made now, or ''. Those in `acts` end what is running instead."""
+    def __init__(self, backup, health, waiting, acts, safe=False, busy=lambda: ''):
+        self.backup, self.health, self.waiting, self.acts, self.safe, self.busy = backup, health, waiting, acts, safe, busy
+
+    @contextlib.contextmanager
+    def alone(self):
+        """No repair runs, and none begins, inside this. busy() must say so for what goes on afterwards."""
+        if not _one.acquire(blocking=False): raise Trouble('Another repair is running. Wait until it is finished.')
+        try: yield
+        finally: _one.release()
 
     def last(self):
         """The repair that can be undone now, or None."""
@@ -192,6 +199,7 @@ class Repairs:
 
     def _look(self, what):
         """What the owner is shown, with the steps. Reads only."""
+        if what not in self.acts and (why := self.busy()): raise Trouble(why)
         p = dict(blocked=[], steps=[], seen=[], undo=AGAIN, nothing='')
         if what == 'tidy':
             p['changes'], p['blocked'], p['steps'], p['seen'] = _tidy(set(self.waiting()))
@@ -209,10 +217,10 @@ class Repairs:
                 elif aside: raise Trouble('The mark cannot be set aside: “%s” in the data folder is not a folder of DENBOX. Nothing was changed.' % HOLD)
                 else: p['steps'] = _aside(SAFE)
         elif what == 'restart':
-            p.update(title='Restart the AI engine?', label='Restart', changes=['Stops the model processes that DENBOX started. An answer being written now and a model test end.', 'Your next message loads the model anew.'],
+            p.update(title='Restart the AI engine?', label='Restart', changes=['Stops the model processes that DENBOX started. An answer being written now and a model test end.', 'A measurement of two models that is running ends, and nothing of it is kept.', 'Your next message loads the model anew.'],
                      where='Only processes of DENBOX AI. Ollama, LM Studio and other programs are not touched.', stays='Your chats, files and models.', undo='No. An answer that was stopped does not go on, but you can ask again.')
         elif what == 'reload':
-            p.update(title='Load the voice model again?', label='Load it again', changes=['Ends the model that is kept ready for voice chat, and starts it anew with the memory limit of now. Voice answers wait until it is loaded.'],
+            p.update(title='Load the voice model again?', label='Load it again', changes=['Ends the model that is kept ready for voice chat, and starts it anew with the memory limit of now. Voice answers wait until it is loaded.', 'A measurement of two models that is running ends, and nothing of it is kept.'],
                      where='Only this process of DENBOX AI.', stays='Your chats and the model files. An answer being written is not cut off: then nothing is done.', undo='No. The model cannot go back to the earlier limit, but nothing is lost.')
         elif what == 'history':
             p.update(title='Clear the diagnostic history?', label='Clear', changes=['Deletes the list of events and crashes that DENBOX keeps about itself.'], where='The file “health.jsonl” in the data folder of DENBOX AI.', stays='Chats, files, settings and the log file.',
@@ -250,8 +258,7 @@ class Repairs:
 
     def do(self, what, token):
         """Makes the repair that was shown under this token, and checks again. If it is no longer the same, returns the new plan and does nothing."""
-        if not _one.acquire(blocking=False): raise Trouble('Another repair is running. Wait until it is finished.')
-        try:
+        with self.alone():
             p = self._look(what); about = what
             if p['token'] != token or p['nothing']: return dict(plan=self.plan(what))
             try:
@@ -266,7 +273,6 @@ class Repairs:
             if what != 'history': self.health.record('repair', ('undone: ' if what == 'undo' else '') + NAMES[about])
             result, said = self.check(about)
             return dict(result=result, said=said, undone=what == 'undo', name=NAMES[about])
-        finally: _one.release()
 
     def check(self, what):
         """The check that offers this repair, made again: 'solved', 'still there' or 'not known', and a sentence."""

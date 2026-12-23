@@ -139,3 +139,10 @@ Repairs (card M39, same day, same Mac). The data was made up:
 | `.engineering/tests/repairwin.zsh`: the window, with real key presses only, also after the app was ended by force in the middle of a repair | PASS | the worker, and what macOS says about the microphone and Accessibility, are stand-ins |
 
 Not tried: "Check now" for the microphone with the real helper and the real answer of macOS.
+
+2026-12-23, measuring two models merged with the first start, a model per project and the review (card M27):
+
+| What | Result | How real |
+|---|---|---|
+| `./check.command` | PASS on the second run. The first stopped at `test_firstrun.py`, whose stand-ins did not know the names of the measurement yet | stand-ins |
+| 7 window tests, one after the other: bench, variants, catalog, routewin, sigterm, servers, firstrun | PASS | real windows, stand-ins for models |

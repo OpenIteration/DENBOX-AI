@@ -15,7 +15,7 @@ def repeat(said): return [json.loads(said)[-1].split(": ")[1]] if "exactly these
 def steps(words):
     for w in words: yield types.SimpleNamespace(text=w, generation_tps=50.0, prompt_tokens=9)
 '''
-STUBS = {'mlx/__init__.py': '', 'mlx/core.py': 'class random:\n seed = staticmethod(lambda n: None)\ndef clear_cache(): pass\ndef get_peak_memory(): return 1e9\ndef array(x): return ["array", x]\n',
+STUBS = {'mlx/__init__.py': '', 'mlx/core.py': 'class random:\n seed = staticmethod(lambda n: None)\ndef clear_cache(): pass\ndef set_cache_limit(n): open("limit", "w").write(str(n))\ndef get_peak_memory(): return 1e9\ndef array(x): return ["array", x]\n',
          'mlxfake.py': FAKE,
          'mlx_lm/__init__.py': 'from mlxfake import *\ndef load(folder): note("load lm", folder); return "model", Tok()\ndef stream_generate(model, tok, ids, **k): note("lm", model, "".join(map(chr, ids)), {**k, "sampler": k["sampler"]}); return steps(repeat("".join(map(chr, ids))) or ["Hel", "lo", "", " ready"][:k["max_tokens"]])\n',
          'mlx_lm/sample_utils.py': 'def make_sampler(**k): return ["sampler", k]\n',
@@ -38,7 +38,7 @@ def data(d):
     for f in here.glob('*.py'): shutil.copy(f, d)
     for n, t in STUBS.items(): (d / n).parent.mkdir(exist_ok=True); (d / n).write_text(t)
     (d / 'denbox-runtime/bin').mkdir(parents=True); (d / 'denbox-runtime/bin/python3').touch()   # only looked for
-    (d / 'resources.py').write_text('def admit(*a, **k): pass\n')
+    (d / 'resources.py').write_text('def admit(*a, **k): pass\ndef sample(l): return dict(free_inactive_bytes=2**40)\n')
     from PIL import Image, ImageDraw
     im = Image.new('RGB', (1600, 800), 'white'); w = ImageDraw.Draw(im); w.rectangle((100, 100, 500, 700), fill=(255, 0, 0)); w.rectangle((900, 100, 1300, 700), fill=(0, 0, 255)); im.save(d / 'known.png'); im.resize((3000, 1500), 0).save(d / 'sheet-1.png')
 
@@ -52,6 +52,12 @@ with tempfile.TemporaryDirectory() as t:
     last = lambda out: json.loads(out.splitlines()[-1])
     ask = json.dumps([1, 'What colours are there?', [['Hi', 'Hello.', '[]']]]) + '\n'
 
+    # What MLX may hold back is limited before a model is loaded, by every worker (the estimate of its memory counts on it)
+    for script, kind, given in (('worker4.py', 'text', ask), ('worker4.py', 'vision', ask), ('talkworker.py', 'text', ''), ('visual.py', 'vision', '')):
+        P('limit').unlink(missing_ok=True); run(script, kind, given, args=['known.png'] if script == 'visual.py' else ()); assert P('limit').read_text() == str(128 * 2**20), (script, kind)
+    P('config.json').write_text('{}'); P('limit').unlink(missing_ok=True); run('modelcheck.py', 'text', args=['probe', 'text', str(d)]); assert P('limit').read_text() == str(128 * 2**20)
+    for kind in ('text', 'vision'):
+        P('limit').unlink(missing_ok=True); out, _, err = run('bench.py', kind, json.dumps(dict(entry=dict(runtime='bundled', path=str(d), kind=kind), message='Hello', context=4096, at=0)) + '\n', ['worker']); assert P('limit').exists() and P('limit').read_text() == str(128 * 2**20), (kind, out, err)
     # Text: the messages go through the template once, as token ids; the most likely word unless another answer is wanted
     out, calls, err = run('worker4.py', 'text', ask); v = last(out); assert [c[0] for c in calls] == ['load lm', 'template', 'lm'], (calls, out, err)
     assert v['answer'] == 'Hello ready' and v['stats'] == dict(tokens=4, speed=50.0, read=9, load=v['stats']['load'], cut=False), v

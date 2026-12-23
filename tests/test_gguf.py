@@ -64,6 +64,7 @@ class H(http.server.BaseHTTPRequestHandler):
         while 'forever' in ask: step(content='.'); time.sleep(.02)
         step('length' if 'cut' in ask else 'stop'); self.wfile.write(b'data: [DONE]\n\n')
 s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
+if a[a.index('--log-verbosity') + 1] == '4': print('0.00.1 I load_tensors: offloaded 29/29 layers to GPU', file=sys.stderr)
 print('I srv  llama_server: listening on http://127.0.0.1:%d' % s.server_port, file=sys.stderr, flush=True)
 print('x' * 200000, file=sys.stderr, flush=True)   # more log than a pipe holds
 s.serve_forever()
@@ -139,7 +140,7 @@ try:
     assert w(entry) == 8192 and w(dict(entry, context=None)) == 32768 and w(big, 64 * 2**30) == 32768 and 4096 <= w(big, 8 * 2**30) < 15000
     for name, value, want in (('HARBOR_CONTEXT', '4096', 4096), ('HARBOR_BENCH_LIMIT', '2048', 2048), ('HARBOR_CONTEXT', 'x', 8192), ('HARBOR_CONTEXT', '999999', 8192)):
         os.environ[name] = value; assert w(entry) == want, (name, value, w(entry)); del os.environ[name]
-    assert 1.5 < llamacpp.need(entry) < 1.6 and round(llamacpp.need(dict(entry, size=8 * 2**30, kv=2**17, context=32768)), 1) == 14.7
+    need = lambda e: B['need'](e)[1]; assert 1.5 < need(entry) < 1.6 and round(need(dict(entry, size=8 * 2**30, kv=2**17, context=32768)), 1) == 14.7
     print('ok   the record reaches every worker, damaged ones load nothing, and the context follows the setting, the model and the memory')
 
     llamacpp.window = real
@@ -155,6 +156,11 @@ try:
     assert ''.join(x.text for x in m.stream(ask('x'), 300, 0.9, True)) == 'Let me see.</think>Hello there.' and json.loads(P('asked.json').read_text())['temperature'] == 0.9
     assert ''.join(x.text for x in m.stream(ask('always reasons'), 300)) == 'Hello there.' and list(m.stream(ask('cut'), 300))[-1].cut
     c = http.client.HTTPConnection('127.0.0.1', m.port); c.request('POST', '/v1/chat/completions', b'{}', {'Authorization': 'Bearer wrong'}); assert c.getresponse().status == 401; c.close()
+
+    # For measuring (bench.py): nothing of the question before is kept, and the engine says how much of the model is on the graphics chip
+    assert 'cache_prompt' not in v and m.layers is None and argv[argv.index('--log-verbosity') + 1] == '3'
+    k = llamacpp.Model(entry, measure=True); r = list(k.stream(ask('x'), 300)); a2 = json.loads(P('seen.json').read_text())['argv']; assert json.loads(P('asked.json').read_text())['cache_prompt'] is False and k.layers == [29, 29] and r[-1].cached == 3 and a2[a2.index('--log-verbosity') + 1] == '4' and [x for i, x in enumerate(a2) if a2[i - 1] != '--log-verbosity' and a2[i - 1] != '--model'] == [x for i, x in enumerate(argv) if argv[i - 1] != '--log-verbosity' and argv[i - 1] != '--model']; k.close()
+    thinks = [x.thought for x in m.stream(ask('always reasons'), 300)]; assert thinks[:2] == [True, True] and not any(thinks[2:])
 
     def says(words, text, limit=3072, **kw):
         try: list(m.stream(ask(text), limit, **kw)); raise SystemExit('no error for ' + text)
@@ -182,7 +188,7 @@ try:
         k = hub.import_folder(d, SUP); return k, hub.registry()[k], d
     k, v, d = pair('sees'); one, two = (d / 'see.gguf').stat().st_size, (d / 'mmproj.gguf').stat().st_size
     assert v['mmproj'] == 'mmproj.gguf' and v['kind'] == 'text' and v['size'] == one + two and [f['name'] for f in v['files']] == ['see.gguf', 'mmproj.gguf'] and not v['unpaired']   # not a picture model before its test
-    rec = hub._record(k, v); assert round(llamacpp.need(rec) - llamacpp.need(dict(rec, mmproj=None)), 2) == 1.0 and next(x for x in hub.fits()[k]['parts'] if x['name'] == 'picture')['high'] == llamacpp.PICTURE
+    rec = hub._record(k, v); assert round(need(rec) - need(dict(rec, mmproj=None)), 2) == 1.0 and next(x for x in hub.fits()[k]['parts'] if x['name'] == 'picture')['high'] == llamacpp.PICTURE
     for bad in ('../x.gguf', 7):
         os.environ['HARBOR_MODEL'] = json.dumps(dict(rec, mmproj=bad))
         try: B['chosen'](); raise SystemExit('accepted')

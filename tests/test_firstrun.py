@@ -28,9 +28,10 @@ over = next(o for o in ask(8)['documents']['options'] if o['tier'] == 'balanced'
 assert 'does not fit' in ask(48, free=1)['everyday']['options'][0]['doubt'] and ask(48, free=1)['everyday']['options'][0]['short'] > 0
 c = {o['tier']: o['why'] for o in ask(48)['coding']['options']}; assert 'coding agent' in c['compact'] and 'cannot' in c['balanced'] and 'cannot' in c['small']   # studio.py, agentask: it needs a model that reads pictures
 assert {m['repo'] for m in M['RECOMMENDED']} == set(F['FACTS']), 'every recommended model needs its size and its reasons'
-# The figures are the estimate the app itself makes from the published config, not a guess
+# The figures are the estimate the app itself makes from the published config, not a guess: the same as on the page, before a download and before an answer
+eyes = dict(patch_size=16, spatial_merge_size=2, hidden_size=1024, num_heads=16)
 for repo, layers in (('mlx-community/Qwen3-VL-4B-Instruct-4bit', 36), ('mlx-community/Qwen3-8B-4bit', 36), ('mlx-community/Qwen3-1.7B-4bit', 28)):
-    f = F['FACTS'][repo]; assert abs(M['estimate'](dict(size=f['about']), dict(num_hidden_layers=layers, num_key_value_heads=8, head_dim=128)) - f['need']) <= .1, repo
+    f = F['FACTS'][repo]; assert abs(M['estimate'](dict(size=f['about']), dict(num_hidden_layers=layers, num_key_value_heads=8, head_dim=128, torch_dtype='bfloat16', **(dict(vision_config=eyes) if f['kind'] == 'vision' else {}))) - f['need']) <= .1, repo
 print('ok   for each purpose: a model that suits the memory and the disk of this Mac, the reason, and an alternative')
 
 # ---------- what is said about tests ----------
@@ -68,7 +69,7 @@ class App:
         class Thread:
             def __init__(s, target=None, args=(), daemon=None): s.start = lambda: target(*args)
         ns = types.SimpleNamespace; self.prefs = {}
-        self.g = dict(hub=hub, firstrun=ns(**F), RUNTIME=sys.executable, json=json, subprocess=subprocess, fcntl=__import__('fcntl'), shutil=shutil, pathlib=pathlib, os=os, re=re, time=__import__('time'), threading=ns(Thread=Thread, Timer=threading.Timer), shownroute=lambda: None, checking={}, warm=None, Trouble=RuntimeError, machine_info={}, downloads={}, download_gate=threading.Lock(), suggested=[], _supported={}, doctorlast=[None],
+        self.g = dict(hub=hub, admit=lambda *a: None, firstrun=ns(**F), RUNTIME=sys.executable, json=json, subprocess=subprocess, fcntl=__import__('fcntl'), shutil=shutil, pathlib=pathlib, os=os, re=re, time=__import__('time'), threading=ns(Thread=Thread, Timer=threading.Timer), shownroute=lambda: None, checking={}, measuring={}, bench=ns(BenchError=type('BenchError', (ValueError,), {})), warm=None, Trouble=RuntimeError, machine_info={}, downloads={}, download_gate=threading.Lock(), suggested=[], _supported={}, doctorlast=[None],
                       TEST_FOLDERS=True, testpick=lambda: self.pick, job=None, quitting=threading.Event(), hubvault=ns(get=lambda n: None), servertoken=lambda k: '', send=self.sent.append, AppHelper=ns(callAfter=lambda f, *a: f(*a)), onmain=lambda f: f(), cool=lambda: None,
                       health=ns(record=lambda *a: None, sysctl=lambda n: 'made-up chip'), link=ns(mb=lambda: None), store=ns(prefs=self.prefs, diskfull=M_store['diskfull'], FULL=M_store['Store'].FULL)); self.pick = None; exec(code, self.g)
     def get(self, url, token=None, timeout=20, headers=None):

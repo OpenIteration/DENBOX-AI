@@ -32,5 +32,17 @@ Each answer runs in its own process, which loads its model and ends. Two models 
 
 ## 5. Not done
 - No automatic judging of which answer is better. Side by side shows them; the owner decides.
+- "Answer again" is no measurement: each version ran at another time under another load. For numbers that can be compared, see section 6.
 - The quality of a game is the model's. The snake game Qwen4 wrote played (moved, turned on arrow keys) but left its title drawn over the board **[observed]**.
 - Models offered are those in Preferences, Models. Gemma 3 on this Mac is used for video prompts and is not listed there until the owner adds its folder with "Use a model folder already on this Mac" in Preferences, Models. That links it (nothing is copied) and runs a short test before it is offered.
+
+## 6. Measuring two models (`bench.py`, card M27)
+Preferences → Models → **Measure two models…**, offered when two models are ready that DENBOX AI runs itself (MLX or GGUF).
+
+- Same question, same limits, taking turns in beginning; the first answer after loading is kept apart from the following ones. The rules are in docs/PERFORMANCE_PROTOCOL.md. **[observed]**
+- This is the one place where two models can be in memory together, and only if both estimates fit together in the part of the memory that macOS does not need, and in what is free now. The estimates are those of the check before an answer, for 8,192 tokens. That check (`admit()`) also runs before every single load, for the second model while the first is in memory. A model whose need is not known counts as 25 GB and is never loaded beside another one. They never answer at the same time. Otherwise one after the other, and the result says why. **[observed with stand-ins and with a small real model; the limit was set too low on purpose]**
+- Runs disturbed by another program, short memory, heat or a power change keep their numbers and their mark, and do not count. With fewer than 5 good runs of a kind, on battery, or with runs more than 20% apart, no middle values are shown. **[observed with stand-ins]**
+- The page names Mac, macOS, engine version, date, question and limits. It names no winner and says that speed says nothing about the quality of an answer.
+- It starts only when no answer, voice chat, agent task, download or model test runs. It uses the two models chosen on its page; the model for everything and the choices for projects stay as they are.
+- Quit and **Restart AI Engine** end it before anything else, and nothing is kept.
+- Meanwhile the engine is taken: chat questions, added files, web pages, voice chat, agent tasks, scheduled tasks and model downloads are refused or wait. A refused question goes back to the message box with the model chosen for it. Stop ends it within about a second and keeps nothing. **[observed: chat question, removing a model, Stop]**

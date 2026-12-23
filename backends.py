@@ -1,7 +1,7 @@
 """The engines that can run a model, by ID. This is the one list: the hub (models.py), the workers (qwen.py, coordinator.py)
 and the doctor's advice all ask here. A record whose ID is missing, damaged or not in the list runs nothing: there is no
 default engine and no fallback, only a message that says how to repair the choice (docs/RUNTIMES.md)."""
-import json, os, pathlib, runpy
+import json, os, pathlib, re, runpy
 
 BUILTIN = 'denbox-runtime/bin/python3'
 OMLX = 'oMLX.app/Contents/MacOS/omlx-cluster-python'   # the owner's private installation; q4run starts it only when named
@@ -38,10 +38,21 @@ def own(engine):
     return engine in ENGINES and ENGINES[engine].get('own', True)
 
 
-def need(entry):
-    """GB of free memory wanted before an answer: what this program itself will use. Another program counts its own."""
-    if not own(entry.get('runtime')): return 1
-    return runpy.run_path(str(pathlib.Path(__file__).resolve().parent / 'llamacpp.py'))['need'](entry) if entry['runtime'] == 'llama' else 25
+LONGEST = 32768   # tokens a local model may be given with one message
+
+
+def need(entry, tokens=LONGEST, pictures=0):
+    """(who, GB): what admit() in resources.py asks for before this model is loaded, for a conversation of `tokens` with its answer and so many
+    pictures. The figure is the upper end that Preferences, Models shows (need() in models.py). Another program counts its own memory."""
+    r = entry.get('runtime')
+    if not own(r): return ENGINES.get(r, {}).get('name', 'The model'), 1
+    if r == 'omlx': return 'The model in your own oMLX', 25   # it leaves part of the model on disk, so its files say little
+    return runpy.run_path(str(pathlib.Path(__file__).resolve().parent / 'models.py'))['need'](entry, tokens, pictures)
+
+
+def tokens(*texts):
+    """A careful count without the model: a word has one token for three bytes, and every digit and sign is one more. At most LONGEST."""
+    return min(LONGEST, sum(len(t.encode('utf-8', 'replace')) // 3 + len(re.findall(r'[^\w\s]|\d', t)) for t in texts))
 
 
 def present(engine):

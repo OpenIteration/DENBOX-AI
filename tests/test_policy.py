@@ -72,7 +72,7 @@ app = pathlib.Path('release.py').read_text(); fn = lambda n: next(ast.get_source
 def host(**k):
     t = [0.0]; sent, ran, cooled = [], [], []; prefs = dict(adaptive='1', power=B); mac = dict(OK)
     e = dict(perf=ns(**{**F, 'sense': lambda: dict(mac), 'heat': lambda: mac['heat'], 'power': lambda: dict(battery=mac['battery'], plugged=mac['plugged'])}), store=ns(prefs=prefs), send=sent.append, cool=lambda: cooled.append(1), perform=ran.append,
-             plans=ns(due=lambda: (7, 'Morning news', 'x', 1)), job=None, talk=None, agent=ns(busy=lambda: False), boot=dict(safe=False), toldpower=[False], held=None, **k)
+             plans=ns(due=lambda: (7, 'Morning news', 'x', 1)), job=None, talk=None, measuring={}, agent=ns(busy=lambda: False), boot=dict(safe=False), toldpower=[False], held=None, **k)
     e['policy'] = Policy(prefs['adaptive'] == '1', False, lambda: t[0])
     for n in ('powermode', 'announce', 'modenow', 'tuned', 'due'): exec(fn(n), e)
     def go(n): 

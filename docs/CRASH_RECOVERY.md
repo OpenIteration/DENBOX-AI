@@ -34,13 +34,14 @@ Every repair is on Preferences → Diagnostics; "Load it again" is on Performanc
 |---|---|---|---|
 | Repair Recoverable Issues | makes missing folders again; moves copies in `drafts/` and `imports/` older than a day, unless they wait in a message box, to `repair-holding/<time>/`; makes `history.db` private to you again | yes | the same look finds nothing to repair |
 | Enter or leave safe mode | the mark `safe-mode`, used at the next start | yes | set: "not known" until you reopen the app; left: "still there" while this run is in safe mode |
-| Restart AI Engine | ends model processes of DENBOX, also an answer being written | no | the engine answered since; right after the restart it is "not known" |
-| Load it again | ends the idle voice model and loads it with the memory limit of now | no | no voice model with an earlier limit is left |
+| Restart AI Engine | ends model processes of DENBOX, also an answer being written and a measurement of two models, of which nothing is kept | no | the engine answered since; right after the restart it is "not known" |
+| Load it again | ends the idle voice model and loads it with the memory limit of now; ends a measurement of two models | no | no voice model with an earlier limit is left |
 | Give up the restore… | deletes the unpacked copy of a backup that waits for the next start; the backup file stays | no | no restore is waiting |
 | Keep the data… | takes back a removal that waits for the next start | yes | no removal is waiting |
 | Clear diagnostic history | deletes `health.jsonl` | no | the file is gone |
 
 - **Whole or not at all.** The steps are written to `repair-doing.json` before the first one. If one fails, the others are taken back. After a crash the next start does that before anything else is open. Renaming the note to `repair-undo.json` is what makes the repair count, and needs no free space.
+- **Not beside a measurement.** While two models are measured, every other repair waits and says so. While a repair is made, no measurement starts.
 - **Undo** takes the last repair back that can be undone, also after a new start. It writes over nothing: if a file has gone or another is in its place, nothing is undone and the page says so.
 - **Only DENBOX's own.** `repairs.py` starts no program, opens no connection and follows no link out of the data folder. A note that was changed from outside is not followed. Its texts name no file, chat or model.
 - **macOS is yours.** For the microphone, Accessibility and Screen Recording, Preferences → Setup says where to go. "Check now" looks afterwards and says solved, still there or not known. It never opens a question of macOS.

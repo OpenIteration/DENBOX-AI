@@ -180,7 +180,7 @@ def _(d):
 @case('a model that does not fit now: said with numbers, asked again only if the owner tries it anyway')
 def _(d):
     d.routes.set('', 'chat', B); d.b.fits = {B: dict(verdict='over', low=21 * 2**30, high=22 * 2**30, room=18 * 2**30)}; d.load(); assert d.shown() == ['Beta-4B', 'task', True]
-    assert not d.say('Hello') and '21.0 GB' in (said := d.notices()) and '18.0 GB' in said, said
+    assert not d.say('Hello') and '22.0 GB' in (said := d.notices()) and '18.0 GB' in said, said
     x = d.js('__asked')['ask']; d.do(action='ask', **dict(x, anyway=True)); assert d.told() == B; d.b.answer(); d.app.pump(); assert not d.say('Again'), 'one yes counted for later messages'
     d.b.fits = {B: dict(verdict='tight', low=1, high=2, room=1)}; d.load(); d.js("fill('')"); assert d.say() and d.told() == B
 

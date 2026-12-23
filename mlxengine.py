@@ -70,8 +70,12 @@ class Model:
     def close(self): self.model = self.processor = self.tokenizer = None   # MLX frees the memory when nothing holds the model
 
 
+KEEP = 128 * 2**20   # bytes MLX may hold back of memory it no longer uses. Without a limit it keeps nearly a second copy of a long conversation (docs/BENCHMARKS.md); with this one it is as fast
+
+
 def load(folder, vision, sees=None, **more):
     """A model folder. sees=False: a picture model that failed its picture test, for text only. Code that comes with a model is never run (more: only the owner's own checkpoint in their oMLX asks for it)."""
+    if not more: __import__('mlx.core').core.set_cache_limit(KEEP)   # WORK in models.py counts on it
     if vision:
         import mlx_vlm
         return Model(*mlx_vlm.load(folder, **{'trust_remote_code': False, **more}), True, sees)

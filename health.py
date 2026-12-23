@@ -159,7 +159,19 @@ def bundle():
     return None
 
 
-def check(version, extra=()):
+def _room(context, ceiling):
+    """What to do when the chosen model may not fit in the memory of this Mac, with the figure of the check before an answer; '' if it fits or
+    that is not known. context: the length of conversation the owner plans for. ceiling: the limit for the graphics chip, in MiB."""
+    try:
+        M = runpy.run_path('models.py'); a = M['active'](); context = int(context) if str(context).isdecimal() else 8192
+        if not a or a['runtime'] == 'omlx' or not M['ENGINE']['own'](a['runtime']): return ''   # the owner's oMLX leaves part of the model on disk
+        who, gb = M['ENGINE']['need'](a, context, 1); room = M['room'](ceiling) / 2**30
+        if who.startswith(M['UNKNOWN']) or gb <= room: return ''
+        return 'The chosen model may need about %.1f GB with a conversation of %s tokens, and about %.1f GB can be used for it. Close large apps, or choose a smaller model.' % (gb, format(context, ','), room)
+    except Exception: return ''   # the check of the model says what is wrong with it
+
+
+def check(version, context=None, ceiling=None):
     """Every quick check. Each returns OK, WARN or FAIL with a plain explanation and what to do."""
     out = []
     mac = platform.mac_ver()[0]
@@ -168,12 +180,11 @@ def check(version, extra=()):
     arm = platform.machine() == 'arm64'
     out.append(item('chip', 'Processor', 'OK' if arm else 'FAIL', (sysctl('machdep.cpu.brand_string') or platform.machine()), '' if arm else 'The local model needs Apple silicon.'))
     mem = int(sysctl('hw.memsize') or 0)
-    out.append(item('memory', 'Memory', 'OK' if mem >= 32e9 else 'WARN' if mem >= 24e9 else 'FAIL', '%d GB unified memory' % round(mem / 2**30),   # memory is sold in binary units: a 48 GB Mac reports 51.5e9 bytes
-                    
-                    '' if mem >= 32e9 else 'Qwen4 needs about 25 GB free while it answers. Close other large apps first.'))
+    out.append(item('memory', 'Memory', 'WARN' if (tight := _room(context, ceiling)) else 'OK', '%d GB unified memory' % round(mem / 2**30),   # memory is sold in binary units: a 48 GB Mac reports 51.5e9 bytes
+                    tight))
     pressure = sysctl('kern.memorystatus_vm_pressure_level')
     out.append(item('pressure', 'Memory pressure', 'OK' if pressure in ('', '1') else 'WARN', {'1': 'Normal', '2': 'Elevated', '4': 'Critical'}.get(pressure, 'Unknown'),
-                    '' if pressure in ('', '1') else 'Close unused apps before asking Qwen4.'))
+                    '' if pressure in ('', '1') else 'Close unused apps before you ask.'))
     free = shutil.disk_usage('.').free
     out.append(item('disk', 'Free disk space', 'OK' if free > 20e9 else 'WARN' if free > 5e9 else 'FAIL', gb(free) + ' free',
                     '' if free > 20e9 else 'Videos and pictures need space. Free some disk space.'))
@@ -187,7 +198,6 @@ def check(version, extra=()):
         out.extend(pool.map(lambda f: f(), (database, runtime, model_quick, lambda: integrity(quick=True), network)))
     s = [e for e in events(KEEP) if e['kind'] == 'abnormal_end' and e['t'] > time.time() - 7 * 86400]
     out.append(item('crashes', 'Unexpected endings (7 days)', 'OK' if not s else 'WARN', '%d' % len(s), '' if not s else 'If this keeps happening, use Safe mode and export a diagnostic report.'))
-    out.extend(extra)
     return out
 
 

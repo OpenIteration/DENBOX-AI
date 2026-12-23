@@ -97,10 +97,10 @@ the owner's checkpoint (`local:` entry), so the owner's setup is unchanged.
 | Part | From | Kind |
 |---|---|---|
 | Weights | Size of the files | exact size on disk |
-| Weights and first answer | The test answer on this Mac, once there was one | measured, with a very short conversation |
+| Weights and first answer | The tests on this Mac with exactly this model and engine version, once they passed | measured, with a very short conversation |
 | Conversation | 2 × layers × key-value heads × head width × tokens × bytes, from the model's `config.json`; layers with a sliding window count only the window if the runtime uses it | estimate |
 | One picture | Patch size, width and heads of the picture part, for 1024 × 1024 points | estimate |
-| Working space | 0.2 GB (measured for two small models) up to 8% of the weights and 1 GB | estimate |
+| Working space | from 0.2 GB up to 8% of the weights and 1.75 GB (GGUF: 15% and 1.5 GB); measured for four shapes and up to 32,768 tokens, with a reserve (docs/BENCHMARKS.md) | estimate |
 
 What the config does not say makes the range wider (heads, precision, windows) or the answer "not known"; no figure is made up. The range is
 compared with the limit for GPU memory if PerfLimiter is connected (docs/PERFLIMITER.md), but at least 4 GB or 10% of the memory stays with
@@ -112,6 +112,24 @@ download, because it can be raised again. A raised one also lets larger models t
 
 Not covered: several answers at once, pictures from long videos (up to 1536 points), and the part of the owner's oMLX model that stays on
 disk (its lower end is therefore 0).
+
+### The check before a model is loaded
+
+`need()` in `models.py` is the upper end of the same `fit()`, and `admit()` in `resources.py` compares it with this Mac. Everything that loads a
+model asks there first: answers and scheduled tasks (`coordinator.py`), tests (`studio.py`), agent, voice, legal cases and the description of a
+picture. There is no setting to switch it off.
+
+- **Length.** An answer counts what the model reads (a careful count without the model: three bytes a token, digits and signs one each) and the
+  room for thinking and writing (4,096, 8,192 or 16,384 tokens). Agent and legal cases count 32,768. Voice counts 32,768 or, if that is not free,
+  16,384, and then refuses longer chats. A test counts 4,096. So the check can ask for more than the page shows for a shorter conversation.
+- **Measured** memory replaces the size of the files only if a test on this Mac passed with exactly this revision, engine version and
+  settings (`tested.peak()`); the page follows the same rule.
+- **GGUF** reserves its whole context. If that is not free, the context is only as long as this answer can use.
+- **Refused** when macOS reports memory pressure, when less than this is free (free, inactive and speculative pages) after 15 seconds, when it is
+  more than 80% of the memory and would leave less than 4 GB or 10% to macOS, and with less than 5 GB of disk space.
+- **One figure.** The page, the first start, the choice of a model for a project or task, the check before a download (`estimate()`) and this check use the same `fit()`; only length and pictures differ. The check counts the model that will answer, also when it was chosen for a project, a task or one message.
+- **MLX** may hold back at most 128 MB of memory it no longer uses (`mlxengine.KEEP`). The estimate counts on that. `mlxengine.load()` sets it and is the only place that loads a language model: chat, pictures, voice, agent, legal cases, model tests and the comparison of two models. Whisper, FLUX and LTX are programs of their own without this limit.
+- **Unknown** (size, or a config that does not describe the model) counts as at least 25 GB. The owner's own oMLX model keeps its fixed 25 GB.
 
 ## Recommended models
 

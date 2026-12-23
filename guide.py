@@ -148,7 +148,7 @@ def facts(version, health, hub, backup, link, engine, safe, mic, token, perf, co
         except Exception: pass   # nothing read: everything from it is not known
     beside = threading.Thread(target=measure, daemon=True); beside.start()
     servers = [hub.SERVER['state'](k) for k in hub.SERVER['KINDS']]; link.refresh(5); own = bool(m) and hub.ENGINE['own'](m['runtime'])
-    v = dict(checks={c['key']: c for c in health.check(version)}, model=m, trouble=hub.trouble(), engine=engine, safe=safe, mic=mic, engine_there=hub.ENGINE['present'](m['runtime']) if own else None,
+    v = dict(checks={c['key']: c for c in health.check(version, context, link.mb())}, model=m, trouble=hub.trouble(), engine=engine, safe=safe, mic=mic, engine_there=hub.ENGINE['present'](m['runtime']) if own else None,
              broken=sum(e['state'] == 'FAILED' for e in hub.installed().values()), paused=sum(isinstance(e, dict) and e.get('state') in ('PAUSED', 'FAILED') and not (hub._folder(e) and hub._folder(e).is_dir()) for e in hub.registry().values()),
              servers=servers, answers=ask(servers, lambda kind, address: hub.SERVER['link'](kind, address, token(kind)).models()), restore=backup.pending() is not None, removal=backup.REMOVE.exists(), speeds=perf.speeds()[-1:],
              fit=hub.fits(int(context) if str(context).isdecimal() else None, link.mb()).get(m['key']) if own else None, tested=hub.TESTED['look'](m['key'], m) if own else None)
