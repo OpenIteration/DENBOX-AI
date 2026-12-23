@@ -2,6 +2,7 @@ from pathlib import Path
 import subprocess,sys,os,json,fcntl,signal
 signal.alarm(420)
 gate=open('gpu.lock','w');fcntl.flock(gate,fcntl.LOCK_EX)
+class Missing(Exception):pass
 def extract(p):
  if not p.is_file() or p.is_symlink() or p.stat().st_size>50000000:raise ValueError()
  ext=p.suffix.lower()
@@ -10,7 +11,9 @@ def extract(p):
   text,cut=runpy.run_path('attachments.py')['extracted'](p)
   return text+('\n\n['+cut+']' if cut and text.strip() else '')
  if ext in ['.wav','.m4a','.mp3','.aiff','.mp4','.mov']:
-  import imageio_ffmpeg
+  try:import imageio_ffmpeg
+  except ImportError:raise Missing
+  if not (Path('speech/bin/python').exists() and Path('whisper').exists()):raise Missing
   audio=subprocess.check_output([imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-protocol_whitelist','file','-i',str(p.absolute()),'-t','600','-ar','16000','-ac','1','-f','f32le','-'],timeout=60)
   cmd='import mlx_whisper,sys,numpy as np;print(mlx_whisper.transcribe(np.frombuffer(sys.stdin.buffer.read(),dtype=np.float32).copy(),path_or_hf_repo="./whisper")["text"])'
   return subprocess.check_output(['speech/bin/python','-I','-c',cmd],input=audio,env={**os.environ,'HF_HUB_OFFLINE':'1'},timeout=300).decode().strip()
@@ -47,4 +50,5 @@ if __name__=='__main__':
   else:
    assert s.strip()
    print(json.dumps(dict(answer='Local extract · '+display+'\n'+s,files=files)))
+ except Missing:print(json.dumps(dict(answer='This recording was not read: listening to it needs the optional speech engine, which is not installed in this copy of DENBOX AI.')))
  except Exception:print(json.dumps(dict(answer='Could not read this file. Choose a supported file under 50 MB.')))

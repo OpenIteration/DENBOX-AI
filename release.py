@@ -493,12 +493,7 @@ def knowadd(chosen):
    emit({'knowledge':{'view':knowview(),'added':added,'failed':failed,'stopped':ended}})
   AppHelper.callAfter(done)
  threading.Thread(target=read,daemon=True).start()
-def knowstop():
- p=adding[0]
- if p and p.poll() is None:
-  try:os.killpg(p.pid,signal.SIGTERM);p.wait(timeout=3)
-  except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);p.wait()
-  except ProcessLookupError:pass
+def knowstop():quell(adding[0],3)
 def knowledge(x):
  op,a=x.get('op'),x.get('args') or {}
  try:
@@ -627,15 +622,26 @@ def talkstate(state):
 def talkready():
  t=talk
  return bool(t) and not job and not t['hold'] and not (voice and voice.poll() is None)
+def quell(p,patience=2):
+ """Ends a program with everything it started: asked first, then by force. Signal 0 only asks whether anybody of the group is left, and
+ its number stays taken as long as somebody is. macOS answers EPERM when all that is left has ended already."""
+ if not p or p.poll() is not None:return
+ end=time.monotonic()+patience
+ try:
+  os.killpg(p.pid,signal.SIGTERM)
+  while time.monotonic()<end:p.poll();os.killpg(p.pid,0);time.sleep(.02)
+  os.killpg(p.pid,signal.SIGKILL)
+ except (ProcessLookupError,PermissionError):pass
+ try:p.wait(timeout=2)
+ except subprocess.TimeoutExpired:pass
+def sweep():
+ """Removes what an interrupted answer left half made: still pictures of a video, and a picture, a film or a recording in the making."""
+ for d in ('watching',*pathlib.Path('artifacts').glob('making-*')):__import__('shutil').rmtree(d,ignore_errors=True)
 warm=None
 def cool():
  """Unloads the model kept for voice chat. Two copies of Qwen4 must never be loaded together."""
  global warm
- p,warm=warm,None
- if p and p.poll() is None:
-  try:os.killpg(p.pid,signal.SIGTERM);p.wait(timeout=3)
-  except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);p.wait()
-  except ProcessLookupError:pass
+ p,warm=warm,None;quell(p,3)
 def heat():
  global warm
  if boot['safe']:return
@@ -749,11 +755,7 @@ def folders(x):
 stopped=set()
 def stop():
  if chatting():agent.stop()
- if job:stopped.add(job)
- if job and job.poll() is None:
-  try:os.killpg(job.pid,signal.SIGTERM);job.wait(timeout=2)
-  except subprocess.TimeoutExpired:os.killpg(job.pid,signal.SIGKILL);job.wait()
-  except ProcessLookupError:pass
+ if job:stopped.add(job);quell(job)
 STYLES={'Shorter':'Answer much more briefly than usual: only the essentials.','More detail':'Answer in more depth than usual, with reasons and examples.','Spoken':'It will be read aloud. Answer in one to three short spoken sentences, without lists, headings, symbols or code, unless the user asks for more.','Simpler words':'Explain in plain everyday words for someone new to the subject.'}
 def appversion():
  for parent in pathlib.Path('release.py').resolve().parents:
@@ -795,7 +797,7 @@ def finish(p,i,result):
  global job,background
  if job!=p:return
  job=None;done,background=background,None
- __import__('shutil').rmtree('watching',ignore_errors=True)   # still pictures of a video, also after Stop
+ sweep()   # also after Stop
  rc=result.pop('_rc',0);perf.remember(result.get('stats'),powermode()[0])
  try:
   if p in stopped:stopped.discard(p)
@@ -906,6 +908,10 @@ def run(p,i,payload):
     save=bool(v.get('stream')) and lastline[0]>=next_save
     if save:next_save=lastline[0]+1
     AppHelper.callAfter(progress,v,p,i,save)
+  if not complete and p.returncode is None:
+   # It ended without an answer, perhaps killed: an engine it started must not go on alone.
+   try:os.killpg(p.pid,signal.SIGKILL)
+   except (ProcessLookupError,PermissionError):pass
   try:p.wait(timeout=10)
   except subprocess.TimeoutExpired:
    # Its output has ended but the process has not. What it said is kept, and it is not left holding the model.
@@ -1288,9 +1294,12 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     db.commit();typed.clear()
    except Exception:
     traceback.print_exc();db.rollback()
-  link.close();health.end();quitting.set();talkstop();agent.stop();webwin.close();appwin.close();stop();knowstop();cool();dev.shut()
-  if voice and voice.poll() is None:voice.terminate()
-  store.current=-1;store.drop_temporary();db.commit();db.close()
+  def hush():
+   if voice and voice.poll() is None:voice.terminate()
+  def forget():store.current=-1;store.drop_temporary()
+  for end in (link.close,health.end,quitting.set,talkstop,agent.stop,webwin.close,appwin.close,stop,knowstop,cool,dev.shut,hush,sweep,forget,db.commit,db.close):
+   try:end()   # one that fails must not keep the others from ending what they started
+   except Exception:traceback.print_exc()
  def windowWillClose_(self,n):stop();app.terminate_(None)
 app=A.NSApplication.sharedApplication()
 app.setActivationPolicy_(0)
@@ -1319,7 +1328,7 @@ for title,items in [('DENBOX AI',[('Quit DENBOX AI','terminate:','q')]),('File',
   for name,script,key,shift in [('New Chat','newChat()','n',False),('New Temporary Chat',"newChat('',true)",'n',True),('Find','searchChats()','f',False),('Commands','palette()','k',False),('Show or Hide Sidebar','toggleLeft()','b',False)]:command(sub,name,script,key,shift)
  for n,s,k in items:sub.addItemWithTitle_action_keyEquivalent_(n,s,k)
  item=A.NSMenuItem.new();menu.addItem_(item);item.setSubmenu_(sub)
-app.setMainMenu_(menu);onscreen();AppHelper.callLater(20,tick);__import__('shutil').rmtree('watching',ignore_errors=True);heartbeat();threading.Thread(target=watchdog,daemon=True).start();window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)
+app.setMainMenu_(menu);onscreen();AppHelper.callLater(20,tick);sweep();heartbeat();threading.Thread(target=watchdog,daemon=True).start();window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)
 def ended_by_signal(number,frame=None):
  """A terminate signal (kill, a forced log-out, an updater) ends the app the way Quit does: text typed a moment ago
  is saved, temporary chats are removed and the ending counts as clean. No question is asked, because nobody may be

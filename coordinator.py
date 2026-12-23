@@ -70,6 +70,8 @@ online=None if attached or found else runpy.run_path('research.py')['search'](qu
 if online is not None:
  print(json.dumps(dict(answer=online)),flush=True)
  sys.exit(0)
+if not os.environ.get('HARBOR_CASE') and (no:=runpy.run_path('registry.py')['unable'](question,past)):   # said now, not after a model was loaded for it
+ print(json.dumps(dict(answer=no)),flush=True);sys.exit(0)
 resources=runpy.run_path('resources.py')
 if os.environ.get('HARBOR_CASE'):
  legal=runpy.run_path('legalflow.py')['run'](i,request,question,past,os.environ['HARBOR_CASE'],resources)
@@ -108,4 +110,4 @@ if plan and p.returncode==0:
   if 'mp4' in tools and not data.get('_video'):answer+='\n\nVideo format: LTX 2.3 · 49 frames at 24 fps.'
   if 'music' in tools:answer+='\n\nAudio format: synthesized instrumental melody.'
   print(json.dumps(dict(answer=answer,files=files)),flush=True)
- except Exception as e:print(json.dumps(dict(answer='Render failed: '+type(e).__name__+'. Check the requested formats.')))
+ except Exception as e:print(json.dumps(dict(answer='Render failed: '+(str(e) if isinstance(e,RuntimeError) else type(e).__name__+'. Check the requested formats.'))))
