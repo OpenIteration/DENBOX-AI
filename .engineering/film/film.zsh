@@ -2,6 +2,7 @@
 # film.zsh OUTFOLDER RECORDER [STOP_AFTER_MS]: one take of DENBOX's window and the made-up app Garden Notes, side by side.
 # REAL: the window, Help, the questions, the helper DENBOX Control, what happens in the made-up app, what DENBOX saw afterwards, and Stop.
 # SIMULATED: the AI model. A fixed script asks for the steps. The person is a script too, which presses the page's own buttons.
+# FILM_APP=/a/new/folder: where the made-up app is put for the take, because the first question shows its place. Afterwards it moves to the throwaway folder.
 # Throwaway profile, its own HOME, no Keychain. The helper has the macOS permissions of the program that starts this.
 set -eu
 umask 077
