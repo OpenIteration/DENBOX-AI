@@ -1,6 +1,6 @@
-"""The GGUF engine: its pinned release, and (from here on, in this file) the worker around it, on made-up files and a stand-in
+"""The GGUF engine: its pinned release, and the worker around it, on made-up files and a stand-in
 server. Offline; no model is loaded."""
-import hashlib, json, pathlib, re, runpy, sys, tempfile
+import contextlib, http.client, json, os, pathlib, re, runpy, shutil, signal, struct, subprocess, sys, tempfile, time
 
 here = pathlib.Path.cwd()
 P = pathlib.Path
@@ -19,4 +19,185 @@ with tempfile.TemporaryDirectory() as t:
     (P(t) / 'llama').mkdir(); (P(t) / 'llama/VERSION').write_text('llama.cpp 1.2.0 (%s), x.tar.gz, SHA-256 %s\n' % (tag, sha))
     c, = B['llama'](); assert c['version'] == '1.2.0 (%s)' % tag and c['hashes'][0]['content'] == sha and c['externalReferences'][0]['url'].endswith('/%s/x.tar.gz' % tag)
 print('ok   the engine is pinned by tag, size and checksum, and listed with its licence')
-print('PASS gguf')
+
+
+# ---- a stand-in for llama-server: same options, log line, key, streaming and errors; what it does depends on the last message
+FAKE = r"""
+import http.server, json, os, pathlib, signal, sys, time
+a = sys.argv; model = a[a.index('--model') + 1]
+pathlib.Path('seen.json').write_text(json.dumps(dict(argv=a, env=dict(os.environ), pid=os.getpid())))
+if 'stubborn' in model: signal.signal(signal.SIGTERM, signal.SIG_IGN)
+if 'broken' in model: print("E srv load_model: error loading model: unknown model architecture: 'x' in %s" % model, file=sys.stderr); sys.exit(1)
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *x): pass
+    def say(self, code, v): b = json.dumps(v).encode(); self.send_response(code); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_POST(self):
+        if self.headers.get('Authorization') != 'Bearer ' + os.environ['LLAMA_API_KEY']: return self.say(401, dict(error=dict(message='Invalid API Key', type='authentication_error')))
+        v = json.loads(self.rfile.read(int(self.headers['Content-Length']))); ask = v['messages'][-1]['content']; pathlib.Path('asked.json').write_text(json.dumps(v))
+        if 'too long' in ask: return self.say(400, dict(error=dict(message='exceeds', type='exceed_context_size_error')))
+        if 'odd' in ask: return self.say(500, dict(error=dict(message='template failed', type='server_error')))
+        self.send_response(200); self.end_headers(); n = 0
+        def step(end=None, **d):
+            nonlocal n; n += bool(d)
+            self.wfile.write(b'data: ' + json.dumps(dict(choices=[dict(delta=d, finish_reason=end)], timings=dict(predicted_n=n * 2, predicted_per_second=50.0, prompt_n=7, cache_n=3))).encode() + b'\n\n'); self.wfile.flush()
+        if v['chat_template_kwargs']['enable_thinking'] or 'always reasons' in ask: step(reasoning_content='Let me '); step(reasoning_content='see.')
+        if 'only reasons' in ask: step(reasoning_content='hmm'); step('length'); return
+        for w in ('Hel', 'lo ', 'there.'): step(content=w)
+        if 'crash' in ask: os._exit(9)
+        while 'forever' in ask: step(content='.'); time.sleep(.02)
+        step('length' if 'cut' in ask else 'stop'); self.wfile.write(b'data: [DONE]\n\n')
+s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
+print('I srv  llama_server: listening on http://127.0.0.1:%d' % s.server_port, file=sys.stderr, flush=True)
+print('x' * 200000, file=sys.stderr, flush=True)   # more log than a pipe holds
+s.serve_forever()
+"""
+# The worker starts as in the app; only the sandbox rules are opened, because the stand-in is a script. The rules are tested below.
+OPEN = "import sys, runpy; sys.path.insert(0, '.'); import llamacpp; llamacpp.profile = lambda *a: '(version 1)(allow default)'\n"
+doctor_test = (here / 'tests/test_doctor.py').read_text(); D = {}
+exec(doctor_test[doctor_test.index('def gguf('):doctor_test.index('with tempfile.TemporaryDirectory() as t:')], dict(struct=struct), D); gguf = D['gguf']
+NUMBERS = {'llama.block_count': 2, 'llama.embedding_length': 64, 'llama.attention.head_count': 8, 'llama.attention.head_count_kv': 4, 'llama.context_length': 8192}
+
+
+def gone(pid, seconds=3):
+    """Whether a process ends in time (one that ended and was not collected yet counts as ended)."""
+    end = time.time() + seconds
+    while time.time() < end:
+        s = subprocess.run(['/bin/ps', '-o', 'stat=', '-p', str(pid)], capture_output=True, text=True).stdout.strip()
+        if not s or s.startswith('Z'): return True
+        time.sleep(.02)
+    return False
+
+
+def wait(test, seconds=10):
+    end = time.time() + seconds
+    while not test():
+        assert time.time() < end, 'waited too long'
+        time.sleep(.02)
+
+
+t = tempfile.mkdtemp(prefix='gguf-'); data = P(t).resolve() / 'data'; home = P(t).resolve() / 'home'; data.mkdir(); home.mkdir(); started = []
+try:
+    os.chdir(data); os.environ['HOME'] = str(home)
+    for f in here.glob('*.py'): (data / f.name).symlink_to(f)
+    (data / 'q4run').symlink_to(here / 'q4run')
+    (data / 'denbox-runtime/llama').mkdir(parents=True); (data / 'denbox-runtime/bin').mkdir(); (data / 'denbox-runtime/bin/python3').symlink_to(sys.executable)
+    (data / 'fake.py').write_text(FAKE); server = data / 'denbox-runtime/llama/llama-server'
+    server.write_text('#!/bin/sh\nexec "%s" -I "%s" "$@"\n' % (sys.executable, data / 'fake.py')); server.chmod(0o755)
+    (data / 'mlx').mkdir(); (data / 'mlx/__init__.py').write_text(''); (data / 'mlx/core.py').write_text('class random:\n seed = staticmethod(lambda n: None)\ndef clear_cache(): pass\n')
+    sys.path.insert(0, str(data)); import llamacpp, models as hub
+    llamacpp.profile = lambda *a: '(version 1)(allow default)'
+    mine = home / 'My models'; mine.mkdir(); gguf(mine / 'tiny-Q4_K_M.gguf', more=NUMBERS); (mine / 'tax return.pdf').write_text('private')
+
+    # ---- import, from the same place as an MLX folder: a file, a folder, a split model, a link in a download cache
+    SUP = dict(lm=[], vlm=[], gguf=True)
+    key = hub.import_folder(mine / 'tiny-Q4_K_M.gguf', SUP); e = hub.registry()[key]
+    assert (e['runtime'], e['file'], e['path'], e['context'], e['kv'], e['repo']) == ('llama', 'tiny-Q4_K_M.gguf', str(mine), 8192, 4 * 2 * 4 * 8, 'local/tiny-Q4_K_M') and e['size'] == (mine / e['file']).stat().st_size, e
+    assert hub.import_folder(mine, SUP) == key and len(hub.registry()) == 1   # its folder is the same model
+    split = home / 'split'; split.mkdir()
+    for i in (1, 2): gguf(split / ('big-%05d-of-00002.gguf' % i), names=['p%d' % i], more={'split.no': i - 1, 'split.count': 2, 'split.tensors.count': 2, **(NUMBERS if i == 1 else {})}, drop=[] if i == 1 else ['general.architecture', 'tokenizer.ggml.model'])
+    two = hub.import_folder(split / 'big-00002-of-00002.gguf', SUP); v = hub.registry()[two]
+    assert v['file'] == 'big-00001-of-00002.gguf' and len(v['files']) == 2 and v['repo'] == 'local/big' and [p.name for p in llamacpp.files(v)] == [f['name'] for f in v['files']] and hub.import_folder(split, SUP) == two
+    blobs = home / 'blobs'; blobs.mkdir(); shutil.copy(mine / e['file'], blobs / 'abc123'); (home / 'snap').mkdir(); (home / 'snap/linked.gguf').symlink_to('../blobs/abc123')
+    third = hub.import_folder(home / 'snap/linked.gguf', SUP); assert hub.registry()[third]['file'] == 'linked.gguf'
+    before = len(hub.registry())
+    for sup, at in ((dict(SUP, gguf=False), mine), (SUP, home / 'blobs')):
+        try: hub.import_folder(at, sup); raise SystemExit('imported')
+        except hub.DoctorBlocked as x: assert x.report['verdict'] == 'blocked'
+    assert len(hub.registry()) == before
+    print('ok   a GGUF file, a folder and all parts of a split model are linked from the same place; without the engine it is refused')
+
+    # ---- the choice reaches the workers, and nothing private-by-engine opens up
+    hub.update(key, state='READY'); hub.set_active(key); B = runpy.run_path('backends.py'); entry = B['chosen']()
+    assert entry == hub._record(key, hub.registry()[key]) and entry['file'] == e['file'] and hub.active()['runtime'] == 'llama' and not hub.trouble()
+    for bad in (dict(entry, file=None), dict(entry, file='../x.gguf'), dict(entry, path='')):
+        os.environ['HARBOR_MODEL'] = json.dumps(bad)
+        try: B['chosen'](); raise SystemExit('accepted')
+        except ValueError as x: assert str(x) == B['DAMAGED']
+    del os.environ['HARBOR_MODEL']
+    hub.update(key, runtime='gone'); hub.repair(key); assert hub.registry()[key]['runtime'] == 'llama'
+    H = runpy.run_path('health.py'); label, root, listed, kind = H['model_root'](); assert [n for n, *_ in listed] == [e['file']] and H['model_quick']()['status'] == 'OK'   # other files in that folder are not listed
+    # Unloading, limits: the context is what is set, never more than the model's own, and less when memory is short
+    w = llamacpp.window; big = dict(entry, context=131072, kv=100_000, size=4 * 2**30)
+    assert w(entry) == 8192 and w(dict(entry, context=None)) == 32768 and w(big, 64 * 2**30) == 32768 and 4096 <= w(big, 8 * 2**30) < 15000
+    for name, value, want in (('HARBOR_CONTEXT', '4096', 4096), ('HARBOR_BENCH_LIMIT', '2048', 2048), ('HARBOR_CONTEXT', 'x', 8192), ('HARBOR_CONTEXT', '999999', 8192)):
+        os.environ[name] = value; assert w(entry) == want, (name, value, w(entry)); del os.environ[name]
+    assert 1.5 < llamacpp.need(entry) < 1.6 and round(llamacpp.need(dict(entry, size=8 * 2**30, kv=2**17, context=32768)), 1) == 14.7
+    print('ok   the record reaches every worker, damaged ones load nothing, and the context follows the setting, the model and the memory')
+
+    # ---- answers
+    ask = lambda text: [dict(role='system', content='Be brief.'), dict(role='user', content=text)]
+    m = llamacpp.Model(entry); seen = json.loads(P('seen.json').read_text()); argv = seen['argv']
+    assert argv[argv.index('--host') + 1] == '127.0.0.1' and argv[argv.index('--port') + 1] == '0' and {'--no-ui', '--no-slots', '--offline'} <= set(argv) and argv[argv.index('--ctx-size') + 1] == '8192'
+    assert len(m.key) >= 40 and m.key not in ' '.join(argv) and seen['env']['LLAMA_API_KEY'] == m.key and not {k for k in seen['env'] if k.startswith('HARBOR')}
+    r = list(m.stream(ask('PRIVATE-WORDS'), 300)); assert ''.join(x.text for x in r) == 'Hello there.' and (r[-1].count, r[-1].generation_tps, r[-1].prompt_tokens, r[-1].cut) == (6, 50.0, 10, False)
+    assert [x.count for x in r] == sorted(x.count for x in r); v = json.loads(P('asked.json').read_text()); assert v['max_tokens'] == 300 and v['temperature'] == 0 and v['messages'][-1]['content'] == 'PRIVATE-WORDS'
+    assert 'PRIVATE-WORDS' not in subprocess.run(['/bin/ps', '-axo', 'command'], capture_output=True, text=True).stdout
+    assert ''.join(x.text for x in m.stream(ask('x'), 300, 0.9, True)) == 'Let me see.</think>Hello there.' and json.loads(P('asked.json').read_text())['temperature'] == 0.9
+    assert ''.join(x.text for x in m.stream(ask('always reasons'), 300)) == 'Hello there.' and list(m.stream(ask('cut'), 300))[-1].cut
+    c = http.client.HTTPConnection('127.0.0.1', m.port); c.request('POST', '/v1/chat/completions', b'{}', {'Authorization': 'Bearer wrong'}); assert c.getresponse().status == 401; c.close()
+
+    def says(words, text, limit=3072, **kw):
+        try: list(m.stream(ask(text), limit, **kw)); raise SystemExit('no error for ' + text)
+        except ValueError as x: assert words in str(x) and len(str(x)) < 200, x
+    says('too long for the model', 'too long'); says('template failed', 'odd'); says('whole answer for its reasoning', 'only reasons')
+    says('stopped in the middle', 'crash'); assert gone(seen['pid']); m.close(); assert m.guard.returncode == 0
+    m = llamacpp.Model(entry); assert m.key != seen['env']['LLAMA_API_KEY']; pid = m.pid
+    half = m.stream(ask('forever'), 300); next(half); half.close()   # not read to the end
+    m.close(); m.close(); assert gone(pid) and gone(m.guard.pid)
+    print('ok   streaming, reasoning, numbers, cut-off, a key for each start, plain errors, and unloading; no word of the chat on a command line')
+
+    # ---- what does not start says why, and leaves nothing behind
+    def refused(words, entry):
+        try: llamacpp.Model(entry); raise SystemExit('started')
+        except ValueError as x: assert words in str(x) and str(home) not in str(x), x
+    gguf(mine / 'broken.gguf'); refused('does not support this kind of model', dict(entry, file='broken.gguf', size=None)); assert gone(json.loads(P('seen.json').read_text())['pid'])
+    refused('changed since they were checked', dict(entry, size=1)); refused('not where they were', dict(entry, file='moved.gguf'))
+    server.rename('away'); refused('missing the built-in llama.cpp engine', entry); P('away').rename(server)
+    print('ok   a model that cannot start, changed files and a missing engine are explained without private paths')
+
+    # ---- the real worker, started as the app starts it: a group of its own, reached through one leader
+    (data / 'go.py').write_text(OPEN + "sys.argv = ['worker4.py']; runpy.run_path('worker4.py', run_name='__main__')")
+    (data / 'lead.py').write_text("import subprocess, sys\nwith subprocess.Popen(['./q4run', 'go.py'], stdin=-1, stdout=-1, text=True) as p:\n p.stdin.write(sys.stdin.readline()); p.stdin.close()\n print(p.pid, flush=True)\n for l in p.stdout: print(l.strip(), flush=True)\n")
+
+    def answer(text, **env):
+        P('seen.json').unlink(missing_ok=True)
+        p = subprocess.Popen([sys.executable, '-I', 'lead.py'], stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, text=True, start_new_session=True, env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', **env}); started.append(p)
+        p.stdin.write(json.dumps([5, text, []]) + '\n'); p.stdin.close(); return p, int(p.stdout.readline())
+    p, _ = answer('Hello?'); lines = [json.loads(l) for l in p.stdout]; p.wait(10); last = lines[-1]
+    assert last['answer'] == 'Hello there.' and last['stats']['tokens'] == 6 and last['stats']['speed'] == 50.0 and last['stats']['read'] == 10 and last['stats']['cut'] is False and [l for l in lines if 'stream' in l], lines
+    assert gone(json.loads(P('seen.json').read_text())['pid'])
+    p, _ = answer('this one is cut', HARBOR_DEPTH='Deep'); last = [json.loads(l) for l in p.stdout][-1]; assert last['answer'] == 'Hello there.' and last['stats']['cut'] is True and json.loads(P('asked.json').read_text())['chat_template_kwargs'] == dict(enable_thinking=True)
+    p, _ = answer('crash now'); assert 'Could not finish: The GGUF engine stopped' in [json.loads(l) for l in p.stdout][-1]['answer']; p.wait(10)
+    print('ok   the worker streams, counts and ends as with an MLX model')
+
+    # ---- nothing outlives the answer: Stop (also when the server ignores it), and a crash of any part
+    gguf(mine / 'stubborn.gguf', more=NUMBERS); hard = json.dumps(dict(entry, file='stubborn.gguf', size=(mine / 'stubborn.gguf').stat().st_size))
+    group = lambda g: [int(x.split()[0]) for x in subprocess.run(['/bin/ps', '-axo', 'pid=,pgid=,stat='], capture_output=True, text=True).stdout.splitlines() if x.split()[1] == str(g) and not x.split()[2].startswith('Z')]
+    for how in ('stop', 'stubborn stop', 'worker killed', 'leader killed', 'guard killed'):
+        P('asked.json').unlink(missing_ok=True); p, worker = answer('forever', HARBOR_MODEL=hard)
+        wait(lambda: P('asked.json').exists() and len(group(p.pid)) == 4); pid = json.loads(P('seen.json').read_text())['pid']; other = set(group(p.pid)) - {p.pid, worker, pid}
+        began = time.time()
+        if how == 'stop': os.killpg(p.pid, signal.SIGTERM); p.wait(2)
+        elif how == 'stubborn stop': os.kill(other.pop(), signal.SIGTERM)
+        elif how == 'worker killed': os.kill(worker, signal.SIGKILL)
+        elif how == 'leader killed': os.kill(p.pid, signal.SIGKILL)
+        else: os.kill(other.pop(), signal.SIGKILL)
+        assert gone(pid), how; wait(lambda: not group(p.pid), 5); p.stdout.close(); p.wait(5)
+    print('ok   Stop, and kill -9 of the worker, of what started it or of the guard, leave no process')
+
+    # ---- the sandbox itself, with ordinary programs in the place of the server
+    M = runpy.run_path(str(here / 'llamacpp.py')); model = mine / e['file']; M['profile'].__globals__['shaders'] = lambda: data / 'shaders'; (data / 'shaders').mkdir()
+    def boxed(*command): return subprocess.run(['/usr/bin/sandbox-exec', '-p', M['profile'](P(command[0]), [model]), *map(str, command)], capture_output=True, text=True, timeout=20)
+    assert boxed('/bin/cat', '/etc/hosts').returncode == 0 and boxed('/usr/bin/wc', '-c', model).returncode == 0
+    denied = lambda r: r.returncode != 0 and 'not permitted' in r.stderr
+    assert denied(boxed('/bin/cat', mine / 'tax return.pdf')) and denied(boxed('/bin/ls', home)) and denied(boxed('/usr/bin/touch', data / 'new')) and not (data / 'new').exists()
+    assert boxed('/usr/bin/touch', data / 'shaders/x').returncode == 0 and denied(boxed('/usr/bin/env', '/bin/echo', 'x'))
+    dial = "import socket,sys\ns=socket.socket(); s.settimeout(3)\ntry: s.%s; print('open')\nexcept OSError as e: print(type(e).__name__)"
+    real = P(sys.executable).resolve(); net = lambda what: subprocess.run(['/usr/bin/sandbox-exec', '-p', M['profile'](real, [model]) + '\n(allow file-read-data (subpath %s))' % json.dumps(str(real.parent.parent)), str(real), '-I', '-c', dial % what], capture_output=True, text=True, timeout=20).stdout.strip()
+    assert net("connect(('192.0.2.1', 443))") == 'PermissionError' and net("connect(('127.0.0.1', 9))") == 'PermissionError' and net("bind(('127.0.0.1', 0))") == 'open'
+    print('ok   the sandbox: only the model is read, nothing is written, no other program, no connection out')
+finally:
+    for p in started:
+        with contextlib.suppress(OSError): os.killpg(p.pid, signal.SIGKILL)
+    os.chdir(here); shutil.rmtree(t, ignore_errors=True)
+print('PASS gguf: pinned engine, import, answers, Stop, crashes and sandbox')

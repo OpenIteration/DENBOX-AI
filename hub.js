@@ -45,7 +45,7 @@ PAGES['Model']=async()=>{
  if(v.trouble)hubError(cur,{message:v.trouble})
  el(pane,'h3','On this Mac');let list=el(pane,'div','','checks')
  if(!v.installed.length)el(list,'p','No models yet.','muted')
- for(let m of v.installed){let r=el(list,'div','','check model');r.dataset.model=m.key;icon(r,m.state==='READY'?'circle-check':m.state==='FAILED'?'circle-x':'loader');let t=el(r,'div');el(t,'b',modelName(m));el(t,'span',' · '+gb(m.size)+' · '+(m.kind==='vision'?'text and pictures':'text')+(m.runtime==='omlx'?' · runs with your oMLX':''));el(t,'small',progressText(hubProgress[m.key]||{state:m.state,message:m.error,check:m.check}),'mstate')
+ for(let m of v.installed){let r=el(list,'div','','check model');r.dataset.model=m.key;icon(r,m.state==='READY'?'circle-check':m.state==='FAILED'?'circle-x':'loader');let t=el(r,'div');el(t,'b',modelName(m));el(t,'span',' · '+gb(m.size)+' · '+(m.kind==='vision'?'text and pictures':'text')+(m.runtime==='omlx'?' · runs with your oMLX':m.runtime==='llama'?' · GGUF':''));el(t,'small',progressText(hubProgress[m.key]||{state:m.state,message:m.error,check:m.check}),'mstate')
   let b=el(t,'div','','row');if(m.state==='READY'&&v.active?.key!==m.key)btn(b,'check','Use this model',()=>act('use',{key:m.key}));if(v.active?.key===m.key)el(b,'span','In use','pill granted')
   if(m.state!=='READY'&&m.runtime!=='omlx')btn(b,'refresh-cw','Check again',()=>act('check',{key:m.key}))
   if(m.imported)btn(b,'x','Remove from list',()=>act('remove',{key:m.key}));else if(!m.key.startsWith('local:'))btn(b,'trash-2','Delete',()=>confirmBox('Delete '+modelName(m)+'?',gb(m.size)+' of model files are deleted from this Mac. Your chats are not affected. You can download it again later.','Delete',()=>act('remove',{key:m.key})))}
@@ -153,7 +153,7 @@ PAGES['Model']=async()=>{
   timer=setTimeout(()=>find(),350)
  }
  kind.onchange=sort.onchange=()=>find()
- let imp=el(pane,'div','','row');btn(imp,'folder-input','Use a model folder already on this Mac',()=>act('import',{}));btn(imp,'stethoscope','Check a model folder…',()=>act('doctor',{}))
+ let imp=el(pane,'div','','row');btn(imp,'folder-input','Use a model folder already on this Mac',()=>act('import',{}));btn(imp,'stethoscope','Check a model folder…',()=>act('doctor',{}));el(pane,'p','A folder with an MLX model, or a GGUF file (Meta Llama, Qwen, Gemma and others) from this Mac. It stays where it is.','muted')
  el(pane,'h3','Cloud AI (optional)');let cl=el(pane,'section','','linkcard');el(cl,'p','Answers come from a model running at an online provider through Hugging Face Inference Providers, using your own Hugging Face account and access token. Your message, the recent conversation and text read from your attachments are sent to that provider; pictures are not sent. Usage may be charged to your Hugging Face account according to its plan. DENBOX AI never switches to cloud by itself.','muted');cl.classList.add('cloudcard');let intro=cl.firstChild,cmsg
  const reveal=n=>{let d=n?.closest('dialog');if(!d)return;let r=n.getBoundingClientRect(),b=d.getBoundingClientRect();if(r.bottom>b.bottom-12)d.scrollTop+=r.bottom-b.bottom+24;else if(r.top<b.top+12)d.scrollTop-=b.top-r.top+24}
  // Errors and confirmations for this section appear here, next to the controls, not at the top of the page.

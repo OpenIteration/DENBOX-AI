@@ -9,6 +9,8 @@ def load4():
  from backends import chosen;a=chosen()
  if a.get('runtime')=='cloud':
   import cloud;return cloud.Model(a),cloud.Processor(a)
+ if a.get('runtime')=='llama':
+  import llamacpp;return llamacpp.Model(a),llamacpp.Processor()
  if a.get('runtime')=='bundled':
   root=str(pathlib.Path(a['path']).resolve())
   if a.get('kind')=='vision':
@@ -35,6 +37,7 @@ def token_ids(x):
  return list(x)
 def predict(m,t,messages,limit,think=False,temperature=0.0):
  if getattr(t,'cloud',False):return m.stream(messages,limit,temperature)
+ if getattr(t,'served',False):return m.stream(messages,limit,temperature,think)
  ids=token_ids(t.tokenizer.apply_chat_template(messages,tokenize=True,add_generation_prompt=True,enable_thinking=think))
  if len(ids)>int(os.environ.get("HARBOR_BENCH_LIMIT","32768")):raise ValueError('Request too long')
  if getattr(t,'text_only',False):

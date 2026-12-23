@@ -55,8 +55,8 @@ def main():
    out+=r.text
    if chat and j%12==0 and (not think or '</think>' in out):emit(stream=out.split('</think>')[-1].strip())
    if j%32==0:emit(status=f'Generating · {j+1} tokens')
-  ended['cut']=j+1>=(room if think else limit)
-  if chat:stats.update(tokens=j+1,speed=round(r.generation_tps,1),read=r.prompt_tokens,load=loaded,cut=j+1>=(room if think else limit))
+  n=getattr(r,'count',j+1);ended['cut']=getattr(r,'cut',n>=(room if think else limit))   # a GGUF step can hold more than one token
+  if chat:stats.update(tokens=n,speed=round(r.generation_tps,1),read=r.prompt_tokens,load=loaded,cut=ended['cut'])
   if think and '</think>' not in out:return 'The reasoning budget was reached. Try a narrower question or Quick mode.'
   return out.split('</think>')[-1].strip()
  from resolve import explicit

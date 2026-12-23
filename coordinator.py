@@ -74,7 +74,7 @@ if os.environ.get('HARBOR_CASE'):
   print(json.dumps(legal),flush=True);sys.exit(0)
  signal.alarm(720)
 needs_model()
-try:resources['admit']('Qwen4',25)
+try:resources['admit']('Qwen4',runpy.run_path('llamacpp.py')['need'](chosen) if chosen.get('runtime')=='llama' else 25)
 except RuntimeError as e:
  print(json.dumps(dict(answer=str(e))),flush=True);sys.exit(0)
 plan=None

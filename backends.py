@@ -7,6 +7,7 @@ BUILTIN = 'denbox-runtime/bin/python3'
 OMLX = 'oMLX.app/Contents/MacOS/omlx-cluster-python'   # the owner's private installation; q4run starts it only when named
 ENGINES = {
     'bundled': dict(name='the built-in MLX engine', needs=BUILTIN),
+    'llama': dict(name='the built-in llama.cpp engine', needs='denbox-runtime/llama/llama-server'),   # GGUF files (llamacpp.py)
     'omlx': dict(name='your own oMLX', needs=OMLX),
     'cloud': dict(name='Hugging Face', needs=None),
 }
@@ -48,4 +49,5 @@ def chosen():
         raise EngineError('This model runs with your own oMLX, which is not on this Mac now.' + REPAIR if r == 'omlx' else
                           'This copy of DENBOX AI is missing %s. Download the app again.' % ENGINES[r]['name'])
     if r not in ('cloud', 'omlx') and not (isinstance(entry.get('path'), str) and entry['path']): raise EngineError(DAMAGED)
+    if r == 'llama' and not (isinstance(entry.get('file'), str) and entry['file'] and '/' not in entry['file']): raise EngineError(DAMAGED)
     return entry

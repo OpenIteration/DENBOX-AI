@@ -4,7 +4,7 @@ Traced on 2026-12-22 at `cf333f0`, then corrected. `tests/test_runtimes.py` hold
 
 ## The record
 
-`active-model.json` (data folder) names the model chosen in the app: `key`, `runtime` (the engine), `path`, `kind`, `repo`, `commit`.
+`active-model.json` (data folder) names the model chosen in the app: `key`, `runtime` (the engine), `path`, `kind`, `repo`, `commit`; for a GGUF model also `file`, `size`, `context`, `kv` (`models.RECORD`).
 `models.set_active()` is the only writer. For one answer, the same fields travel in the environment variable `HARBOR_MODEL` of
 that answer's process, and win over the file. `q4run` reads `runtime` to pick the interpreter; `qwen.load4()` reads the whole record to load the model.
 
@@ -35,6 +35,7 @@ The engines and their IDs are one list, `ENGINES` in `backends.py`:
 | ID | Engine | Needs |
 |---|---|---|
 | `bundled` | MLX in DENBOX's own runtime | `denbox-runtime/bin/python3` |
+| `llama` | llama.cpp (`llama-server`, Metal), for GGUF files | `denbox-runtime/llama/llama-server`, packaged by `package/llama.command` |
 | `omlx` | the owner's private oMLX, for their own checkpoint only | an existing `oMLX.app`; never shipped, never offered |
 | `cloud` | Hugging Face Inference Providers, opt-in | the owner's token |
 
@@ -45,3 +46,23 @@ The engines and their IDs are one list, `ENGINES` in `backends.py`:
   no usable engine is listed as Failed, and "Check again" (`models.repair()`) sets the engine its files need, never oMLX.
 - Migration: an installation with the owner's checkpoint and oMLX but **no** record (from before the hub) gets one written by name,
   once, when the app starts. Records written by 0.16 are valid as they are and are not rewritten.
+
+## GGUF models (`llamacpp.py`)
+
+Preferences, Models, "Use a model folder already on this Mac" takes a `.gguf` file, a folder with one, or any part of a split model. The
+doctor checks it (docs/MODEL_COMPATIBILITY.md), it is linked where it is, and a test answer decides whether it is ready.
+
+`qwen.load4()` starts the server and `predict()` streams from it, so chat, files, Knowledge, voice and legal cases work as with an MLX
+model: worker → guard → `llama-server`, all in the process group of the answer.
+
+- **Private.** 127.0.0.1 on a port macOS picks; a new random key for each start, given in the environment of the server; web page, slots,
+  tools, metrics and downloads off. The conversation is only in the body of the request, never on a command line or in a log.
+- **Sandboxed.** No connection out, no other program, no writing except its own cache of compiled Metal code
+  (`com.denbox.ai.llama` in the macOS cache folder, about 32 MB; without it each start takes seconds longer), and in the home folder and on
+  other disks it can read only the model.
+- **Never left behind.** The guard kills the server when its pipe from the worker closes (normal end, crash, kill -9) and on Stop. The
+  worker ends when what started it is gone, and ends the server if the guard is gone.
+- **Context.** 32,768 tokens for conversation and answer together, or `HARBOR_CONTEXT`; never more than the model was made for, and less
+  if memory is short. All of it is reserved at the start (`kv` is the bytes for one token), and counted before the model is loaded.
+- **Not yet.** Pictures (a `mmproj` file is named but not used), coding agent tasks, GGUF downloads from the catalogue. Like every
+  model it is loaded again for each answer; voice chat keeps it loaded.

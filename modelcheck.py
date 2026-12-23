@@ -1,5 +1,5 @@
 """Runs inside the bundled runtime. `supported`: which model types this runtime can load.
-`smoke <folder>`: loads the model with its own tokenizer and chat template and asks for one short answer.
+`smoke <folder> [record of a GGUF model]`: loads the model with its own tokenizer and chat template and asks for one short answer.
 Prints one JSON line. Never imports code from the model folder (trust_remote_code stays off)."""
 import json, os, pathlib, sys, time
 os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1')
@@ -17,6 +17,16 @@ def token_ids(x):
     if hasattr(x, 'tolist'): x = x.tolist()
     if x and isinstance(x[0], list): x = x[0]
     return list(x)
+
+
+def smoke_gguf(entry):
+    import runpy
+    M = runpy.run_path(str(pathlib.Path(__file__).resolve().parent / 'llamacpp.py')); t = time.time(); m = M['Model'](entry); load = time.time() - t
+    try:
+        out = ''
+        for r in m.stream([dict(role='user', content='Reply with exactly the word: ready')], 24): out += r.text
+        return dict(ok='ready' in out.lower(), answer=out.strip()[:80], load_s=round(load, 1), tokens_per_s=round(r.generation_tps, 1), peak_gb=round((M['footprint'](m.pid) + entry['size']) / 1e9, 1), kind='text')
+    finally: m.close()
 
 
 def smoke(folder):
@@ -42,6 +52,6 @@ def smoke(folder):
 
 if __name__ == '__main__':
     try:
-        print(json.dumps(supported() if sys.argv[1] == 'supported' else smoke(sys.argv[2])), flush=True)
+        print(json.dumps(supported() if sys.argv[1] == 'supported' else smoke_gguf(json.loads(sys.argv[3])) if len(sys.argv) > 3 else smoke(sys.argv[2])), flush=True)
     except Exception as e:
         print(json.dumps(dict(ok=False, error='%s: %s' % (type(e).__name__, str(e)[:300]))), flush=True); sys.exit(1)

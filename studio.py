@@ -185,7 +185,7 @@ def supported():
  """Model types the bundled runtime can load, asked from the runtime itself once."""
  if not _supported:
   r=subprocess.run([RUNTIME,'-I','modelcheck.py','supported'],capture_output=True,text=True,timeout=120)
-  v=json.loads(r.stdout or '{}');_supported.update(lm=set(v.get('lm',[])),vlm=set(v.get('vlm',[])))
+  v=json.loads(r.stdout or '{}');_supported.update(lm=set(v.get('lm',[])),vlm=set(v.get('vlm',[])),gguf=hub.ENGINE['present']('llama'))
  return _supported
 def smoke(key):
  """LOADING, SMOKE TEST, then READY only after the model really answered on this Mac."""
@@ -196,7 +196,7 @@ def smoke(key):
   with open('gpu.lock','a') as gate:
    fcntl.flock(gate,fcntl.LOCK_EX)
    hub.update(key,state='SMOKE TEST');AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='SMOKE TEST')})
-   r=subprocess.run([RUNTIME,'-I','modelcheck.py','smoke',e['path']],capture_output=True,text=True,timeout=900)
+   r=subprocess.run([RUNTIME,'-I','modelcheck.py','smoke',e['path'],*([json.dumps(hub._record(key,e))] if e['runtime']=='llama' else [])],capture_output=True,text=True,timeout=900)
   v=json.loads(r.stdout.strip().splitlines()[-1])
  except subprocess.TimeoutExpired:v=dict(ok=False,error='The test answer took longer than 15 minutes. This Mac may not have enough memory for this model.')
  except OSError as err:v=dict(ok=False,error='The built-in runtime could not start (%s). Download DENBOX AI again.'%(err.strerror or err))
@@ -293,8 +293,8 @@ def modelhub(x):
     was=hub.remove(str(x.get('key')));reply(dict(listing(),notice='That was the model in use. No model is chosen now: pick another before sending a message.' if was else None))
    elif op=='import':
     def pick():
-     panel=A.NSOpenPanel.openPanel();panel.setCanChooseFiles_(False);panel.setCanChooseDirectories_(True)
-     return str(panel.URL().path()) if panel.runModal()==A.NSModalResponseOK else None  # model folder
+     panel=A.NSOpenPanel.openPanel();panel.setCanChooseFiles_(True);panel.setAllowedFileTypes_(['gguf']);panel.setCanChooseDirectories_(True);panel.setMessage_('Choose an MLX model folder, a GGUF file, or a folder with all parts of a GGUF model.')
+     return str(panel.URL().path()) if panel.runModal()==A.NSModalResponseOK else None  # model folder or file
     folder=testpick() if TEST_FOLDERS else onmain(pick)
     if not folder:return reply(listing())
     try:key=hub.import_folder(folder,supported())
@@ -304,7 +304,7 @@ def modelhub(x):
    elif op=='doctor':
     # Checks a folder without importing it: read only, nothing from the folder runs, nothing leaves the Mac.
     def pick():
-     panel=A.NSOpenPanel.openPanel();panel.setCanChooseFiles_(False);panel.setCanChooseDirectories_(True);panel.setPrompt_('Check')
+     panel=A.NSOpenPanel.openPanel();panel.setCanChooseFiles_(True);panel.setAllowedFileTypes_(['gguf']);panel.setCanChooseDirectories_(True);panel.setPrompt_('Check')
      return str(panel.URL().path()) if panel.runModal()==A.NSModalResponseOK else None
     folder=testpick() if TEST_FOLDERS else onmain(pick)
     if not folder:return reply({})
@@ -701,7 +701,7 @@ def about():
   return sum(os.lstat(os.path.join(d,f)).st_size for d,_,fs in os.walk(p.resolve()) for f in fs) if p.exists() else 0
  a=hub.active() or {}
  packs=[('image','Pictures'),('flux','Picture editing'),('video','Video'),('ltx','Video'),('gemma','Video prompts'),('speech','Speech'),('whisper','Transcription')]
- emit({'about':dict(version=VERSION,folder=str(pathlib.Path('.').resolve()),model=dict(id=a.get('repo') or a.get('model') or 'No model chosen',revision=str(a.get('commit') or '')[:12],bytes=size(a['path']) if a.get('path') else 0,where='Cloud · '+a.get('provider','') if a.get('runtime')=='cloud' else 'On this Mac'),packs=[[n,u,size(n)] for n,u in packs if pathlib.Path(n).exists()],
+ emit({'about':dict(version=VERSION,folder=str(pathlib.Path('.').resolve()),model=dict(id=a.get('repo') or a.get('model') or 'No model chosen',revision=str(a.get('commit') or '')[:12],bytes=a.get('size') or 0 if a.get('runtime')=='llama' else size(a['path']) if a.get('path') else 0,where='Cloud · '+a.get('provider','') if a.get('runtime')=='cloud' else 'On this Mac'),packs=[[n,u,size(n)] for n,u in packs if pathlib.Path(n).exists()],
   stored=[[label,size(p)] for label,p in (('Chats, notes and settings','history.db'),('Files made in chats','artifacts'),('Legal cases','cases'),('Knowledge (your documents)','knowledge'),('Dropped files','imports'),('Agent undo copies','checkpoints'),('Copy from an earlier upgrade','history.before-v2.db'))])})
 answered_by={}   # turn → the model asked for it, recorded with its answer
 def finish(p,i,result):
@@ -1154,7 +1154,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if who:
     mode=cast.pick(store.prefs,who,q);send({'companion':dict(room=store.current,mode=mode,mood=cast.feel(q))})
     instructions=cast.prompt(who,store.prefs,q,mode)+('\nFor this chat also: '+instructions if instructions else '')
-   env=caseenv({**tuned(),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**({'HARBOR_MODEL':json.dumps({k:model.get(k) for k in ('key','runtime','path','kind','repo','commit')})} if x.get('model') is not None else {})})
+   env=caseenv({**tuned(),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**({'HARBOR_MODEL':json.dumps(hub._record(model.get('key'),model))} if x.get('model') is not None else {})})
    if model['runtime']=='cloud':env['HARBOR_CLOUD_TOKEN']=hubvault.get('huggingface') or ''
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin)
    answered_by[i]=str(model.get('repo') or model.get('model') or model.get('key') or '').split('/')[-1][:80]

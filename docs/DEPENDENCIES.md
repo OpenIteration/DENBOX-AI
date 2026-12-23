@@ -40,7 +40,7 @@ Added to the runtime as `runtime/llama` by `package/llama.command`, which `packa
   MIT-0). The release carries no texts for these. **Open: add them to the app before a public release.**
 - **Read on 2026-12-22, at v1.2.0:** github.com/ggml-org/llama.cpp/releases/tag/v1.2.0, `tools/server/README.md` (options and HTTP API),
   `.github/workflows/release.yml` (built with `CMAKE_OSX_DEPLOYMENT_TARGET=13.3` and the Metal library embedded), `docs/build.md`,
-  `SECURITY.md` ("always execute untrusted models within a sandbox", which `gguf.py` does), `src/llama-arch.cpp`,
+  `SECURITY.md` ("always execute untrusted models within a sandbox", which `llamacpp.py` does), `src/llama-arch.cpp`,
   `ggml/src/gguf.cpp` and `ggml/include/ggml.h` (what `doctor.py` checks).
 
 ## Not included

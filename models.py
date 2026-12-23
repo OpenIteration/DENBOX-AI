@@ -354,9 +354,12 @@ def _adopt():
     for k, e in local_entries().items(): return _write_active(_record(k, e))
 
 
+RECORD = ('runtime', 'path', 'kind', 'repo', 'commit', 'file', 'size', 'context', 'kv')   # the last four are for GGUF models
+
+
 def _record(key, e):
     """What the workers are told about a model."""
-    return dict(key=key, **{k: e.get(k) for k in ('runtime', 'path', 'kind', 'repo', 'commit')})
+    return dict(key=key, **{k: e.get(k) for k in (RECORD if e.get('runtime') == 'llama' else RECORD[:5])})
 
 
 def _choice():
@@ -387,7 +390,7 @@ def repair(key):
     """Gives a model whose record names no known engine the engine its own files need."""
     e = registry().get(key)
     if isinstance(e, dict) and ENGINE['fault'](e) and _folder(e):
-        found = engine_of(_folder(e))
+        found = 'llama' if e.get('file') else engine_of(_folder(e))
         if found: update(key, runtime=found)
 
 
@@ -635,14 +638,26 @@ class DoctorBlocked(HubError):
     def __init__(self, text, report): super().__init__(text); self.report = report
 
 
+def _import_gguf(at, report):
+    """Links a GGUF file, or all parts of a split one, that the doctor passed. at: the folder or the file that was chosen."""
+    folder = at if at.is_dir() else at.parent; f = report['facts']; n = f['gguf']; first = f['file']
+    parts = [folder / x for x in doctor()['_parts'](first)]
+    # memory of one token of context: a key and a value for every layer, 16-bit numbers. None if the file does not say.
+    kv = 4 * n['layers'] * n['kv_heads'] * n['head_size'] if n.get('layers') and n.get('kv_heads') and n.get('head_size') else None
+    key = 'import:' + hashlib.sha256(str(folder / first).encode()).hexdigest()[:12]
+    update(key, repo='local/' + re.sub(r'[^A-Za-z0-9._-]', '-', re.sub(r'(-00001-of-\d{5})?\.gguf$', '', first, flags=re.I))[:90], commit=None, path=str(folder), file=first, runtime='llama', kind='text',
+           size=sum(p.stat().st_size for p in parts), files=[dict(name=p.name, size=p.stat().st_size, sha256=None) for p in parts], context=n.get('context'), kv=kv, state='INSTALLED', imported=True)
+    return key
+
+
 def import_folder(folder, supported):
-    """Uses a model folder already on this Mac without copying or downloading it again (it is linked)."""
-    folder = pathlib.Path(folder).resolve()
+    """Uses a model folder (or one .gguf file) already on this Mac without copying or downloading it again (it is linked)."""
+    folder = pathlib.Path(folder); folder = folder.parent.resolve() / folder.name if folder.suffix.lower() == '.gguf' and folder.is_file() else folder.resolve()   # a link in a download cache points to a file without a name
     # The compatibility doctor reads the whole folder first (bounded, nothing run) and reports every problem at once.
     report = doctor()['inspect'](folder, supported, memory_gb())
     if report['verdict'] == 'blocked':
         raise DoctorBlocked(next(f['text'] for f in report['findings'] if f['level'] == 'blocker'), report)
-    if report['facts']['format'] == 'GGUF': raise HubError('This GGUF model passed the file checks, but answering with it is not connected yet.')
+    if report['facts']['format'] == 'GGUF': return _import_gguf(folder, report)
     cfg = json.loads((folder / 'config.json').read_text())
     tcfg = {}
     if (folder / 'tokenizer_config.json').is_file():
