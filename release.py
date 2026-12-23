@@ -305,7 +305,7 @@ def probe(key,e,tests):
  return got
 def abilities(key):
  """The tests of a model that can be used already. A question goes first: see giveway()."""
- if e:=hub.installed().get(key):checking[key][1]='later';probe(key,dict(e,key=key),('structured','tools'))
+ if e:=hub.installed().get(key):checking[key][1]='later';probe(key,dict(e,key=key),('structured','tools','controls'))
 checking={}   # models being tested: key → [the process that tests it now, 'later' if a question goes before it, 'gave way' once one did]
 def giveway():
  """Somebody asked a question. Tests that can wait end now, without a result, and run again after the answer."""

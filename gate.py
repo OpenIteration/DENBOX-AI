@@ -10,7 +10,7 @@ the window shows, never from what the model says:
   declined   the owner said no
 The record holds no typed text, only its length. It stays on this Mac.
 """
-import contextlib, hashlib, json, os, pathlib, re, threading, time
+import contextlib, hashlib, json, os, pathlib, re, threading, time, unicodedata
 
 P = pathlib.Path
 FOLDER = 'agent-journal'
@@ -35,6 +35,92 @@ def shape(text):
 
 def mark(text):
     return hashlib.sha256(shape(text).encode()).hexdigest()[:16]
+
+
+# ---- what a step from the model must look like. It is used exactly as it came or not at all: nothing is guessed, cut short or corrected
+class Malformed(Exception):
+    """The step is not used. Says why, in words for the model and the owner."""
+
+
+TURNS = re.compile('[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]')   # invisible marks that make text show in another order than it is
+
+
+def _whole(low, high):
+    def take(v):
+        if type(v) is not int and not (isinstance(v, str) and re.fullmatch(r'[0-9]{1,6}|\[[0-9]{1,6}\]', v)):
+            raise Malformed('has to be one whole number, like 12')
+        v = int(v.strip('[]')) if isinstance(v, str) else v
+        if not low <= v <= high:
+            raise Malformed('has to be a number from %d to %d' % (low, high))
+        return str(v)
+    return take
+
+
+def _percent(v):
+    if type(v) not in (int, float) and not (isinstance(v, str) and re.fullmatch(r'[0-9]{1,3}(\.[0-9]{1,4})?%?', v)) or not 0 <= float(v.rstrip('%') if isinstance(v, str) else v) <= 100:
+        raise Malformed('has to be a number from 0 to 100')
+    return v.rstrip('%') if isinstance(v, str) else str(v)
+
+
+def _text(most, free=False):
+    """free: what is typed into a field. It may be empty and have several lines."""
+    def take(v):
+        if not isinstance(v, str):
+            raise Malformed('has to be text')
+        if len(v) > most:
+            raise Malformed('is too long. It can have {:,} characters at most'.format(most))
+        if TURNS.search(v) or any(unicodedata.category(c) in ('Cc', 'Cs', 'Zl', 'Zp') and not (free and c in '\n\t') for c in v):
+            raise Malformed('holds control characters')
+        if not free and not v.strip():
+            raise Malformed('is empty')
+        return v
+    return take
+
+
+def _one(*words):
+    def take(v):
+        if not isinstance(v, str) or v.lower() not in words:
+            raise Malformed('has to be one of these: ' + ', '.join(words))
+        return v.lower()
+    return take
+
+
+NUMBER, PART, SKILL, LOOK = (True, _whole(0, 999999)), (False, _whole(1, 999999)), dict(name=(True, _text(200))), dict(question=(True, _text(500)))
+STEPS = dict(   # the tools of agentworker.py: {input: (needed, check)}
+    Browse=dict(open_page=dict(address=(True, _text(2000))), read_page=dict(part=PART), click=dict(number=NUMBER), type_text=dict(number=NUMBER, text=(True, _text(5000, True))), press_enter=dict(number=NUMBER), go_back={}, look=LOOK),
+    Computer=dict(list_apps={}, use_app=dict(app=(True, _text(200))), read_app=dict(part=PART), press=dict(number=NUMBER), type_text=dict(number=NUMBER, text=(True, _text(20000, True))),
+                  scroll=dict(number=NUMBER, direction=(True, _one('up', 'down', 'left', 'right', 'top', 'bottom'))), adjust=dict(number=NUMBER, direction=(True, _one('up', 'down')), times=(False, _whole(1, 20))),
+                  read_menu=dict(menu=(False, _text(300))), choose_menu=dict(menu=(True, _text(300))), press_key=dict(key=(True, _one('return', 'escape', 'tab', 'space', 'up', 'down', 'left', 'right', 'page up', 'page down', 'home', 'end'))),
+                  look=LOOK, read_picture={}, press_place=dict(across=(True, _percent), down=(True, _percent), what=(True, _text(120)))))
+EYES = ('look', 'press_place')   # tools for a model that reads pictures. Without it, where something is would be a guess
+
+
+def wellformed(mode, call, sees=True, given=None):
+    """The inputs of one step outside the project, checked. given: the numbers in the newest text the model got. Raises Malformed."""
+    count, name, args = call.get('count', 1), call.get('name'), call.get('args')
+    if count != 1:
+        raise Malformed('Send one step at a time, then wait for its result.' if count else 'The step could not be read. Send it again in the form of a tool call.')
+    form = SKILL if name == 'use_skill' else STEPS[mode].get(name) if isinstance(name, str) else None
+    if form is None:
+        raise Malformed('There is no such tool here.')
+    if not sees and name in EYES:
+        raise Malformed('This model reads text only, so it gets no pictures and cannot point at a place in one. Use the names and numbers in the text.')
+    if not isinstance(args, dict):
+        raise Malformed('The inputs of this tool could not be read.')
+    if more := [k for k in args if k not in form]:
+        raise Malformed('This tool has no input “%s”.' % re.sub(r'[^\w-]', '?', str(more[0]))[:40])
+    out = {}
+    for k, (needed, check) in form.items():
+        if k in args:
+            try:
+                out[k] = check(args[k])
+            except Malformed as e:
+                raise Malformed('“%s” %s.' % (k, e))
+        elif needed:
+            raise Malformed('The input “%s” is missing.' % k)
+    if given is not None and 'number' in out and out['number'] not in given:
+        raise Malformed('“number” is not in the newest text you got. Read it again and use a number from there.')
+    return out
 
 
 class Journal:

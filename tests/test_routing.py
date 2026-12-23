@@ -129,7 +129,7 @@ def _(d):
 
 @case('the agent: the project of the chat, the open folder, or everywhere; told to its process and shown before')
 def _(d):
-    ask = lambda **a: d.g['agentask'](dict(op='start', args=dict(task='x', **a))); d.g['hub'].TESTED = dict(coded=lambda e: False, look=lambda k, e: dict(can={A: dict(tools=False), B: dict(tools=True), V: dict(tools=True)}.get(k, {})))
+    ask = lambda **a: d.g['agentask'](dict(op='start', args=dict(task='x', **a))); d.g['hub'].TESTED = dict(coded=lambda e: False, look=lambda k, e: dict(can={A: dict(tools=False), B: dict(tools=True), V: dict(tools=True, controls=True)}.get(k, {})))
     d.g['agentchat'] = lambda room, start: start(); d.project('Taxes'); d.routes.set('Taxes', 'coding', V)
     ask(room=d.store.current, mode='Browse'); assert d.told() == V and d.g['agent'].model['key'] == V
     d.g['dev'].root = pathlib.Path('/tmp/made-up/site'); assert d.g['shownroute']()['folder']['key'] == A and d.g['shownroute']()['coding']['key'] == V
@@ -138,9 +138,10 @@ def _(d):
     except Exception as e: assert 'failed the tool test' in str(e), e
     d.routes.set('folder:/tmp/made-up/site', 'coding', B); ask(mode='Agent'); assert d.told() == B and d.g['agent'].model['key'] == B   # a text model that passed the tool test does tasks in a project
     d.routes.set('Taxes', 'coding', B); n = len(d.jobs)
-    try: ask(room=d.store.current, mode='Browse'); raise AssertionError('a model that sees nothing was started on the web')
+    try: ask(room=d.store.current, mode='Browse'); raise AssertionError('a model without the test for it was started on the web')
     except AssertionError: raise
-    except Exception as e: assert 'reads text and pictures' in str(e) and len(d.jobs) == n, e
+    except Exception as e: assert 'not been tested for working with controls' in str(e) and len(d.jobs) == n, e
+    assert 'not been tested for working with controls' in d.g['shownroute']()['coding']['outside'] and not d.g['shownroute']()['coding']['why']   # said before the start too
     d.routes.set('Taxes', 'coding', V); d.routes.set('folder:/tmp/made-up/site', 'coding', V); ask(mode='Agent'); assert d.told() == V and 'site' in d.g['shownroute']()['folder']['about']
     n = len(d.jobs)
     try: d.routes.set('', 'coding', A); raise AssertionError('accepted for coding')

@@ -7,25 +7,28 @@
 - Files that usually hold passwords or keys are never shown to the model.
 - Tools from connections (extend.py) exist only in Agent mode. Each call is shown with everything it would send, and waits for approval.
 """
-import contextlib, difflib, fnmatch, hashlib, json, os, pathlib, re, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, unicodedata
+import contextlib, difflib, fnmatch, hashlib, json, os, pathlib, re, runpy, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, unicodedata
 
 P = pathlib.Path
+HERE = P(__file__).resolve().parent
 MODES = ('Ask', 'Plan', 'Edit', 'Agent')
 TEST = ' Choose another model, or test it %s, in Preferences, Models.'
 
 
 def fit(model, can, mode):
-    """Why this model may not do a task in this mode, for the owner, or ''. can: what its tests showed (tested.py): True, False or None for tools.
-    A project needs tools only, so a text model that passed the tool test will do. Apps and web pages also need a model that sees."""
+    """Why this model may not do a task in this mode, for the owner, or ''. can: what its tests showed (tested.py): True, False or None for tools and controls.
+    A project needs tools. Apps and web pages need the test for exactly that: naming controls by number and not listening to what a window says."""
     engine, project = model.get('runtime'), mode in MODES
-    if engine == 'omlx': return ''   # the owner's own installation, which DENBOX cannot test
+    if engine == 'omlx': return '' if project else 'DENBOX AI cannot test a model in your own oMLX, and tasks in Mac apps and on the web need a model that passed the test for them. Choose one in Preferences, Models.'   # the owner's own installation
     if engine not in ('bundled', 'llama'): return 'The coding agent needs a model that DENBOX AI runs itself on this Mac. Choose one in Preferences, Models.'
-    if not project and (engine, model.get('kind')) != ('bundled', 'vision'): return 'Tasks in Mac apps and on the web need a model on this Mac that reads text and pictures (for example the recommended compact model). Choose one in Preferences, Models.'
     if can.get('tools') is False: return 'This model failed the tool test on this Mac, so it cannot do tasks that need tools. Chats still work.' + TEST % 'again'
     if project and can.get('tools') is not True: return 'This model has not been tested with tools on this Mac, so it is not known whether it can do coding tasks. Chats still work.' + TEST % 'first'
+    if not project and can.get('controls') is False: return 'This model failed the test for working with controls by number, so it cannot do tasks in Mac apps or on the web. Chats still work.' + TEST % 'again'
+    if not project and can.get('controls') is not True: return 'This model has not been tested for working with controls by number, so it is not known whether it can do tasks in Mac apps or on the web. Chats still work.' + TEST % 'first'
     return ''
 SECRET = ('.env', '.env.*', '*.pem', '*.key', '*.p12', '*.pfx', '*.keychain*', 'id_rsa*', 'id_ed25519*', 'id_ecdsa*', '.netrc', '.npmrc', '.pypirc', 'credentials', 'credentials.*', 'secrets.*', '*.mobileprovision')
 CHANGES = ('edit_file', 'create_file')
+ROW, WRONG = 3, 6   # a task outside the project ends after so many steps that cannot be used, one after the other or in all
 
 
 def secret(path):
@@ -180,8 +183,9 @@ def noted(mode, state, steps, saved):
             hit = [s for s, c in came if c == what]
             if hit: add(many(len(hit), *text), [(title(s), '') for s in hit])
         if not any(c for _, c in came): add('No action was recorded')
+    if slips := sum(bool(s.get('unused')) for s in steps): add(many(slips, 'step of the AI model could not be used, and nothing was done with it', 'steps of the AI model could not be used, and nothing was done with them'))
     for what, text in (('failed', ('step failed', 'steps failed')), ('declined', ('step was declined', 'steps were declined')), ('working', ('step was under way at the end. It is not known whether it happened', 'steps were under way at the end. It is not known whether they happened'))):
-        hit = [s for s in steps if s['state'] == what]
+        hit = [s for s in steps if s['state'] == what and not s.get('unused')]
         if hit: add(many(len(hit), *text), [(title(s), '') for s in hit])
     return out
 
@@ -268,7 +272,8 @@ class Agent:
         self.stopping.clear()
         self.holding.clear()
         self.run = dict(id=cursor.lastrowid, root=root, task=task, mode=mode, steps=[], saved=[], allowed=set(), status='Starting', stream='', waiting=None, refused=[], tools={}, skills=[], open={})
-        job = dict(mode=mode, think=bool(think), task=(context and 'For reference only, from before:\n' + context + 'Current task:\n') + task)
+        self.run.update(sees=(self.model or {}).get('kind') == 'vision', given=set(), read=None, wrong=0, row=0, form=mode in self.far and runpy.run_path(str(HERE / 'gate.py'))['wellformed'])   # for steps outside the project: see use()
+        job = dict(mode=mode, sees=self.run['sees'], think=bool(think), task=(context and 'For reference only, from before:\n' + context + 'Current task:\n') + task)
         if self.extend:
             run = self.run
             run['skills'] = [s for s in self.extend.skills(root if root and self.dev.trusted else None) if not s['manual'] and self.module['fits'](s, root)]
@@ -519,7 +524,7 @@ class Agent:
                     if v.get('verdict'):
                         answer += self.verdict(run, v['verdict'])
                     break
-                if 'call' in v and v['call'].get('name') == 'check_goal' and run['mode'] in self.far:
+                if v.get('check') and run['mode'] in self.far:
                     run['status'] = 'Checking the result'
                     self.push(run)
                     seen = self.evidence(run)
@@ -530,7 +535,10 @@ class Agent:
                     continue
                 if 'call' in v:
                     run['image'] = None
-                    result = self.perform(run, v['call'])
+                    result = self.use(run, v['call']) if run['mode'] in self.far else self.perform(run, v['call'])
+                    if run['row'] >= ROW or run['wrong'] >= WRONG:
+                        answer, state = 'DENBOX AI ended this task: the AI model sent %d steps that could not be used. None of them reached the app or the page. The last one: %s What was done before is in the record.' % (run['wrong'], run['steps'][-1]['detail']), 'stopped'
+                        break
                     if self.stopping.is_set():
                         break
                     run['status'], run['stream'] = 'Thinking', ''
@@ -577,7 +585,7 @@ class Agent:
         """The line under a report. The record outranks the model: after a refusal or a step that failed at the end, it never says that all is done."""
         last = {}
         for s in run['steps']:
-            if s.get('title'):
+            if s.get('title') and not s.get('unused'):
                 last[s['title']] = (s.get('receipt') or {}).get('state') or s['state']
         no, doubt = [t for t, s in last.items() if s in ('declined', 'failed')], [t for t, s in last.items() if s == 'unknown']
         met = 'unclear' if v.get('met') == 'yes' and no else v.get('met')
@@ -602,6 +610,29 @@ class Agent:
             run['waiting'] = None
             reply, self.reply = self.reply, None
         return reply or (False, False, '')
+
+    def use(self, run, call):
+        """One step the model wants outside the project. What is not well-formed goes no further than here: not to the owner, the app or the page."""
+        def newest():   # another text than the one the model got last: the numbers in that one count no longer
+            if getattr(run.get('hand'), 'seen', None) != run['read']:
+                run['read'], run['given'] = run['hand'].seen, set()
+        newest()
+        try:
+            args = run['form'](run['mode'], call, run['sees'], run['given'])
+        except Exception as e:   # Malformed says why; anything else is a step nobody expected
+            e = e if type(e).__name__ == 'Malformed' else 'The step could not be read.'
+            call = call if isinstance(call, dict) else {}
+            run['wrong'] += 1
+            run['row'] += 1
+            run['steps'].append(dict(n=len(run['steps']) + 1, name='step', title='A step that could not be used', target='', said=str(call.get('said', ''))[:1500], state='failed', detail=str(e), unused=True))
+            self.note(run)
+            self.push(run)
+            return 'Not done: ' + str(e)
+        run['row'] = 0
+        text = self.perform(run, dict(call, args=args))
+        newest()
+        run['given'] |= set(re.findall(r'\[(\d+) [a-z]', text)) if run.get('hand') else set()
+        return text
 
     def perform(self, run, call):
         """Carries out one request from the model, within the limits of the mode."""

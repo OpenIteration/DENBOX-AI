@@ -43,7 +43,7 @@ class Routes:
         return self.able(dict(e, key=key)) if task == 'coding' else ''
 
     def able(self, e):
-        """Why this model cannot do tasks in a project, or ''. A task in an app or on the web needs more; that is said when it starts."""
+        """Why this model cannot do tasks in a project, or ''. A task in an app or on the web needs another test: see outside in view()."""
         return FIT(e, self.hub.TESTED['look'](e.get('key'), e)['can'], 'Agent')
 
     def doubt(self, task, m):
@@ -119,6 +119,6 @@ class Routes:
         def fits(): memo or memo.append(self.fits()); return memo[0]
         def say(task, **k):
             r = self.decide(room, task, app, have=have, fits=fits, **k); m = r['model']
-            return dict({k: r[k] for k in ('source', 'about', 'why', 'key', 'name', 'fit')}, doubt=self.doubt(task, m), model=m and {k: m.get(k) for k in ('key', 'runtime', 'address', 'repo', 'model', 'kind', 'commit')})
+            return dict({k: r[k] for k in ('source', 'about', 'why', 'key', 'name', 'fit')}, doubt=self.doubt(task, m), outside=FIT(m, self.hub.TESTED['look'](m.get('key'), m)['can'], 'Browse') if task == 'coding' and m else '', model=m and {k: m.get(k) for k in ('key', 'runtime', 'address', 'repo', 'model', 'kind', 'commit')})
         picks = {i: say('chat', once=k) for i, k in self.db.execute("select id,pick from turns where room=? and active=1 and pick<>''", (room,))}
         return dict(room=room, plain=self.kind(room), picks=picks, folder=say('coding', scope=FOLDER + str(folder)) if folder else None, away=say('coding', scope=''), **{t: say(t) for t in TASKS})

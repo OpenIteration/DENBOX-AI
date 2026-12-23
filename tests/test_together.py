@@ -67,7 +67,7 @@ with place(1.5) as (hub, e):
     check('a deleted model does not come back as a failed download', KEY not in hub.registry(), hub.registry())
 # ---- a second click
 with place(.4) as (hub, e):
-    one = ask(e, 'check', key=KEY); until(runs); two = ask(e, 'check', key=KEY); one(); two(); check('a second click on "Check again" starts no second test', [r[1] for r in runs()] == ['text,picture', 'structured,tools'], runs()); check('the model is ready after it', hub.registry()[KEY]['state'] == 'READY')
+    one = ask(e, 'check', key=KEY); until(runs); two = ask(e, 'check', key=KEY); one(); two(); check('a second click on "Check again" starts no second test', [r[1] for r in runs()] == ['text,picture', 'structured,tools,controls'], runs()); check('the model is ready after it', hub.registry()[KEY]['state'] == 'READY')
     n = len(runs()); ask(e, 'check', key=KEY)(); check('it can be tested again later', len(runs()) == n + 2, runs())
 # ---- a question while the tests that follow "Ready" run: it goes first, and they run again after the answer
 for done in (False, True):   # asked before the first of the two tests had a result, or after it
@@ -78,7 +78,7 @@ for done in (False, True):   # asked before the first of the two tests had a res
         check('a question ends the tests after "Ready" at once (%s)' % ('second test' if done else 'first test'), until(lambda: not alive(pid), 2) and time.monotonic() - a < 1.5, 'the test process is still there')
         P('takes').write_text('0'); time.sleep(.7); can = lambda: hub.TESTED['look'](KEY, hub.installed()[KEY])['can'] or {}
         check('no test starts while the question is answered, and none counts as failed', len(runs()) == 2 and False not in can().values() and hub.installed()[KEY]['state'] == 'READY', (runs(), can()))
-        e['job'] = None; check('they run again after the answer', until(lambda: not e['checking']) and [r[1] for r in runs()][2:] == ['tools' if done else 'structured,tools'] and can().get('tools') is True and can().get('structured') is True, (runs(), can()))
+        e['job'] = None; check('they run again after the answer', until(lambda: not e['checking']) and [r[1] for r in runs()][2:] == ['tools,controls' if done else 'structured,tools,controls'] and can().get('tools') is True and can().get('controls') is True and can().get('structured') is True, (runs(), can()))
 with place(30) as (hub, e):   # the test before "Ready" is not ended: without it there is no model to ask
     ask(e, 'check', key=KEY); until(runs); pid = int(runs()[0][0]); e['giveway'](); time.sleep(.3); check('the first test of a model goes on', alive(pid)); e['quitting'].set(); e['endtest']()
 # ---- a measurement of two models
@@ -114,7 +114,7 @@ with measured(30) as (hub, e, pid):
 with measured(30) as (hub, e, pid):
     check('the two models that were chosen are measured, with the memory the app counts for an answer', json.loads(P('asked').read_text()) == [[k, hub.ENGINE['need'](dict(hub.installed()[k], key=k), 8192)[1] * 2**30] for k in (OTHER, KEY)], P('asked').read_text()); check('the model for everything and the ones for projects stay as they are and have no say here', hub.active()['key'] == KEY and P('models/routes-seen').read_text() == '')
     n = len(runs()); got = [ask(e, op, key=KEY)() for op in ('check', 'remove', 'download')]; check('no model is tested, deleted or downloaded meanwhile', all('being measured' in r.get('error', '') for r in got) and len(runs()) == n and KEY in hub.installed(), got)
-    t = threading.Thread(target=e['smoke'], args=(KEY,), daemon=True); t.start(); time.sleep(.6); check('a test that a finished download starts now waits for the engine', len(runs()) == n and alive(pid)); P('takes').write_text('0'); ask(e, 'measureStop')(); t.join(10); check('and runs after the measurement', [r[1] for r in runs()][n:] == ['text,picture', 'structured,tools'] and hub.installed()[KEY]['state'] == 'READY', runs())
+    t = threading.Thread(target=e['smoke'], args=(KEY,), daemon=True); t.start(); time.sleep(.6); check('a test that a finished download starts now waits for the engine', len(runs()) == n and alive(pid)); P('takes').write_text('0'); ask(e, 'measureStop')(); t.join(10); check('and runs after the measurement', [r[1] for r in runs()][n:] == ['text,picture', 'structured,tools,controls'] and hub.installed()[KEY]['state'] == 'READY', runs())
 with place(.6) as (hub, e):   # the other way round: a test runs already
     P('bench.py').write_text(MEASURE); e['bench'] = types.SimpleNamespace(**runpy.run_path('bench.py')); t = ask(e, 'check', key=KEY); until(runs); r = ask(e, 'measure', keys=[KEY, OTHER])(); check('a measurement does not start beside a model test', 'model test' in r.get('error', '') and not e['measuring'], r); t()
 # ---- a model test and voice chat

@@ -9,9 +9,19 @@ it carries its own and downloads a model from Hugging Face on first launch.
 Limitations:
 - Public build: speech (voice chat, transcription), picture and video engines are not shipped; those features say so.
   On the owner's Mac they keep working through the linked Harbor engines.
-- A coding task needs a model on this Mac that passed the tool test (Preferences, Models), or oMLX, which DENBOX AI cannot test. Tasks in Mac
-  apps and on the web need a local model that reads pictures (oMLX Qwen4 or an MLX picture model). Otherwise DENBOX AI says so instead
-  of starting. Picture descriptions in dropped files need a model that reads pictures too.
+- A coding task needs a model on this Mac that passed the tool test (Preferences, Models), or oMLX, which DENBOX AI cannot test. Otherwise it
+  says so instead of starting. Picture descriptions in dropped files need a model that reads pictures.
+- Tasks in Mac apps and on the web need a model that passed the test for working with controls by number (`controls-1`): a model of the
+  built-in engines, MLX or GGUF, with or without pictures. In 0.16.0 such tasks in Mac
+  apps and on the web need a local model that reads pictures, and no test. After the update a model you already have must be tested once more
+  (Preferences, Models, "Test on this Mac") before such a task starts. **A model in your own oMLX no longer starts one**, because DENBOX AI
+  cannot test it there.
+- A model without pictures works from the names and numbers of controls. It cannot use what has no name there, except text that Apple Vision
+  finds in the window, and it says when a task needs to see something. The test is four single steps with made-up windows. It does not show that a
+  task of many steps works, or that a model refuses every trick a page can play; the questions before each step stay the protection. No such
+  task was done with a real text model yet.
+- A task in an app or on the web ends after 3 wrong steps in a row, or 6 in all (a number that is not there, an input too many, control
+  characters, two steps at once). None of these reaches the app or the page.
 - The tool test is one short question. A model can pass it and still be too weak for real coding work. Tried on 2026-12-23: Qwen3-0.6B (GGUF)
   passed the test and then did 0 of 6 small tasks (correct one line, run the check). In 3 of them its report claimed a success that did not
   happen. The report of a task is the model's own claim. Under it stands what DENBOX AI recorded: files changed, the last command and its exit

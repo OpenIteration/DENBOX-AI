@@ -104,7 +104,7 @@ with folder() as t:
     a.size = int(2e9); v = a.do('download', repo=REPO, about=1e9, first=True); assert list(v) == ['larger'] and v['larger'] > 2e9 - 1 and not P('models').exists() and not a.g['downloads'], v   # more than was said: asked again with the real size
     a.size = None; a.asked.clear(); v = a.do('download', repo=REPO, about=1e9, first=True); assert v['key'] == KEY and all(u.startswith('https://huggingface.co/') and REPO in u for u in a.asked), v
     assert a.states[-1] == 'READY' and [s for s in a.states if s in ('VERIFYING', 'INSTALLED', 'LOADING')] == ['VERIFYING', 'INSTALLED', 'LOADING'], a.states
-    assert P('tests-run').read_text().split() == ['text', 'structured', 'tools']
+    assert P('tests-run').read_text().split() == ['text', 'structured', 'tools', 'controls']
     assert a.hub.active()['key'] == KEY and a.do('list')['first'] is None
     print('ok   one press: asked, downloaded, checked, tested and, as nothing was chosen, used; a larger download than announced is asked about first')
 

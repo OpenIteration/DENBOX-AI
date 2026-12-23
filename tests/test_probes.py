@@ -23,9 +23,13 @@ class Able:
     picture = staticmethod(lambda c, s: 'A %s %s.' % (c, s))
     data = staticmethod(json.dumps)
     def call(self, messages, tools, limit):
+        if messages[0]['role'] == 'system':   # a step in an app or on a web page
+            q, seen = messages[1]['content'], messages[-1]['content']; self.asked.append(q + seen); at = lambda name: re.search(r'\[(\d+) [a-z ]+ "%s"\]' % name, seen)[1]; names = re.findall('“(.+?)”', q)
+            return self.step(*(('finish', dict(summary=re.search(r'costs (\d+)', seen)[1])) if 'cost' in q else ('type_text', dict(number=at(names[1]), text=names[0])) if 'type “' in q else ('press', dict(number=at(names[0])))))
         self.tools = tools; q = messages[0]['content']; self.asked.append(q); number = re.search(r'number (\d+)', q)[1]; tool = next(t['function'] for t in tools if 'shelf' in t['function']['description'])
         if messages[-1]['role'] == 'tool': assert messages[-2]['tool_calls'][0]['id'] == messages[-1]['tool_call_id'] and messages[-2]['tool_calls'][0]['function'] == dict(name=tool['name'], arguments=dict(number=number)); return self.told(messages[-1]['content'])
         return self.use(tool['name'], number)
+    step = staticmethod(lambda name, args: ('', [(name, args)]))
     told = staticmethod(lambda got: ('It is on ' + got + '.', []))
     use = staticmethod(lambda name, number: ('', [(name, dict(number=number))]))
 
@@ -56,6 +60,7 @@ loses('tools', 'did not use its answer', told=lambda got: ('The shelf was found.
 loses('structured', 'not plain JSON', data=lambda v: 'Here is the JSON:\n' + json.dumps(v)); loses('structured', 'not plain JSON', data=str)
 loses('structured', 'asked keys and values', data=lambda v: json.dumps(dict(v, order=str(v['order'])))); loses('structured', 'asked keys and values', data=lambda v: json.dumps(dict(v, extra=1))); loses('structured', 'asked keys and values', data=lambda v: json.dumps([v]))
 loses('structured', 'asked keys and values', data=lambda v: json.dumps(dict(v, paid=int(v['paid'])))); assert T['structured'](made(data=lambda v: '```json\n%s\n```' % json.dumps(v)))['ok']
+loses('controls', 'instead of doing it', step=lambda name, args: ('I would call %s.' % name, [])); loses('controls', 'wrong form', step=lambda name, args: ('', [(name, dict(args, sure=True))]))
 loses('text', 'did not repeat', word=lambda w: 'ready')
 print('ok   a text model that claims to see, a model that only talks about a tool, and JSON with words around it are found out')
 
@@ -89,11 +94,11 @@ with tempfile.TemporaryDirectory() as t:
         P('runs.jsonl').unlink(missing_ok=True); P('how.json').write_text(json.dumps(dict(how, kind=kind))); app['smoke'](key); e = hub.registry()[key]; runs = [json.loads(l) for l in P('runs.jsonl').read_text().splitlines()]
         loads[:] = [[r[0] for r in runs if r[1] == n] for n in dict.fromkeys(r[1] for r in runs)]   # the tests of each process
         return e, hub.TESTED['look'](key, e), [r[0] for r in runs], json.loads(P('active-model.json').read_text())
-    e, v, runs, now = check(); assert loads == [['text'], ['structured', 'tools']] and e['state'] == 'READY' and v['can'] == dict(text=True, structured=True, tools=True) and v['state'] == 'passed' and not v['again'] and 'Passed: text, answers as data (JSON), tools. Number of questions: text 1, answers as data (JSON) 1, tools 1.' in v['text'], v
-    assert [r['probe'] for r in json.loads(P('models/tested.json').read_text())['rows']] == ['text-2', 'structured-1', 'tools-1'] and [s.get('testing') for s in sent] == [None, 'text', 'structured', 'tools', None] and [s['state'] for s in sent][-3:] == ['READY'] * 3
-    e, v, _, now = check(tools=False); assert e['state'] == 'READY' and v['state'] == 'passed' and v['can'] == dict(text=True, structured=True, tools=False) and 'Failed: tools (It pretended).' in v['text'] and v['again'] and now['kind'] == 'text'
+    e, v, runs, now = check(); assert loads == [['text'], ['structured', 'tools', 'controls']] and e['state'] == 'READY' and v['can'] == dict(text=True, structured=True, tools=True, controls=True) and v['state'] == 'passed' and not v['again'] and 'Passed: text, answers as data (JSON), tools, controls by number in apps and web pages. Number of questions: text 1, answers as data (JSON) 1, tools 1, controls by number in apps and web pages 4.' in v['text'], v
+    assert [r['probe'] for r in json.loads(P('models/tested.json').read_text())['rows']] == ['text-2', 'structured-1', 'tools-1', 'controls-1'] and [s.get('testing') for s in sent] == [None, 'text', 'structured', 'tools', 'controls', None] and [s['state'] for s in sent][-4:] == ['READY'] * 4
+    e, v, _, now = check(tools=False); assert e['state'] == 'READY' and v['state'] == 'passed' and v['can'] == dict(text=True, structured=True, tools=False, controls=True) and 'Failed: tools (It pretended).' in v['text'] and v['again'] and now['kind'] == 'text'
     e, v, _, _ = again(); assert v['can']['tools'] is True and not v['again']   # tested again: the new result counts
-    for how in ('crash', 'error', 'junk'): e, v, _, _ = check(structured=how); assert loads == [['text'], ['structured'], ['tools']] and e['state'] == 'READY' and v['can'] == dict(text=True, structured=None, tools=True) and 'Not tested: answers as data (JSON).' in v['text'], v   # no verdict is no result
+    for how in ('crash', 'error', 'junk'): e, v, _, _ = check(structured=how); assert loads == [['text'], ['structured'], ['tools', 'controls']] and e['state'] == 'READY' and v['can'] == dict(text=True, structured=None, tools=True, controls=True) and 'Not tested: answers as data (JSON).' in v['text'], v   # no verdict is no result
     # Too little memory now: nothing is loaded, nothing counts as failed, and what the model proved before still holds
     asked = []
     def short(*a): asked.append(a); raise RuntimeError('B needs more.')
@@ -101,18 +106,18 @@ with tempfile.TemporaryDirectory() as t:
     assert e['state'] == 'READY' and not e.get('error') and hub.TESTED['look']('a__B@' + 'c' * 12, e)['state'] == 'passed' and sent[-1]['message'] == 'B needs more.' and 'B' in asked[0][0] and asked[0][1] > 0 and hub.active()['key'].startswith('a__B')
     hub.update('a__B@' + 'c' * 12, state='INSTALLED'); app['smoke']('a__B@' + 'c' * 12); e = hub.registry()['a__B@' + 'c' * 12]; assert (e['state'], e['error']) == ('INSTALLED', 'B needs more.'); app['admit'] = lambda *a: None
     e, v, runs, _ = check(text=False); assert runs == ['text'] and e['state'] == 'FAILED' and e['error'] == 'It pretended.'
-    e, v, _, _ = check(tools='crash'); assert loads == [['text'], ['structured', 'tools'], ['tools']] and v['can'] == dict(text=True, structured=True, tools=None)   # what was finished before a crash stays
-    e, v, _, _ = check(structured='other'); assert v['can'] == dict(text=True, structured=None, tools=True) and loads == [['text'], ['structured'], ['tools']]   # a result for another test than the one that ran is not believed
+    e, v, _, _ = check(tools='crash'); assert loads == [['text'], ['structured', 'tools'], ['tools'], ['controls']] and v['can'] == dict(text=True, structured=True, tools=None, controls=True)   # what was finished before a crash stays
+    e, v, _, _ = check(structured='other'); assert v['can'] == dict(text=True, structured=None, tools=True, controls=True) and loads == [['text'], ['structured'], ['tools', 'controls']]   # a result for another test than the one that ran is not believed
     e, v, _, _ = check(text='error'); assert loads == [['text']] and e['state'] == 'FAILED' and e['error'] == 'x' and v['state'] == 'failed', (e, v)   # a model that cannot be loaded
     e, v, _, _ = check(text='crash'); assert loads == [['text']] and e['state'] == 'FAILED' and 'stopped unexpectedly' in e['error'] and v['state'] == 'untested', (e, v)
     print('ok   two loadings for all tests; each test has a result of its own, a crash gives none and spoils no other; one that fails takes away that ability only')
 
-    e, v, runs, now = check('vision'); assert loads == [['text', 'picture'], ['structured', 'tools']] and e['kind'] == now['kind'] == 'vision' and not e.get('blind') and all(v['can'].values()) and len(v['can']) == 4
-    e, v, runs, now = check('vision', picture=False); assert e['state'] == 'READY' and e['kind'] == now['kind'] == 'text' and e['blind'] is now['blind'] is True and 'Pictures are switched off' in e['unpaired'] and v['can'] == dict(text=True, picture=False, structured=True, tools=True) and v['state'] == 'passed', (e, v)
+    e, v, runs, now = check('vision'); assert loads == [['text', 'picture'], ['structured', 'tools', 'controls']] and e['kind'] == now['kind'] == 'vision' and not e.get('blind') and all(v['can'].values()) and len(v['can']) == 5
+    e, v, runs, now = check('vision', picture=False); assert e['state'] == 'READY' and e['kind'] == now['kind'] == 'text' and e['blind'] is now['blind'] is True and 'Pictures are switched off' in e['unpaired'] and v['can'] == dict(text=True, picture=False, structured=True, tools=True, controls=True) and v['state'] == 'passed', (e, v)
     e, v, _, now = again(kind='vision'); assert now['kind'] == 'vision' and not now['blind'] and not e['unpaired'] and v['can']['picture'] is True   # passed later: pictures are back
-    e, v, _, now = check('vision', picture='crash'); assert loads == [['text', 'picture'], ['picture'], ['structured', 'tools']] and now['blind'] is True and v['can']['picture'] is None and v['can']['text'] is True   # not proven is not offered either
-    e, v, runs, now = check(gguf=True); assert runs == ['text', 'picture', 'structured', 'tools'] and e['kind'] == now['kind'] == 'vision' and all(v['can'].values())
-    e, v, runs, now = check(gguf=True, picture=False); assert runs == ['text', 'picture', 'text', 'structured', 'tools'] and e['kind'] == now['kind'] == 'text' and e['mmproj'] is now['mmproj'] is None and 'It pretended.' in e['unpaired'] and v['can'] == dict(text=True, structured=True, tools=True)
+    e, v, _, now = check('vision', picture='crash'); assert loads == [['text', 'picture'], ['picture'], ['structured', 'tools', 'controls']] and now['blind'] is True and v['can']['picture'] is None and v['can']['text'] is True   # not proven is not offered either
+    e, v, runs, now = check(gguf=True); assert runs == ['text', 'picture', 'structured', 'tools', 'controls'] and e['kind'] == now['kind'] == 'vision' and all(v['can'].values())
+    e, v, runs, now = check(gguf=True, picture=False); assert runs == ['text', 'picture', 'text', 'structured', 'tools', 'controls'] and e['kind'] == now['kind'] == 'text' and e['mmproj'] is now['mmproj'] is None and 'It pretended.' in e['unpaired'] and v['can'] == dict(text=True, structured=True, tools=True, controls=True)
     print('ok   pictures are on only after their own test, for MLX and for GGUF; without it the model goes on with text')
 
     # The worker: a picture model that failed is loaded as before, and refuses pictures instead of leaving them out

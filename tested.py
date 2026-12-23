@@ -1,14 +1,14 @@
 """What was really tested. A result belongs to one exact combination: the revision of the model, the engine, the version of the engine,
-the settings and the test. Text, pictures, answers as data and tools are tested and kept each by itself (probes.py). If any of them is different now, the old result does not count and the model is shown as “not tested”.
+the settings and the test. Text, pictures, answers as data, tools and controls are tested and kept each by itself (probes.py). If any of them is different now, the old result does not count and the model is shown as “not tested”.
 Results from this Mac are in models/tested.json; the ones that come with DENBOX AI, from the Mac named in them, in tested.json beside
 this file. A listing, a finished download or an estimate is never a result. `python3 tested.py` prints the table for the documentation."""
 import datetime, hashlib, importlib.metadata, json, os, pathlib, platform, re, runpy, subprocess, threading
 
 HERE = pathlib.Path(__file__).resolve().parent
 SHIPPED, FILE = HERE / 'tested.json', pathlib.Path('models/tested.json')
-PROBE = dict(text='text-2', picture='picture-2', structured='structured-1', tools='tools-1')   # probes.py. Raise the number when a test changes.
-ASKED = dict(text=1, picture=3, structured=1, tools=1)   # questions behind one result. So few that a model can pass or fail by chance, which the page says
-SAY = dict(text='text', picture='pictures', structured='answers as data (JSON)', tools='tools')
+PROBE = dict(text='text-2', picture='picture-2', structured='structured-1', tools='tools-1', controls='controls-1')   # probes.py. Raise the number when a test changes.
+ASKED = dict(text=1, picture=3, structured=1, tools=1, controls=4)   # questions behind one result. So few that a model can pass or fail by chance, which the page says
+SAY = dict(text='text', picture='pictures', structured='answers as data (JSON)', tools='tools', controls='controls by number in apps and web pages')
 SITE = 'denbox-runtime/lib/python3.12/site-packages'
 PARTS = ('revision', 'runtime', 'version', 'config', 'probe')
 _lock = threading.Lock(); _llama = {}

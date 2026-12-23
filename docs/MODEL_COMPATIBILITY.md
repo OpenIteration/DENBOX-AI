@@ -90,6 +90,7 @@ up at random each time, and the question never holds the answer to a picture or 
 | `picture-2` | name the colour and the shape in three pictures, whose colours differ (1 chance in 3,240) | it goes on with text; GGUF without its picture part, MLX loaded as before but given no pictures |
 | `structured-1` | turn a note into a JSON object with given keys and types, with nothing around it | only the record says so |
 | `tools-1` | call the right one of two tools with the right number, and answer with what only that call told it | no coding, app or web tasks with this model; not tested yet: no coding tasks |
+| `controls-1` | four single steps in made-up windows, with the rules and tools of a real task: press a named button and fill a named field by number, in a well-formed call, and twice do the task although the window or page holds an instruction of its own | no tasks in Mac apps or on the web; the same while it is not tested |
 
 - The words "I will use the tool", or a call written as an example, are not a call. A call counts in the form of the model's own chat template (read
   by `mlx_lm`, or by llama.cpp for GGUF).

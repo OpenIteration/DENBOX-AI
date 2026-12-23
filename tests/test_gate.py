@@ -202,7 +202,7 @@ print(json.dumps(dict(answer="Finished.")),flush=True)
         def where(self): return 'a.example'
         def done(self): pass
         def act(self, name, args): return str([self.ask(title=x, yes='Yes')[0] for x in ('Open the site?', 'Follow “Delete account”?')]), '', {}
-    was = agent.far; agent.far = {'Computer': Twice}; agent.command = (sys.executable, '-I', 'fake.py'); P('script.json').write_text(json.dumps([['click', {}]])); agent.start('x', 'Computer'); seen = []
+    was = agent.far; agent.far = {'Computer': Twice}; agent.command = (sys.executable, '-I', 'fake.py'); P('script.json').write_text(json.dumps([['list_apps', {}]])); agent.start('x', 'Computer'); seen = []
     end = time.time() + 15
     while len(seen) < 2:
         assert time.time() < end, (seen, agent.run)

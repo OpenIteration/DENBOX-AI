@@ -10,7 +10,7 @@ FACTS = {
     'mlx-community/Qwen3-VL-4B-Instruct-4bit': dict(about=3.1e9, need=7.2, kind='vision', why=dict(
         everyday='Answers questions, and reads pictures too.',
         documents='Reads your text, and also the pictures and charts in it.',
-        coding='The only one of the three that also reads pictures, which the agent needs for tasks in Mac apps and on the web.')),
+        coding='The only one of the three that also reads pictures, which helps the agent in Mac apps and on the web. For such tasks it has to pass a test on this Mac first.')),
     'mlx-community/Qwen3-8B-4bit': dict(about=4.6e9, need=7.5, kind='text', why=dict(
         everyday='A larger model for writing and reasoning. Text only.',
         documents='The largest of the three, for writing and reasoning about long text. Text only; DENBOX AI reads the text in scans itself.',

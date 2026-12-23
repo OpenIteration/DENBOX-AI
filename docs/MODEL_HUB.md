@@ -79,7 +79,7 @@ the owner's checkpoint (`local:` entry), so the owner's setup is unchanged.
 |---|---|
 | Chats | everything else, also scheduled tasks and voice chat |
 | Messages with documents | files with the message (or with the one that is retried), an assistant with documents, Knowledge switched on, a legal case |
-| Coding and agent tasks | the Code workspace, tasks in Mac apps and on the web; only models that read pictures and did not fail the tool test |
+| Coding and agent tasks | the Code workspace, tasks in Mac apps and on the web; in a project after a passed tool test; in apps and on the web after a passed controls test |
 
 - **Only models that DENBOX AI runs itself can be chosen in 1 to 3.** A cloud model, Ollama or LM Studio can only be the model for everything,
   and the rules of `outgoing.py` then hold for every way to ask: a question before each answer, and never for a chat that stays on this Mac.

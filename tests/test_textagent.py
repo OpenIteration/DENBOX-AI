@@ -12,10 +12,9 @@ for mode in CODE:
         failed, never = fit(model(r, k), dict(tools=False), mode), fit(model(r, k), dict(tools=None), mode); assert 'failed the tool test' in failed and 'not been tested' in never and all('Preferences, Models' in x for x in (failed, never)) and fit(model(r, k), {}, mode) == never
     assert fit(model('omlx'), {}, mode) == ''   # DENBOX cannot test it (tested.py); as before
     for r in ('ollama', 'lmstudio', 'cloud', 'none', 'new', None): assert 'DENBOX' in fit(model(r), dict(tools=True), mode), r   # a program or provider DENBOX does not run itself: never
-for mode in FAR:   # apps and web pages need eyes; what could start there before still can
-    assert fit(model('omlx'), {}, mode) == fit(model('bundled', 'vision'), dict(tools=None), mode) == '' and 'failed the tool test' in fit(model('bundled', 'vision'), dict(tools=False), mode)
-    for r, k in (('llama', 'text'), ('llama', 'vision'), ('bundled', 'text')): assert 'reads text and pictures' in fit(model(r, k), dict(tools=True), mode), (r, k)
-print('ok   a text model needs a passed tool test for a coding task; failed and never tested are said before the start; apps and web pages still need a model that reads pictures')
+for mode in FAR:   # apps and web pages have a test of their own (tests/test_controls.py); the tool test is not enough, and a failed one still stops them
+    for r, k in (('llama', 'text'), ('llama', 'vision'), ('bundled', 'text'), ('bundled', 'vision')): assert 'not been tested for working with controls' in fit(model(r, k), dict(tools=True), mode) and 'failed the tool test' in fit(model(r, k), dict(tools=False, controls=True), mode), (r, k)
+print('ok   a text model needs a passed tool test for a coding task; failed and never tested are said before the start; apps and web pages need more than the tool test')
 
 # ---- the stand-ins: one plan, played by llama-server, by mlx_lm, and by a worker without any model (the measure for the other two)
 PLAN = [['list_files', dict(path='.')], ['read_file', dict(path='prices.py')], ['edit_file', dict(path='prices.py', old='return net * 0.19', new='return net * 1.19')],

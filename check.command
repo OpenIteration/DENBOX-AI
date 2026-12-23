@@ -50,6 +50,7 @@ PY
 "$P" -I tests/test_textagent.py
 "$P" -I tests/test_record.py
 "$P" -I tests/test_gate.py
+"$P" -I tests/test_controls.py
 "$P" -I tests/test_goal.py
 "$P" -I tests/test_video.py
 "$P" -I tests/test_perf.py

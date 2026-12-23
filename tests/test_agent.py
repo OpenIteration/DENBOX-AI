@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory() as t:
             if name not in ('open_page', 'click'): raise type('Trouble', (Exception,), {})('There is no such tool.')
             ok, every, note = self.ask(title='Open it?', sent='x', note='', yes='Allow', always=None)
             if not ok: raise Declined('The owner declined.')
-            return 'PAGE', 'Page', {}
+            return 'PAGE [1 link "Next"]', 'Page', {}   # a number counts only if it is in the newest text
     bare = Dev(db, out.put, None); far = Agent(db, bare, out.put, Problem, command=(sys.executable, '-I', 'fake.py'), far={'Browse': Hand})
     try: far.start('x', 'Agent'); raise AssertionError('ran without a folder')
     except Problem: pass
@@ -111,7 +111,7 @@ with tempfile.TemporaryDirectory() as t:
             v = out.get()
             if 'agent' in v and 'ended' in v['agent']: far.finish(*v['agent']['ended'])
         time.sleep(.02)
-    res = json.loads(P('results.json').read_text()); run = far.view()['runs'][-1]; assert all('no such tool' in r for r in res[:2]) and res[2] == 'PAGE' and 'declined' in res[3], res
+    res = json.loads(P('results.json').read_text()); run = far.view()['runs'][-1]; assert all('no such tool' in r for r in res[:2]) and res[2] == 'PAGE [1 link "Next"]' and 'declined' in res[3], res
     assert [s['state'] for s in run['steps']] == ['failed', 'failed', 'done', 'declined'] and run['mode'] == 'Browse' and Hand.log == ['busy', 'done'], (run, Hand.log)
     for m in ('Browse', 'Computer'): assert not {t['function']['name'] for t in W['MODES'][m][0]} & {'read_file', 'list_files', 'search', 'edit_file', 'create_file', 'run_command'}
     os.chdir(here)

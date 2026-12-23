@@ -17,7 +17,7 @@ that answer's process, and win over the file. `q4run` reads `runtime` to pick th
 | Answer again with another model (the one-answer override; Side by side only shows the results) | the page sends `model`, `ask` checks that it is READY and not cloud | `HARBOR_MODEL` |
 | Try again, Regenerate, an edited message | `ask` with `replace` | `active-model.json`: the model chosen **now**, not the one that wrote the first version |
 | Branch | copies the turns into a new chat, no model involved; its next answer is a normal answer | `active-model.json` |
-| Agent task (project, Mac app, web) | `agent.fit()` decides before the start: a coding task needs oMLX, or a model of a built-in engine (MLX or GGUF) that passed the tool test; Mac apps and the web need oMLX or an MLX picture model. Then `agent.py` starts `q4run agentworker.py` | `active-model.json`; there is no override for tasks |
+| Agent task (project, Mac app, web) | `agent.fit()` decides before the start: a coding task needs oMLX, or a model of a built-in engine (MLX or GGUF) that passed the tool test; Mac apps and the web need a model of a built-in engine that passed the controls test, with or without pictures. Every step there is checked by `wellformed()` in `gate.py` before the owner, the app or the page sees it. Then `agent.py` starts `q4run agentworker.py` | `active-model.json`; there is no override for tasks |
 | Live voice, "describe this picture" on import | `talkworker.py`, `visual.py` through `q4run` | `active-model.json` |
 | Legal case | `coordinator.py` → `legalflow.py` → `q4run legalworker.py`; cloud is refused before it starts | as for an answer |
 | Cloud answer | `ask` shows the text and waits for a yes (`outgoing.py`), then `coordinator.py` → `worker4.py` → `cloud.py`; no other worker can use the cloud | `active-model.json`, and the model named in the yes |
@@ -95,7 +95,7 @@ model: worker → guard → `llama-server`, all in the process group of the answ
 - **Pictures** go to a model with a picture part that passed its test (`mmproj` in the record; docs/MODEL_COMPATIBILITY.md). They are sent as data
   inside the request; the server may not open files or addresses named in a message (`--media-path` is not set, and the sandbox allows neither).
   Not tested with a real picture model.
-- **Coding tasks** after a passed tool test, in a project folder only. Not for tasks in Mac apps or on the web.
+- **Coding tasks** after a passed tool test, in a project folder. Tasks in Mac apps and on the web need the controls test as well.
 - Like every model it is loaded again for each answer; voice chat keeps it loaded.
 
 ## Other AI programs (`servers.py`)
