@@ -28,4 +28,34 @@ for kind, do in (('command', lambda c, r: A['sandboxed'](c, r, never)[1]), ('too
     do('echo A=1 > .env.local; mkdir -p new; echo x > new/a', r); assert (r / '.env.local').exists() and (r / 'new/a').exists()
 print('ok   a sandboxed command or tool cannot change what Git runs outside the sandbox, nor read private files under another name')
 
+# ---- the window keeps its page: a file that takes its place would have the bridge to the whole app
+import objc, AppKit, WebKit
+src = P('studio.py').read_text(); at = src.index(' def webView_decidePolicyForNavigationAction'); rule = src[at:src.index('\n def ', at + 5)]; head = next(l for l in src.splitlines() if l.startswith('class Controller('))
+assert src.count('view.setNavigationDelegate_(delegate)') == 1 and src.index('view.setNavigationDelegate_(delegate)') < src.index('view.loadHTMLString')
+at = src.index(' def userContentController_didReceiveScriptMessage_'); hears = src[at:src.index('\n @objc.python_method', at)]   # the app's own way in, with a stand-in for what it does then
+space = dict(A=AppKit, objc=objc, json=json, got=[], calls=[], talk=None, traceback=None); exec(head + '\n' + rule + '\n' + hears + "\n @objc.python_method\n def act(self,x):calls.append(x['action'])\n", space); got, calls = space['got'], space['calls']
+class Probe(AppKit.NSObject):
+    def userContentController_didReceiveScriptMessage_(self, c, m): got.append((m.body(), bool(m.frameInfo().isMainFrame())))
+def view(c, config=None):
+    config = config or WebKit.WKWebViewConfiguration.new(); [config.userContentController().addScriptMessageHandler_name_(h, n) for h, n in ((c, 'bridge'), (Probe.alloc().init(), 'probe'))]; return WebKit.WKWebView.alloc().initWithFrame_configuration_(((0, 0), (300, 300)), config)
+SAY = "for(let n of ['bridge','probe'])webkit.messageHandlers[n].postMessage(JSON.stringify({action:'%s'}))"; heard = lambda name, main: (json.dumps(dict(action=name), separators=(',', ':')), main) in got
+bad = T / 'downloaded.html'; bad.write_text('<script>%s</script>' % SAY % 'hostile'); PAGE = '<iframe sandbox="allow-scripts" src="data:text/html,<script>%s</script>"></iframe><script>%s</script>' % (SAY.replace("'", '&#39;') % 'frame', SAY % 'page')
+def wait(s): AppKit.NSRunLoop.currentRunLoop().runUntilDate_(AppKit.NSDate.dateWithTimeIntervalSinceNow_(s))
+def window(guarded):
+    got.clear(); calls.clear(); c = space['Controller'].alloc().init(); v = view(c)
+    if guarded: v.setNavigationDelegate_(c)
+    v.loadHTMLString_baseURL_(PAGE, None)
+    for _ in range(100):
+        wait(.1)
+        if len(got) > 1: break
+    assert heard('page', True) and heard('frame', False), got; assert calls == ['page'], ('a page in a frame reached the app', calls)   # the page and what it shows in frames still load
+    v.loadFileURL_allowingReadAccessToURL_(AppKit.NSURL.fileURLWithPath_(str(bad)), AppKit.NSURL.fileURLWithPath_(str(T)))   # what WebKit does with a file dropped on a frame
+    for _ in range(15 if guarded else 100):
+        wait(.1)
+        if heard('hostile', True): break
+    assert ('hostile' in calls) == heard('hostile', True); return 'hostile' in calls
+assert window(False), 'the stand-in for a dropped file does nothing, so the next line would prove nothing'
+assert not window(True), 'a dropped file took the place of the page and reached the app'
+print('ok   nothing takes the place of the page in the window, and what it shows in frames cannot call the app')
+
 os.chdir(HERE); import shutil; shutil.rmtree(T); print('PASS boundaries')
