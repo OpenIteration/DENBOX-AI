@@ -24,6 +24,13 @@ TOO_NEW=$(grep -l "macosx_1[5-9]\|macosx_2[0-9]" "$SP"/*.dist-info/WHEEL || true
 # Remove what is only needed to build or test, never to run.
 find "$R" -type d \( -name __pycache__ -o -name tests -o -name test \) -prune -exec rm -rf {} + 2>/dev/null || true
 rm -rf "$R/include" "$R/share/man" "$R/lib/python3.12/idlelib" "$R/lib/python3.12/tkinter" "$R/lib/python3.12/turtledemo"
+# Left out on purpose, with the reasons in docs/DEPENDENCIES.md: OpenCV (its video libraries are under the GPL; mlx-vlm asks for it, but only a few
+# kinds of model use it, see left_out in doctor.py), reportlab's own fonts (one is under the GPL; the app uses the fonts of macOS), Windows files, the web page
+# of mlx-audio, and five kinds of model whose files are under licences of their own (D1 of Liquid AI, Sapiens2), with the one command that uses them.
+"$R/bin/python3" -I -m pip uninstall -y -q --disable-pip-version-check opencv-python
+rm -rf "$SP/reportlab/fonts" "$SP/mlx_audio/ui" "$SP"/mlx_vlm/{decide.py,models/{d1_lfm3_vl,d1_lfm3_omni,sapiens2}} "$SP"/transformers/models/{sapiens2,tipsv2_dpt}; rm -f "$SP"/_sounddevice_data/portaudio-binaries/*.dll(N)
+[[ -z "$(print -r -- "$SP"/{cv2,opencv*,reportlab/fonts,mlx_audio/ui,mlx_vlm/models/d1_lfm3*,*/models/sapiens2,*/models/tipsv2_dpt}(N))" ]] || { echo "A part that must be left out is still in the runtime"; exit 1 }
+"$R/bin/python3" -I package/gpl.py "$R" || { echo "The runtime holds something under the GPL (above). Nothing may ship with it."; exit 1 }
 "$R/bin/python3" -I -m pip list --format=freeze >"$R/RUNTIME-VERSIONS.txt"
 "$R/bin/python3" -I - <<'PY' >"$R/RUNTIME-LICENSES.txt"
 import importlib.metadata as m

@@ -298,7 +298,9 @@ def compatibility(info, supported, config=None):
     if any(f['name'].endswith(('.bin', '.pt', '.pkl', '.pth')) and not any(g['name'].endswith('.safetensors') for g in info['files']) for f in info['files']):
         reasons.append('Only pickle-based weights, which are unsafe to load.')
     if not isinstance(mt, str) or not mt.strip(): return ('unknown' if not reasons else 'incompatible'), reasons + ['Model type unknown.'], kind
-    if not supported['lm'] and not supported['vlm']: doubts.append('The built-in runtime did not say which models it can load.')
+    why = doctor()['left_out'](cfg)
+    if why: reasons.append(why)
+    elif not supported['lm'] and not supported['vlm']: doubts.append('The built-in runtime did not say which models it can load.')
     elif vision and mt not in supported['vlm']: reasons.append('Picture models of type %s are not supported by the built-in runtime.' % mt)
     elif not vision and mt not in supported['lm'] and mt not in supported['vlm']: reasons.append('Model type %s is not supported by the built-in runtime.' % mt)
     if not isinstance(config, dict): doubts.append('Its config.json could not be read.')

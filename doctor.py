@@ -36,6 +36,7 @@ ACTIONS = {
     'ENGINE_MISSING': 'Look for an MLX version of the same model in Preferences, Models (search its name). DENBOX AI has no engine for this format.',
     'CONFIG_INVALID': 'Download the model again: its config.json is damaged or missing.',
     'ARCH_UNRECOGNIZED': 'This architecture is not in the built-in MLX runtime. A later DENBOX AI with a newer runtime may add it; until then choose a model of a supported family.',
+    'LIBRARY_LEFT_OUT': 'Choose another model, for example one of those that Preferences, Models recommends.',
     'CUSTOM_CODE': 'Choose a version that works without the publisher\'s own Python code. DENBOX AI never runs code that comes with a model.',
     'INTEGRITY_FAILED': 'Download the damaged file again. If it keeps failing, the files on Hugging Face may be incomplete.',
     'COMPANION_MISSING': 'Download the missing file(s) from the same model page and put them in this folder.',
@@ -81,6 +82,19 @@ def own_code(folder):
     return out
 
 
+def left_out(cfg, folder=None):
+    """A sentence if this model needs something the app does not contain since 0.16.3 because of its licence (docs/DEPENDENCIES.md), else None. Janus and DeepSeek-VL
+    (multi_modality) cannot load without OpenCV. MiniCPM-OCR needs it for every picture, but only if its settings ask to measure small writing, which they do not as published."""
+    if not isinstance(cfg, dict): return None
+    kind, text = str(cfg.get('model_type') or '').lower(), lambda v: v if isinstance(v, str) else ''; auto = cfg.get('auto_map'); archs = cfg.get('architectures')
+    if kind in ('d1_lfm3_vl', 'd1_lfm3_omni', 'sapiens2', 'tipsv2_dpt') or kind in ('lfm3_vl', 'lfm3_omni') and ('D1Model' in (archs if isinstance(archs, list) else ()) or text(auto.get('AutoModel') if isinstance(auto, dict) else '').endswith('D1Model')):
+        return 'Models of type %s need program parts which DENBOX AI does not contain.' % (kind if '_vl' not in kind and 'omni' not in kind else kind.removeprefix('d1_') + ' (D1)')
+    needs = kind == 'multi_modality'
+    for name in ('preprocessor_config.json', 'processor_config.json') if kind == 'minicpm_ocr' and folder is not None else ():
+        v = _read_json(pathlib.Path(folder) / name)[0]; needs |= isinstance(v, dict) and any(isinstance(d, dict) and bool(d.get('adaptive_small_image_upsize')) for d in (v, v.get('image_processor')))
+    return 'Models of type %s need the picture library OpenCV%s, which DENBOX AI does not contain.' % (kind, '' if kind == 'multi_modality' else ' with the settings in this folder') if needs else None
+
+
 def safe_to_load(folder):
     """Right before every load, also of models added earlier: raises RuntimeError, which every worker shows, if code from the folder could run. An auto_map whose file is not
     there, and is not named in another repository (--), starts nothing: such models worked before and still do."""
@@ -91,6 +105,8 @@ def safe_to_load(folder):
     for name, what in own_code(folder):
         if not isinstance(what, dict) or there(what['auto_map']):
             raise RuntimeError('This model asks to run its own program code (%s). DENBOX AI never does that. Choose another model in Preferences, Models, and remove this one there.' % _safe(name, 40))
+    why = left_out(_read_json(folder / 'config.json')[0], folder)
+    if why: raise RuntimeError(why + ' Choose another model in Preferences, Models, and remove this one there.')
 
 
 def _read_json(p, limit=MAX_JSON):
@@ -327,7 +343,9 @@ def inspect(folder, supported=None, memory_gb=None):
     facts['kind'] = 'vision' if vision else 'text'
     q = cfg.get('quantization') if isinstance(cfg.get('quantization'), dict) else cfg.get('quantization_config') if isinstance(cfg.get('quantization_config'), dict) else None
     if q: facts['quantization'] = {k: q[k] for k in ('bits', 'group_size', 'mode') if type(q.get(k)) in (int, str)}
-    if cfg and not facts['architecture']:
+    why = left_out(cfg, folder)
+    if why: findings.append(_f('LIBRARY_LEFT_OUT', 'blocker', why))
+    elif cfg and not facts['architecture']:
         findings.append(_f('ARCH_UNRECOGNIZED', 'blocker', 'config.json does not name a model type%s.'
                            % (' (it lists %s)' % ', '.join(_safe(a, 40) for a in archs[:3]) if archs else '')))
     elif facts['architecture'] and supported is not None:

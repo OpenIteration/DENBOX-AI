@@ -28,5 +28,6 @@ numpy==2.3.5
 jinja2==3.1.6
 # Model catalog and downloads
 huggingface-hub==2.7.0
-# Pinned so the runtime starts on macOS 14 (5.1 needs macOS 15); pulled in by mlx-vlm
+# Pulled in by mlx-vlm. package/runtime.command takes it out again, so it is NOT in the app: its video libraries are under the GPL.
+# Pinned, so that pip does not take a newer one, which would not install for macOS 14
 opencv-python==5.0.0.93
