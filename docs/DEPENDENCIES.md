@@ -18,7 +18,7 @@ both shipped inside the runtime folder. Nothing is installed on the customer's M
 | llama.cpp (`llama-server` and its libraries, Metal) | 1.2.0, binaries b13368 | github.com/ggml-org/llama.cpp; size and SHA-256 pinned in `package/llama.command` | MIT (+ parts below) | Runs GGUF models |
 | pyobjc-core and frameworks (Cocoa, Quartz, Vision, WebKit) | 13.1 | PyPI | MIT | The native window, menus, OCR |
 | pillow, pypdf, defusedxml, python-docx, openpyxl, python-pptx, reportlab, xlsxwriter | see RUNTIME-VERSIONS.txt | PyPI | permissive (HPND, BSD, PSF, MIT) | Reading attachments, making documents |
-| opencv-python | 5.0.0.93 | PyPI | Apache-2.0; its bundled FFmpeg libraries are LGPL-2.1 (dynamic libraries, unmodified) | Required by mlx-vlm; 5.1 needs macOS 15 so 5.0 is pinned |
+| opencv-python | 5.0.0.93 | PyPI | Apache-2.0; its bundled FFmpeg libraries are **GPL-3.0 or later** as built (see "Licence obligations") | Required by mlx-vlm; 5.1 needs macOS 15 so 5.0 is pinned |
 | certifi, tqdm | see list | PyPI | MPL-2.0 (unmodified files) | TLS roots / progress, pulled in by dependencies |
 | dmgbuild, ds-store, mac-alias | 2.0.0 / 1.3.4 / 2.2.4 | PyPI; github.com/dmgbuild | MIT | Build machine only (disk image layout); not in the app |
 
@@ -71,7 +71,10 @@ Added to the runtime as `runtime/llama` by `package/llama.command`, which `packa
   any file that is not arm64, and any library that is neither beside it nor part of macOS.
 - **Licence:** MIT, `vendor/llama.license`, shipped as `runtime/llama/LICENSE`. The script stops if the licence in a release differs.
   Compiled into it: cpp-httplib (MIT), nlohmann/json (MIT), BoringSSL (Apache-2.0), Wuffs (Apache-2.0 or MIT), miniaudio (public domain or
-  MIT-0). The release carries no texts for these. **Open: add them to the app before a public release.**
+  MIT-0). Found on 2026-12-23 in the source at that commit and in the files: also xxHash (BSD-2-Clause), rotate-bits (MIT), SHA-1 and SHA-256
+  code and sheredom/subprocess.h (public domain), matrix code from llamafile (MIT, Mozilla Foundation), and llama.cpp's web page: about 300
+  files with their npm packages, two fonts (SIL OFL 1.1). DENBOX AI starts the server with `--no-ui`, but the page is in the file. This list
+  comes from reading and may not be complete. The release carries no texts for any of these. **Open: add them to the app before a public release.**
 - **Read on 2026-12-22, at v1.2.0:** github.com/ggml-org/llama.cpp/releases/tag/v1.2.0, `tools/server/README.md` (options and HTTP API),
   `.github/workflows/release.yml` (built with `CMAKE_OSX_DEPLOYMENT_TARGET=13.3` and the Metal library embedded), `docs/build.md`,
   `SECURITY.md` ("always execute untrusted models within a sandbox", which `llamacpp.py` does), `src/llama-arch.cpp`,
@@ -86,11 +89,17 @@ Added to the runtime as `runtime/llama` by `package/llama.command`, which `packa
 
 ## Licence obligations
 
-Licence texts ship in `RUNTIME-LICENSES.txt` and each package's `dist-info`. FFmpeg (inside OpenCV) is LGPL-2.1:
-shipped as separate, unmodified dynamic libraries, which LGPL permits; the notice must stay in the distribution.
+`RUNTIME-LICENSES.txt` names the licence each package declares. The texts are in the packages' own folders; kernels, pyobjc-core,
+pyobjc-framework-CoreML, pyobjc-framework-Vision, sentencepiece and tokenizers bring none.
+
+**Open, needs a decision before a public release (found on 2026-12-23): GPL libraries inside opencv-python 5.0.0.93.** This file said
+"LGPL-2.1" until then. `libavcodec`, `libavutil`, `libavfilter` and `libpostproc` in `cv2/.dylibs` say "GPL version 3 or later"; they were built
+with `--enable-gpl --enable-version3` and with x264, x265, vid.stab and Rubber Band, which lie beside them. 0.16.2 holds the same files.
+The GPL has conditions for passing these files on, which the app does not address yet. No file of DENBOX AI itself imports `cv2`; mlx-vlm
+requires the package. Ways out, none tried: a package without these libraries, or meeting the conditions. This is not legal advice.
 
 ## Bill of materials (added 2026-12-15)
 `build/runtime/bin/python3 -I package/sbom.py [output.json]` writes a CycloneDX 1.5 JSON list of the bundled runtime's Python packages
 from the lists above: name, version, declared licence, the file and its SHA-256; also Python itself and llama.cpp. It refuses a runtime that differs from the lists.
 `RUNTIME-LICENSES.txt` is made from the same lists. Declared licences come from the packages: native libraries inside wheels (for example FFmpeg inside OpenCV,
-LGPL-2.1) are not listed separately, and declared licences are not legal review. `package/build.command` writes it beside the image.
+GPL-3.0 or later) are not listed separately, and declared licences are not legal review. `package/build.command` writes it beside the image.
