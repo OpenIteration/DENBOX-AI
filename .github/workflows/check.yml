@@ -19,6 +19,7 @@ on:
       - docs/DEPENDENCIES.md
       - docs/MODEL_COMPATIBILITY.md
       - docs/PERFLIMITER.md
+      - samples/README.md
   pull_request:
     paths:
       - '**'
@@ -29,6 +30,7 @@ on:
       - docs/DEPENDENCIES.md
       - docs/MODEL_COMPATIBILITY.md
       - docs/PERFLIMITER.md
+      - samples/README.md
   workflow_dispatch:
 
 permissions:

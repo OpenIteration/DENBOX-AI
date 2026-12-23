@@ -83,7 +83,7 @@ class FakeWorker:
 
 
 class Backend:
-    NAMES = ('userContentController_didReceiveScriptMessage_', 'act', 'history', 'idle', 'caseenv', 'run', 'progress', 'finish', 'stop')
+    NAMES = ('ours', 'userContentController_didReceiveScriptMessage_', 'act', 'history', 'idle', 'caseenv', 'run', 'progress', 'finish', 'stop')
 
     def __init__(self, release_py):
         import runpy, shutil, tempfile, base64, uuid

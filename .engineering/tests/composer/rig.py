@@ -112,7 +112,7 @@ class FakeJob:
 class Backend:
     """release.py's message handler, run on a real Store in the current (temporary) folder."""
 
-    NAMES = ('userContentController_didReceiveScriptMessage_', 'act', 'staging', 'history', 'idle', 'caseenv',
+    NAMES = ('ours', 'userContentController_didReceiveScriptMessage_', 'act', 'staging', 'history', 'idle', 'caseenv',
              'leave', 'applicationShouldTerminate_', 'windowShouldClose_', 'applicationWillTerminate_', 'windowWillClose_')
     STATE = ('typed',)                                        # module-level variables taken from release.py when it has them
 
