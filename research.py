@@ -5,7 +5,7 @@ def search(q):
  term=match.group(1)
  if re.search(r'@|://|/Users/|\d{8}|password|secret|token|api.key|private.key',term,re.I):return 'Please enter a short public topic only.'
  def get(url):
-  data=subprocess.check_output(['/usr/bin/curl','-fsS','--max-filesize','1500000','--max-time','10','-A','HarborLocal/1.0 (interactive reference search)',url],stderr=subprocess.DEVNULL)
+  data=subprocess.check_output(['/usr/bin/curl','-q','-fsS','--max-filesize','1500000','--max-time','10','-A','HarborLocal/1.0 (interactive reference search)',url],stderr=subprocess.DEVNULL)
   return json.loads(data)
  query=urllib.parse.quote(term,safe='')
  results=[]

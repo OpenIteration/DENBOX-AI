@@ -121,4 +121,14 @@ for q in ('asylum for kestrel', 'KESTREL credibility', 'attack by Tomasz', 'pers
 for q in ('corroboration requirement for asylum', 'when the officer refused to help', 'one year filing deadline', 'the declaration of an applicant'): assert not held(q), (q, held(q))
 sent = []; au['handle'].__globals__['get'] = lambda url, post=None: sent.append(url) or '{}'; au['set_online'](db, cid, True); said = au['handle'](db, cid, 'search regulations about KESTREL credibility'); assert 'Nothing was sent' in said and not sent, said
 print('ok   a name from the case is held back however it is written there')
-os.chdir(HERE); import shutil; shutil.rmtree(T); print('PASS boundaries')
+
+# ---- lookups on the web do not take over settings of the owner's own curl, a proxy or a login for instance
+class Tool:
+    DEVNULL, used = -3, []
+    def check_output(self, command, **k): self.used.append(command); return b'{}'
+tool = Tool(); re_ = runpy.run_path('research.py'); re_['search'].__globals__['subprocess'] = tool; re_['search']('search the web for tides'); au = runpy.run_path('authority.py'); au['get'].__globals__['subprocess'] = tool
+try: au['get']('https://www.ecfr.gov/x')
+except AttributeError: pass
+assert len(tool.used) == 3 and all(c[:2] == ['/usr/bin/curl', '-q'] for c in tool.used), tool.used
+print('ok   web search and law lookup ignore the settings file of curl')
+os.chdir(HERE); import shutil; shutil.rmtree(T); print('PASS boundaries: Git and the sandbox, the window, pages, addresses, what is shown, names of a case, curl')
