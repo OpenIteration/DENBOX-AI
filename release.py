@@ -99,7 +99,7 @@ def outsidenews(e):
  if e=='stop':agent.stopping.set();AppHelper.callAfter(agent.stop)   # refused from this moment, even if the window is busy
 webwin=browse['Window'](outsidenews);appwin=control['Window'](outsidenews)
 far={'Browse':lambda stop,ask:browse['Browse'](webwin,stop,ask),'Computer':lambda stop,ask:control['Control'](appwin,stop,ask)}
-agent=agents['Agent'](db,dev,fromagent,Problem,extend=extend,module=extends,onmain=onmain,far=far,gate=gate['Gate'],journal=gate['Journal']());agent.born=lambda p:link.born('agent',p)
+agent=agents['Agent'](db,dev,fromagent,Problem,extend=extend,module=extends,onmain=onmain,far=far,gate=gate['Gate'],journal=gate['Journal']());agent.born=lambda p:link.born('agent',p) if ours(hub.active()) else None
 def record():
  """What the agent did in apps and on the web, newest task first, with the task's own words."""
  names=onmain(lambda:dict(db.execute('select id,task from agent_runs').fetchall()))
@@ -163,7 +163,7 @@ def diagnose(x):
     reply(onmain(turn))
    elif op=='companion':
     do=x.get('do')
-    if do in ('connect','disconnect'):onmain(lambda:store.setting('perflimiter','1' if do=='connect' else '0'));link.switch(do=='connect')
+    if do in ('connect','disconnect'):onmain(lambda:(store.setting('perflimiter','1' if do=='connect' else '0'),link.switch(do=='connect')))   # together, so that a quick second click cannot come between
     link.refresh(0 if do in ('connect','read') else 5);reply(linked())
    elif op=='reload':done=onmain(reheat);reply(dict(linked(),done=done))
    elif op=='models':
@@ -202,6 +202,9 @@ def diagnose(x):
    else:fail('Unknown request')
   except Exception as e:fail(e)
  threading.Thread(target=work,daemon=True).start()
+def ours(model):
+ """Whether DENBOX itself loads this model on this Mac. Ollama, LM Studio and the cloud do that themselves, so the limit at the start of our process says nothing."""
+ return (model or {}).get('runtime') not in ('cloud',*hub.SERVER['KINDS'])
 def linked():
  """PerfLimiter's side and ours: older names model processes of DENBOX that began under another limit."""
  return dict(link.view(),busy=bool(job))
@@ -217,28 +220,40 @@ def supported():
   r=subprocess.run([RUNTIME,'-I','modelcheck.py','supported'],capture_output=True,text=True,timeout=120)
   v=json.loads(r.stdout or '{}');_supported.update(lm=set(v.get('lm',[])),vlm=set(v.get('vlm',[])),gguf=hub.ENGINE['present']('llama'))
  return _supported
+def probe(key,e,what):
+ """One test of one ability (probes.py), in a process of its own. Its result is kept for this ability alone. Without a verdict nothing is kept."""
+ try:
+  before=hub.TESTED['identity'](key,e,True,what)   # reads the owner's own model files once, before the engine is taken
+  with open('gpu.lock','a') as gate:
+   fcntl.flock(gate,fcntl.LOCK_EX);state='SMOKE TEST' if what in ('text','picture') else 'READY'
+   if state!='READY':hub.update(key,state=state)
+   AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=state,testing=what)})
+   r=subprocess.run([RUNTIME,'-I','modelcheck.py','probe',what,e['path'],*([json.dumps(hub._record(key,e))] if e['runtime']=='llama' else [])],capture_output=True,text=True,timeout=900)
+  v=json.loads(r.stdout.strip().splitlines()[-1])
+  if what=='text' or 'why' in v:hub.TESTED['record'](key,dict(e,kind=v.get('kind') or e.get('kind')),before,v)
+  return v
+ except subprocess.TimeoutExpired:return dict(ok=False,error='The test took longer than 15 minutes. This Mac may not have enough memory for this model.')
+ except OSError as err:return dict(ok=False,error='The built-in runtime could not start (%s). Download DENBOX AI again.'%(err.strerror or err))
+ except (ValueError,IndexError):return dict(ok=False,error='The model check stopped unexpectedly.')
 def smoke(key):
- """LOADING, SMOKE TEST, then READY only after the model really answered on this Mac."""
+ """LOADING, SMOKE TEST, then READY only after the model really answered on this Mac. Pictures are on only after their own test. Answers as
+ data and tools are tested while the model can already be used; a failure there changes nothing but what the record says about them."""
  hub.repair(key);e=hub.installed().get(key)
  if not e:return
  e=dict(e,key=key);hub.update(key,state='LOADING');AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='LOADING')})
- try:
-  before=hub.TESTED['identity'](key,e,True)   # reads the owner's own model files once, before the engine is taken
-  with open('gpu.lock','a') as gate:
-   fcntl.flock(gate,fcntl.LOCK_EX)
-   hub.update(key,state='SMOKE TEST');AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='SMOKE TEST')})
-   r=subprocess.run([RUNTIME,'-I','modelcheck.py','smoke',e['path'],*([json.dumps(hub._record(key,e))] if e['runtime']=='llama' else [])],capture_output=True,text=True,timeout=900)
-  v=json.loads(r.stdout.strip().splitlines()[-1]);hub.TESTED['record'](key,dict(e,kind=v.get('kind') or e.get('kind')),before,v)
- except subprocess.TimeoutExpired:v=dict(ok=False,error='The test answer took longer than 15 minutes. This Mac may not have enough memory for this model.')
- except OSError as err:v=dict(ok=False,error='The built-in runtime could not start (%s). Download DENBOX AI again.'%(err.strerror or err))
- except (ValueError,IndexError):v=dict(ok=False,error='The model check stopped unexpectedly.')
- if v.get('unpaired'):hub.unpair(key,v['unpaired']);return smoke(key)   # once more, for text only
+ v=probe(key,e,'text');eye=probe(key,dict(e,kind='vision'),'picture') if v.get('ok') and v['kind']=='vision' else None
+ off=v.get('unpaired') or eye and not eye.get('ok') and (eye.get('why') or eye.get('error') or eye.get('unpaired') or 'The picture test did not finish.')
+ if off:
+  hub.unpair(key,off)
+  if e['runtime']=='llama':return smoke(key)   # once more, without the picture part
  if v.get('ok'):
-  hub.update(key,state='READY',kind=v['kind'],check=v,error=None)
-  if e['runtime']=='llama' and (hub.active() or {}).get('key')==key:hub.set_active(key)   # the workers read whether it takes pictures
+  hub.update(key,state='READY',check=v,error=None,**(dict(kind='text') if off or not eye else dict(kind='vision',blind=None,unpaired=None)))
+  if (hub.active() or {}).get('key')==key:hub.set_active(key)   # the workers read whether it takes pictures
   health.record('model_ready',key.split('@')[0])
+  for what in ('structured','tools'):
+   if e:=hub.installed().get(key):probe(key,dict(e,key=key),what)
  else:
-  hub.update(key,state='FAILED',error=v.get('error') or 'It loaded but did not give a usable answer: %r'%v.get('answer'),check=v);health.record('model_failed',key.split('@')[0])
+  hub.update(key,state='FAILED',error=v.get('error') or v.get('why') or 'It loaded but did not give a usable answer.',check=v);health.record('model_failed',key.split('@')[0])
  AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=(now:=hub.installed().get(key,{})).get('state'),message=now.get('error'),check=v)})
 suggested=[]   # the recommended models as last checked, so a new memory limit needs no new request
 def servertoken(kind):
@@ -303,20 +318,19 @@ def modelhub(x):
     now,mb=fitted(x.get('context'))
     reply(dict(fits=now,room=hub.room(mb),link=linked(),preferred=hub.recommended_repo(suggested,hub.memory_gb())))
    elif op=='search':
-    warnings=[]
-    rows=hub.search(str(x.get('text',''))[:80],x.get('kind',''),x.get('sort','downloads'),int(x.get('page',0)),token=token(),warnings=warnings)
-    reply(dict(rows=rows,warning=warnings[0] if warnings else None))
+    # Without the token: what the owner looks for is not tied to their account
+    reply(hub.catalog(str(x.get('text',''))[:80],str(x.get('kind','')),str(x.get('sort','downloads')),int(x.get('page',0)),str(x.get('form','mlx')),link.mb()))
    elif op=='details':
-    i=hub.details(str(x.get('repo','')),token=token())
-    try:cfg=json.loads(hub._get('%s/%s/resolve/%s/config.json'%(hub.HUB,i['repo'],i['commit']),token()).read(200000))
+    i=hub.details(str(x.get('repo','')))
+    try:cfg=json.loads(hub._get('%s/%s/resolve/%s/config.json'%(hub.HUB,i['repo'],i['commit'])).read(200000))
     except (hub.HubError,ValueError):cfg=None
     st,why,kind=judge(i,cfg)
-    try:card=hub.readme(i['repo'],i['commit'],token())
+    try:card=hub.readme(i['repo'],i['commit'])
     except hub.HubError:card=''
     config=cfg if isinstance(cfg,dict) else {}
     nested=config.get('text_config') or {}
     context=config.get('max_position_embeddings') or (nested.get('max_position_embeddings') if isinstance(nested,dict) else None)
-    known=all(f['size'] is not None for f in i['download'])
+    known=all(f['size'] is not None for f in i['download']) and not i['gguf']
     reply(dict(i,files=i['download'],size=i['size'] if known else None,status=st,reasons=why,kind=kind,
                need=hub.estimate(i,config) if config and known else None,context=context if type(context) is int and context>0 else None,card=card[:20000]))
    elif op=='download':
@@ -570,6 +584,7 @@ def agentask(x):
   m=hub.active() or {}
   if not(m.get('runtime')=='omlx' or (m.get('runtime')=='bundled' and m.get('kind')=='vision')):
    raise Problem('The coding agent needs a model on this Mac that reads text and pictures (for example the recommended compact model). Choose one in Preferences, Models.' if m else hub.trouble() or 'Choose an AI model first: Preferences, Models.')
+  if hub.TESTED['look'](m['key'],m)['can'].get('tools') is False:raise Problem('This model failed the tool test on this Mac, so it cannot do tasks that need tools. Chats still work. Choose another model, or test it again, in Preferences, Models.')
   go=lambda:agent.start(a.get('task',''),a.get('mode'),dev.unsaved,a.get('think',False),a.get('resume'))
   if a.get('room') is None:return go()
   if a.get('mode') not in far:raise Problem('Only tasks in Mac apps or on the web start in a chat.')
@@ -596,7 +611,7 @@ def given(model,**yes):
 def launch(script,i,payload,env,grant=None):
  global job
  job=subprocess.Popen([sys.executable,'-I',script],env=env,stdin=-1,stdout=-1,text=True,start_new_session=True)
- if (hub.active() or {}).get('runtime')!='cloud':link.born('answer',job)
+ if ours(hub.active()):link.born('answer',job)
  threading.Thread(target=run,args=(job,i,payload,*([grant] if grant else [])),daemon=True).start()
 def perform(task,early=False):
  """Runs a scheduled task in its own chat without changing which chat is open."""
@@ -1310,7 +1325,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     job=warm;threading.Thread(target=converse,args=(job,i,dict(q=q,past=past,instructions=instructions,notes=store.notes())),daemon=True).start();return
    cool()
    job=subprocess.Popen([sys.executable,'-I','coordinator.py'],env=env,stdin=-1,stdout=-1,text=True,start_new_session=True)
-   if not cloud:link.born('answer',job)
+   if ours(model):link.born('answer',job)
    if env['HARBOR_POWER']=='Maximum performance':perf.awake(job.pid)
    threading.Thread(target=run,args=(job,i,[i,q,past],*([grant] if grant else [])),daemon=True).start()
   elif idle() or action in ('pref','find','draft','memory','memoryAdd','memoryUpdate','memoryDelete','library','prompts','promptSave','promptDelete','promptHistory','promptRestore','feedback','assistantSave','assistantDelete','versions','characterReset','memoryClear'):

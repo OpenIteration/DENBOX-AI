@@ -1,6 +1,6 @@
 """MLX models behind the interface every engine has (docs/RUNTIMES.md): text models run with mlx_lm, picture models with mlx_vlm.
 What the model reads is made here and nowhere else: the model's own chat template, then its own tokenizer or picture processor."""
-import os
+import json, os
 
 
 class Step:
@@ -20,9 +20,10 @@ def token_ids(x):
 
 
 class Model:
-    def __init__(self, model, processor, sees):
-        self.model, self.processor, self.sees = model, processor, sees
-        self.tokenizer = processor.tokenizer if sees else processor
+    def __init__(self, model, processor, vision, sees=None):
+        self.model, self.processor, self.vision = model, processor, vision   # vision: which library runs it
+        self.sees = vision if sees is None else sees
+        self.tokenizer = processor.tokenizer if vision else processor
 
     def ids(self, messages, think=False, **more):
         """The exact prompt. more: tools, for the agent."""
@@ -30,7 +31,7 @@ class Model:
 
     def run(self, ids, limit, temperature=0.0, **more):
         """MLX's own steps for a prompt without pictures. more: a prompt cache, for the agent."""
-        if self.sees:
+        if self.vision:
             import mlx.core as mx, mlx_vlm
             return mlx_vlm.stream_generate(self.model, self.processor, '', input_ids=mx.array([ids]), max_tokens=limit, temperature=temperature, **more)
         import mlx_lm
@@ -49,16 +50,30 @@ class Model:
         if len(ids) > int(os.environ.get('HARBOR_BENCH_LIMIT', '32768')): raise ValueError('Request too long')
         return self._steps(self.run(ids, limit, temperature), limit)
 
+    def call(self, messages, tools, limit):
+        """One turn in which the model may use tools: (what it says, [(name, arguments)]). Nothing is run here."""
+        import importlib
+        from mlx_lm.tokenizer_utils import _infer_tool_parser
+        kind = _infer_tool_parser(self.tokenizer)
+        if not kind: raise ValueError('The chat template of this model does not say how it calls tools.')
+        form = importlib.import_module('mlx_lm.tool_parsers.' + kind); start, end = form.tool_call_start, form.tool_call_end
+        said, *parts = ''.join(r.text for r in self.run(self.ids(messages, tools=tools), limit)).rpartition('</think>')[2].split(start); calls = []
+        for p in parts:
+            try: got = form.parse_tool_call(p.split(end)[0] if end else p, tools)
+            except Exception: raise ValueError('It wrote a tool call that cannot be read.')
+            calls += [(c['name'], json.loads(c['arguments']) if isinstance(c['arguments'], str) else c['arguments']) for c in (got if isinstance(got, list) else [got])]
+        return said.strip(), calls
+
     def _steps(self, run, limit):
         for n, r in enumerate(run, 1): yield Step(r.text, n, r.generation_tps, r.prompt_tokens, n >= limit)
 
     def close(self): self.model = self.processor = self.tokenizer = None   # MLX frees the memory when nothing holds the model
 
 
-def load(folder, vision, **more):
-    """A model folder. Code that comes with a model is never run (more: only the owner's own checkpoint in their oMLX asks for it)."""
+def load(folder, vision, sees=None, **more):
+    """A model folder. sees=False: a picture model that failed its picture test, for text only. Code that comes with a model is never run (more: only the owner's own checkpoint in their oMLX asks for it)."""
     if vision:
         import mlx_vlm
-        return Model(*mlx_vlm.load(folder, **{'trust_remote_code': False, **more}), True)
+        return Model(*mlx_vlm.load(folder, **{'trust_remote_code': False, **more}), True, sees)
     import mlx_lm
     return Model(*mlx_lm.load(folder), False)

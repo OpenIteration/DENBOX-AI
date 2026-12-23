@@ -9,13 +9,48 @@
     "context": 32768,
     "options": "--parallel 1 --cache-ram 0 --no-ui --no-slots --offline --no-warmup --cors-origins localhost --no-cors-credentials --log-colors off --log-verbosity 3"
    },
-   "probe": "text-1",
+   "probe": "text-2",
    "ok": true,
    "name": "Qwen3-0.6B-Q8_0 (GGUF)",
-   "date": "2026-12-22",
+   "date": "2026-12-23",
    "mac": "Apple M4 Max, 48 GB, macOS 27.3",
-   "load_s": 4.9,
-   "tokens_per_s": 292.1,
+   "load_s": 0.5,
+   "tokens_per_s": 263.0,
+   "peak_gb": 4.7
+  },
+  {
+   "revision": "sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
+   "runtime": "llama",
+   "version": "llama.cpp 1.2.0 (b13368), llama-b13368-bin-macos-arm64.tar.gz, SHA-256 615d610946ca893197d29d6fe4fced29db4a65aafc06c6883617902cdf8b066c",
+   "config": {
+    "kind": "text",
+    "context": 32768,
+    "options": "--parallel 1 --cache-ram 0 --no-ui --no-slots --offline --no-warmup --cors-origins localhost --no-cors-credentials --log-colors off --log-verbosity 3"
+   },
+   "probe": "structured-1",
+   "ok": true,
+   "name": "Qwen3-0.6B-Q8_0 (GGUF)",
+   "date": "2026-12-23",
+   "mac": "Apple M4 Max, 48 GB, macOS 27.3",
+   "load_s": 0.5,
+   "tokens_per_s": 336.8,
+   "peak_gb": 4.7
+  },
+  {
+   "revision": "sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
+   "runtime": "llama",
+   "version": "llama.cpp 1.2.0 (b13368), llama-b13368-bin-macos-arm64.tar.gz, SHA-256 615d610946ca893197d29d6fe4fced29db4a65aafc06c6883617902cdf8b066c",
+   "config": {
+    "kind": "text",
+    "context": 32768,
+    "options": "--parallel 1 --cache-ram 0 --no-ui --no-slots --offline --no-warmup --cors-origins localhost --no-cors-credentials --log-colors off --log-verbosity 3"
+   },
+   "probe": "tools-1",
+   "ok": true,
+   "name": "Qwen3-0.6B-Q8_0 (GGUF)",
+   "date": "2026-12-23",
+   "mac": "Apple M4 Max, 48 GB, macOS 27.3",
+   "load_s": 0.5,
    "peak_gb": 4.7
   }
  ],

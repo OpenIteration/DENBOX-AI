@@ -290,7 +290,7 @@ def _pictures(folder, side, model, facts, caps, add):
         return off('Several picture parts are there (%s) and it is not certain which one belongs to this model. Keep only the right one.' % ', '.join(_safe(n, 60) for n in sorted(good)))
     order = ['F16', 'BF16', 'F32']; n = min(good, key=lambda n: (order.index(good[n]['stored']) if good[n]['stored'] in order else 9, n)); size = (folder / n).stat().st_size
     facts['projector'] = dict(file=n, kind=good[n]['projector']['kind'], bytes=size); facts['weights_bytes'] += size
-    caps['pictures'] = dict(status='declared', why='The picture part %s fits by kind and size. Pictures are switched on only if the model then recognises two test pictures on this Mac. DENBOX AI itself has not been tested with a real GGUF picture model yet.' % _safe(n))
+    caps['pictures'] = dict(status='declared', why='The picture part %s fits by kind and size. Pictures are switched on only if the model then recognises test pictures on this Mac. DENBOX AI itself has not been tested with a real GGUF picture model yet.' % _safe(n))
 
 
 def _gguf_model(folder, names, facts, caps, add, beside=()):

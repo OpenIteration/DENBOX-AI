@@ -59,7 +59,7 @@ class Desk:
         self.choose(active); self.b = b = rig.Backend(here / 'release.py'); self.store, g = b.store, b.ns; self.g = g; self.envs = []
         tree = ast.parse((here / 'release.py').read_text())
         for n in ast.walk(tree):
-            if isinstance(n, ast.FunctionDef) and n.name in ('run', 'servertoken', 'given'): exec(compile(ast.Module(body=[n], type_ignores=[]), 'release.py', 'exec'), g)
+            if isinstance(n, ast.FunctionDef) and n.name in ('run', 'servertoken', 'given', 'ours'): exec(compile(ast.Module(body=[n], type_ignores=[]), 'release.py', 'exec'), g)
         def popen(argv, **k):
             self.envs.append(dict(argv=argv, env=k.get('env') or {})); return subprocess.Popen(argv, **dict(k, env={**k['env'], 'PATH': str(d / 'bin') + ':/usr/bin:/bin:/usr/sbin:/sbin'}))
         self.token, self.answers = TOKEN, []

@@ -26,6 +26,8 @@ with tempfile.TemporaryDirectory() as t:
     where = lambda: ([str(p) for p in P(t).rglob('*.log')], made, c.app, subprocess.run(['pgrep', '-fl', 'Garden Notes'], capture_output=True, text=True).stdout)   # for a failure: whose window was that?
     try:
         can = w.ask('status', stop); no(lambda: c.act('read_app', {}), 'Choose an app'); no(lambda: c.act('use_app', dict(app='Terminal')), 'Terminals'); no(lambda: c.act('use_app', dict(app='Passwords')), 'only for you'); no(lambda: c.act('use_app', dict(app='No Such App')), 'No app'); assert 'Terminal' not in do('list_apps')[0] and not asked
+        # another open program with the same name is not taken for the installed one
+        other = new(); other.running = lambda: [dict(name='Garden Notes', bundle='example.other', path='/made-up/Garden Notes.app', pid=1)]; answers[:] = [NO]; no(lambda: other.act('use_app', dict(app='Garden Notes')), 'not now', Declined); assert asked.pop()['sent'] == made['path']
         answers[:] = [NO]; no(lambda: c.act('use_app', dict(app='Garden Notes')), 'not now', Declined); no(lambda: c.act('use_app', dict(app='Garden Notes')), 'already'); assert len(asked) == 1 and not subprocess.run(['pgrep', '-f', made['path']], capture_output=True).stdout
         if not can['access']: note = ' (PARTIAL: this program has no Accessibility permission, so nothing was pressed)'
         else:

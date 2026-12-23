@@ -51,7 +51,10 @@ Limitations:
 - Assistants (0.13.0): chat exports do not include assistants or which chat belongs to one, so an imported chat is an ordinary chat. An assistant cannot choose its own model, starter questions or picture. Following instructions was observed for made-up instructions with Qwen4, not measured over many.
 - Comparing models (0.14.0): only models listed in Preferences, Models are offered. Each version loads its model afresh (Qwen4 about 5 s, Gemma 3 about 2–3 s here). Nothing judges which answer is better.
 - Pages the model writes (games, quizzes) are the model's code: the snake game made in testing played but left its title drawn over the board.
-- Not available: routing between models by task, GGUF models from the catalogue (those already on this Mac work; pictures with them were never tried with a real picture model), fine-tuning, dragging in other apps. The app does not claim them.
+- Not tried: the owner's own checkpoint in oMLX since 0.16.1 development. It now goes through `mlxengine.py` like the built-in MLX models; the code was compared with stand-ins and tiny models only, because oMLX was not to be used for the work.
+- Models are loaded once for each of up to four tests after a download or import, so with a large model the last results come some minutes later.
+- The catalogue with GGUF, filters and the saved copy was tested against a stand-in for Hugging Face only. The filters except use, format and order look at the loaded pages only. The first-run screen still asks huggingface.co about the recommended models when it opens.
+- Not available: routing between models by task, downloading GGUF models from the catalogue (it lists them, and those already on this Mac work; pictures with them were never tried with a real picture model), fine-tuning, dragging in other apps. The app does not claim them.
 - Fixed 2026-12-15 on claude/sup-01: a save into a folder that cannot be written was not handled (answer, diagnostic report, made file). Each now says it could not save.
 - Fixed 2026-12-15 on claude/sup-01: Open Logs did nothing when there was no log file yet. It now shows the data folder and says so.
 - Open: the Diagnostics "Export Diagnostic Report" button waits 60 seconds for the save panel; a slower choice shows "The app did not respond in time" although the file is still saved.

@@ -4,7 +4,7 @@ Traced on 2026-12-22 at `cf333f0`, then corrected. `tests/test_runtimes.py` hold
 
 ## The record
 
-`active-model.json` (data folder) names the model chosen in the app: `key`, `runtime` (the engine), `path`, `kind`, `repo`, `commit`; for a GGUF model also `file`, `size`, `context`, `kv`, `mmproj` (`models.RECORD`).
+`active-model.json` (data folder) names the model chosen in the app: `key`, `runtime` (the engine), `path`, `kind`, `repo`, `commit`; for a GGUF model also `file`, `size`, `context`, `kv`, `mmproj` (`models.RECORD`). `blind` marks an MLX picture model that failed its picture test: loaded as before, given no pictures.
 `models.set_active()` is the only writer. For one answer, the same fields travel in the environment variable `HARBOR_MODEL` of
 that answer's process, and win over the file. `q4run` reads `runtime` to pick the interpreter; `qwen.load4()` reads the whole record to load the model.
 
@@ -21,7 +21,7 @@ that answer's process, and win over the file. `q4run` reads `runtime` to pick th
 | Live voice, "describe this picture" on import | `talkworker.py`, `visual.py` through `q4run` | `active-model.json` |
 | Legal case | `coordinator.py` → `legalflow.py` → `q4run legalworker.py`; cloud is refused before it starts | as for an answer |
 | Cloud answer | `ask` shows the text and waits for a yes (`outgoing.py`), then `coordinator.py` → `worker4.py` → `cloud.py`; no other worker can use the cloud | `active-model.json`, and the model named in the yes |
-| Test answer after a download or import | `modelcheck.py`, always in the built-in runtime | the registry row (`models/registry.json`) |
+| Tests after a download or import (text, pictures, data, tools) | `modelcheck.py` with `probes.py`, one process for each test, always in the built-in runtime | the registry row (`models/registry.json`) |
 
 ## What was wrong
 
@@ -60,6 +60,9 @@ oMLX), `llamacpp.py`, `servers.py` or `cloud.py`. A worker uses only these (`tes
   last message; a model that does not see refuses them in words.
 - `close()`: frees the memory, as far as it is DENBOX's own.
 
+- `call(messages, tools, limit)`, built-in engines only: one turn in which the model may use tools, as (what it says, the calls). It runs
+  nothing. Used by the tool test (`probes.py`); the agent does not use it yet.
+
 Two things are special to MLX and used only by the agent, which needs a picture model in MLX: `ids()`, the exact prompt with tools, and
 `run()`, which can keep the read part of a conversation between steps.
 
@@ -87,7 +90,7 @@ model: worker → guard → `llama-server`, all in the process group of the answ
 - **Pictures** go to a model with a picture part that passed its test (`mmproj` in the record; docs/MODEL_COMPATIBILITY.md). They are sent as data
   inside the request; the server may not open files or addresses named in a message (`--media-path` is not set, and the sandbox allows neither).
   Not tested with a real picture model.
-- **Not yet.** Coding agent tasks, GGUF downloads from the catalogue. Like every
+- **Not yet.** Coding agent tasks; downloading a GGUF file from the catalogue, which only lists them. Like every
   model it is loaded again for each answer; voice chat keeps it loaded.
 
 ## Other AI programs (`servers.py`)

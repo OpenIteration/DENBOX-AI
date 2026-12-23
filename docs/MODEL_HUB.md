@@ -1,7 +1,7 @@
 # Model hub
 
 How DENBOX AI finds, downloads, checks and runs AI models. Code: `models.py` (catalog, downloads, registry),
-`modelcheck.py` (runs inside the bundled runtime), `cloud.py` (opt-in cloud), `hub.js` (Preferences → Models and
+`modelcheck.py` and `probes.py` (tests, inside the bundled runtime), `cloud.py` (opt-in cloud), `hub.js` (Preferences → Models and
 the first-run screen), and `modelhub()`/`smoke()` in `release.py`.
 
 ## Where things live (data folder, `~/Library/Application Support/DENBOX AI`)
@@ -11,9 +11,28 @@ the first-run screen), and `modelhub()`/`smoke()` in `release.py`.
 | `models/<owner>__<name>@<commit12>/` | One installed model, pinned to a commit |
 | `models/.partial/<same>/` | A download in progress or paused; promoted with one atomic rename when verified |
 | `models/registry.json` | State of every model (written atomically under a lock) |
+| `models/catalog.json` | The last pages of the catalogue, for use without a connection |
 | `models/.lock` | One download at a time across processes (`flock`) |
 | `active-model.json` | The model answers come from: `{key, runtime, path, kind, repo, commit}` |
 | Keychain, service "DENBOX AI connection", account `huggingface` | The customer's own Hugging Face token, if given |
+
+## The catalogue
+
+Preferences, Models, "Browse Hugging Face". Nothing is asked before the owner presses "Open the catalogue"; then the recommended models are
+checked and the first page is loaded. (The first-run screen checks the recommended models by itself.)
+
+- **Requests.** `GET https://huggingface.co/api/models` with the words typed (80 characters at most), `filter=mlx` or `filter=gguf`, order, kind and
+  page. "MLX and GGUF" makes one request for each. Opening a model reads its details, `config.json` and model card. No access token is sent with
+  any of these, so they are not tied to an account; only a download uses it. No cookie; the User-Agent is `DENBOX-AI/1.0 (model hub)`.
+- **Filters.** Use, format and order are part of the request. Licence, publisher, size, access, "Fits this Mac" and "Tested on this Mac" look at the
+  pages loaded so far.
+- **What is said to be known.** *Tested* only for exactly the revision and engine that were tested here (docs/MODEL_COMPATIBILITY.md). *Too large* if
+  the published weights alone are over the limit, *should fit* if the estimate with a short conversation is under it. *Cannot run here* for
+  models that need approval, program code, or a GGUF architecture the engine does not have. Everything else is called not known, and for GGUF
+  always the size, because one repository holds many.
+- **Saved copy.** The last 40 pages are in `models/catalog.json` on this Mac, each with its date. Without a connection the page searched before is
+  shown again with that date; new words are looked up in all saved pages. What is known about a model is worked out anew each time.
+- **GGUF** files are not downloaded by the app yet: get one from its page and add it with "Use a model folder already on this Mac".
 
 ## Model states
 
@@ -21,7 +40,8 @@ the first-run screen), and `modelhub()`/`smoke()` in `release.py`.
 `CONSENT` (the customer presses Download after seeing size, memory, licence) → `DOWNLOADING` → `VERIFYING` →
 `INSTALLED` → `LOADING` → `SMOKE TEST` → `READY`. Side states: `PAUSED`, `CANCELED`, `FAILED` (with the reason),
 `GATED` (needs approval on huggingface.co), `UNSUPPORTED` (shown with reasons; the Download button is not offered).
-Only a `READY` model can be chosen. A model that fails its test answer stays `FAILED` and can be checked again or deleted.
+Only a `READY` model can be chosen. A model that fails its text test stays `FAILED` and can be checked again or deleted; failing the
+test of pictures, data or tools takes away that ability only (docs/MODEL_COMPATIBILITY.md).
 
 ## Runtimes
 

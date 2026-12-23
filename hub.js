@@ -33,8 +33,8 @@ function updateTransferBar(bar,v){
  bar.setAttribute('aria-valuetext',progressText(v))
 }
 function hubReceive(v){hubProgress[v.key]=v;let row=document.querySelector(`[data-model="${CSS.escape(v.key)}"]`);if(row){let s=row.querySelector('.mstate');if(s)s.textContent=progressText(v);updateTransferBar(row.querySelector('progress'),v)}
- if(['READY','FAILED','PAUSED','CANCELED'].includes(v.state)){hubRefresh().then(()=>{if(pane?.dataset.page==='Model')PAGES.Model()})}}
-function progressText(v){let t=STATE_TEXT[v.state]||v.state;if(v.state==='DOWNLOADING'&&v.total)t+=` ${gb(v.done)} of ${gb(v.total)} (${Math.floor(100*v.done/v.total)}%)`+(v.speed?` · ${(v.speed/2**20).toFixed(1)} MB/s`:'')+(v.eta?` · about ${Math.ceil(v.eta/60)} min left`:'');if(v.note)t+=' · '+v.note;if(v.message&&v.state!=='DOWNLOADING')t+=' · '+v.message;if(v.check?.ok&&v.state==='READY')t+=` · test answer passed, ${gb1(v.check.peak_gb*1e9)} memory used`;return t}
+ if(['READY','FAILED','PAUSED','CANCELED'].includes(v.state)&&!v.testing){hubRefresh().then(()=>{if(pane?.dataset.page==='Model')PAGES.Model()})}}
+function progressText(v){let t=STATE_TEXT[v.state]||v.state;if(v.state==='DOWNLOADING'&&v.total)t+=` ${gb(v.done)} of ${gb(v.total)} (${Math.floor(100*v.done/v.total)}%)`+(v.speed?` · ${(v.speed/2**20).toFixed(1)} MB/s`:'')+(v.eta?` · about ${Math.ceil(v.eta/60)} min left`:'');if(v.note)t+=' · '+v.note;if(v.message&&v.state!=='DOWNLOADING')t+=' · '+v.message;if(v.testing)t+=' · testing '+{text:'text',picture:'pictures',structured:'answers as data',tools:'tools'}[v.testing];if(v.check?.ok&&v.state==='READY')t+=` · test answer passed, ${gb1(v.check.peak_gb*1e9)} memory used`;return t}
 // Memory: what each model needs against what is there (models.py, fit). Ranges, because a conversation differs between models. Every part says where its number comes from.
 let fitNow=null,fitSent=0,fitShown=0,fitOlder=()=>{}
 const FIT_WORD={fits:'Fits.',tight:'May not fit.',over:'Does not fit.',unknown:''},gb1=n=>(n/2**30).toFixed(1)+' GB',fitSpan=(a,b)=>gb1(a)===gb1(b)?gb1(a):gb1(a).slice(0,-3)+' to '+gb1(b)
@@ -98,11 +98,35 @@ PAGES['Model']=async()=>{
  }
  let err=el(pane,'p','','toolerror');err.hidden=true;err.setAttribute('role','alert')
  const act=async(op,args)=>{err.hidden=true;try{let v=await hubAsk(op,args);if(v?.doctor)doctorReport=v.doctor;await PAGES.Model();if(v?.notice)message(v.notice);if(v?.doctor)doctorShown();hubRefresh()}catch(e){err.textContent=e.message;err.hidden=false}}
+ if(!hubOpen){el(pane,'h3','Browse Hugging Face');el(pane,'p','Find MLX and GGUF models, and see which are recommended for this Mac. DENBOX AI asks huggingface.co only after you open this. It sends the words you type and nothing about you; like any website, huggingface.co sees your internet address.','muted');btn(el(pane,'div','','row'),'search','Open the catalogue',()=>{hubOpen=true;PAGES.Model().then(()=>pane.querySelector('[aria-label="Search models"]')?.focus())})}
+ else browseHub(v,err,act)
+ let imp=el(pane,'div','','row');btn(imp,'folder-input','Use a model folder already on this Mac',()=>act('import',{}));btn(imp,'stethoscope','Check a model folder…',()=>act('doctor',{}));el(pane,'p','A folder with an MLX model, or a GGUF file (Meta Llama, Qwen, Gemma and others) from this Mac. It stays where it is.','muted')
+ drawServers(pane,v)
+ el(pane,'h3','Cloud AI (optional)');let cl=el(pane,'section','','linkcard');el(cl,'p','Answers come from a model running at an online provider through Hugging Face Inference Providers, using your own Hugging Face account and access token. Before each answer you see the exact text that would be sent (your message, the earlier messages of the chat, your instructions and notes, text read from your files) and decide. Pictures, spoken words, legal cases, answers from Knowledge and what the agent did are never sent. Usage may be charged to your Hugging Face account according to its plan. DENBOX AI never switches to cloud by itself.','muted');cl.classList.add('cloudcard');let intro=cl.firstChild,cmsg
+ const reveal=n=>{let d=n?.closest('dialog');if(!d)return;let r=n.getBoundingClientRect(),b=d.getBoundingClientRect();if(r.bottom>b.bottom-12)d.scrollTop+=r.bottom-b.bottom+24;else if(r.top<b.top+12)d.scrollTop-=b.top-r.top+24}
+ // Errors and confirmations for this section appear here, next to the controls, not at the top of the page.
+ // Consent and token changes redraw only this section, so the page does not jump away from it.
+ const cact=async(op,args,done,whole)=>{cmsg.hidden=true;try{let r=await hubAsk(op,args);hubRefresh();if(whole){await PAGES.Model();message(done(r));return}drawCloud(r);if(done){let ok=el(cl,'p',done(r),'muted');ok.setAttribute('role','status');reveal(ok)}}catch(e){cmsg.textContent=e.message;cmsg.hidden=false;reveal(cmsg)}}
+ function drawCloud(v){cl.replaceChildren(intro);cmsg=el(cl,'p','','toolerror');cmsg.hidden=true;cmsg.setAttribute('role','alert')
+ let cline=el(cl,'label','','consentline'),consent=el(cline,'input');consent.type='checkbox';consent.checked=v.consent;el(cline,'span','I understand that text I agree to is sent to an online provider when a cloud model is chosen.');consent.onchange=()=>cact('consent',{on:consent.checked})
+ let tr=el(cl,'div','','row'),tok=el(tr,'input');tok.type='password';tok.placeholder=v.token?'Token saved in your Keychain':'hf_… access token';tok.autocomplete='off';tok.setAttribute('aria-label','Hugging Face access token')
+ btn(tr,'key-round',v.token?'Replace token':'Save token',()=>{let t=tok.value.trim();if(!t){cmsg.textContent='Paste your Hugging Face access token into the field first.';cmsg.hidden=false;reveal(cmsg);tok.focus();return}cact('token',{token:t},r=>'Token saved in your Keychain'+(r?.user?' · Hugging Face account: '+r.user:'')+'.')})
+ if(v.token)btn(tr,'trash-2','Remove token',()=>cact('token',{token:''},()=>'Token removed from your Keychain.'))
+ if(!v.consent&&v.token)el(cl,'small','Tick the box above to choose a cloud model.','muted')
+ if(v.consent&&!v.token)el(cl,'small','Save a token to choose a cloud model.','muted')
+ if(v.token&&v.consent){let cr=el(cl,'div','','row'),cq=el(cr,'input');cq.placeholder='Find a hosted model';let cres=el(cl,'div','','checks');const cfind=async()=>{cres.replaceChildren();try{let r=await hubAsk('cloudmodels',{text:cq.value});for(let m of r.rows){let row=el(cres,'div','','check');icon(row,'cloud');let t=el(row,'div');el(t,'b',m.repo);btn(t,'check','Use in the cloud',()=>cact('usecloud',{model:m.repo},()=>'Cloud model chosen: '+m.repo+'. Before each answer you see what would be sent, and decide.',true))}icons()}catch(e){hubError(cres,e)}};cq.onchange=cfind;btn(cr,'search','Find',cfind)}
+ icons()}
+ drawCloud(v)
+ icons();fitWatch(cur)
+}
+let hubOpen=false   // set when the owner opens the catalogue; until then nothing is asked
+function browseHub(v,err,act){
  el(pane,'h3','Recommended for this Mac');let rec=el(pane,'div','','checks');el(rec,'p',`This Mac has ${v.memory} GB of memory and ${v.free} GB free disk space. Checking models…`,'muted')
  hubAsk('recommend').then(r=>{if(!pane.contains(rec))return;rec.replaceChildren();for(let m of r.recommended){let row=el(rec,'div','','check '+(m.status==='supported'?'ok':'warn'));icon(row,m.status==='supported'?'sparkles':'triangle-alert');let t=el(row,'div');el(t,'b',m.repo.split('/').pop());el(t,'span',` · ${m.tier}`+(m.size?` · download ${gb(m.size)}`:''));el(t,'small',m.note+(m.status==='unknown'?' Could not be checked: '+m.reasons.join(' '):m.reasons?.length&&!tooBig(m)?' Not suitable for this Mac: '+m.reasons.join(' '):''));drawFit(t,m.repo);if(tooBig(m))drawBig(el(t,'small'),m);let b=el(t,'div','','row');if(m.status==='supported'&&!v.installed.some(i=>i.repo===m.repo))btn(b,'download','Download and set up',()=>startDownload(m.repo,m.commit,m.size,err));btn(b,'info','Details',()=>showModel(m.repo))}let best=el(rec,'p','','muted');best.id='fitbest';best.setAttribute('role','status');icons();fitAsk().catch(()=>{})}).catch(e=>{rec.replaceChildren();hubError(rec,e)})
- el(pane,'h3','Browse Hugging Face');let bar=el(pane,'div','','row searchrow'),input=el(bar,'input');input.placeholder='Search MLX models, e.g. qwen, llama, gemma';input.setAttribute('aria-label','Search models')
+ el(pane,'h3','Browse Hugging Face');let bar=el(pane,'div','','row searchrow'),input=el(bar,'input');input.placeholder='Search models, e.g. qwen, llama, gemma';input.setAttribute('aria-label','Search models')
  let kind=el(bar,'select');for(let [v1,l] of [['','All'],['text-generation','Text'],['image-text-to-text','Text and pictures']])el(kind,'option',l).value=v1
  let sort=el(bar,'select');for(let [v1,l] of [['downloads','Most downloaded'],['likes','Most liked'],['lastModified','Recently updated']])el(sort,'option',l).value=v1
+ let form=el(bar,'select');for(let [v1,l] of [['mlx','MLX'],['gguf','GGUF'],['both','MLX and GGUF']])el(form,'option',l).value=v1;form.setAttribute('aria-label','Model format')
  input.maxLength=80;kind.setAttribute('aria-label','Model task');sort.setAttribute('aria-label','Sort models')
  const filters=el(pane,'details');el(filters,'summary','Filter loaded models')
  const grid=el(filters,'div','','catalogFilters')
@@ -117,19 +141,22 @@ PAGES['Model']=async()=>{
  const source=makeFilter('Publisher',[['','All publishers']])
  const format=makeFilter('Weight format',[['','All formats']])
  const access=makeFilter('Model access',[['','All access levels'],['public','Public'],['gated','Approval required'],['unknown','Unknown']])
- const memory=makeFilter('Weight memory',[['','All sizes'],['within','Estimate within budget'],['over','Estimate over budget'],['unknown','Size not known']])
- const budget=v.memory*0.8*2**30
- el(filters,'p','Weight budget is '+gb(budget)+' (80% of memory). Sizes here are estimates from published parameter counts; context and runtime need extra memory. Open a model to check its files and compatibility.','muted')
+ const size=makeFilter('Size',[['','All sizes'],...SIZES.map(([t],i)=>[''+i,t]),['unknown','Size not known']])
+ const memory=makeFilter('Fits this Mac',[['','All'],['within','Should fit (estimate)'],['over','Too large'],['unknown','Not known']])
+ const proof=makeFilter('Tested on this Mac',[['','All'],['passed','Passed its text test'],['failed','Failed its text test'],['blocked','Cannot run here'],['untested','Not tested, unknown']])
+ const every=[license,source,format,access,size,memory,proof]
+ el(filters,'p','These filters sort the models loaded below; load more pages to look further. Sizes are estimates from published parameter counts. “Should fit” leaves room for a short conversation. A test counts for exactly the revision that was tested. Open a model to check its files and compatibility.','muted')
  btn(filters,'rotate-ccw','Reset model filters',()=>{
-  for(const f of [license,source,format,access,memory])f.value=''
+  for(const f of every)f.value=''
   applyFilters()
  })
- const values=m=>[m.license||'Unknown',m.repo.split('/')[0],m.format||'Unknown',m.gated===false?'public':m.gated?'gated':'unknown',m.weightBytes!=null?(m.weightBytes<=budget?'within':'over'):m.weightCeiling!=null&&m.weightCeiling<=budget?'within':'unknown']
+ const values=m=>[m.license||'Unknown',m.repo.split('/')[0],m.format||'Unknown',m.gated===false?'public':m.gated?'gated':'unknown',m.weightBytes!=null?''+SIZES.findIndex(([,most])=>m.weightBytes<=most*2**30):'unknown',m.fits,m.tested==='untested'&&m.blocked?'blocked':m.tested]
  const loaded=[]
  el(pane,'p','Downloads and likes show popularity, not quality or safety.','muted')
+ const asked=el(pane,'small','','asked');asked.setAttribute('role','status');el(pane,'br')
  const count=el(pane,'small');count.setAttribute('role','status')
  function applyFilters(){
-  const filters=[license,source,format,access,memory]
+  const filters=every
   let shown=0
   for(const [row,fields] of loaded){
    row.hidden=filters.some((f,i)=>f.value&&f.value!==fields[i])
@@ -145,7 +172,7 @@ PAGES['Model']=async()=>{
   if(!results.isConnected||!modal.open)return
   const mine=++seq
   if(!page){
-   results.replaceChildren();seen.clear();loaded.length=0;count.textContent=''
+   results.replaceChildren();seen.clear();loaded.length=0;count.textContent=asked.textContent=''
    for(const f of [license,source,format])f.options.length=1
   }
   controls.replaceChildren()
@@ -156,7 +183,7 @@ PAGES['Model']=async()=>{
    btn(controls,'rotate-ccw','Retry search',()=>find(page))
   }
   try{
-   const r=await hubAsk('search',{text:input.value,kind:kind.value,sort:sort.value,page})
+   const r=await hubAsk('search',{text:input.value,kind:kind.value,sort:sort.value,form:form.value,page})
    if(mine!==seq||!results.isConnected)return
    controls.replaceChildren()
    const before=seen.size
@@ -169,12 +196,14 @@ PAGES['Model']=async()=>{
     ;[license,source,format].forEach((f,i)=>{
      if(!Array.from(f.options).some(o=>o.value===fields[i]))el(f,'option',fields[i]).value=fields[i]
     })
-    el(t,'small',(m.format||'Format unknown')+' · '+(m.weightBytes!=null?'about '+gb(m.weightBytes)+' of weights':m.weightCeiling!=null?'compressed weights, at most '+gb(m.weightCeiling):'Weight size not published')+(m.format==='GGUF'?' · unsupported by this runtime':''))
+    el(t,'small',(m.format||'Format unknown')+' · '+(m.weightBytes!=null?'about '+gb(m.weightBytes)+' of weights':m.weightCeiling!=null?'compressed weights, at most '+gb(m.weightCeiling):m.format==='GGUF'?'several sizes, see its page':'Weight size not published')+({within:' · should fit (estimate)',over:' · too large for this Mac'}[m.fits]||' · not known whether it fits'))
+    el(t,'small',m.tested!=='untested'?m.testedText:m.blocked?'Cannot run here: '+m.blocked:m.fits==='over'?'Not tested.':'Not tested. Whether it runs here is not known.').dataset.known=m.tested==='untested'&&m.blocked?'blocked':m.tested
    }
    applyFilters()
    if(!seen.size)el(controls,'p','No models found.','muted').setAttribute('role','status')
+   asked.textContent=!seen.size?'':r.saved?'Saved copy from '+dated(r.at)+'. It may be out of date.':'From huggingface.co, '+dated(r.at)+'. A copy is kept on this Mac for use without a connection.'
    if(r.warning)retry(new Error(r.warning))
-   else if(r.rows.length===30&&seen.size>before)btn(controls,'plus','Load more models',()=>find(page+1))
+   if((!r.warning||r.saved)&&(r.more??r.rows.length===30)&&seen.size>before)btn(controls,'plus','Load more models',()=>find(page+1))
    if(page&&seen.size>before)(loaded.slice(before).find(([row])=>!row.hidden)?.[0]||controls.querySelector('button')||filters.querySelector('summary')).focus()
   }catch(e){
    if(mine!==seq||!results.isConnected)return
@@ -187,31 +216,16 @@ PAGES['Model']=async()=>{
   ++seq;clearTimeout(timer);controls.replaceChildren();results.replaceChildren();loaded.length=0;count.textContent=''
   timer=setTimeout(()=>find(),350)
  }
- kind.onchange=sort.onchange=()=>find()
- let imp=el(pane,'div','','row');btn(imp,'folder-input','Use a model folder already on this Mac',()=>act('import',{}));btn(imp,'stethoscope','Check a model folder…',()=>act('doctor',{}));el(pane,'p','A folder with an MLX model, or a GGUF file (Meta Llama, Qwen, Gemma and others) from this Mac. It stays where it is.','muted')
- drawServers(pane,v)
- el(pane,'h3','Cloud AI (optional)');let cl=el(pane,'section','','linkcard');el(cl,'p','Answers come from a model running at an online provider through Hugging Face Inference Providers, using your own Hugging Face account and access token. Before each answer you see the exact text that would be sent (your message, the earlier messages of the chat, your instructions and notes, text read from your files) and decide. Pictures, spoken words, legal cases, answers from Knowledge and what the agent did are never sent. Usage may be charged to your Hugging Face account according to its plan. DENBOX AI never switches to cloud by itself.','muted');cl.classList.add('cloudcard');let intro=cl.firstChild,cmsg
- const reveal=n=>{let d=n?.closest('dialog');if(!d)return;let r=n.getBoundingClientRect(),b=d.getBoundingClientRect();if(r.bottom>b.bottom-12)d.scrollTop+=r.bottom-b.bottom+24;else if(r.top<b.top+12)d.scrollTop-=b.top-r.top+24}
- // Errors and confirmations for this section appear here, next to the controls, not at the top of the page.
- // Consent and token changes redraw only this section, so the page does not jump away from it.
- const cact=async(op,args,done,whole)=>{cmsg.hidden=true;try{let r=await hubAsk(op,args);hubRefresh();if(whole){await PAGES.Model();message(done(r));return}drawCloud(r);if(done){let ok=el(cl,'p',done(r),'muted');ok.setAttribute('role','status');reveal(ok)}}catch(e){cmsg.textContent=e.message;cmsg.hidden=false;reveal(cmsg)}}
- function drawCloud(v){cl.replaceChildren(intro);cmsg=el(cl,'p','','toolerror');cmsg.hidden=true;cmsg.setAttribute('role','alert')
- let cline=el(cl,'label','','consentline'),consent=el(cline,'input');consent.type='checkbox';consent.checked=v.consent;el(cline,'span','I understand that text I agree to is sent to an online provider when a cloud model is chosen.');consent.onchange=()=>cact('consent',{on:consent.checked})
- let tr=el(cl,'div','','row'),tok=el(tr,'input');tok.type='password';tok.placeholder=v.token?'Token saved in your Keychain':'hf_… access token';tok.autocomplete='off';tok.setAttribute('aria-label','Hugging Face access token')
- btn(tr,'key-round',v.token?'Replace token':'Save token',()=>{let t=tok.value.trim();if(!t){cmsg.textContent='Paste your Hugging Face access token into the field first.';cmsg.hidden=false;reveal(cmsg);tok.focus();return}cact('token',{token:t},r=>'Token saved in your Keychain'+(r?.user?' · Hugging Face account: '+r.user:'')+'.')})
- if(v.token)btn(tr,'trash-2','Remove token',()=>cact('token',{token:''},()=>'Token removed from your Keychain.'))
- if(!v.consent&&v.token)el(cl,'small','Tick the box above to choose a cloud model.','muted')
- if(v.consent&&!v.token)el(cl,'small','Save a token to choose a cloud model.','muted')
- if(v.token&&v.consent){let cr=el(cl,'div','','row'),cq=el(cr,'input');cq.placeholder='Find a hosted model';let cres=el(cl,'div','','checks');const cfind=async()=>{cres.replaceChildren();try{let r=await hubAsk('cloudmodels',{text:cq.value});for(let m of r.rows){let row=el(cres,'div','','check');icon(row,'cloud');let t=el(row,'div');el(t,'b',m.repo);btn(t,'check','Use in the cloud',()=>cact('usecloud',{model:m.repo},()=>'Cloud model chosen: '+m.repo+'. Before each answer you see what would be sent, and decide.',true))}icons()}catch(e){hubError(cres,e)}};cq.onchange=cfind;cfind()}
- icons()}
- drawCloud(v)
- icons();find();fitWatch(cur)
+ kind.onchange=sort.onchange=form.onchange=()=>find()
+ find()
 }
 async function startDownload(repo,commit,size,err){try{await hubAsk('download',{repo,commit});message('Downloading '+repo.split('/').pop()+' ('+gb(size)+'). You can keep chatting meanwhile.');if(pane?.dataset.page==='Model')PAGES.Model()}catch(e){if(err){err.textContent=e.message;err.hidden=false}else message(e.message)}}
+const ggufSizes=l=>{let k=l.map(f=>f.size).filter(n=>n>1e6);return l.length+(l.length===1?' file':' files')+(k.length?', '+gb(Math.min(...k))+(Math.max(...k)>Math.min(...k)?' to '+gb(Math.max(...k)):''):', sizes not published')}
+const SIZES=[['Up to 2 GB',2],['2 to 5 GB',5],['5 to 10 GB',10],['10 to 20 GB',20],['More than 20 GB',1/0]],dated=t=>new Date(t*1000).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})
 async function showModel(repo){modalStart(repo.split('/').pop());let box=el(modal,'div');el(box,'p','Reading the model’s details from Hugging Face…','muted');icons()
  try{let d=await hubAsk('details',{repo});if(!modal.open||!box.isConnected)return;box.replaceChildren()
   let row=(a,b)=>{let r=el(box,'div','','shortcut');el(r,'span',a);el(r,'small',b??'unknown')}
-  row('Repository',d.repo);row('Exact revision',d.commit);row('Licence',d.license);row('Takes',d.kind==='vision'?'text and pictures':'text');row('Download size',d.size==null?'Unknown until the publisher lists file sizes':gb(d.size)+' in '+d.files.length+' files');row('Context length',d.context?d.context.toLocaleString()+' tokens':'unknown');row('Access',d.gated?'publisher approval needed':'public');drawFit(box,d.repo);fitOlder=()=>{};fitWatch(box)
+  row('Repository',d.repo);row('Exact revision',d.commit);row('Licence',d.license);row('Takes',d.gguf?.length?null:d.kind==='vision'?'text and pictures':'text');if(d.gguf?.length)row('GGUF files',ggufSizes(d.gguf));else row('Download size',d.size==null?'Unknown until the publisher lists file sizes':gb(d.size)+' in '+d.files.length+' files');row('Context length',d.context?d.context.toLocaleString()+' tokens':'unknown');row('Access',d.gated?'publisher approval needed':'public');drawFit(box,d.repo);fitOlder=()=>{};fitWatch(box)
   let st=el(box,'p','','check '+(d.status==='supported'?'ok':'fail'));icon(st,d.status==='supported'?'circle-check':'circle-x');el(st,'span',d.status==='supported'?' Initial checks passed. A test answer will run after download.':(d.status==='unknown'?' Compatibility unverified. ':' Incompatible. ')+(d.reasons.join(' ')||'unknown reason'));if(tooBig(d))drawBig(st.lastChild,d)
   let src=el(box,'p');let a=el(src,'a','View on Hugging Face');a.href=d.source;a.href='#';a.onclick=e=>{e.preventDefault();hubAsk('source',{repo:d.repo}).catch(x=>message(x.message))}
   if(d.card){let det=el(box,'details');el(det,'summary','Model card (written by the publisher; shown as text only)');el(det,'pre',d.card).className='card'}
@@ -283,7 +297,7 @@ function getStarted(){modalStart('Get started with DENBOX AI');el(modal,'p','DEN
   icons()
   if(retrying&&document.activeElement===local)local.querySelector('button')?.focus()
  }
-  let b2=el(rec,'section','','linkcard perm');let h2=el(b2,'div','','row');icon(h2,'search');el(h2,'b','Browse AI models');el(b2,'small','Search MLX models on Hugging Face, or use a model folder you already have.');const browse=btn(el(b2,'div','','row'),'arrow-right','Browse',()=>{setPref('setup.done','1');modal.close();settings('Model')})
+  let b2=el(rec,'section','','linkcard perm');let h2=el(b2,'div','','row');icon(h2,'search');el(h2,'b','Browse AI models');el(b2,'small','Search MLX and GGUF models on Hugging Face, or use a model folder you already have.');const browse=btn(el(b2,'div','','row'),'arrow-right','Browse',()=>{hubOpen=true;setPref('setup.done','1');modal.close();settings('Model')})
   let c=el(rec,'section','','linkcard perm');let h3=el(c,'div','','row');icon(h3,'cloud');el(h3,'b','Use cloud AI, no download');el(c,'small','Uses your Hugging Face account and access token. Messages are sent to an online provider and usage may be charged.');btn(el(c,'div','','row'),'arrow-right','Set up cloud',()=>{setPref('setup.done','1');modal.close();settings('Model')})
   command('x','Skip for now',()=>setPref('setup.done','1'));icons();browse.focus();check()
 }
