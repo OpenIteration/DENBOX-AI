@@ -96,7 +96,11 @@ def why(log, code):
     if re.search(r'failed to allocate|out of memory|OutOfMemory|insufficient memory', text, re.I): return 'There is not enough free memory for this model. Close unused applications, or choose a smaller model.'
     if re.search(r'mismatch between .*mmproj|unknown projector type', text): return 'The picture part (mmproj) does not belong to this model.'
     if 'unknown model architecture' in text: return 'The built-in llama.cpp engine does not support this kind of model.'
-    said = next((re.sub(r'/\S+/', '', re.sub(r'^.*?(?:error|failed)', lambda m: m[0][-6:].strip(), l, flags=re.I)) for l in reversed(log) if re.search(r'error|failed', l, re.I)), '')
+    if 'chat template parsing error' in text: return 'The chat template of this model cannot be read, so the GGUF engine did not start it.'
+    # The engine names the reason once and then says several times that it failed. The path of the file is left out
+    found = re.search(r'error loading model: (?!llama_model_loader: failed to load)(?:error loading model \w+: )?(.+)|gguf_init_from_\w+: (.+)', text)
+    said = next(filter(None, found.groups())) if found else next((x for l in reversed(log) if re.search(r'error|failed', l, re.I) for x in [re.sub(r'^.*?(?:error|failed)', lambda m: m[0][-6:].strip(), l, flags=re.I)] if ' ' in x), '')
+    said = ' '.join(re.sub(r"'?/(?:[^'\n]*/)?([^'/\n]+)'?", r'\1', said).split())
     return 'The GGUF engine could not load this model (%s).' % (said[:110] or 'ended with code %s' % code)
 
 

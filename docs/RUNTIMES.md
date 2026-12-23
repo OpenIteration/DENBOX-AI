@@ -95,8 +95,10 @@ where one is needed. A new engine of this kind has to do the same; `backends.own
 Preferences, Models, "Use a model folder already on this Mac" takes a `.gguf` file, a folder with one, or any part of a split model. The
 doctor checks it (docs/MODEL_COMPATIBILITY.md), it is linked where it is, and a test answer decides whether it is ready.
 
-`qwen.load4()` starts the server and `predict()` streams from it, so chat, files, Knowledge, voice and legal cases work as with an MLX
-model: worker → guard → `llama-server`, all in the process group of the answer.
+`qwen.load4()` starts the server and `predict()` streams from it, so chat, files, Knowledge, voice and legal cases take the same way as with an
+MLX model: worker → guard → `llama-server`, all in the process group of the answer. Really run with Qwen3-0.6B on 2026-12-23: chat, an attached text, voice chat
+(typed questions) and five requests in a made-up legal case. Knowledge was not run with a GGUF model. The way works, but so small a model is not fit for legal
+cases: it answered one of four questions properly, gave only a reference for another, and took two for a request to analyse or to draft.
 
 - **Private.** 127.0.0.1 on a port macOS picks; a new random key for each start, given in the environment of the server; web page, slots,
   tools, metrics and downloads off. The conversation is only in the body of the request, never on a command line or in a log.

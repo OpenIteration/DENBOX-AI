@@ -8,7 +8,9 @@
 | `auto_map` in config, or any `.py` file in the repository | Unsupported: the model would need program code from the internet. `trust_remote_code` is always `False` |
 | No `.safetensors` weights (only `.bin`/`.pt`/`.pkl`) | Unsupported: pickle files can run code when loaded |
 | `model_type` not in the bundled `mlx_lm` (136 types) or `mlx_vlm` (266 types) | Unsupported, naming the type |
-| Estimated memory > 80 % of installed memory | Unsupported, with both numbers |
+| Estimated memory > 80 % of installed memory, and more than a raised memory limit allows | Unsupported, with both numbers |
+| Numbers stored as F8_E5M2 or F64 (seen once the files are here) | Unsupported: the pinned MLX does not read them |
+| A folder name with `[`, `*` or `?`, also of a folder above (MLX models from this Mac) | Refused, because MLX looks for the weights with a pattern |
 | GGUF repository | Decided for each variant (docs/MODEL_HUB.md, "Variants"); the doctor and the tests have the last word once the files are on this Mac |
 | No `config.json` or no `model_type` | `unknown`: shown with a warning; downloadable, and the test answer decides |
 
@@ -27,15 +29,19 @@ Imported folders get the same rules (no `.py`, safetensors only, supported type)
 Qwen3-VL-4B-Instruct-4bit comes with such an index, left over from the model it was made from (seen 2026-12-23).
 
 A supported `model_type` says that the engine has code for it. It does not say that a model of this type was ever run (see below).
+The name of a model is the one of its repository, folder or file. Nobody checks that it is true; the architecture and the compression come from the files.
 
 ## GGUF files
 
-`doctor.py` reads the header of a GGUF file (a few hundredths of a second, nothing is loaded) and applies the rules llama.cpp applies
-when it loads one. `package/llama.command` compares its lists with the pinned engine.
+`doctor.py` reads the header of a GGUF file (a few hundredths of a second, nothing is loaded) and applies llama.cpp's rules for
+the container: counts, types, places and parts. It does not know what each kind of model must contain, so a missing tensor, a wrong shape or a missing
+setting is found only when the engine loads the file for its test; the page then gives the engine's reason. Of 600 small files damaged at random in the
+header (card P20, 2026-12-23) the packaged engine refused 526, and this check 450 of those. It refused none that the engine could run.
+`package/llama.command` compares its lists with the pinned engine, and `tests/test_lying.py` the refusals.
 
 | Checked | Refused with |
 |---|---|
-| Signature, version 2 or 3, bounded counts and strings | INTEGRITY_FAILED |
+| Signature, version 2 or 3, bounded counts and strings, no setting twice | INTEGRITY_FAILED |
 | Every tensor: known number type, whole blocks, exact place, inside the file (a cut-off download) | INTEGRITY_FAILED |
 | Parts of a split model (`name-00001-of-00003.gguf`): all there, number and count inside agree with the name, same model, no tensor twice | COMPANION_MISSING, INTEGRITY_FAILED |
 | Architecture is one the engine names, and one that chats | ARCH_UNRECOGNIZED, NOT_A_MODEL |
@@ -45,7 +51,7 @@ when it loads one. `package/llama.command` compares its lists with the pinned en
 | A picture part beside the model that does not fit (below) | PROJECTOR_REFUSED (a note: text works) |
 
 The report also gives, from the header, `facts.gguf`: layers, embedding, heads, kv_heads, head_size, context, parts, tensors, template,
-tokenizer; and `facts.quantization` (bits and label). A file that passes is still only "declared": a real test answer decides.
+tokenizer; and `facts.quantization` (bits and label; if no weights are stored in as many bits as the label in the file says, what most are stored in). A file that passes is still only "declared": a real test answer decides.
 
 ### Pictures with GGUF models
 
@@ -75,7 +81,7 @@ Only the last one says that a model works, and only for what was tried.
 A result (`tested.py`) belongs to one combination of model revision, engine, engine version, settings and test. If one of them
 is different now, the page says "Not tested as it is now" with the reason, and offers a new test. The model can still be used.
 
-- Revision: the commit of a download, for GGUF with the names of its files, because one commit holds many; for the owner's own files the SHA-256 of their content, made when a test starts.
+- Revision: the commit of a download (its files are compared with it when they arrive, not again later), for GGUF with the names of its files, because one commit holds many; for the owner's own files the SHA-256 of their content, made when a test starts.
 - Engine version: the packages `mlx`, `mlx-lm` or `mlx-vlm`, and `transformers`; for GGUF the record of the packaged llama.cpp.
 - Settings: text or pictures; for GGUF also the context and the fixed options of `llama-server`.
 - Models run by oMLX, a cloud provider, Ollama or LM Studio are always "not tested": the app cannot see their exact version.
@@ -142,7 +148,7 @@ them with a shorter conversation. Results of 2026-12-23 with mlx 0.32.5, mlx-lm 
 |---|---|---|
 | Text | answers rightly, ends by itself; text test 20 of 20 | the exact prompt is read; it ends at the end mark and at the limit |
 | Long conversation | a number from the first message found after 15,970 tokens, 20 of 20 | every token of 40 turns is read; 32,768 tokens are read, one more is refused, also with a picture |
-| Stop | gone 0.02 s after it, in the middle of an answer | the same; the next answer is as if nothing had been stopped |
+| Stop | gone 0.02 and 0.03 s after it (two runs), in the middle of an answer | the same; the next answer is as if nothing had been stopped |
 | Thinking | thinks, answers rightly, thinking is not shown | the switch reaches the prompt; thinking without an end is not shown as an answer. Qwen3-VL-Instruct cannot think: its answer is shown |
 | Data as JSON | 20 of 20 | the test ends with a verdict |
 | Tools | 19 of 20 | the test ends with a verdict; the reader of tool calls was given written calls (a stand-in for the model) |
@@ -151,6 +157,8 @@ them with a shorter conversation. Results of 2026-12-23 with mlx 0.32.5, mlx-lm 
 | Turned, very large | cannot see | a photo stored lying is the same to the model as the upright one; 7000 × 5000 points are made smaller; over 40 million are refused; a very narrow strip is read |
 | Damaged pictures | cannot see | refused when attached; damaged afterwards: a message, no answer |
 
+- Repeated by somebody who had not built it (card P20, same day and Mac), with fewer rounds: text, long conversation, data and tools 14 of 14 each. The same file
+  in llama.cpp: text 20, data 19 and tools 20 of 20.
 - The real small model is Qwen3-0.6B-Q8_0 (GGUF, the file in the table above). The command packs its weights into an MLX folder, 8 bits as they are, and
   rebuilds its tokenizer from the same file: `--text …/Qwen3-0.6B-Q8_0.gguf`. This is the real MLX engine with real weights, but not a model as
   Hugging Face offers it for MLX, and none of the three DENBOX recommends.
