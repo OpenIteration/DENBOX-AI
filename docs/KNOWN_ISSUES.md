@@ -226,6 +226,7 @@ Limitations:
 - "Remove data from this Mac" does not remove passwords of connections or your Hugging Face token from the Keychain. Remove the connections and the token in Preferences first, or delete them in the app Keychain Access ("DENBOX AI connection").
 
 ## 2026-12-23 · Stop in other apps (card M45)
-- A click in the picture of a window that has already begun when you press the Stop button can still go out. The stop key and the banner stop the helper itself (measured during slider steps; for clicks known from the code).
-- Stop during real clicks was not measured: a question of macOS that only the owner answers kept test apps from coming to the front.
+- A click in the picture of a window that has already begun when you press the Stop button can still go out. It did in 16 of 40 stops, up to 0.5 seconds after Stop (0.16.1: 4 of 15). No app was left with a pressed button.
+- The stop key and the banner stop the helper itself. A click that is just being sent can still arrive: once in 30 stops, 24 ms after Stop.
+- In one test run 4 of 40 clicks in a picture reached nothing. In the next 240 all arrived. The reason was not found.
 - Only one monitor (1728 x 1117 points, 2 pixels per point) was there. Other scale factors were tried with made-up pictures, a second monitor not at all.

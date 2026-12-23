@@ -85,7 +85,14 @@ Stop button did not reach the helper, so the small moves of a slider went on. No
 | now: slider, scrolling, typing, button, menu, 40 each | 200 | 0 (2 were on their way, under 15 ms) | | 0.9 / 1.0 ms |
 
 The stop key and "Stop Agent" on the banner stop the helper itself, on 0.16.1 too: 15 stops each during a slider step, no new move after the helper reported its stop.
-Real clicks were not measured (docs/KNOWN_ISSUES.md).
+
+| Real clicks in the picture, another app in front | stops | clicks after Stop | latest |
+|---|---|---|---|
+| 0.16.1, Stop button | 15 | 4 | 460 ms |
+| now, Stop button | 40 | 16 | 483 ms |
+| now, stop key / banner | 15 / 15 | 0 / 1 | 24 ms |
+
+No button was left pressed in these 85 stops. Closing this gap needs a change in the helper itself.
 
 ## Known limits
 

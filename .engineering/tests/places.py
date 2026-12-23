@@ -54,12 +54,14 @@ with tempfile.TemporaryDirectory() as t:
         good = wrong = none = 0; why = []
         for r in range(ROUNDS):
             for name, (x, y, a, b) in SPOTS.items():
-                P(str(log) + '.at').write_text('%s %s %s %s' % (x, y, a, b)); time.sleep(.6)
+                P(str(log) + '.new').write_text('%s %s %s %s' % (x, y, a, b)); os.replace(str(log) + '.new', str(log) + '.at'); time.sleep(.6)
                 for what in ('Water', 'Harvest'):
                     c.gate.tried.clear(); c.gate.doubts.clear(); had = len(lines())
-                    try: m = re.search(r'\[(\d+) spot "%s"' % what, c.act('read_picture', {})[0]); m and c.act('press', dict(number=m[1])); e = '' if m else 'not found in the picture'
+                    try: m = re.search(r'\[(\d+) spot "%s"' % what, c.act('read_picture', {})[0]); told = c.act('press', dict(number=m[1]))[0] if m else ''; e = '' if m else 'not found in the picture'
                     except C['Trouble'] as x_: e = str(x_)
-                    did = lines()[had:]; good += did == ['drawn ' + what]; none += not did; wrong += bool(did) and did != ['drawn ' + what]
+                    did = lines()[had:]
+                    if not did and not e: time.sleep(1.5); e = 'DENBOX said: ' + told.split('\n')[0][:200] + (' (it came later: %s)' % lines()[had:] if lines()[had:] else '')
+                    good += did == ['drawn ' + what]; none += not did; wrong += bool(did) and did != ['drawn ' + what]
                     if did != ['drawn ' + what]: why.append((name, what, did, e))
         total = ROUNDS * len(SPOTS) * 2; print('INFO REAL: %d of %d presses reached the right drawn button, %d reached nothing, %d a wrong one; %s' % (good, total, none, wrong, why[:12]))
         check('REAL: no press reached another place than the one approved', wrong == 0, why); check('REAL: where nothing was pressed, a reason was given', all(e for *_, e in why), why); check('REAL: at every place that is on the monitor the right button was pressed', all(n.startswith(('half', 'partly')) for n, *_ in why), why)

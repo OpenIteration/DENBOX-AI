@@ -197,6 +197,7 @@ The same parts after the merge with 0.16.1, the repairs and the checks for tasks
 | What | Result | How real |
 |---|---|---|
 | `tests/test_stop.py` (in check.command) | PASS | real Stop and connection, made-up helper with the same timing; 24 moments each for click and key |
-| `.engineering/tests/stopstress.py`, 200 stops with the button | 0 new actions, 0 left pressed | real helper, made-up app; clicks not measured |
+| `.engineering/tests/stopstress.py`, 200 stops with the button | 0 new actions, 0 left pressed | real helper, made-up app |
+| The same with real clicks: button 40, key 15, banner 15 | 16, 0 and 1 clicks after Stop, 0 left pressed: a known limit | the same |
 | `.engineering/tests/places.py`, scale factors 1, 1.25, 1.5, 2, 3 | PASS, 45 pictures | SIMULATED: the helper's own picture code on made-up pictures |
-| The same, window at real places on the monitor | not tested: 0 of 40 presses were sent, 0 went to a wrong place | the test app could not come to the front |
+| The same, window at 10 real places and sizes on the monitor | 36 of 40, then 80 of 80 and 160 of 160 reached the right button, 0 a wrong one | real helper, made-up app; why 4 reached nothing is not known |
