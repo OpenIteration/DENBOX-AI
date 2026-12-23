@@ -111,3 +111,12 @@ Not checked: a packaged app, VoiceOver, and the real programs behind the made-up
 | `keysall.zsh` | 129 checks passed, twice. One run before failed from the middle on, when the test window had lost the keyboard | synthetic profile |
 
 Not run: a first start with a real download, a Mac with 8 or 16 GB, a disk that is really full.
+
+After Help, GGUF variants, a model per project and task, interrupted voice and media, and the review of the parts that meet were added (same day, same Mac):
+
+| Run | Result | Real or simulated |
+|---|---|---|
+| `./check.command`, 16 suites of `.engineering/tests` | PASS | stand-ins |
+| 17 window tests, one after the other: firstrun, helpwin, routewin, variants, catalog, offline, welcome, settingsfind, a11y, toolswin, perflimiter, voicewin, gatewin, chatagent, sigterm, savewin, keysall | PASS; `gatewin` failed in its first run, when its made-up app ended in the middle of a task, and passed twice after that. The reason was not found | real windows, stand-ins for models |
+
+A question that ends the later model tests (`tests/test_together.py`) was tried with made-up test processes only, not with a real model.
