@@ -446,23 +446,26 @@ def modelhub(x):
     def pick():
      panel=A.NSOpenPanel.openPanel();panel.setCanChooseFiles_(True);panel.setAllowedFileTypes_(['gguf']);panel.setCanChooseDirectories_(True);panel.setMessage_('Choose an MLX model folder, a GGUF file, or a folder with all parts of a GGUF model.')
      return str(panel.URL().path()) if panel.runModal()==A.NSModalResponseOK else None  # model folder or file
-    folder=testpick() if TEST_FOLDERS else onmain(pick)
+    folder=doctorlast[1] if x.get('again') else testpick() if TEST_FOLDERS else onmain(pick)   # again: the folder of the report, not one the page names
     if not folder:return reply(listing())
+    doctorlast[1]=folder
     try:key=hub.import_folder(folder,supported())
     except hub.DoctorBlocked as e:
-     doctorlast[0]=e.report;return reply(dict(listing(),doctor=e.report))
+     doctorlast[0]=e.report;return reply(dict(listing(),doctor=dict(e.report,adding=True)))
+    except OSError as e:return fail('The model could not be added: %s Nothing in its folder was changed.'%('this Mac has no free space left. Free some, then try again.' if store.diskfull(e) else (e.strerror or 'its record could not be written')+'.'))
     if x.get('first') is True and not hub.active():
      if (was:=begun()) and was['key']!=key:hub.update(was['key'],first=None)
      hub.update(key,first=True)
-    smoke(key);reply(listing())
+    doctorlast[0]=None;smoke(key);e=hub.installed().get(key) or {}
+    reply(dict(listing(),doctor=False,notice='The model was added and answered its test on this Mac.' if e.get('state')=='READY' else 'The files are complete, but the test on this Mac failed. The reason is in the list. The model is not used.'))
    elif op=='doctor':
     # Checks a folder without importing it: read only, nothing from the folder runs, nothing leaves the Mac.
     def pick():
      panel=A.NSOpenPanel.openPanel();panel.setCanChooseFiles_(True);panel.setAllowedFileTypes_(['gguf']);panel.setCanChooseDirectories_(True);panel.setPrompt_('Check')
      return str(panel.URL().path()) if panel.runModal()==A.NSModalResponseOK else None
-    folder=testpick() if TEST_FOLDERS else onmain(pick)
+    folder=doctorlast[1] if x.get('again') else testpick() if TEST_FOLDERS else onmain(pick)
     if not folder:return reply({})
-    doctorlast[0]=hub.doctor()['inspect'](folder,supported(),hub.memory_gb());reply(dict(doctor=doctorlast[0]))
+    doctorlast[1]=folder;doctorlast[0]=hub.doctor()['inspect'](folder,supported(),hub.memory_gb(),shutil.disk_usage('.').free);reply(dict(doctor=doctorlast[0]))
    elif op=='doctorSave':
     if not doctorlast[0]:return fail('Check a model folder first.')
     text=hub.doctor()['markdown'](doctorlast[0])
@@ -520,7 +523,7 @@ def modelhub(x):
   except OSError as e:fail(store.FULL if store.diskfull(e) else '%s: %s'%(type(e).__name__,str(e)[:200]))
   except Exception as e:fail('%s: %s'%(type(e).__name__,str(e)[:200]))
  threading.Thread(target=work,daemon=True).start()
-doctorlast=[None]   # the last compatibility report shown, for Save report
+doctorlast=[None,None]   # the last compatibility report shown, for Save report, and its folder, for Check again
 TEST_FOLDERS=False   # tests/stage.py turns this on: folders and save places come from the test instead of file panels
 def testpick():
  p=pathlib.Path('test-pick.txt')   # only read when TEST_FOLDERS is on, i.e. never in the app

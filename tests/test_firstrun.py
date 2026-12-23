@@ -68,7 +68,7 @@ class App:
         class Thread:
             def __init__(s, target=None, args=(), daemon=None): s.start = lambda: target(*args)
         ns = types.SimpleNamespace; self.prefs = {}
-        self.g = dict(hub=hub, firstrun=ns(**F), RUNTIME=sys.executable, json=json, subprocess=subprocess, fcntl=__import__('fcntl'), shutil=shutil, pathlib=pathlib, os=os, re=re, time=__import__('time'), threading=ns(Thread=Thread, Timer=threading.Timer), shownroute=lambda: None, checking={}, warm=None, Trouble=RuntimeError, machine_info={}, downloads={}, download_gate=threading.Lock(), suggested=[], _supported={}, doctorlast=[None],
+        self.g = dict(hub=hub, firstrun=ns(**F), RUNTIME=sys.executable, json=json, subprocess=subprocess, fcntl=__import__('fcntl'), shutil=shutil, pathlib=pathlib, os=os, re=re, time=__import__('time'), threading=ns(Thread=Thread, Timer=threading.Timer), shownroute=lambda: None, checking={}, warm=None, Trouble=RuntimeError, machine_info={}, downloads={}, download_gate=threading.Lock(), suggested=[], _supported={}, doctorlast=[None, None],
                       TEST_FOLDERS=True, testpick=lambda: self.pick, job=None, quitting=threading.Event(), hubvault=ns(get=lambda n: None), servertoken=lambda k: '', send=self.sent.append, AppHelper=ns(callAfter=lambda f, *a: f(*a)), onmain=lambda f: f(), cool=lambda: None,
                       health=ns(record=lambda *a: None, sysctl=lambda n: 'made-up chip'), link=ns(mb=lambda: None), store=ns(prefs=self.prefs, diskfull=M_store['diskfull'], FULL=M_store['Store'].FULL)); self.pick = None; exec(code, self.g)
     def get(self, url, token=None, timeout=20, headers=None):

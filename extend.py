@@ -839,6 +839,9 @@ class Extend:
             db.execute("alter table links add column scope text default ''")    # '' is every project, as before there was a choice; new ones start with none
         if 'at' not in {c[1] for c in db.execute('pragma table_info(plugins)')}:
             db.execute("alter table plugins add column at text default ''")     # its folder in `plugins`; '' is its name
+        for t in ('plugins', 'plugin_versions'):
+            if 'place' not in {c[1] for c in db.execute('pragma table_info(%s)' % t)}:
+                db.execute("alter table %s add column place text default ''" % t)   # the folder it was copied from; '' is not known
         if old:   # skills that were there before the choice of projects stay as they are
             for n, in db.execute('select name from plugins').fetchall():
                 db.executemany("insert or ignore into skill_use values(?,?,'')", [(n, s) for s, *_ in skills_in(self.home(n) / 'skills')])
@@ -1173,7 +1176,7 @@ class Extend:
         try:
             if measure(target) != expect:
                 raise Trouble('The copy does not match the folder. Nothing was added.')
-            self.db.execute('insert into plugins(name,version,about,print,added) values(?,?,?,?,?)', (x['name'], x['version'], x['about'], expect, time.time()))
+            self.db.execute('insert into plugins(name,version,about,print,added,place) values(?,?,?,?,?,?)', (x['name'], x['version'], x['about'], expect, time.time(), self.place(folder)))
             for l in x['links']:
                 done.append(self.save(l, plugin=x['name']))
         except Exception:
@@ -1195,7 +1198,7 @@ class Extend:
     # Every version has its own folder, its own connections with their permissions, their own data and passwords. Changing the
     # version changes only the database, in one step, so there is always one complete version in use.
     def kept(self, name=None):
-        keys = ('id', 'name', 'version', 'about', 'print', 'isOn', 'added', 'at', 'links', 'since')
+        keys = ('id', 'name', 'version', 'about', 'print', 'isOn', 'added', 'at', 'links', 'since', 'place')
         rows = self.db.execute('select %s from plugin_versions where ?1 is null or name=?1 order by since desc,id desc' % ','.join(keys), (name,)).fetchall()
         return [dict(zip(keys, r), links=json.loads(r[8])) for r in rows]
 
@@ -1222,6 +1225,9 @@ class Extend:
         if row:
             x['update'] = self.changes(x, folder, *row)
         return x
+
+    def place(self, folder):
+        f = P(folder).resolve(); return 'the samples of DENBOX' if f.parent == P('samples').resolve() else str(f)
 
     def changes(self, x, folder, version, mark):
         home, new = self.home(x['name']), measure(folder)
@@ -1257,7 +1263,8 @@ class Extend:
             a, b = {s[0] for s in before[k]}, {s[0] for s in x[k]}
             more += ['New %s “%s”' % (word, n) for n in sorted(b - a)]
             less += ['The %s “%s” is gone' % (word, n) for n in sorted(a - b)]
-        return dict(version=version, repair=not whole, more=more, less=less, keeps=keeps, new=sorted(now.keys() - was.keys())[:200], gone=sorted(was.keys() - now.keys())[:200], changed=sorted(n for n in now.keys() & was.keys() if now[n] != was[n])[:200])
+        last, here = self.db.execute('select place from plugins where name=?', (x['name'],)).fetchone()[0], self.place(folder)
+        return dict(version=version, place=dict(last=last, now=here) if last != here else None, repair=not whole, more=more, less=less, keeps=keeps, new=sorted(now.keys() - was.keys())[:200], gone=sorted(was.keys() - now.keys())[:200], changed=sorted(n for n in now.keys() & was.keys() if now[n] != was[n])[:200])
 
     def update(self, folder, expect):
         """Puts a version the owner has just looked at in place of the one in use, switched off. The other one is kept."""
@@ -1289,7 +1296,7 @@ class Extend:
                         if [s for s in said.splitlines() if not s.endswith('(not copied).')]:
                             raise Trouble('The data of “%s” could not be copied. Nothing was changed.' % l['name'])
                 links.append(new)
-            self.swap(name, dict(version=x['version'], about=x['about'], print=expect, isOn=0, added=time.time(), at=at, links=links))
+            self.swap(name, dict(version=x['version'], about=x['about'], print=expect, isOn=0, added=time.time(), at=at, links=links, place=self.place(folder)))
         except BaseException:
             self.db.rollback()
             for f in made:
@@ -1308,13 +1315,13 @@ class Extend:
 
     def swap(self, name, new):
         """One step in the database: the version in use is set aside with its permissions, and `new` takes its place."""
-        keys = ('version', 'about', 'print', 'isOn', 'added', 'at')
-        now = self.db.execute('select version,about,print,isOn,added,at from plugins where name=?', (name,)).fetchone()
-        self.db.execute('insert into plugin_versions(name,version,about,print,isOn,added,at,links,since) values(?,?,?,?,?,?,?,?,?)', (name, *now[:5], now[5] or name, json.dumps(self.rows(name)), time.time()))
+        keys = ('version', 'about', 'print', 'isOn', 'added', 'at', 'place')
+        now = self.db.execute('select version,about,print,isOn,added,at,place from plugins where name=?', (name,)).fetchone()
+        self.db.execute('insert into plugin_versions(name,version,about,print,isOn,added,at,links,since,place) values(?,?,?,?,?,?,?,?,?,?)', (name, *now[:5], now[5] or name, json.dumps(self.rows(name)), time.time(), now[6]))
         self.db.execute('delete from links where plugin=?', (name,))
         for l in new['links']:
             self.db.execute('insert into links(%s) values(%s)' % (','.join(COLUMNS), ','.join('?' * len(COLUMNS))), [l[c] for c in COLUMNS])
-        self.db.execute('update plugins set version=?,about=?,print=?,isOn=?,added=?,at=? where name=?', (*(new[k] for k in keys), name))
+        self.db.execute('update plugins set version=?,about=?,print=?,isOn=?,added=?,at=?,place=? where name=?', (*(new[k] for k in keys), name))
         self.db.commit()
 
     def back(self, name, i):
