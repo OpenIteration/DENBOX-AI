@@ -5,7 +5,10 @@ Vision scales a picture down before it reads it, so of a page full of small prin
 read a second time in overlapping strips, and the fuller of the two readings is used.
 
 Fuller means text that Vision is sure of. On macOS 15 it took a table of short English cells for Chinese and gave a long text of
-nonsense, with a low confidence. If the best reading is that unsure, the page is read once more without guessing the language."""
+nonsense, with a low confidence. If the best reading is that unsure, the page is read once more without guessing the language.
+
+Vision also leaves out whole blocks of a page, with full confidence in the rest. So the picture is searched for print that no line covers,
+those places are read again, and if some stay unread the caller is told (`reading`)."""
 import Vision as V, Foundation as F, Quartz
 LARGE = 2600       # pixels: smaller pictures are read completely as they are
 SMALL = .016        # letters lower than this part of the picture are small print
@@ -118,11 +121,194 @@ def _read(handler, p, guess):
         return lines
     return _fitting(handler, guess, lines) if large and _size_of(lines) < SMALL else lines
 
+# ---- What Vision left out. It loses whole blocks without a word: on a macOS 15 runner 102 of 300 cells of a table, one column alone completely.
+# Which ones depends on how the page is divided. So the picture itself is asked where print is, without Vision, and those places are read again.
+FINE = 1800         # pixels of the longer side in which print is looked for
+AGAIN = 20, 7, 2     # rows of print in one field, round by round: each round divides the places in another way
+CALM = .35          # on test pages with noise, stains and frames print stays below .1, chance rows in 60 photos lie above .18
+FIELDS = 40         # fields in one round
+WAIT = 8, 40        # seconds for reading again: at least and at most; between them twice the time of the first reading
 
-def read(p):
-    handler = V.VNImageRequestHandler.alloc().initWithURL_options_(F.NSURL.fileURLWithPath_(str(p.absolute())), F.NSDictionary.dictionary())
+
+def _grey(p):
+    """The picture in grey and small, turned as Vision turns it: as the camera noted in the file."""
+    import numpy as np
+    source = Quartz.CGImageSourceCreateWithURL(F.NSURL.fileURLWithPath_(str(p.absolute())), None)
+    small = source and Quartz.CGImageSourceCreateThumbnailAtIndex(source, 0, {Quartz.kCGImageSourceCreateThumbnailFromImageAlways: True, Quartz.kCGImageSourceThumbnailMaxPixelSize: FINE, Quartz.kCGImageSourceCreateThumbnailWithTransform: True})
+    if not small: return None
+    w, h = Quartz.CGImageGetWidth(small), Quartz.CGImageGetHeight(small); c = Quartz.CGBitmapContextCreate(None, w, h, 8, w, Quartz.CGColorSpaceCreateDeviceGray(), 0)
+    Quartz.CGContextSetGrayFillColor(c, 1, 1); Quartz.CGContextFillRect(c, ((0, 0), (w, h))); Quartz.CGContextDrawImage(c, ((0, 0), (w, h)), small)
+    return np.frombuffer(bytes(Quartz.CGDataProviderCopyData(Quartz.CGImageGetDataProvider(Quartz.CGBitmapContextCreateImage(c)))), np.uint8).reshape(h, w)
+
+
+def _runs(mask):
+    import numpy as np
+    d = np.diff(np.pad(mask.astype(np.int8), ((0, 0), (1, 1))), axis=1); y, a = np.nonzero(d == 1); return y, a, np.nonzero(d == -1)[1]
+
+
+def _shapes(mask):
+    """The connected shapes of a mask: (boxes x0 y0 x1 y1, points, a function that tells the shape at given points)."""
+    import numpy as np
+    y, a, b = _runs(mask); wide = mask.shape[1] + 2; name = np.arange(len(y)); start, end = y * wide + a, y * wide + b
+    if not len(y): return np.zeros((0, 4), int), np.zeros(0), None
+    first = np.searchsorted(end, start + wide); many = np.maximum(0, np.searchsorted(start, end + wide, 'right') - first)   # the pieces touching it in the next row
+    i = np.repeat(np.arange(len(y)), many); j = np.arange(many.sum()) - np.repeat(np.cumsum(many) - many, many) + np.repeat(first, many)
+    while (apart := name[i] != name[j]).any():
+        i, j = i[apart], j[apart]; p, q = name[i], name[j]; np.minimum.at(name, np.maximum(p, q), np.minimum(p, q))
+        while (name[name] != name).any(): name = name[name]
+    name = np.unique(name, return_inverse=True)[1]; n = name.max() + 1; box = np.zeros((n, 4), int); box[:, :2] = max(mask.shape) + 2
+    np.minimum.at(box[:, 0], name, a); np.minimum.at(box[:, 1], name, y); np.maximum.at(box[:, 2], name, b); np.maximum.at(box[:, 3], name, y + 1)
+    return box, np.bincount(name, b - a), lambda x, y: name[np.searchsorted(start, y * wide + x, 'right') - 1]
+
+
+def _around(v, r=20):
+    """The mean of the points around each point."""
+    import numpy as np
+    for _ in 0, 1:
+        s = np.cumsum(np.pad(v, ((1, 0), (0, 0))), 0, dtype=np.float64); n = np.arange(len(v)); lo, hi = np.maximum(0, n - r), np.minimum(len(v), n + r + 1)
+        v = ((s[hi] - s[lo]) / (hi - lo)[:, None]).T
+    return v
+
+
+def _letters(grey):
+    """Shapes that can be letters, dark ones and light ones: [(boxes, points)]. Rules, frames and edges are taken away first."""
+    import numpy as np
+    v = grey.astype(np.float64); mean = _around(v); apart = np.maximum(14, .5 * np.sqrt(np.maximum(0, _around(v * v) - mean * mean))); out = []
+    for mask in (v < mean - apart, v > mean + apart):
+        for m in (mask, mask.T):
+            y, a, b = _runs(m); far = b - a > 60
+            for k, p, q in zip(y[far], a[far], b[far]): m[k, p:q] = False
+        box, n, _ = _shapes(mask); size = box[:, 2:] - box[:, :2]; most = size.max(1); ok = (most >= 5) & (most <= 110) & (n >= 5); out.append((box[ok], n[ok]))
+    return out
+
+
+def _rows(grey, box, n, light):
+    """Letters standing in rows: [(x0, y0, x1, y1, height, number)]. Print has an even foot or head, letters of like height and a calm ground, and is not one shape repeated."""
+    import numpy as np
+    w, h = box[:, 2] - box[:, 0], box[:, 3] - box[:, 1]; ok = (h >= 4) & (h <= 90) & (w <= 14 * h); box, n, h = box[ok], n[ok], h[ok]; out = []
+    if not 4 <= len(box) <= 40000: return out   # more is a pattern or noise, not print
+    near = np.zeros(grey.shape, bool)
+    for (x0, y0, x1, y1), t in zip(box.tolist(), h.tolist()): near[y0 + t // 4:y1 - t // 4, max(0, x0 - max(2, 3 * t // 4)):x1 + max(2, 3 * t // 4)] = True
+    row = _shapes(near)[2]((box[:, 0] + box[:, 2]) // 2, (box[:, 1] + box[:, 3]) // 2); order = np.lexsort((box[:, 0], row))
+    for k in np.split(order, np.flatnonzero(np.diff(row[order])) + 1):
+        if len(k) < 4: continue
+        size = np.median(h[k]); k = k[(h[k] > .5 * size) & (h[k] < 1.9 * size)]
+        if len(k) < 4: continue
+        b = box[k]; x0, y0, x1, y1 = b[:, 0].min(), b[:, 1].min(), b[:, 2].max(), b[:, 3].max(); step = max(1, .13 * size)
+        if max((abs(np.diff(b[:, side])) <= step).mean() for side in (1, 3)) < .5: continue
+        if n[k].std() < .07 * n[k].mean(): continue
+        deep, dark, half, pale, bright = np.percentile(grey[y0:y1, x0:x1], (4, 15, 50, 85, 96)); ground, ink = (dark, bright) if light else (pale, deep)
+        if abs(ground - ink) < 25 or abs(ground - half) > .35 * abs(ground - ink): continue
+        m = max(2, int(size / 2)); edge = np.concatenate([grey[max(0, y0 - m):y0, x0:x1].ravel(), grey[y1:y1 + m, x0:x1].ravel()])   # above and below: calm beside print, not in a photo
+        if len(edge) and np.subtract(*np.percentile(edge, (90, 25))) > CALM * abs(ground - ink): continue
+        out.append((x0, y0, x1, y1, float(size), len(k)))
+    return out
+
+
+class _Page:
+    """Where the page has print, and which of it is in no line that was read."""
+    def __init__(self, grey): self.grey, self.shape, self.letters = grey, grey.shape, _letters(grey)
+
+    def spot(self, l):
+        """The box of a line in points of the small picture, from the top."""
+        h, w = self.shape; return max(0, int(l[1] * w) - 2), max(0, int((1 - l[2] - l[4]) * h) - 2), int((l[1] + l[3]) * w) + 3, int((1 - l[2]) * h) + 3
+
+    def nonsense(self, l):
+        """Many small letters under one unsure line: a column of short cells taken for one line from top to bottom, for example."""
+        if l[6] >= SURE: return False
+        import numpy as np
+        x0, y0, x1, y1 = self.spot(l)
+        for box, _ in self.letters:
+            b = box[(box[:, 0] >= x0) & (box[:, 1] >= y0) & (box[:, 2] <= x1) & (box[:, 3] <= y1)]
+            if len(b) > 7 and min(x1 - x0, y1 - y0) > 3 * np.median((b[:, 2:] - b[:, :2]).max(1)): return True
+        return False
+
+    def left(self, lines):
+        """(rows of print that no line covers, whether they run up or down)"""
+        import numpy as np
+        read = np.zeros(self.shape, bool); found = []
+        for l in lines: x0, y0, x1, y1 = self.spot(l); read[y0:y1, x0:x1] = True
+        for side in (False, True):
+            rows = []
+            for light, (box, n) in enumerate(self.letters):
+                k = ~read[(box[:, 1] + box[:, 3]) // 2, (box[:, 0] + box[:, 2]) // 2]; b = box[k]; rows += _rows(self.grey.T if side else self.grey, b[:, [1, 0, 3, 2]] if side else b, n[k], light)
+            found.append(rows)
+        side = bool(_lie(lines)[0]) if len(lines) > 2 else sum(r[5] / r[4] for r in found[1]) > sum(r[5] / r[4] for r in found[0])
+        return found[side], side
+
+    def fields(self, rows, side, many):
+        """Regions around these rows, for Vision: rows of one column that follow each other, at most so many together."""
+        groups = []
+        for r in sorted(rows, key=lambda r: r[1]):
+            for g in groups:
+                e = g[-1]
+                if len(g) < many and 0 <= r[1] - e[1] < 6 * r[4] and min(r[2], e[2]) - max(r[0], e[0]) > .3 * min(r[2] - r[0], e[2] - e[0]): g.append(r); break
+            else: groups.append([r])
+        for g in groups:
+            m = max(r[4] for r in g); x0, y0, x1, y1 = min(r[0] for r in g) - 1.5 * m, min(r[1] for r in g) - .5 * m, max(r[2] for r in g) + 1.5 * m, max(r[3] for r in g) + .5 * m
+            if side: x0, y0, x1, y1 = y0, x0, y1, x1
+            h, w = self.shape; x0, y0, x1, y1 = max(0, x0 / w), max(0, y0 / h), min(1, x1 / w), min(1, y1 / h); yield x0, 1 - y1, x1 - x0, y1 - y0
+
+
+def _on(l, x, y): return l[1] - .001 <= x <= l[1] + l[3] + .001 and l[2] - .001 <= y <= l[2] + l[4] + .001
+
+
+def _whole_in(l, r):
+    """Not cut by an edge of the region, unless that is the edge of the page."""
+    return not (r[0] > 0 and l[1] < r[0] + .001 or r[1] > 0 and l[2] < r[1] + .0005 or r[0] + r[2] < .9999 and l[1] + l[3] > r[0] + r[2] - .001 or r[1] + r[3] < .9999 and l[2] + l[4] > r[1] + r[3] - .0005)
+
+
+def _placed(lines, new, side, back):
+    """The added lines at their places in the order of the page: after the line above in the same column, or before the one below; a new column before the columns after it."""
+    along, across = (2, 1) if side else (1, 2); sign = -1 if back else 1; on = 1 if side != back else -1   # from the head of the page to its foot, and along a line
+    first, last = lambda l: l[along], lambda l: l[along] + l[along + 2]; down = lambda l: sign * (l[across] + l[across + 2] / 2); lines = list(lines)
+    for l in sorted(new, key=down):
+        same = [(down(o), k) for k, o in enumerate(lines) if min(last(o), last(l)) - max(first(o), first(l)) > .3 * min(o[along + 2], l[along + 2])]
+        above, below = [s for s in same if s[0] <= down(l)], [s for s in same if s[0] > down(l)]
+        after = [k for k, o in enumerate(lines) if (first(o) >= last(l) if on > 0 else last(o) <= first(l))]
+        lines.insert(max(above)[1] + 1 if above else min(below)[1] if below else min(after) if after else len(lines), l)
+    return _columns(lines, side)
+
+
+def _doubt(rows, lines):
+    """Whether these rows are probably text. A photo has a few chance rows of four or five spots; so a short row counts beside others or among print of its size."""
+    like = _middle([r[4] for r in rows]) if rows else 0
+    return any(r[5] > 6 for r in rows) or sum(like / 1.5 < r[4] < like * 1.5 for r in rows) > 2 or bool(rows) and sum(l[6] >= SURE for l in lines) > 2
+
+
+def _again(handler, p, lines, began, wait):
+    """(the lines with what was found at places with print but no line, whether such places are left)"""
+    import time
+    grey = _grey(p)
+    if grey is None: return lines, False
+    page = _Page(grey); lines = [l for l in lines if not page.nonsense(l)]; until = time.monotonic() + min(wait, WAIT[1], max(WAIT[0], 2 * (time.monotonic() - began)))
+    rows, side = page.left(lines)
+    for turn, many in enumerate(AGAIN):
+        new = []
+        for r in list(page.fields(rows, side, many))[:FIELDS]:
+            if time.monotonic() > until: break
+            req = _requests([r])
+            if not handler.performRequests_error_(req, None)[0]: continue
+            for l in _lines(req[0], r):
+                x, y = l[1] + l[3] / 2, l[2] + l[4] / 2
+                if l[6] >= SURE and _whole_in(l, r) and not any(_on(o, x, y) or _on(l, o[1] + o[3] / 2, o[2] + o[4] / 2) for o in lines + new): new.append(l)
+        if new: lines = _placed(lines, new, *_lie(lines + new)); rows, side = page.left(lines)
+        if not rows or turn and not new or time.monotonic() > until: break   # the first division may be the unlucky one, so a second one is always tried
+    return lines, _doubt(rows, lines)
+
+
+def reading(p, wait=WAIT[1]):
+    """(the text, whether parts with probable text could not be read). Whoever uses the text says so to the reader and to the model.
+    wait: seconds for looking again, for a caller with many pages."""
+    import time
+    began = time.monotonic(); handler = V.VNImageRequestHandler.alloc().initWithURL_options_(F.NSURL.fileURLWithPath_(str(p.absolute())), F.NSDictionary.dictionary())
     lines = _read(handler, p, True)
     if not _sure(lines) or not lines and max(_size(p)) >= LARGE:
         plain = _read(handler, p, False)
         if _weight(plain) > _weight(lines): lines = plain
-    return '\n'.join(l[0] for l in lines)
+    try: lines, missing = _again(handler, p, lines, began, wait)
+    except Exception: missing = True   # not known, so it is said; what Vision read is kept
+    return '\n'.join(l[0] for l in lines), missing
+
+
+def read(p): return reading(p)[0]

@@ -83,7 +83,7 @@ def slides(path):
 SHOWN = {1: 1, 2: 12, 3: 2, 4: 3, 6: 5, 11: 10, 12: 11}   # place in the presentation: number the slide was made as
 
 with tempfile.TemporaryDirectory() as folder:
-    for name in ('knowledge.py', 'caseingest.py', 'casestore.py', 'ocr.py', 'attachments.py', 'importfile.py', 'legalflow.py', 'authority.py', 'store.py', 'characters.py', 'coordinator.py', 'registry.py', 'resolve.py', 'outgoing.py', 'redact.py', 'servers.py', 'research.py', 'resources.py', 'backends.py', 'models.py', 'tested.py', 'llamacpp.py', 'doctor.py'):
+    for name in ('knowledge.py', 'caseingest.py', 'casestore.py', 'ocr.py', 'attachments.py', 'importfile.py', 'legalflow.py', 'authority.py', 'store.py', 'characters.py', 'video.py', 'coordinator.py', 'registry.py', 'resolve.py', 'outgoing.py', 'redact.py', 'servers.py', 'research.py', 'resources.py', 'backends.py', 'models.py', 'tested.py', 'llamacpp.py', 'doctor.py'):
         shutil.copy(source / name, folder)
     os.chdir(folder); P('own').mkdir(); own = P('own')
     pdf(own / 'yard.pdf', PAGES); word(own / 'quay.docx'); sheets(own / 'rates.xlsx'); slides(own / 'talk.pptx')
@@ -212,5 +212,35 @@ with tempfile.TemporaryDirectory() as folder:
     check('case: a quotation from a missing or replaced original is not confirmed', lambda: '0 of 2' in (v := verify('Harbour', 'verify quotes', said)) and 'missing' in v and 'changed' in v or v)
     check('case: every answer says which originals are missing or changed', lambda: (w := load('legalflow.py').warning('Harbour')).count('- D') == 2 and 'yard.pdf' in w and 'quay.docx' in w or w)
     check('case: adding the same file again repairs the original', lambda: 'original' in (a := R.ingest('Harbour', own / 'yard.pdf', 'yard.pdf')) and stored[0].read_bytes() == whole and not stored[0].stat().st_mode & 0o222 or a)
+    db.close()
+
+    # ---- a scan of which a line cannot be read: said to the model, below the answer, in the citation, in the case and in its reports
+    P('ocr.py').write_text(P('ocr.py').read_text() + "\n\nread_lines = _lines\ndef _lines(*a): return [l for l in read_lines(*a) if 'crane' not in l[0]]   # a stand-in for a Vision that never reads this line\n")
+    A, R, k, cs, flow = load('attachments.py'), load('caseingest.py'), load('knowledge.py'), load('casestore.py'), load('legalflow.py')
+    said = ['The harbour master is Orsolya Tamm.', 'The crane costs 5,120 euros a month.', 'The quay is 340 metres long.', 'The office opens at half past eight.']
+    pdf(own / 'crane.pdf', [(['The first page is ordinary text about ropes, long enough to count as text.'], None, 0), ([], said[:1] + said[2:], 0), ([], said, 0)]); picture(said).save(own / 'crane.png')
+    text, cut = A.extracted(own / 'crane.pdf')
+    check('partly read: only the page with the lost line is named', lambda: 'Orsolya' in text and 'crane' not in text and cut == 'Parts of page 3 could not be read.' or (text, cut))
+    item = lambda n, kind: dict(path=str(own / n), name=n, kind=kind); both = [item('crane.pdf', 'pdf'), item('crane.png', 'image')]
+    for vision in (True, False): check('partly read: the model is told%s' % ('' if vision else ', also without eyes'), lambda: 'Parts of page 3 could not be read' in (b := A.read_all(both, vision=vision)[0]) and 'Parts of this picture could not be read as text' in b or b)
+    check('partly read: nothing is said about a complete file', lambda: 'Parts of' not in (b := A.read_all([item('yard.pdf', 'pdf'), item('dense.png', 'image')], vision=False)[0]) and A.gaps(b) == '' or b[:600])
+    P('denbox-runtime/bin').mkdir(parents=True, exist_ok=True); line = '*Parts of page 3 of “crane.pdf” could not be read, so something may be missing in this answer.*'
+    sent = dict(HARBOR_ATTACH=json.dumps(both))
+    check('partly read: the owner reads it below the answer', lambda: line in (a := run('coordinator.py', [1, 'What does it cost?', []], **sent)) and '*Parts of “crane.png” could not be read, so something may be missing in this answer.*' in a and a.startswith('Painted in 1987') or a)
+    db = k.connect(); row = k.add(db, own / 'crane.pdf')[0]; k.add(db, own / 'crane.png'); found = k.search(db, 'Orsolya Tamm harbour master', docs=[row['id']])
+    check('partly read: Preferences, Knowledge shows it with the document', lambda: 'Parts of page 3 could not be read' in next(d for d in k.listing(db)['docs'] if d['name'] == 'crane.pdf')['note'])
+    n = next(i for i, p in enumerate(found, 1) if p['page'] == 3); a = k.finished('It is Orsolya Tamm [%d].' % n, found)
+    check('partly read: the citation says it, and the note below', lambda: '- [%d] crane.pdf, page 3 · parts of this page could not be read\n' % n in a and a.endswith(line) or a)
+    check('partly read: other pages are cited as always', lambda: '- [%d] crane.pdf, page 2\n' % (m := next(i for i, p in enumerate(found, 1) if p['page'] == 2)) in (c := k.finished('Yes [%d].' % m, found)) or c)
+    check('partly read: the note is not doubled when the model copies it', lambda: k.finished(a, found).count('Parts of page 3') == 1 or k.finished(a, found))
+    check('partly read: the model is told about passages', lambda: 'missing above' in (b := k.block(found)) and 'page 3 of “crane.pdf”' in b or b)
+    check('partly read: a picture in Knowledge', lambda: '- [1] crane.png · parts of this picture could not be read' in (c := k.finished('Yes [1].', [p for p in k.search(db, 'Orsolya Tamm') if p['name'] == 'crane.png'])) and 'Parts of “crane.png” could not be read' in c or c)
+    db.close(); check('partly read: asked in a chat', lambda: line in (a := ask('Who is the harbour master Orsolya Tamm?', HARBOR_KNOWLEDGE_DOCS='[%d]' % row['id'])) and 'missing above' in P('given.txt').read_text() or a)
+    check('partly read: an imported file says it', lambda: 'Parts of page 3 could not be read' in (t := run('importfile.py', [1, str(own / 'crane.pdf'), 'crane.pdf'])) or t)
+    check('partly read: the line for the case names it', lambda: 'Parts of page 3 could not be read' in (t := R.ingest('Crane', own / 'crane.pdf', 'crane.pdf')) and 'Parts of this picture could not be read' in (t := R.ingest('Crane', own / 'crane.png', 'crane.png')) or t)
+    check('partly read: every answer in the case says it', lambda: '- D1 (crane.pdf): parts of page 3\n- D2 (crane.png): parts of page 1\n' in (w := flow.warning('Crane')) and 'could not be read completely' in w or w)
+    shutil.copy(source / 'legalrender.py', '.'); db = cs.connect(); docs = cs.documents(db, cs.case_id(db, 'Crane', create=False))
+    check('partly read: the reports of the case say it', lambda: 'D1 (crane.pdf): page 3; D2 (crane.png): page 1.' in (b := load('legalrender.py').document_blocks(docs))[-1][1] or b[-1])
+    check('partly read: both readers of the note agree', lambda: all(cs.gaps(t) == k.gaps(t) == want for t, want in (('image; ' + R.IN_PICTURE, [1]), ('x; ' + R.partly([3]) + '; y', [3]), (R.partly([3, 7, 12]) + ' [2 assertions indexed]', [3, 7, 12]), ('', []), (None, []), ('2 page(s) have no readable text', []))))
     db.close(); os.chdir(source)
 print('%s documents and citations' % ('PASS' if not bad else 'FAIL (%d)' % bad)); sys.exit(1 if bad else 0)

@@ -438,6 +438,9 @@ def question(db, cid, q, past):
     allowed = {cs.ref(r) for r in hits}
     context = '\n\n'.join(f'[{cs.ref(r)}] ({r["filename"]}; {r["category"]})\n{r["text"]}' for r in hits)
     recent = ''.join(f'\nEarlier question: {a[:300]}\nEarlier answer: {b[:600]}' for a, b, _ in past[-2:] if not a.startswith('Read '))
+    part = cs.partly(db, cid)
+    if part:
+        context += '\n\nThese parts could not be read and are missing above; say so when the answer could be there:\n' + '\n'.join(part)
     text = generate(ANSWER, 'Passages:\n' + context + (('\n\nConversation so far:' + recent) if recent else '') + '\n\nQuestion: ' + q,
                     1500, 'Answering from case documents', stream=True)
     good = bad = 0

@@ -4,12 +4,14 @@ Runs under the app interpreter (pypdf, python-docx, PyObjC available). Unlike th
 ordinary chat import, nothing is cut off at 18,000 characters: the whole document is
 stored page by page so later analysis can retrieve any part of it.
 """
-import re, runpy, types, zipfile
+import re, runpy, time, types, zipfile
 from pathlib import Path
 
 cs = types.SimpleNamespace(**runpy.run_path(str(Path(__file__).with_name('casestore.py'))))
 MAX_PAGES = 600
 MAX_OCR_PAGES = 60
+PATIENCE = 150   # seconds of text recognition in one document, after which no place is looked at a second time (the import ends after 420)
+spent = [0.0]
 MAX_UNPACKED = 150_000_000
 
 
@@ -41,7 +43,11 @@ def _ocr_pdf_page(path, index):
     with tempfile.NamedTemporaryFile(suffix='.png') as tmp:
         tmp.write(bytes(rep.representationUsingType_properties_(A.NSBitmapImageFileTypePNG, {})))
         tmp.flush()
-        return runpy.run_path('ocr.py')['read'](Path(tmp.name))
+        began = time.monotonic()
+        try:
+            return runpy.run_path('ocr.py')['reading'](Path(tmp.name), max(0, PATIENCE - spent[0]))
+        finally:
+            spent[0] += time.monotonic() - began
 
 
 def scanned(page, text):
@@ -56,17 +62,26 @@ def scanned(page, text):
 
 def pdf_text(path, index, page, look=True):
     """(text of one page, how). `how` is '' for the page's own text, 'ocr' when recognised in its picture, and 'left'
-    when that would have been needed but `look` is off."""
+    when that would have been needed but `look` is off. 'part' is added when parts of the picture could not be read."""
     text = page.extract_text() or ''
     if not scanned(page, text):
         return text, ''
     if not look:
         return text, 'left'
     try:
-        seen = _ocr_pdf_page(Path(path), index)
+        seen, missing = _ocr_pdf_page(Path(path), index)
     except Exception:
-        seen = ''
-    return (seen, 'ocr') if len(seen.strip()) > len(text.strip()) else (text, '')
+        seen, missing = '', True
+    more = ' part' if missing else ''
+    return (seen, 'ocr' + more) if len(seen.strip()) > len(text.strip()) else (text, more.strip())
+
+
+def partly(pages):
+    """The sentence about pages of which parts could not be read; casestore.py and knowledge.py find the pages in it again (`gaps`)."""
+    return 'Parts of page%s %s could not be read' % ('s' * (len(pages) > 1), ', '.join(map(str, pages))) if pages else ''
+
+
+IN_PICTURE = 'Parts of this picture could not be read'
 
 
 # ---- Word, PowerPoint and Excel. The parts are read in memory and nothing in them is run.
@@ -160,17 +175,20 @@ def read_pages(path):
     path = Path(path)
     ext = path.suffix.lower()
     notes = []
+    spent[0] = 0.0
     if ext == '.pdf':
         from pypdf import PdfReader
         reader = PdfReader(path)
         total = len(reader.pages)
         if total > MAX_PAGES:
             notes.append(f'only the first {MAX_PAGES} of {total} pages were indexed')
-        pages, looked, used, left, blank = [], 0, 0, 0, 0
+        pages, looked, used, left, blank, part = [], 0, 0, 0, 0, []
         for index, page in enumerate(reader.pages[:MAX_PAGES]):
             text, how = pdf_text(path, index, page, looked < MAX_OCR_PAGES)
-            looked += how == 'ocr' or not text.strip()
-            used += how == 'ocr'
+            looked += 'ocr' in how or not text.strip()
+            used += 'ocr' in how
+            if 'part' in how:
+                part.append(index + 1)
             left += how == 'left'
             blank += how != 'left' and not text.strip()
             pages.append(paragraphs(text))
@@ -178,6 +196,8 @@ def read_pages(path):
             notes.append(f'text recognition (OCR) was used on {used} page(s); recognised text can contain errors')
         if left:
             notes.append(f'{left} page(s) that are pictures were not read, because text recognition stops after {MAX_OCR_PAGES} pages')
+        if part:
+            notes.append(partly(part))
         if blank:
             notes.append(f'{blank} page(s) have no readable text')
         return pages, '; '.join(notes)
@@ -195,10 +215,10 @@ def read_pages(path):
         return [paragraphs(text)], '; '.join(notes)
     if ext in ('.png', '.jpg', '.jpeg', '.webp'):
         try:
-            text = runpy.run_path('ocr.py')['read'](path)
+            text, missing = runpy.run_path('ocr.py')['reading'](path)
         except Exception:
-            text = ''
-        return [paragraphs(text)], 'image; only text recognised by OCR is searchable' if text.strip() else 'image with no recognisable text'
+            text, missing = '', True
+        return [paragraphs(text)], ('image; only text recognised by OCR is searchable' if text.strip() else 'image with no recognisable text') + ('; ' + IN_PICTURE if missing else '')
     if ext == '.pptx':
         pages = [[q for item in slide for q in paragraphs(item)] for slide in slides(path)]
         empty = sum(not p for p in pages)

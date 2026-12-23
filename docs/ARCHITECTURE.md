@@ -3,7 +3,7 @@
 Unchanged core: `release.py` (PyObjC + WKWebView host, run with `.venv/bin/python -I`), page `studio.html` + JS bundled by `bundle.py` into `built.html` (CSP hashes), SQLite `store.py` on the main thread, `coordinator.py` → `q4run worker4.py` holding the GPU lock, Qwen4 MLX model local.
 
 New modules (loaded with `runpy.run_path`, because `-I` keeps the script folder off `sys.path`):
-- `attachments.py` — staging (type sniffing, limits, HEIC→PNG, thumbnails) into `drafts/`, extraction (PDF + Apple Vision OCR, Office XML, text), Whisper transcripts, and the labelled untrusted-data block given to the model. Pictures go to Qwen4's vision path (`qwen.predict_images`).
+- `attachments.py` — staging (type sniffing, limits, HEIC→PNG, thumbnails) into `drafts/`, extraction (PDF + Apple Vision OCR, with a search for print that Vision left out (`ocr.py`, `reading`), Office XML, text), Whisper transcripts, and the labelled untrusted-data block given to the model. Pictures go to Qwen4's vision path (`qwen.predict_images`).
 - `health.py` — startup and on-demand checks, session marker and crash-loop detection, safe-mode flag, failure breaker, bounded journal, model hash verification, app integrity (codesign + `MANIFEST.sha256`), redacted report.
 - `repairs.py` — repairs of the data folder and of DENBOX's own processes: plan, do, check again, undo, and putting back at the next start what was cut off.
 - `donate.py` — wallet loading with hash + QR decode-back verification, owner payment-link allowlist, Stripe preset amounts.

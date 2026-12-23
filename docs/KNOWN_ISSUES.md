@@ -72,6 +72,8 @@ Limitations:
 ## 2026-12-23 · documents (card M51)
 - Presentations and spreadsheets added to Knowledge or a case before this version keep their old numbering. Remove and add them again (Knowledge) to get the right slide or sheet numbers; a case keeps its passages.
 - Excel cells with a formula and no saved result, speaker notes, footnotes, headers and text inside pictures of Office files are not read.
+- Text that Apple's recognition skips is found by its look: at least four separate letters or words in a row, of like size, on a calm ground. Single short words among pictures, very large letters, text across a busy photo and text whose letters are smaller than about 0.25% of the page's longer side can still be missing without a word. Letters that were read wrongly are not noticed. Of 149 photos without text 4 were reported as "could not be read", of 22 complete made-up pages none; real handwriting and real maps were not tried.
+- Scans added to Knowledge or a case before this version are not looked at again and carry no such note. Remove and add them again (Knowledge) to have them read with the check.
 - Arabic text recognition was tried only with a picture drawn without joined letters; its order and quality are not verified. Chinese and Japanese text recognition is tested, searching such text in Knowledge finds whole phrases only.
 - The check of a quotation compares words. A citation that is right for the words but wrong for the meaning is not noticed.
 

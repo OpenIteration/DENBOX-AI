@@ -113,6 +113,17 @@ def lost(db, cid):
     return {d['id']: (d['label'], d['filename'], s) for d in documents(db, cid) if (s := state(d))}
 
 
+def gaps(note):
+    """The pages of which parts could not be read, from the note caseingest.py wrote; a picture is page 1."""
+    said = re.search(r'Parts of (?:pages? (\d+(?:, \d+)*)|this picture) could not be read', note or '')
+    return [int(n) for n in said[1].split(', ')] if said and said[1] else [1] if said else []
+
+
+def partly(db, cid):
+    """One line for each document of the case with pages that could not be read completely."""
+    return [f"{d['label']} ({d['filename']}): parts of page{'s' * (len(g) > 1)} {', '.join(map(str, g))}" for d in documents(db, cid) if (g := gaps(d['note']))]
+
+
 def keep(source, stored, digest):
     """Copy an original into the case, read-only, and check the copy."""
     stored.parent.mkdir(parents=True, exist_ok=True)

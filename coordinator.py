@@ -69,6 +69,7 @@ if os.environ.get('HARBOR_KNOWLEDGE')=='1':
  request=json.dumps(sent);os.environ['HARBOR_KNOWLEDGE_RULE']=know['RULE']
  print(json.dumps(dict(extract=sent[3],turn=i)),flush=True)
 covered='\n\n'+'\n'.join('*What was looked at in %s*'%c.replace('*','') for c in more['cover']) if attached and more.get('cover') else ''
+if attached:covered+=reader['gaps'](block)
 if lost:covered+=know['absent'](lost)
 expr=None if attached or found else re.fullmatch(r'(?:calculate|evaluate|run python|compute)[: ]+([0-9+*%/.() -]{1,250})',question.strip(),re.I)
 if expr:
