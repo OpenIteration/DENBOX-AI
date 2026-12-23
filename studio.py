@@ -450,6 +450,7 @@ def toolask(op,a):
  elif op=='remove':extend.remove(a['link'])
  elif op=='switch':extend.switch(a['link'],a['on'] is True)
  elif op=='allow':extend.allow(a['link'],a['tool'],a['on'] is True)
+ elif op=='scope':extend.scope(a['link'],a['where'])
  elif op=='skill':return extend.skill(a['name'])
  elif op=='write':extend.write(a)
  elif op=='erase':extend.erase(a['name'])

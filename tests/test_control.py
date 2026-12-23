@@ -23,6 +23,7 @@ with tempfile.TemporaryDirectory() as t:
     def do(name, *a, **k): answers[:] = a; n = len(asked); r = c.act(name, {x: str(y) for x, y in k.items()}); assert not answers, answers; return r[0], asked[n:]
     def ref(text, label): m = re.search(r'\[(\d+) [a-z ]+ "%s' % re.escape(label), text); assert m, (label, text[:1500]); return m[1]
     lines = lambda: P(log).read_text().splitlines() if P(log).exists() else []; pid = 0; note = ''
+    where = lambda: ([str(p) for p in P(t).rglob('*.log')], made, c.app, subprocess.run(['pgrep', '-fl', 'Garden Notes'], capture_output=True, text=True).stdout)   # for a failure: whose window was that?
     try:
         can = w.ask('status', stop); no(lambda: c.act('read_app', {}), 'Choose an app'); no(lambda: c.act('use_app', dict(app='Terminal')), 'Terminals'); no(lambda: c.act('use_app', dict(app='Passwords')), 'only for you'); no(lambda: c.act('use_app', dict(app='No Such App')), 'No app'); assert 'Terminal' not in do('list_apps')[0] and not asked
         answers[:] = [NO]; no(lambda: c.act('use_app', dict(app='Garden Notes')), 'not now', Declined); no(lambda: c.act('use_app', dict(app='Garden Notes')), 'already'); assert len(asked) == 1 and not subprocess.run(['pgrep', '-f', made['path']], capture_output=True).stdout
@@ -36,7 +37,7 @@ with tempfile.TemporaryDirectory() as t:
             pid = c.app['pid']
         if not note:
             assert 'holds 3 plants' in r and 'Cactus, water monthly' in r and '## Window: My garden' in r and 'hunter2' not in r and 'private' in r and 'Old text' in r and 'switched off' in r, r
-            r, q = do('press', EVER, number=ref(r, 'Show details')); assert 'bought in May' in r and q[0]['always'] and lines() == ['details'], (r, lines()); old = ref(r, 'Show details'); r, _ = do('press', number=old); no(lambda: c.act('press', dict(number=old)), 'no control')
+            r, q = do('press', EVER, number=ref(r, 'Show details')); assert 'bought in May' in r and q[0]['always'] and lines() == ['details'], (r, lines(), where()); old = ref(r, 'Show details'); r, _ = do('press', number=old); no(lambda: c.act('press', dict(number=old)), 'no control')
             answers[:] = [NO]; no(lambda: c.act('press', dict(number=ref(r, 'Delete all'))), 'declined', Declined); assert asked[-1]['always'] is None and 'My garden' in asked[-1]['note']
             r, _ = do('read_app'); r, q = do('type_text', YES, number=ref(r, 'Title'), text='Tulips'); assert q[0]['sent'] == 'Tulips' and '= "Tulips"' in r; r, q = do('type_text', YES, number=ref(r, 'Note'), text='Plant in October'); assert 'replaces' in q[0]['note'] and q[0]['always'] is None
             no(lambda: c.act('type_text', dict(number=ref(r, 'Unlock code'), text='x')), 'private'); no(lambda: c.act('press', dict(number='99999')), 'no control')

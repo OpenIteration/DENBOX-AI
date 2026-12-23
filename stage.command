@@ -3,6 +3,7 @@ set -eu
 umask 077
 cd "${0:A:h}"
 ./check.command
+[[ "${1:-preview}" == preview ]] || export DENBOX_NO_KEYCHAIN=1   # tests use a throwaway keychain or none
 H="$HOME/Library/Application Support/HarborLocal"
 D=$(mktemp -d "${TMPDIR:-/tmp}/HarborDev.XXXXXXXX")
 echo "Disposable development directory: $D"

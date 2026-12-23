@@ -6,11 +6,13 @@
 - Passwords and tokens are kept in the macOS Keychain, never in the database, the log or the model's text.
 - A plugin is a folder of skills, prompts and connections. It is copied in switched off, and blocked if its files change.
 """
-import contextlib, ctypes, ctypes.util, hashlib, http.client, json, os, pathlib, re, runpy, shlex, shutil, signal, socket, ssl, subprocess, sys, tempfile, threading, time, urllib.parse
+import base64, contextlib, ctypes, ctypes.util, hashlib, http.client, json, os, pathlib, queue, re, runpy, shlex, shutil, signal, socket, ssl, subprocess, sys, tempfile, threading, time, urllib.parse, uuid
 
 P = pathlib.Path
 VERSION = '2025-06-18'
 KNOWN = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
+MODERN = '2026-07-28'                               # this version has no greeting: every request says what it speaks
+META = 'io.modelcontextprotocol/'
 BIG = 4_000_000
 PATH = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'
 ASK = {'type': 'object', 'properties': {}}
@@ -18,6 +20,10 @@ ASK = {'type': 'object', 'properties': {}}
 
 class Trouble(Exception):
     """Something the owner can read."""
+
+
+class Refusal(Trouble):
+    """The server answered with an error of the protocol, in `error`."""
 
 
 # ---- secrets
@@ -41,6 +47,8 @@ class Vault:
                 raise Trouble('Test keychain failed (%d).' % code)
 
     def find(self, account, value=False):
+        if not self.chain and os.environ.get('DENBOX_NO_KEYCHAIN'):   # every use of the Keychain begins here
+            raise Trouble('This is a test, so the Keychain is not used.')
         n, data, item, a = ctypes.c_uint32(), ctypes.c_void_p(), ctypes.c_void_p(), account.encode()
         code = self.lib.SecKeychainFindGenericPassword(self.chain, ctypes.c_uint32(len(self.SERVICE)), self.SERVICE, ctypes.c_uint32(len(a)), a, ctypes.byref(n) if value else None, ctypes.byref(data) if value else None, ctypes.byref(item))
         if code == -25300:
@@ -79,6 +87,10 @@ class Vault:
 
 # ---- reaching a server
 
+def cancelled(m):
+    return dict(jsonrpc='2.0', method='notifications/cancelled', params=dict(requestId=m['id'], reason='No longer needed'))
+
+
 def fence(home, data, reads=(), writes=(), net=False):
     """Sandbox rules for one connected program. Later rules win."""
     q = lambda p: json.dumps(str(p), ensure_ascii=False)
@@ -112,16 +124,44 @@ def program(name):
     return found
 
 
+def family(mark):
+    """Every running process that was started inside the sandbox with this mark, also one that left its group and session:
+    a sandbox is inherited and cannot be left. It is known by refusing one made-up name and not another."""
+    try:
+        lib = ctypes.CDLL(None)
+        ask, ids = lib.sandbox_check, (ctypes.c_int * 20000)()
+        ask.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+        n = lib.proc_listallpids(ids, ctypes.sizeof(ids))
+    except (AttributeError, OSError):
+        return []
+    refuses = lambda p, name: ask(p, b'mach-lookup', 2, ctypes.c_char_p(name.encode())) == 1
+    return [p for p in ids[:max(0, n)] if p > 1 and refuses(p, mark) and not refuses(p, mark + '.not')]
+
+
 class Program:
     """A server started as a program, speaking one JSON message per line."""
+    modern, cover = False, str
+
     def __init__(self, argv, env, rules, cwd):
         self.temp = tempfile.TemporaryDirectory(prefix='denbox-tool-')
         folder = P(self.temp.name).resolve()
-        (folder / 'rules.sb').write_text(rules)
-        self.errors = open(folder / 'errors', 'w+b')
-        self.replies, self.news, self.ended, self.lock = {}, threading.Condition(), False, threading.Lock()
+        self.mark = 'denbox.tool.' + uuid.uuid4().hex
+        (folder / 'rules.sb').write_text(rules + '\n(deny mach-lookup (global-name "%s"))' % self.mark)
+        self.errors = tempfile.TemporaryFile()            # has no name, so what the program prints is in no file one could find
+        self.replies, self.news, self.ended = {}, threading.Condition(), False
         self.p = subprocess.Popen(['/usr/bin/sandbox-exec', '-f', str(folder / 'rules.sb'), program(argv[0]), *argv[1:]], cwd=cwd, env=env, stdin=-1, stdout=-1, stderr=self.errors, start_new_session=True)
+        self.out = queue.Queue()                          # written by a thread of its own: a program that stops reading cannot hold up Stop
         threading.Thread(target=self.read, daemon=True).start()
+        self.writer = threading.Thread(target=self.send, daemon=True)
+        self.writer.start()
+
+    def send(self):
+        with contextlib.suppress(OSError, ValueError):    # its end is noticed by the reader
+            while (m := self.out.get()) is not None:
+                self.p.stdin.write(json.dumps(m).encode() + b'\n')
+                self.p.stdin.flush()
+        with contextlib.suppress(OSError, ValueError):
+            self.p.stdin.close()
 
     def read(self):
         try:
@@ -142,25 +182,25 @@ class Program:
         if not isinstance(m, dict):
             return
         if 'method' in m:
-            if 'id' in m:   # the server asks us something: only a ping is answered
-                self.write(dict(jsonrpc='2.0', id=m['id'], **(dict(result={}) if m['method'] == 'ping' else dict(error=dict(code=-32601, message='Not supported')))))
+            if 'id' in m and not self.modern:   # the server asks us something: only a ping is answered
+                self.out.put(dict(jsonrpc='2.0', id=m['id'], **(dict(result={}) if m['method'] == 'ping' else dict(error=dict(code=-32601, message='Not supported')))))
         elif 'id' in m:
             with self.news:
                 self.replies[m['id']] = m
                 self.news.notify_all()
 
-    def write(self, m):
-        try:
-            with self.lock:
-                self.p.stdin.write(json.dumps(m).encode() + b'\n')
-                self.p.stdin.flush()
-        except (OSError, ValueError):
-            pass  # its end is noticed by the reader
-
     def ask(self, m, seconds, stop):
-        self.write(m)
+        self.out.put(m)
         if 'id' not in m:
             return None
+        try:
+            return self.wait(m, seconds, stop)
+        except Trouble:                                   # stopped, too slow or too much: the program is told before it is ended
+            if m['method'] != 'initialize':
+                self.out.put(cancelled(m))
+            raise
+
+    def wait(self, m, seconds, stop):
         end = time.time() + seconds
         with self.news:
             while m['id'] not in self.replies:
@@ -169,7 +209,7 @@ class Program:
                 if self.ended:
                     raise Trouble('The program ended. ' + self.tail())
                 if time.time() > end:
-                    raise Trouble('The program did not answer within %d seconds. %s' % (seconds, self.tail()))
+                    raise Trouble('The program did not answer within %d second%s. %s' % (seconds, '' if seconds == 1 else 's', self.tail()))
                 if self.errors.seek(0, 2) > 20_000_000:
                     raise Trouble('The program printed too much.')
                 self.news.wait(.2)
@@ -178,20 +218,31 @@ class Program:
     def tail(self):
         try:
             size = self.errors.seek(0, 2)
-            self.errors.seek(max(0, size - 500))
-            text = self.errors.read().decode('utf-8', 'replace').strip()
+            self.errors.seek(max(0, size - 20000))
+            text = self.cover(self.errors.read().decode('utf-8', 'replace'))[-500:].strip()   # covered before it is cut, or half a password would stay
         except (OSError, ValueError):
             text = ''
         return 'It said: ' + text if text else ''
 
     def close(self):
-        with contextlib.suppress(OSError):
-            self.p.stdin.close()
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            self.p.wait(timeout=.5)
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(self.p.pid, signal.SIGKILL)  # also anything it left running
+        """Asks it to end, first by closing its input and then by a signal, and then ends it and everything it started."""
+        self.out.put(None)
+        for sign in (signal.SIGTERM, signal.SIGKILL):
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                self.p.wait(timeout=.5)
+            if self.p.returncode is None or sign == signal.SIGKILL:
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.killpg(self.p.pid, sign)
         self.p.wait()
+        for _ in range(50):                               # one that is just starting another is caught in the next round
+            left = family(self.mark)
+            if not left:
+                break
+            for p in left:
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.kill(p, signal.SIGKILL)
+            time.sleep(.02)
+        self.writer.join(1)
         self.errors.close()
         self.temp.cleanup()
 
@@ -214,11 +265,37 @@ def endpoint(url):
     return url, host, 443, False
 
 
+def plain(v):
+    """A value as it may stand in a web header."""
+    v = json.dumps(v) if isinstance(v, (bool, int)) else str(v)
+    return v if re.fullmatch(r'[\x21-\x7e]([\x20-\x7e\t]*[\x21-\x7e])?', v) and not re.fullmatch(r'=\?base64\?.*\?=', v) else '=?base64?%s?=' % base64.b64encode(v.encode()).decode()
+
+
+def mirror(schema):
+    """{header: path to the input} for inputs the server wants repeated in headers (x-mcp-header). None if a rule is broken."""
+    found, all_ = {}, json.dumps(schema).count('"x-mcp-header":')
+    def look(s, path):
+        for k, v in (s.get('properties') or {}).items():
+            if isinstance(v, dict):
+                if 'x-mcp-header' in v:
+                    name = v['x-mcp-header']
+                    if isinstance(name, str) and re.fullmatch(r"[\w!#$%&'*+.^`|~-]{1,100}", name, re.A) and v.get('type') in ('string', 'integer', 'boolean'):
+                        found.setdefault(name.lower(), (name, path + [k]))
+                look(v, path + [k])
+    try:
+        look(schema, [])
+    except (AttributeError, RecursionError):
+        return None
+    return {name: path for name, path in found.values()} if len(found) == all_ else None
+
+
 class Site:
     """A server at a web address. Redirects are not followed, so a token cannot be carried elsewhere."""
-    def __init__(self, url, token):
+    modern, cover = False, str
+
+    def __init__(self, url, token, headers=None):
         self.url, self.host, self.port, self.local = endpoint(url)
-        self.token, self.session, self.version = token, None, None
+        self.token, self.session, self.version, self.mirror, self.headers = token, None, None, {}, headers or {}
         p = urllib.parse.urlsplit(self.url)
         self.path = (p.path or '/') + ('?' + p.query if p.query else '')
 
@@ -233,44 +310,78 @@ class Site:
         c = http.client.HTTPSConnection(self.host, 443, timeout=seconds)
         context = ssl.create_default_context(cafile='/etc/ssl/cert.pem')
         def connect():
-            c.sock = context.wrap_socket(socket.create_connection((ip, 443), 15), server_hostname=self.host)
+            c.sock = context.wrap_socket(socket.create_connection((ip, 443), min(15, seconds)), server_hostname=self.host)
             c.sock.settimeout(seconds)
         c.connect = connect
         return c
 
-    def ask(self, m, seconds, stop):
+    def head(self, m):
         head = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream', 'User-Agent': 'mcp-client'}
-        if self.token:
+        for k, v in self.headers.items():                 # a plugin may name the header its service wants
+            if self.token or '${TOKEN}' not in v:
+                head[k] = v.replace('${TOKEN}', self.token or '')
+        if self.token and not any('${TOKEN}' in v for v in self.headers.values()):
             head['Authorization'] = 'Bearer ' + self.token
         if self.session:
             head['Mcp-Session-Id'] = self.session
         if self.version:
             head['MCP-Protocol-Version'] = self.version
-        c, done = self.open(seconds), threading.Event()
+        if self.modern and m:
+            head['Mcp-Method'], p = m['method'], m['params']
+            if m['method'] == 'tools/call':
+                head['Mcp-Name'] = plain(p['name'])
+                for name, path in self.mirror.get(p['name'], {}).items():
+                    v = p['arguments']
+                    for k in path:
+                        v = v.get(k) if isinstance(v, dict) else None
+                    if v is not None:
+                        head['Mcp-Param-' + name] = plain(v)
+        return head
+
+    def quick(self, verb, m=None):
+        """A last word to the server. Whether it arrives does not matter any more."""
+        with contextlib.suppress(Trouble, OSError, ValueError, http.client.HTTPException, AttributeError):
+            c = self.open(2)
+            try:
+                c.request(verb, self.path, json.dumps(m).encode() if m else None, self.head(m))
+                c.getresponse().read(1000)
+            finally:
+                c.close()
+
+    def ask(self, m, seconds, stop):
+        c, done, late, wire = self.open(seconds), threading.Event(), threading.Event(), []
         def watch():
             end = time.time() + seconds
             while not done.wait(.2):
-                if stop.is_set() or time.time() > end:
-                    with contextlib.suppress(OSError, AttributeError):
-                        c.sock.shutdown(socket.SHUT_RDWR)
+                if wire and (stop.is_set() or time.time() > end):
+                    late.set()
+                    with contextlib.suppress(OSError):
+                        wire[0].shutdown(socket.SHUT_RDWR)
                     return
         threading.Thread(target=watch, daemon=True).start()
         try:
-            c.request('POST', self.path, json.dumps(m).encode(), head)
+            c.connect()
+            wire.append(c.sock)                           # kept here: http.client forgets it when the server will close
+            if stop.is_set():
+                raise OSError
+            c.request('POST', self.path, json.dumps(m).encode(), self.head(m))
             r = c.getresponse()
             if r.status in (401, 403):
-                raise Trouble('The site refused access (%d). Check the access token. Signing in through a browser is not supported.' % r.status)
+                raise Trouble('The site refused access (%d). Check the access token%s. Signing in through a browser is not supported.' % (r.status, '' if not self.token else ': it may have expired or been withdrawn' if r.status == 401 else ': it may not allow this'))
             if 300 <= r.status < 400:
                 raise Trouble('The site redirects to another address. Enter the final address instead.')
-            if r.status == 400:                            # a server of 2026-07-28 or later says here what it speaks
+            if r.status == 404 and self.session:
+                self.session = None
+                raise Trouble('The site no longer knows this connection. The next call opens a new one.')
+            if r.status in (400, 404) and 'id' in m:       # a server of 2026-07-28 or later says here what it speaks or what was wrong
                 with contextlib.suppress(ValueError):
                     v = json.loads(r.read(100_000))
-                    if isinstance(v, dict) and newer(v.get('error')):
+                    if isinstance(v, dict) and isinstance(v.get('error'), dict) and isinstance(v['error'].get('code'), int):
                         return v
             if r.status not in (200, 202):
                 raise Trouble('The site answered with error %d.' % r.status)
             session = r.getheader('Mcp-Session-Id')
-            if session and re.fullmatch(r'[\x21-\x7e]{1,500}', session):
+            if session and not self.modern and re.fullmatch(r'[\x21-\x7e]{1,500}', session):
                 self.session = session
             if 'id' not in m or r.status == 202:
                 return None
@@ -288,61 +399,110 @@ class Site:
                         for x in v if isinstance(v, list) else [v]:
                             if x.get('id') == m['id'] and 'method' not in x:
                                 return x
-                raise Trouble('The site closed the connection without an answer.')
+                raise ValueError('it closed the connection without an answer')
             raw = r.read(BIG + 1)
             if len(raw) > BIG:
                 raise Trouble('The answer was too large.')
             v = json.loads(raw)
             return next((x for x in v if x.get('id') == m['id']), {}) if isinstance(v, list) else v
         except (OSError, http.client.HTTPException, ValueError, AttributeError) as e:
-            raise Trouble('Stopped.' if stop.is_set() else 'The site could not be used: %s.' % (str(e)[:200] or type(e).__name__))
+            raise Trouble('Stopped.' if stop.is_set() else 'The site did not answer in time.' if late.is_set() else 'The site could not be used: %s.' % (self.cover(str(e))[:200] or type(e).__name__))
         finally:
             done.set()
-            c.close()
+            c.close()                                     # for a server of 2026-07-28 or later this is the message to stop
+            if late.is_set() and 'id' in m and m['method'] != 'initialize' and not self.modern:
+                self.quick('POST', cancelled(m))
 
     def close(self):
-        pass
+        if self.session:
+            self.quick('DELETE')
 
 
 def newer(error):
     """The versions named by a server that no longer knows the greeting (MCP 2026-07-28 and later), or None."""
     data = error.get('data') if isinstance(error, dict) else None
     listed = data.get('supported') if isinstance(data, dict) else None
-    listed = [v for v in listed if isinstance(v, str) and re.fullmatch(r'\d{4}-\d\d-\d\d', v)][:5] if isinstance(listed, list) else []
-    return listed if listed and not set(listed) & set(KNOWN) else None
+    return [v for v in listed if isinstance(v, str) and re.fullmatch(r'\d{4}-\d\d-\d\d', v)][:5] or None if isinstance(listed, list) else None
 
 
 class Client:
-    """One open connection, after the greeting."""
-    def __init__(self, way, stop):
-        self.way, self.stop, self.n = way, stop, 0
-        v = self.ask('initialize', dict(protocolVersion=VERSION, capabilities={}, clientInfo=dict(name='mcp-client', version='1')), 60)
+    """One open connection. Greets as the versions up to 2025-11-25 do, so nothing changes for them; a server that answers
+    this with an error is asked once whether it speaks 2026-07-28."""
+    modern, me = False, dict(name='mcp-client', version='1')
+
+    def __init__(self, way, stop, cover=str):
+        self.way, self.stop, self.n, self.left, self.cover = way, stop, 0, [], cover
+        way.cover = cover
+        try:
+            v = self.ask('initialize', dict(protocolVersion=VERSION, capabilities={}, clientInfo=self.me), 60)
+        except Refusal as e:
+            return self.meet(e)
         if v.get('protocolVersion') not in KNOWN:
             raise Trouble('It speaks a version of MCP this app does not know.')
         if isinstance(way, Site):
             way.version = v['protocolVersion']
-        self.server = str((v.get('serverInfo') or {}).get('name', ''))[:80]
+        self.name(v.get('serverInfo'))
         way.ask(dict(jsonrpc='2.0', method='notifications/initialized'), 15, stop)
+
+    def name(self, info):
+        self.server = self.cover(str(info.get('name', '')) if isinstance(info, dict) else '')[:80]
+
+    def meet(self, first):
+        listed = newer(first.error)
+        if listed and MODERN not in listed:
+            raise Trouble('It only speaks versions of MCP this app does not know (%s).' % ', '.join(listed))
+        self.modern = self.way.modern = True
+        if isinstance(self.way, Site):
+            self.way.version = MODERN
+        try:
+            v = self.ask('server/discover', {}, 20)
+        except Trouble:
+            raise first
+        listed = newer(dict(data=dict(supported=v.get('supportedVersions')))) or []
+        if MODERN not in listed:
+            raise Trouble('It only speaks versions of MCP this app does not know (%s).' % ', '.join(listed))
+        self.name((v.get('_meta') or {}).get(META + 'serverInfo') if isinstance(v.get('_meta'), dict) else None)
 
     def ask(self, method, params, seconds):
         self.n += 1
+        if self.modern:
+            params = dict(params, _meta={META + 'protocolVersion': MODERN, META + 'clientInfo': self.me, META + 'clientCapabilities': {}})
         m = self.way.ask(dict(jsonrpc='2.0', id=self.n, method=method, params=params), seconds, self.stop)
         if not isinstance(m, dict) or 'error' in m or not isinstance(m.get('result'), dict):
             e = m.get('error') if isinstance(m, dict) else None
-            if listed := newer(e):
-                raise Trouble('It only speaks newer versions of MCP (%s) than this app knows (up to %s).' % (', '.join(listed), KNOWN[0]))
-            raise Trouble('It answered with an error: ' + str(e.get('message', '') if isinstance(e, dict) else 'no result')[:400])
+            r = Refusal('It answered with an error: ' + self.cover(str(e.get('message', '') if isinstance(e, dict) else 'no result'))[:400])
+            r.error = e
+            raise r
+        kind = m['result'].get('resultType', 'complete')
+        if self.modern and kind != 'complete':
+            raise Trouble('It asks for more information during the call. That is not supported, so the call was not finished.' if kind == 'input_required' else 'It gave a kind of answer this app does not know.')
         return m['result']
 
     def tools(self):
-        found, cursor = [], None
+        """The tools that can be used. The names of the others are in `left`."""
+        found, cursor, out = [], None, Tools()
         for _ in range(20):
             v = self.ask('tools/list', dict(cursor=cursor) if cursor else {}, 60)
             found += v.get('tools') or []
             cursor = v.get('nextCursor')
             if not cursor or len(found) > 300:
                 break
-        return [t for t in map(describe, found[:300]) if t]
+        for t in found[:300]:
+            with contextlib.suppress(ValueError):
+                t = json.loads(self.cover(json.dumps(t, ensure_ascii=False)))   # a server may repeat our password anywhere
+            good, rules = describe(t), {}
+            if good and self.modern and isinstance(self.way, Site):
+                rules = mirror(good['schema'])
+            if good and rules is not None:
+                out.append(good)
+                if isinstance(self.way, Site):
+                    self.way.mirror[good['name']] = rules
+            else:
+                out.left.append(str(t.get('name', '') if isinstance(t, dict) else '')[:60] or 'a tool without a name')
+        if cursor or len(found) > 300:
+            out.left.append('everything after the first %d' % min(300, len(found)))
+        self.left = out.left
+        return out
 
     def call(self, name, args):
         v = self.ask('tools/call', dict(name=name, arguments=args), 180)
@@ -358,7 +518,14 @@ class Client:
                 parts.append('[%s left out: only text is passed on]' % str(c.get('type', 'something'))[:30])
         if not parts and v.get('structuredContent') is not None:
             parts.append(json.dumps(v['structuredContent'], ensure_ascii=False))
-        return '\n'.join(parts)[:60000] or '[no text]', bool(v.get('isError'))
+        return self.cover('\n'.join(parts))[:60000] or '[no text]', bool(v.get('isError'))
+
+
+class Tools(list):
+    """Usable tools, and in `left` the names of those that were left out."""
+    def __init__(self):
+        super().__init__()
+        self.left = []
 
 
 def describe(t):
@@ -427,7 +594,7 @@ def plainfile(path, limit=200000):
 
 
 def skills_in(folder):
-    """[(name, about, file)] for every <folder>/<any>/SKILL.md."""
+    """[(name, about, only for the owner to choose, file)] for every <folder>/<any>/SKILL.md."""
     found = []
     if not folder.is_dir() or folder.is_symlink():
         return found
@@ -437,7 +604,7 @@ def skills_in(folder):
             top, _ = header(text)
             name = re.sub(r'[^\w -]', '', top.get('name') or d.name).strip()[:60]
             if name:
-                found.append((name, top.get('description', '')[:400], d / 'SKILL.md'))
+                found.append((name, top.get('description', '')[:400], top.get('disable-model-invocation', '').split('#')[0].strip(' "\'').lower() not in ('', 'false', 'no', 'off', 'null', '~'), d / 'SKILL.md'))
     return found
 
 
@@ -457,8 +624,77 @@ def measure(folder):
     return digest.hexdigest()
 
 
+PLACES = ('CLAUDE_PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA', 'CLAUDE_PROJECT_DIR')
+SETS = ('PATH', 'HOME', 'TMPDIR')                 # and DYLD_…, LD_…: set by DENBOX, never by a plugin or a password
+
+
+def reach(n, s):
+    """One entry of a plugin's .mcp.json as a connection, or the reason why it is left out."""
+    if not isinstance(s, dict):
+        return 'it cannot be read'
+    if '${user_config.' in json.dumps(s):
+        return 'it needs settings that cannot be filled in here'
+    given = lambda t: re.sub(r'\$\{(\w+):-([^}]*)\}', lambda m: '${%s}' % m[1] if m[1] in PLACES else m[2], str(t))
+    asks = lambda t: [v for v in re.findall(r'\$\{(\w+)\}', t) if v not in PLACES]
+    if s.get('command'):
+        target, env = [given(a) for a in [s['command'], *(s.get('args') or [])]], {str(k): given(v) for k, v in (s.get('env') or {}).items()}
+        if open_ := asks(' '.join(target)):
+            return 'it puts %s into the command line, where other programs on this Mac can read it' % ', '.join(open_[:5])
+        wanted = sorted(set(asks('\n'.join(env.values()))))
+        if taken := [k for k in [*env, *wanted] if k in SETS or k.startswith(('DYLD_', 'LD_'))]:
+            return 'it changes %s' % ', '.join(taken[:5])
+        if not all(re.fullmatch(r'[A-Za-z_]\w{0,60}', w) for w in wanted):
+            return 'one of its passwords has a name that cannot be used'
+        return dict(name=n, kind='program', target=target, env=env, secrets=wanted)
+    if not s.get('url'):
+        return 'it names neither a program nor an address'
+    if s.get('type') in ('sse', 'ws'):
+        return 'it uses %s, which is not supported' % dict(sse='the old HTTP+SSE way', ws='WebSocket')[s['type']]
+    if s.get('headersHelper') is not None:
+        return 'it runs a command to make its headers'
+    if s.get('oauth') is not None:
+        return 'it needs signing in through a browser'
+    url, env = given(s['url']), heads({str(k): given(v) for k, v in (s.get('headers') or {}).items()})
+    if isinstance(env, str):
+        return env
+    if '${' in url:
+        return 'its address is not complete'
+    try:
+        endpoint(url)
+    except Trouble as e:
+        return 'its address cannot be used. ' + str(e)
+    return dict(name=n, kind='web', target=url, env=env, secrets=['TOKEN'] if '${TOKEN}' in ''.join(env.values()) else [])
+
+
+def hooks(folder, named):
+    """How many commands would run by themselves and when, for the label. They are only counted."""
+    found = {}
+    def count(v):
+        for event, groups in v.items() if isinstance(v, dict) else []:
+            for g in groups if isinstance(groups, list) else []:
+                found[str(event)[:40]] = found.get(str(event)[:40], 0) + len((g.get('hooks') if isinstance(g, dict) else None) or [])
+    with contextlib.suppress(ValueError, AttributeError, TypeError):
+        count(json.loads(plainfile(folder / 'hooks/hooks.json') or '{}').get('hooks'))
+    for v in named if isinstance(named, list) else [named]:
+        with contextlib.suppress(TypeError, AttributeError):
+            count(v.get('hooks', v) if isinstance(v, dict) else None)
+    n = sum(found.values())
+    return 'hooks (%d command%s: %s)' % (n, '' if n == 1 else 's', ', '.join(sorted(found)[:12])) if n else 'hooks'
+
+
+# (a file or folder of the plugin, a name in plugin.json, what it is called, why it is not used)
+UNUSED = (('hooks', 'hooks', 'hooks', 'These commands would run by themselves. DENBOX AI never runs them.'),
+          ('agents', 'agents', 'agents', 'DENBOX AI has its own agent.'),
+          ('.lsp.json', 'lspServers', 'language servers', 'These programs are never started.'),
+          ('output-styles', 'outputStyles', 'output styles', 'Not supported.'), ('workflows', 'workflows', 'workflows', 'Not supported.'), ('themes', 'themes', 'themes', 'Not supported.'),
+          ('monitors', 'monitors', 'monitors', 'These commands would run by themselves. DENBOX AI never runs them.'),
+          ('bin', '', 'programs in bin', 'Never started. Only a connection you allow starts a program.'),
+          ('', 'mcpServers', 'connections named in plugin.json', 'Only the file .mcp.json is read.'), ('', 'skills', 'skill folders named in plugin.json', 'Only the folder “skills” is read.'), ('', 'commands', 'prompts named in plugin.json', 'Only the folder “commands” is read.'),
+          ('', 'userConfig', 'settings to fill in', 'They cannot be filled in here.'), ('', 'channels', 'channels', 'Not supported.'), ('', 'dependencies', 'other plugins it needs', 'They are not added with it.'))
+
+
 def inspect(folder):
-    """What a plugin folder offers. Reads only; runs nothing."""
+    """What a plugin folder offers, and in `skipped` what is not taken over and why. Reads only; runs nothing."""
     folder = P(folder)
     manifest = next((t for f in ('.claude-plugin/plugin.json', 'denbox-plugin.json') if (t := plainfile(folder / f))), None)
     if manifest is None:
@@ -472,35 +708,71 @@ def inspect(folder):
     name = re.sub(r'[^\w-]', '-', name)[:50].strip('-')
     if not name:
         raise Trouble('The plugin has no usable name.')
-    skills = [[n, a] for n, a, _ in skills_in(folder / 'skills')]
+    extra = {**m, **(m['experimental'] if isinstance(m.get('experimental'), dict) else {})}
+    parts = [(key, label, why) for f, key, label, why in UNUSED if f and (folder / f).exists() or key and extra.get(key)]
+    skipped = [[hooks(folder, extra.get(key)) if label == 'hooks' else label, why] for key, label, why in parts]
+    found = skills_in(folder / 'skills')
+    used = {f.parent.name for *_, f in found}
+    if (folder / 'skills').is_dir() and not (folder / 'skills').is_symlink():
+        skipped += [['skill “%s”' % d.name[:60], 'Its SKILL.md is a link, too large or not text.'] for d in sorted((folder / 'skills').iterdir()) if d.name not in used and os.path.lexists(d / 'SKILL.md')][:50]
+    if (folder / 'SKILL.md').is_file():
+        skipped.append(['SKILL.md at the top', 'Only skills in the folder “skills” are read.'])
     prompts = []
     if (folder / 'commands').is_dir() and not (folder / 'commands').is_symlink():
         for f in sorted((folder / 'commands').glob('*.md'))[:100]:
             if text := plainfile(f, 50000):
                 top, body = header(text)
                 prompts.append([f.stem[:60], top.get('description', '')[:300], body.replace('$ARGUMENTS', '').strip()])
+            else:
+                skipped.append(['prompt “%s”' % f.stem[:60], 'It is a link, empty, too large or not text.'])
     links, text = [], plainfile(folder / '.mcp.json')
     if text:
         try:
             servers = json.loads(text)
-            servers = servers.get('mcpServers', servers)
-            for n, s in list(servers.items())[:20]:
-                wanted = sorted(set(re.findall(r'\$\{(\w+)\}', json.dumps([s.get('env'), s.get('headers')]))) - {'CLAUDE_PLUGIN_ROOT'})
-                if s.get('command'):
-                    links.append(dict(name=n, kind='program', target=[str(s['command']), *map(str, s.get('args') or [])], env={str(k): str(v) for k, v in (s.get('env') or {}).items()}, secrets=wanted))
-                elif s.get('url'):
-                    links.append(dict(name=n, kind='web', target=str(s['url']), env={}, secrets=['TOKEN'] if s.get('headers') else []))
-        except (ValueError, AttributeError, TypeError):
+            servers = list(servers.get('mcpServers', servers).items())
+        except (ValueError, AttributeError):
             raise Trouble('The plugin’s .mcp.json cannot be read.')
-    parts = (('hooks', 'hooks', 'hooks'), ('agents', 'agents', 'agents'), ('.lsp.json', 'lspServers', 'language servers'), ('output-styles', 'outputStyles', 'output styles'), ('workflows', 'workflows', 'workflows'), ('themes', 'themes', 'themes'), ('monitors', 'monitors', 'monitors'), ('bin', '', 'programs in bin'),
-             ('', 'mcpServers', 'connections named in plugin.json'), ('', 'skills', 'skill folders named in plugin.json'), ('', 'commands', 'prompts named in plugin.json'), ('', 'userConfig', 'settings to fill in'), ('', 'channels', 'channels'), ('', 'dependencies', 'other plugins it needs'))
-    extra = {**m, **(m['experimental'] if isinstance(m.get('experimental'), dict) else {})}
-    ignored = [label for f, key, label in parts if f and (folder / f).exists() or key and extra.get(key)]
-    return dict(name=name, version=str(m.get('version', ''))[:30], about=str(m.get('description', ''))[:500], skills=skills, prompts=prompts, links=links, ignored=ignored)
+        names = set()
+        for n, s in servers[:20]:
+            try:
+                l = 'it has no usable name' if not slug(n) else 'another connection has the same name' if slug(n) in names else reach(n, s)
+            except (AttributeError, TypeError, ValueError):
+                l = 'it cannot be read'
+            if isinstance(l, dict):
+                links.append(l)
+                names.add(slug(n))
+            else:
+                skipped.append(['connection “%s”' % n[:60], l[0].upper() + l[1:] + ('' if l.endswith('.') else '.')])
+        if len(servers) > 20:
+            skipped.append(['connections 21 to %d' % len(servers), 'A plugin can bring 20 at most.'])
+    elif os.path.lexists(folder / '.mcp.json'):
+        skipped.append(['.mcp.json', 'It is a link, empty, too large or not text.'])
+    return dict(name=name, version=str(m.get('version', ''))[:30], about=str(m.get('description', ''))[:500], skills=[[n, a] for n, a, *_ in found], manual=[n for n, _, own, _ in found if own], prompts=prompts, links=links, ignored=[label for _, label, _ in parts], skipped=skipped)
 
 
 def slug(text):
     return re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-')[:40]
+
+
+def heads(given):
+    """The headers of a web service in .mcp.json with one password at most, called TOKEN from here on; or why not."""
+    if not isinstance(given, dict) or not all(isinstance(v, str) and re.fullmatch(r'[\x20-\x7e]{0,500}', v) for v in given.values()):
+        return 'its headers cannot be read'
+    for k in given:
+        if not re.fullmatch(r"[\w!#$%&'*+.^`|~-]{1,100}", k, re.A) or k.lower() in ('host', 'connection', 'content-length', 'content-type', 'transfer-encoding', 'accept', 'cookie') or k.lower().startswith('mcp-'):
+            return 'it sets the header %s' % k[:60]
+    if len(set(re.findall(r'\$\{([^}]*)\}', ''.join(given.values())))) > 1:
+        return 'it needs more than one password'
+    return {k: re.sub(r'\$\{[^}]*\}', '${TOKEN}', v) for k, v in given.items()}
+
+
+def fits(r, project):
+    return r['scope'] is None or bool(project) and str(project) in r['scope']
+
+
+def owner(kind, target):
+    """Stands for the program or address a password was entered for."""
+    return hashlib.sha256(json.dumps([kind, target]).encode()).hexdigest()
 
 
 # ---- the owner's list
@@ -514,6 +786,11 @@ class Extend:
             create table if not exists tool_log(id integer primary key,at real,link text,tool text,args text,outcome text,ms integer,size integer);
             create table if not exists plugins(name text primary key,version text,about text,print text,isOn integer default 0,added real);
         ''')
+        have = {c[1] for c in db.execute('pragma table_info(links)')}
+        if 'note' not in have:
+            db.execute("alter table links add column note text default '[]'")   # names of tools that cannot be used
+        if 'scope' not in have:
+            db.execute("alter table links add column scope text default ''")    # '' is every project, as before there was a choice; new ones start with none
         db.commit()
 
     @property
@@ -524,10 +801,11 @@ class Extend:
 
     # ---- connections
     def links(self):
-        keys = ('id', 'name', 'kind', 'target', 'env', 'secrets', 'net', 'folder', 'on', 'tools', 'tested', 'plugin')
-        rows = [dict(zip(keys, r)) for r in self.db.execute('select id,name,kind,target,env,secrets,net,folder,isOn,tools,tested,plugin from links order by name')]
+        keys = ('id', 'name', 'kind', 'target', 'env', 'secrets', 'net', 'folder', 'on', 'tools', 'tested', 'plugin', 'left', 'scope')
+        rows = [dict(zip(keys, r)) for r in self.db.execute('select id,name,kind,target,env,secrets,net,folder,isOn,tools,tested,plugin,note,scope from links order by name')]
         for r in rows:
-            r['target'], r['env'], r['secrets'], r['tools'] = (json.loads(r[k]) for k in ('target', 'env', 'secrets', 'tools'))
+            r['target'], r['env'], r['secrets'], r['tools'], r['left'] = (json.loads(r[k]) for k in ('target', 'env', 'secrets', 'tools', 'left'))
+            r['scope'] = json.loads(r['scope']) if r['scope'] else None      # None: every project. Otherwise the folders it may be used in
             r['account'] = 'connection %d ' % r['id']
         return rows
 
@@ -547,7 +825,8 @@ class Extend:
         if kind == 'web':
             target, net, folder = endpoint(x['target'])[0], True, 'No'
             names = ['TOKEN']
-            x = dict(x, values={k: v for k, v in (x.get('values') or {}).items() if '\n' not in str(v).strip()})
+            if not re.fullmatch(r'[\x21-\x7e]*', str((x.get('values') or {}).get('TOKEN') or '').strip()):
+                raise Trouble('An access token has only letters, digits and signs, without spaces or line breaks.')
         elif kind == 'program':
             target = x['target']
             if isinstance(target, str):
@@ -560,7 +839,7 @@ class Extend:
             if not plugin:
                 program(target[0])
             names = [n for n in x.get('secrets') or [] if n]
-            if not all(re.fullmatch(r'[A-Za-z_]\w{0,60}', n) for n in names) or {'PATH', 'HOME', 'TMPDIR'} & set(names) or any(n.startswith(('DYLD_', 'LD_')) for n in names):
+            if not all(re.fullmatch(r'[A-Za-z_]\w{0,60}', n) for n in names) or set(SETS) & set(names) or any(n.startswith(('DYLD_', 'LD_')) for n in names):
                 raise Trouble('A password name must look like API_KEY.')
         else:
             raise Trouble('Choose a program or a web address.')
@@ -569,27 +848,29 @@ class Extend:
             raise Trouble('There is already a connection called “%s”.' % name)
         if i:
             old = self.link(i)
-            same = old['target'] == target and old['kind'] == kind
+            same = old['target'] == target and old['kind'] == kind and self.vault.get(old['account'] + 'for') in (None, owner(kind, target)) if old['secrets'] else old['target'] == target and old['kind'] == kind
             if not same:   # a different server must not receive the old one's passwords or approvals
                 for n in old['secrets']:
                     self.vault.drop(old['account'] + n)
+                self.vault.drop(old['account'] + 'for')
             else:
                 for n in set(old['secrets']) - set(names):
                     self.vault.drop(old['account'] + n)
-            self.db.execute('update links set name=?,kind=?,target=?,secrets=?,net=?,folder=?,isOn=isOn*?,tools=?,tested=? where id=?', (name, kind, json.dumps(target), json.dumps(names), net, folder, same, json.dumps(old['tools'] if same else []), old['tested'] if same else None, i))
+            self.db.execute('update links set name=?,kind=?,target=?,secrets=?,net=?,folder=?,isOn=isOn*?,tools=?,tested=?,scope=? where id=?', (name, kind, json.dumps(target), json.dumps(names), net, folder, same, json.dumps(old['tools'] if same else []), old['tested'] if same else None, '[]' if not same else '' if old['scope'] is None else json.dumps(old['scope']), i))
         else:
             # Never reuse a number: a leftover Keychain item must not reach a new connection.
             i = max(int(time.time()), (self.db.execute('select max(id) from links').fetchone()[0] or 0) + 1)
-            self.db.execute('insert into links(id,name,kind,target,env,secrets,net,folder,plugin) values(?,?,?,?,?,?,?,?,?)', (i, name, kind, json.dumps(target), json.dumps(x.get('env') or {}), json.dumps(names), net, folder, plugin))
+            self.db.execute('insert into links(id,name,kind,target,env,secrets,net,folder,plugin,scope) values(?,?,?,?,?,?,?,?,?,\'[]\')', (i, name, kind, json.dumps(target), json.dumps(x.get('env') or {}), json.dumps(names), net, folder, plugin))
         self.db.commit()
         for n, v in (x.get('values') or {}).items():
             if n in names and str(v).strip():
+                self.vault.put('connection %d for' % i, owner(kind, target))
                 self.vault.put('connection %d %s' % (i, n), str(v).strip())
         return i
 
     def remove(self, i):
         r = self.link(i)
-        for n in r['secrets']:
+        for n in [*r['secrets'], 'for'] if r['secrets'] else []:
             self.vault.drop(r['account'] + n)
         self.db.execute('delete from links where id=?', (r['id'],))
         self.db.commit()
@@ -603,6 +884,37 @@ class Extend:
             self.intact(r['plugin'])
         self.db.execute('update links set isOn=? where id=?', (bool(on), r['id']))
         self.db.commit()
+        if on and r['scope'] == [] and self.here():
+            self.scope(i, 'add')
+
+    def here(self):
+        """The open project; the agent fills this in."""
+
+    def scope(self, i, where):
+        """In which projects a connection may be used: `add` or `drop` the open one, `all` or `none`."""
+        r, here = self.link(i), str(self.here() or '')
+        if where in ('add', 'drop') and not here:
+            raise Trouble('Open a project folder first.')
+        now = None if where == 'all' else [] if where == 'none' else [p for p in r['scope'] or [] if p != here] + ([here] if where == 'add' else [])
+        self.db.execute('update links set scope=? where id=?', ('' if now is None else json.dumps(now), r['id']))
+        self.db.commit()
+
+    def permit(self, t, project):
+        """Looks again, right before a call, whether everything the owner allowed is still so."""
+        r = next((r for r in self.links() if r['id'] == t['link']), None)
+        if not r or not r['on'] or r['plugin'] and not self.active(r['plugin']):
+            raise Trouble('This connection was switched off.')
+        if not fits(r, project):
+            raise Trouble('This connection is not allowed in this project.')
+        now = next((q for q in r['tools'] if q['name'] == t['tool']), None)
+        if not now or not now.get('on') or now['hash'] != t['hash']:
+            raise Trouble('This tool was switched off or changed.')
+        if r['plugin']:
+            self.intact(r['plugin'])
+
+    def active(self, plugin):
+        row = self.db.execute('select isOn from plugins where name=?', (plugin,)).fetchone()
+        return bool(row and row[0])
 
     def allow(self, i, name, on):
         r = self.link(i)
@@ -617,6 +929,12 @@ class Extend:
         """Everything needed to connect, gathered on the main thread."""
         r = self.link(i)
         r['values'] = {n: v for n in r['secrets'] if (v := self.vault.get(r['account'] + n))}
+        if r['values']:   # entered for one program or address, and given to no other, whatever the list says now
+            was, now = self.vault.get(r['account'] + 'for'), owner(r['kind'], r['target'])
+            if was is None:   # saved by an earlier version
+                self.vault.put(r['account'] + 'for', now)
+            elif was != now:
+                raise Trouble('The password of “%s” was saved for another program or address, so it is not used. Enter it again under Edit.' % r['name'])
         missing = [n for n in r['secrets'] if n not in r['values']]
         if missing and r['kind'] == 'program':
             raise Trouble('“%s” needs %s first. Add it under Edit.' % (r['name'], ', '.join(missing)))
@@ -634,17 +952,22 @@ class Extend:
             t['on'] = bool(was and was['hash'] == t['hash'] and was.get('on'))
             if was and was['hash'] != t['hash'] and was.get('on') or was and was.get('changed') and not t['on']:
                 t['changed'] = True
-        self.db.execute('update links set tools=?,tested=? where id=?', (json.dumps(tools), time.time(), r['id']))
+        self.db.execute('update links set tools=?,note=?,tested=? where id=?', (json.dumps(tools), json.dumps(getattr(tools, 'left', [])[:50]), time.time(), r['id']))
         self.db.commit()
 
-    def offer(self):
-        """Tools for the agent: {name the model uses: details}. Contacts nothing."""
+    def offer(self, project=None):
+        """Tools for the agent in this project: {name the model uses: details}. Contacts nothing."""
         out, size = {}, 0
         for r in self.links():
-            if not r['on']:
+            if not r['on'] or not fits(r, project):
                 continue
-            if r['plugin'] and not self.db.execute('select isOn from plugins where name=?', (r['plugin'],)).fetchone()[0]:
-                continue
+            if r['plugin']:
+                try:
+                    self.intact(r['plugin'])
+                except Trouble:
+                    continue
+                if not self.active(r['plugin']):
+                    continue
             for t in r['tools']:
                 if t.get('on'):
                     # Descriptions share the model's memory with the task, so there is a limit.
@@ -682,16 +1005,17 @@ class Extend:
                     self.intact(source)
                 except Trouble:
                     continue
-            for n, a, f in skills_in(folder):
+            for n, a, own, f in skills_in(folder):
                 if n.lower() not in seen:
                     seen.add(n.lower())
-                    out.append(dict(name=n, about=a, source=source, file=str(f)))
+                    out.append(dict(name=n, about=a, manual=own, source=source, file=str(f)))
         return out[:60]
 
     def skill(self, name, project=None):
         for s in self.skills(project):
             if s['name'].lower() == str(name).strip().lower():
-                return dict(s, text=header(P(s['file']).read_text('utf-8'))[1][:12000])
+                text = header(P(s['file']).read_text('utf-8'))[1]
+                return dict(s, text=text if len(text) <= 12000 else text[:12000] + '\n\n[The rest of this skill was left out: it is longer than 12,000 characters.]')
         raise Trouble('There is no skill called “%s”.' % str(name)[:60])
 
     def write(self, x):
@@ -700,12 +1024,13 @@ class Extend:
             raise Trouble('A skill needs a name and instructions.')
         old, folder = x.get('old'), P('skills') / slug(name)
         mine = {s['name'].lower(): P(s['file']).parent for s in self.skills() if not s['source']}
+        manual = any(s['manual'] for s in self.skills() if not s['source'] and old and s['name'].lower() == old.lower())
         if old and old.lower() in mine and mine[old.lower()] != folder and not folder.exists():
             mine[old.lower()].rename(folder)
         elif folder.exists() and (not old or mine.get(old.lower()) != folder):
             raise Trouble('You already have a skill with that name.')
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / '.new').write_text('---\nname: %s\ndescription: %s\n---\n%s\n' % (name, about.replace('---', '–'), text), 'utf-8')
+        (folder / '.new').write_text('---\nname: %s\ndescription: %s\n%s---\n%s\n' % (name, about.replace('---', '–'), 'disable-model-invocation: true\n' if manual else '', text), 'utf-8')
         os.replace(folder / '.new', folder / 'SKILL.md')
 
     def erase(self, name):
@@ -731,7 +1056,7 @@ class Extend:
                 self.intact(n)
                 out.append(dict(inspect(P('plugins') / n), on=bool(on), added=added))
             except Trouble as e:
-                out.append(dict(name=n, version=v, about=a, on=False, broken=str(e), skills=[], prompts=[], links=[], ignored=[]))
+                out.append(dict(name=n, version=v, about=a, on=False, broken=str(e), skills=[], manual=[], prompts=[], links=[], ignored=[], skipped=[]))
         return out
 
     def add(self, folder, expect):
@@ -794,21 +1119,29 @@ class Extend:
             r['tools'] = [dict(name=t['name'], about=t['about'], on=bool(t.get('on')), changed=bool(t.get('changed')), inputs=list((t['schema'].get('properties') or {}))[:30]) for t in r['tools']]
             del r['target'], r['account'], r['env']
         logs = [list(r) for r in self.db.execute('select at,link,tool,args,outcome,ms,size from tool_log order by id desc limit 100')]
-        return dict(links=links, plugins=self.plugins(), skills=[{k: s[k] for k in ('name', 'about', 'source')} for s in self.skills()], log=logs)
+        return dict(links=links, plugins=self.plugins(), skills=[{k: s[k] for k in ('name', 'about', 'source', 'manual')} for s in self.skills()], log=logs, project=str(self.here() or ''))
 
 
 def connect(r, stop, project=None):
     """Any thread. Opens a connection from what `ready` gathered."""
+    cover = lambda t: hide(t, r)
     if r['kind'] == 'web':
-        return Client(Site(r['target'], r['values'].get('TOKEN')), stop)
+        way = Site(r['target'], r['values'].get('TOKEN'), r['env'])
+        try:
+            return Client(way, stop, cover)
+        except BaseException:
+            way.close()
+            raise
     data = P('tooldata') / str(r['id'])
     data.mkdir(parents=True, exist_ok=True)
     data = data.resolve()
     (data / 'tmp').mkdir(exist_ok=True)
     root = r.get('root')
-    fill = lambda t: re.sub(r'\$\{(\w+)\}', lambda m: root if root and m[1] == 'CLAUDE_PLUGIN_ROOT' else r['values'].get(m[1], ''), t)
-    env = dict(PATH=PATH, LANG='en_US.UTF-8', **{k: fill(v) for k, v in r['env'].items() if not k.startswith(('DYLD_', 'LD_'))}, **r['values'])
-    env.update(HOME=str(data), TMPDIR=str(data / 'tmp'))
+    known = dict(r['values'], **(dict(CLAUDE_PLUGIN_ROOT=root, CLAUDE_PLUGIN_DATA=str(data), CLAUDE_PROJECT_DIR=str(project if project and r['folder'] != 'No' else data)) if root else {}))
+    fill = lambda t: re.sub(r'\$\{(\w+)\}', lambda m: known.get(m[1], ''), t)
+    env = dict({k: fill(v) for k, v in r['env'].items() if k not in SETS and not k.startswith(('DYLD_', 'LD_'))}, **r['values'])
+    env.setdefault('LANG', 'en_US.UTF-8')
+    env.update(PATH=PATH, HOME=str(data), TMPDIR=str(data / 'tmp'))
     reads, writes = [root] if root else [], []
     if project and r['folder'] != 'No':
         (writes if r['folder'] == 'Change' else reads).append(project)
@@ -823,7 +1156,7 @@ def connect(r, stop, project=None):
     argv = [fill(a) if root else a for a in r['target']]
     way = Program(argv, env, fence(data, data, reads, writes, bool(r['net'])), str(project if project and r['folder'] != 'No' else data))
     try:
-        return Client(way, stop)
+        return Client(way, stop, cover)
     except BaseException:
         way.close()
         raise
@@ -831,7 +1164,8 @@ def connect(r, stop, project=None):
 
 def hide(text, r):
     """Removes the connection's own passwords from anything shown, logged or given to the model."""
-    for v in r['values'].values():
+    for v in sorted(r['values'].values(), key=len, reverse=True):
         if len(v) >= 4:
-            text = text.replace(v, '[hidden]').replace(json.dumps(v)[1:-1], '[hidden]')
+            for form in (v, json.dumps(v)[1:-1], urllib.parse.quote(v, ''), urllib.parse.quote_plus(v), base64.b64encode(v.encode()).decode(), base64.urlsafe_b64encode(v.encode()).decode()):
+                text = text.replace(form, '[hidden]')
     return text

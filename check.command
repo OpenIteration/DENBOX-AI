@@ -1,6 +1,7 @@
 #!/bin/zsh
 set -eu
 umask 077
+export DENBOX_NO_KEYCHAIN=1   # no test may reach the Keychain of this Mac; extend.py then refuses it
 cd "${0:A:h}"
 H="$HOME/Library/Application Support/HarborLocal"
 P="${DENBOX_PY:-$PWD/build/runtime/bin/python3}"; [[ -x "$P" ]] || P="$H/.venv/bin/python"
@@ -49,6 +50,8 @@ PY
 "$P" -I tests/test_voice.py
 "$P" -I tests/test_extend.py
 "$P" -I tests/test_compat.py
+"$P" -I tests/test_connect.py
+"$P" -I tests/test_import.py
 "$P" -I tests/test_browse.py
 "$P" -I tests/test_control.py
 "$P" -I shared/fixtures/check.py
