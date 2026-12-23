@@ -39,7 +39,7 @@ function helpText(p,tag,s){let e=el(p,tag);s.split(/\[\[|\]\]/).forEach((t,i)=>t
 // Opens the page and points at the control. Some pages fill in only after the app has answered.
 async function helpGo(page,label){
  settings(page);let here=pane
- for(let i=0;i<60;i++){
+ for(let end=Date.now()+8000;Date.now()<end;){   // by the clock: 60 rounds took 11 seconds in a busy window
   if(pane!==here||!here.isConnected)return
   let all_=[...here.querySelectorAll('button,summary,label,b,h1,h2,h3,h4,span,small')].filter(e=>e.getClientRects().length),is=e=>[e.textContent.trim(),e.getAttribute('aria-label'),e.matches('label')&&e.firstChild?.data?.trim()].includes(label),e=all_.find(is)
   if(e){e=e.querySelector('select,input')||e;if(!e.matches('button,summary,select,input'))e.tabIndex=-1;e.scrollIntoView({block:'center'});e.focus({preventScroll:true});e.classList.add('helpspot');setTimeout(()=>e.classList.remove('helpspot'),4000);announceText(label+', in Preferences, '+page);return}
