@@ -15,6 +15,7 @@ on:
       - '!**.md'
       - '!docs/**'
       - THIRD_PARTY_NOTICES.md
+      - docs/DATA_PATHS.md
       - docs/DEPENDENCIES.md
       - docs/MODEL_COMPATIBILITY.md
       - docs/PERFLIMITER.md
@@ -24,6 +25,7 @@ on:
       - '!**.md'
       - '!docs/**'
       - THIRD_PARTY_NOTICES.md
+      - docs/DATA_PATHS.md
       - docs/DEPENDENCIES.md
       - docs/MODEL_COMPATIBILITY.md
       - docs/PERFLIMITER.md
