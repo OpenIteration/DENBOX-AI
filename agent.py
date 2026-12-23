@@ -816,7 +816,7 @@ class Agent:
         run['hand'].task = run['task']
         if self.gate:
             run['hand'].gate = self.gate(self.stopping, self.journal, run['id'], self.holding, engine={'Browse': 'DENBOX Browser window', 'Computer': 'macOS Accessibility'}.get(run['mode'], run['mode']))
-        run['hand'].busy('The agent is using this window. Press Stop Agent or ⌘. to end it.')
+        run['hand'].busy('The agent is working. Stop: ⌃⌥⌘.' if run['mode'] == 'Computer' else 'The agent is using this window. Press Stop Agent or ⌘. to end it.')   # each names the key that works there
         if self.gate and hasattr(run['hand'], 'taken'):
             run['hand'].gate.person = lambda: self.taken(run)
             threading.Thread(target=self.watch, args=(run,), daemon=True).start()

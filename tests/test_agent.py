@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory() as t:
     class Hand:
         log = []
         def __init__(self, stop, ask): self.ask = ask
-        def busy(self, text): self.log.append('busy')
+        def busy(self, text): self.log.append('busy'); self.words = Hand.words = text
         def done(self): self.log.append('done')
         def act(self, name, args):
             if name not in ('open_page', 'click'): raise type('Trouble', (Exception,), {})('There is no such tool.')
@@ -113,6 +113,12 @@ with tempfile.TemporaryDirectory() as t:
         time.sleep(.02)
     res = json.loads(P('results.json').read_text()); run = far.view()['runs'][-1]; assert all('no such tool' in r for r in res[:2]) and res[2] == 'PAGE [1 link "Next"]' and 'declined' in res[3], res
     assert [s['state'] for s in run['steps']] == ['failed', 'failed', 'done', 'declined'] and run['mode'] == 'Browse' and Hand.log == ['busy', 'done'], (run, Hand.log)
+    # the key on the banner is the one that works there: ⌘. in the browser window, ⌃⌥⌘. everywhere else
+    assert '⌘.' in Hand.words and '⌃' not in Hand.words, Hand.words
+    script = P('script.json').read_text(); P('script.json').write_text(json.dumps([['use_app', dict(app='Garden Notes')]])); Hand.log.clear(); far.far['Computer'] = Hand; far.start('look', 'Computer')
+    while 'ended' not in (v := out.get(timeout=20).get('agent', {})): pass
+    P('script.json').write_text(script)
+    far.finish(*v['ended']); assert 'Stop: ⌃⌥⌘.' in Hand.words, Hand.words
     # Stop also ends what is under way in the other program, at once and not only when the step returns
     class Long(Hand):
         halted = threading.Event()
