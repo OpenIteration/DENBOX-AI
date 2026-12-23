@@ -1,20 +1,24 @@
 # DENBOX AI v0.16.3 — Developer Preview (Unsigned / Not Notarized)
 
 **This version corrects what the app contains and what our licence notes say. Please use it in place of 0.16.0, 0.16.1 and 0.16.2.** Your chats, files, models
-and settings stay as they are.
+and settings stay as they are. It has all security corrections of 0.16.2.
 
 **What was wrong**
-0.16.0, 0.16.1 and 0.16.2 contained video libraries (FFmpeg, with x264, x265, vid.stab and Rubber Band) that are under the GNU General Public License, version 3
-or later. They came inside OpenCV, a picture library that DENBOX did not need for the models it recommends. Our licence notes called them LGPL-2.1. That was wrong.
-One font inside another package was under the GPL too, and texts of other licences were missing.
+0.16.0, 0.16.1 and 0.16.2 contained parts of other people's work that our licence notes named wrongly or not at all:
+- **Video libraries under the GPL.** FFmpeg, built with x264, x265, vid.stab and Rubber Band, says of itself "GPL version 3 or later". It came inside OpenCV, a
+  picture library that DENBOX did not need for the models it recommends. Our notes called it LGPL-2.1. That was wrong.
+- **Fonts we found no permission for.** 16 fonts inside the package that makes PDFs are marked "Adobe Systems … All Rights Reserved", and the package says nothing
+  about using them. One more font there was under the GPL.
+- **Model code under licences with conditions of their own:** D1 of Liquid AI (LFM Open License v1.0) and Sapiens2 (Sapiens2 License).
+- Texts of several other licences were missing in the app.
 
 **What is different now**
-- The app does not contain OpenCV, these video libraries or that font. A new check stops our build if a file that says it is under the GPL gets in again.
+- The app does not contain OpenCV, these video libraries, these fonts or this model code. A new check stops our build if a file that says it is under the GPL gets in again.
 - The licence notes are corrected.
 
 **What it means for you**
 - If you only use DENBOX AI: nothing to do except to update.
-- If you passed on a copy of 0.16.0, 0.16.1 or 0.16.2: please know that it contains software under the GPL, which has conditions of its own for passing it on.
+- If you passed on a copy of 0.16.0, 0.16.1 or 0.16.2: please know that it contains the parts named above, whose licences have conditions of their own for passing them on.
 
 **What no longer works**
 - Picture models of the type `multi_modality` (Janus, DeepSeek-VL), D1 models of Liquid AI, and Sapiens2.
