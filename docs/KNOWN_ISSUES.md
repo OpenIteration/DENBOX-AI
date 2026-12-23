@@ -51,7 +51,7 @@ Limitations:
 - Assistants (0.13.0): chat exports do not include assistants or which chat belongs to one, so an imported chat is an ordinary chat. An assistant cannot choose its own model, starter questions or picture. Following instructions was observed for made-up instructions with Qwen4, not measured over many.
 - Comparing models (0.14.0): only models listed in Preferences, Models are offered. Each version loads its model afresh (Qwen4 about 5 s, Gemma 3 about 2–3 s here). Nothing judges which answer is better.
 - Pages the model writes (games, quizzes) are the model's code: the snake game made in testing played but left its title drawn over the board.
-- Not available: routing between models by task, GGUF models, fine-tuning, dragging in other apps. The app does not claim them.
+- Not available: routing between models by task, GGUF models with pictures or from the catalogue (text models already on this Mac work), fine-tuning, dragging in other apps. The app does not claim them.
 - Fixed 2026-12-15 on claude/sup-01: a save into a folder that cannot be written was not handled (answer, diagnostic report, made file). Each now says it could not save.
 - Fixed 2026-12-15 on claude/sup-01: Open Logs did nothing when there was no log file yet. It now shows the data folder and says so.
 - Open: the Diagnostics "Export Diagnostic Report" button waits 60 seconds for the save panel; a slower choice shows "The app did not respond in time" although the file is still saved.

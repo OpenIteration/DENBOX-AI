@@ -1,6 +1,9 @@
 # Changelog
 ## 0.16.1 (development) — unreleased
 
+- **GGUF models.** Preferences → Models → "Use a model folder already on this Mac" also takes a GGUF file, or a folder with all parts of a split one. It runs with a packaged llama.cpp on the graphics chip, in a sandbox without internet access. Text only for now; coding tasks still need an MLX model that reads pictures.
+- "Check a model folder…" checks GGUF files completely: cut-off downloads, missing or mixed-up parts, architecture, chat template.
+- **Fixed:** when the record of the chosen model was missing or damaged, an answer could start the owner's own oMLX instead. Now nothing is loaded, and the app says how to choose a model again.
 - **Tolly, a companion.** Preferences → Characters has a small lantern robot who used to keep a lighthouse. Start a chat with him, let him answer in a chat you already have, or use him for new chats. He has ten behaviours (chosen by you or picked from the topic), five ways to communicate from silent text to voice and bells, a portrait that shows his mood, and settings for personality, humour, length, language, voice, volume, size and place. He changes the tone, never what the app may do. The usual assistant stays the default, and Tolly is never used in legal cases. (docs/CHARACTERS.md)
 - **Small window on top** and an optional menu bar entry for Tolly. Both are off until you choose them.
 - **New look: Lighthouse**, copper and deep teal, light or dark with your Mac. It replaces System as the look for people who never chose one; every earlier theme is still in Preferences → General. **High Contrast** is new.

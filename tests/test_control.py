@@ -1,12 +1,15 @@
 """App control: which apps are off limits, what must be asked, and what is refused. Uses the real helper on a made-up app.
 The helper runs here as a child of the program that starts the test, so it has that program's macOS permissions, not its own."""
-import contextlib, json, os, pathlib, re, runpy, subprocess, tempfile, threading, time
+import contextlib, fcntl, json, os, pathlib, re, runpy, subprocess, tempfile, threading, time
 C = runpy.run_path('control.py'); Trouble, Declined = C['Trouble'], C['Declined']; P = pathlib.Path; no_go = C['refusal']
 for b, n in (('com.apple.Terminal', 'Terminal'), ('com.googlecode.iterm2', 'iTerm2'), ('com.apple.systempreferences', 'System Settings'), ('com.apple.Passwords', 'Passwords'), ('com.apple.keychainaccess', 'Keychain Access'), ('com.1password.1password', '1Password'), ('local.harbor.app', 'Harbor'), ('org.python.python', 'DENBOX AI'), ('com.anthropic.claudefordesktop', 'Claude'), ('com.apple.Safari', 'Safari'), ('com.google.Chrome', 'Google Chrome'), ('com.microsoft.VSCode', 'Code'), ('com.apple.ScriptEditor2', 'Script Editor'), ('com.apple.shortcuts', 'Shortcuts'), ('com.apple.stocks', 'Stocks'), ('', 'Thing')): assert no_go(b, n), n
 for b, n in (('com.apple.Notes', 'Notes'), ('com.apple.TextEdit', 'TextEdit'), ('com.apple.iCal', 'Calendar'), ('com.apple.calculator', 'Calculator'), ('com.apple.finder', 'Finder'), ('com.microsoft.Word', 'Microsoft Word')): assert not no_go(b, n), n
 assert C['installed']('textedit')['bundle'] == 'com.apple.TextEdit' and C['installed']('no such app') is None
 for w in ('Delete all', 'Move to Trash', 'Send', "Don't Save", 'Replace', 'OK', 'Quit'): assert C['GRAVE'].search(w), w
 for w in ('Show details', 'Next', 'Bold'): assert not C['GRAVE'].search(w), w
+# A Mac has one front window and one keyboard, and this test uses both. It also finds its app by name.
+# So a second run on this Mac waits here until the first is over.
+turn = open('/tmp/denbox-test-control-%d.lock' % os.getuid(), 'w'); fcntl.flock(turn, fcntl.LOCK_EX)
 with tempfile.TemporaryDirectory() as t:
     made = runpy.run_path('tests/makeapp.py')['make'](t); log = t + '/app.log'; kids = []
     def launch(path): kids.append(subprocess.Popen(['control/DENBOX Control.app/Contents/MacOS/DENBOX Control', path]))

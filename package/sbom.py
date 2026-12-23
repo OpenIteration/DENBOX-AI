@@ -31,8 +31,19 @@ def components():
     return [out[k] for k in sorted(out)]
 
 
+def llama():
+    """The GGUF engine beside the Python packages, as package/llama.command recorded it. Nothing if this runtime has none."""
+    try: name, sha = (pathlib.Path(sys.prefix) / 'llama/VERSION').read_text().strip().split(', SHA-256 ')
+    except (OSError, ValueError): return []
+    version, asset = name.removeprefix('llama.cpp ').split(', '); number, tag = version.rstrip(')').split(' (')
+    ref = 'pkg:github/ggml-org/llama.cpp@v' + number
+    return [{'type': 'application', 'name': 'llama.cpp', 'version': '%s (%s)' % (number, tag), 'purl': ref, 'bom-ref': ref, 'licenses': [dict(license=dict(id='MIT'))],
+             'hashes': [dict(alg='SHA-256', content=sha)],   # of the release file it was taken from
+             'externalReferences': [dict(type='distribution', url='https://github.com/ggml-org/llama.cpp/releases/download/%s/%s' % (tag, asset))]}]
+
+
 def build():
-    comps = components()
+    comps = components() + llama()
     return dict(bomFormat='CycloneDX', specVersion='1.5', version=1,
                 metadata=dict(component=dict(type='application', name='DENBOX AI bundled runtime', version=platform.python_version()),
                               properties=[dict(name='denbox:python', value=sys.version.split()[0]), dict(name='denbox:machine', value=platform.machine())]),

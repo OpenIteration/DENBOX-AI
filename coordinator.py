@@ -13,13 +13,18 @@ fcntl.flock(lock,fcntl.LOCK_EX)
 request=input()
 i,question,past=json.loads(request)
 import re
+# The model for this answer. A record that names no usable engine is not replaced by another one: whatever needs a model ends
+# here with the way to repair it. Sums, web research and the case tools that need no model still work.
+try:chosen,unusable=runpy.run_path('backends.py')['chosen'](),''
+except ValueError as e:chosen,unusable={},str(e)
+def needs_model():
+ if unusable:print(json.dumps(dict(answer=unusable)),flush=True);sys.exit(0)
 attached=json.loads(os.environ.get('HARBOR_ATTACH') or '[]')
 if attached:
+ needs_model()
  # Files sent with this message are read here, on this Mac, only now that the owner pressed Send.
  reader=runpy.run_path('attachments.py')
  # Pictures go to the model only if the chosen model itself takes pictures; otherwise their text is read out (and labelled so).
- try:chosen=json.loads(os.environ['HARBOR_MODEL']) if os.environ.get('HARBOR_MODEL') else json.load(open('active-model.json'))
- except (OSError,ValueError):chosen={'runtime':'omlx'}
  if chosen.get('runtime')=='omlx':
   try:vision='vision_config' in json.load(open(pathlib.Path(json.load(open('q4.json'))['id'].split('/')[-1])/'config.json'))
   except (OSError,ValueError,KeyError):vision=False
@@ -35,11 +40,10 @@ if attached:
  request=json.dumps([i,question,past,block,more.get('parts',[])])
 found=None
 if os.environ.get('HARBOR_KNOWLEDGE')=='1':
+ needs_model()
  # Knowledge: passages from the owner's own documents are found here, on this Mac, and given to the model as data.
  # The answer must cite them; what it cites is checked below before the owner sees it.
- try:chosen_model=json.loads(os.environ['HARBOR_MODEL']) if os.environ.get('HARBOR_MODEL') else json.load(open('active-model.json'))
- except (OSError,ValueError):chosen_model={}
- if chosen_model.get('runtime')=='cloud':
+ if chosen.get('runtime')=='cloud':
   print(json.dumps(dict(answer='Knowledge answers stay on this Mac, so they are not sent to a cloud model. Choose a model on this Mac in Preferences, Models.')),flush=True);sys.exit(0)
  print(json.dumps(dict(status='Searching your documents')),flush=True)
  know=runpy.run_path('knowledge.py');kdb=know['connect']()
@@ -69,7 +73,8 @@ if os.environ.get('HARBOR_CASE'):
  if legal is not None:
   print(json.dumps(legal),flush=True);sys.exit(0)
  signal.alarm(720)
-try:resources['admit']('Qwen4',25)
+needs_model()
+try:resources['admit']('Qwen4',runpy.run_path('llamacpp.py')['need'](chosen) if chosen.get('runtime')=='llama' else 25)
 except RuntimeError as e:
  print(json.dumps(dict(answer=str(e))),flush=True);sys.exit(0)
 plan=None

@@ -21,10 +21,19 @@ def messages(job):
     return out + [dict(role='user', content=job['q'])]
 
 
+def memory():
+    """GB needed: a GGUF model says it itself."""
+    from backends import chosen
+    entry = chosen()
+    if entry['runtime'] != 'llama': return 25
+    import llamacpp
+    return llamacpp.need(entry)
+
+
 def main():
     gate = open('gpu.lock', 'w')
     fcntl.flock(gate, fcntl.LOCK_EX)
-    runpy.run_path('resources.py')['admit']('Qwen4', 25)
+    runpy.run_path('resources.py')['admit']('Qwen4', memory())
     from qwen import load4, predict
     model, processor = load4()
     fcntl.flock(gate, fcntl.LOCK_UN)
@@ -38,7 +47,7 @@ def main():
                 text += r.text
                 if n % 8 == 0:
                     emit(stream=text.split('</think>')[-1].strip())
-            emit(answer=text.split('</think>')[-1].replace('<|im_end|>', '').strip(), stats=dict(tokens=n + 1, speed=round(r.generation_tps, 1), read=r.prompt_tokens, cut=n + 1 >= 1200))
+            emit(answer=text.split('</think>')[-1].replace('<|im_end|>', '').strip(), stats=dict(tokens=getattr(r, 'count', n + 1), speed=round(r.generation_tps, 1), read=r.prompt_tokens, cut=getattr(r, 'cut', n + 1 >= 1200)))
         except Exception as e:
             emit(answer='Could not finish: ' + str(e)[:200])
         signal.alarm(0)
@@ -48,5 +57,5 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except RuntimeError as e:
+    except (RuntimeError, ValueError) as e:   # too little memory, or the engine said why it did not start
         emit(failed=str(e))
