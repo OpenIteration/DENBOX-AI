@@ -736,6 +736,7 @@ class Agent:
                 step['state'] = 'done' if reply[0] else 'declined'
             return reply
         run['hand'] = self.far[run['mode']](self.stopping, ask)
+        run['hand'].task = run['task']
         if self.gate:
             run['hand'].gate = self.gate(self.stopping, self.journal, run['id'], self.holding, engine={'Browse': 'DENBOX Browser window', 'Computer': 'macOS Accessibility'}.get(run['mode'], run['mode']))
         run['hand'].busy('The agent is using this window. Press Stop Agent or ⌘. to end it.')

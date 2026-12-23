@@ -109,6 +109,7 @@ class Browse:
     def __init__(self, window, stop, ask, public=WEB['public'], local=False):
         self.w, self.stop, self.ask, self.public, self.local = window, stop, ask, public, local
         self.sites, self.free, self.refused, self.seen, self.folder = [], set(), [], '', tempfile.TemporaryDirectory(prefix='denbox-look-')
+        self.task, self.been = '', set()   # the owner's words, and the addresses opened in this task
         self.gate, self.made = GATE['Gate'](stop), []   # made: what was done, by name, so that the owner can have it repeated without the AI model
 
     def effect(self, op, judge=None, send=None, **k):
@@ -288,7 +289,12 @@ class Browse:
         """(text for the model, short detail for the owner, extra)"""
         if name == 'open_page':
             url, host = self.vet(args.get('address', ''))
+            told = self.known(host)
             self.site(host, url)
+            # Whoever makes an address decides what the site gets to read in it. Without a question only one that was already there: in the task, on the page, opened before, or the start of the site.
+            if told and url not in self.been and not (host in self.sites and urllib.parse.urlsplit(url)[2:4] == ('/', '')) and not any(re.sub(r'^https?://', '', a).rstrip('/') in self.task + '\n' + self.seen for a in (url, args['address'].strip())):
+                self.consent(('page', host), content=url, always='Allow any address on this site for the rest of this task', title='Open this address on %s?' % host, sent=url, note='The agent put this address together itself. The site can read everything in it.', yes='Open it')
+            self.been.add(url)
             self.gate.permit('open', 'Open ' + url.split('?')[0][:200], host, 'open', url=url)
             v = self.effect('open', self.opened, url=url)
             if v.get('url', '') in ('', 'about:blank') and not v.get('blocked'):

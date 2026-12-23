@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as t:
         try: r = f()
         except Trouble as e: assert says.lower() in str(e).lower() and isinstance(e, kind), str(e); return
         raise AssertionError('allowed: ' + str(r)[:300])
-    def go(url, *a): answers[:] = a; r = b.act('open_page', dict(address=url))[0]; assert not answers; return r
+    def go(url, *a): b.task = url; answers[:] = a; r = b.act('open_page', dict(address=url))[0]; assert not answers; return r
     def ref(text, label): m = re.search(r'\[(\d+) [a-z ]+ "%s"' % re.escape(label), text); assert m, (label, text[:1500]); return m[1]
     def do(name, *a, **k): answers[:] = a; n = len(asked); r = b.act(name, {x: str(y) for x, y in k.items()}); assert not answers, answers; return r[0], asked[n:]
     try:

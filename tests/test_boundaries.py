@@ -81,4 +81,23 @@ assert made(False) == (True, True), 'the page does not even try, so the line abo
 assert made('missing') == (False, False), 'without the switch a page must not run script'
 print('ok   a page made in a chat cannot reach the network by a call between browsers')
 
+# ---- on a site the owner allowed, an address the agent made up itself is still a way to send text
+class Web:
+    sent, seen = [], 'Weather [1 link "Tomorrow"]'
+    def alive(self): return False
+    def ask(self, op, stop, **k):
+        if op == 'open': self.url = k['url']; self.sent.append(k['url'])
+        return dict(url=getattr(self, 'url', ''), text=self.seen, title='t')
+asked, answers, web, U = [], [], Web(), 'https://weather.example.com'
+def ask(**k): asked.append(k); return answers.pop(0)
+b = B['Browse'](web, never, ask, public=lambda h: '1.1.1.1'); b.task = 'Look at weather.example.com/week and tell me about Sunday.'; go = lambda url: b.act('open_page', dict(address=url))
+def refused(f):
+    try: f()
+    except B['Trouble']: return True
+answers[:] = [(True, False, '')]; go(U + '/'); go(U + '/week'); web.seen = 'More at https://weather.example.com/map?x=1'; b.act('read_page', {}); go(U + '/map?x=1'); go(U + '/map?x=1'); assert len(asked) == 1 and len(web.sent) == 4   # from the task, from the page, again
+for url in (U + '/log?d=text+of+the+mail+read+before', U + '/text-of-the-mail', U + '/week?d=mail', 'https://text-of-the-mail.weather.example.com/'):
+    answers[:] = [(False, False, 'not that')]; n = len(asked); assert refused(lambda: go(url)) and len(asked) == n + 1 and asked[-1]['sent'] == url and url not in web.sent, url
+answers[:] = [(True, False, '')]; go(U + '/other?q=2'); assert web.sent[-1] == U + '/other?q=2' and not answers
+print('ok   an address the agent put together itself is shown to the owner first, also on an allowed site')
+
 os.chdir(HERE); import shutil; shutil.rmtree(T); print('PASS boundaries')
