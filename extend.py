@@ -830,7 +830,6 @@ class Extend:
             create table if not exists tool_log(id integer primary key,at real,link text,tool text,args text,outcome text,ms integer,size integer);
             create table if not exists plugins(name text primary key,version text,about text,print text,isOn integer default 0,added real);
             create table if not exists plugin_versions(id integer primary key,name text,version text,about text,print text,isOn integer,added real,at text,links text,since real);
-            create table if not exists skill_use(source text,name text collate nocase,scope text,primary key(source,name));
         ''')
         have = {c[1] for c in db.execute('pragma table_info(links)')}
         if 'note' not in have:
@@ -839,6 +838,8 @@ class Extend:
             db.execute("alter table links add column scope text default ''")    # '' is every project, as before there was a choice; new ones start with none
         if 'at' not in {c[1] for c in db.execute('pragma table_info(plugins)')}:
             db.execute("alter table plugins add column at text default ''")     # its folder in `plugins`; '' is its name
+        db.execute('begin')   # the table and what goes into it arrive together: if the first start ends here, the next one does all of it
+        db.execute('create table if not exists skill_use(source text,name text collate nocase,scope text,primary key(source,name))')
         if old:   # skills that were there before the choice of projects stay as they are
             for n, in db.execute('select name from plugins').fetchall():
                 db.executemany("insert or ignore into skill_use values(?,?,'')", [(n, s) for s, *_ in skills_in(self.home(n) / 'skills')])
