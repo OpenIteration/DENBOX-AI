@@ -55,6 +55,7 @@ class H(http.server.BaseHTTPRequestHandler):
         said, name, args = turn(v['messages'], v['tools'])
         calls = [dict(id='x', type='function', function=dict(name=name, arguments=json.dumps(args)))] if name else [dict(function=dict(name='x', arguments='{"a'))] if said == 'broken' else []
         self.say(200, dict(choices=[dict(message=dict(content=said, tool_calls=calls * (2 if name == 'read_file' else 1)))]))   # sometimes two at once: only the first counts
+http.server.socket.getfqdn = str   # no name lookup when it starts: GitHub's Macs take 35 s for it
 s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); print('I srv  llama_server: listening on http://127.0.0.1:%d' % s.server_port, file=sys.stderr, flush=True); s.serve_forever()
 '''
 LM = r'''

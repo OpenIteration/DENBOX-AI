@@ -32,6 +32,7 @@ class Service(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
 
+http.server.socket.getfqdn = str   # no name lookup when it starts: GitHub's Macs take 35 s for it
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Service); threading.Thread(target=server.serve_forever, daemon=True).start()
 
 

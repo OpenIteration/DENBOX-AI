@@ -34,4 +34,5 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_response(200 if text else 404); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.end_headers(); self.wfile.write((text or 'none').replace('PORT', port).replace('SWAP', u.query or '999999').encode())
     do_GET = do_POST = go
     def log_message(self, *a): pass
+http.server.socket.getfqdn = str   # no name lookup when it starts: GitHub's Macs take 35 s for it
 LOG = sys.argv[1]; s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); print(s.server_port, flush=True); s.serve_forever()

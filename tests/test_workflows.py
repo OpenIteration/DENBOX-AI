@@ -143,6 +143,9 @@ for f in ('studio.py', 'check.command', 'tests/test_store.py', 'shared/visual/st
 read = {f for t in [*ROOT.glob('*.py'), *ROOT.glob('tests/*.py'), *ROOT.glob('shared/**/*.py')] for f in re.findall(r'''(?:/ ?|\()['"]([\w./-]+\.md)['"]''', t.read_text('utf-8')) if (ROOT / f).is_file() and f != 'README.md'}
 assert read >= {'docs/DEPENDENCIES.md', 'docs/MODEL_COMPATIBILITY.md', 'docs/PERFLIMITER.md', 'THIRD_PARTY_NOTICES.md'} and all(starts(paths, [f]) for f in read), sorted(f for f in read if not starts(paths, [f]))
 
+# ---- a stand-in server of a test does not look up the name of this Mac when it starts: that took 35 s each time on GitHub, 15 minutes for test_gguf.py
+slow = [str(f.relative_to(ROOT)) for d in ('tests', '.engineering', 'shared') for f in (ROOT / d).rglob('*.py') if re.search(r'HTTPServer\(', t := f.read_text('utf-8')) and 'getfqdn = str' not in t]; assert not slow, slow
+
 # ---- the step itself, run with a made-up check.command: the exit code stays, the failing test and its own output are named
 with tempfile.TemporaryDirectory() as t:
     t = pathlib.Path(t); (t / 'step.sh').write_text(run['run']); (t / 'temp').mkdir()

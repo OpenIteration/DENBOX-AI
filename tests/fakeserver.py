@@ -1,6 +1,7 @@
 """Stand-ins for Ollama and LM Studio, in the shape of their published interfaces (docs/RUNTIMES.md): neither program was run for
 these tests. `Fake(kind)` serves on 127.0.0.1 and keeps what it was asked; what it does depends on `mode` and the last message."""
 import http.server, json, threading, time
+http.server.socket.getfqdn = str   # no name lookup when it starts: GitHub's Macs take 35 s for it
 
 DIGEST = 'a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72'
 TAGS = [dict(name='llama3.2:latest', model='llama3.2:latest', modified_at='2026-12-01T10:00:00Z', size=2019393189, digest=DIGEST, capabilities=['completion', 'tools'],
