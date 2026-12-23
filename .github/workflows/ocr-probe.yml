@@ -1,4 +1,4 @@
-# Third question to macOS 15: why did one line of Japanese come back empty: the language, the font, an error of Vision, or ocr.py?
+# Fourth question to macOS 15: which cells of a photo turned by its note are lost, and why was nothing said?
 # Only on the branch of this probe, which is never merged. Made-up pictures; the answer is text in the log and in the notes of the run.
 # Read-only token, actions pinned to full commit IDs, no secrets used.
 name: ocr-probe

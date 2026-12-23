@@ -9,6 +9,7 @@ nonsense, with a low confidence. If the best reading is that unsure, the page is
 
 Vision also leaves out whole blocks of a page, with full confidence in the rest. So the picture is searched for print that no line covers,
 those places are read again, and if some stay unread the caller is told (`reading`)."""
+import sys
 import Vision as V, Foundation as F, Quartz
 LARGE = 2600       # pixels: smaller pictures are read completely as they are
 SMALL = .016        # letters lower than this part of the picture are small print
@@ -28,6 +29,18 @@ def _requests(regions, guess=True):
         if r: req.setRegionOfInterest_(((r[0], r[1]), (r[2], r[3])))
         out.append(req)
     return out
+
+
+faults = []         # what Vision answered in place of a reading, for the reader of the log and for reading()
+
+
+def _ask(handler, regions, guess=True):
+    """The finished requests, one for each region. An error of Vision is written down and asked again once; [] when it stays."""
+    for _ in 0, 1:
+        reqs = _requests(regions, guess); ok, why = handler.performRequests_error_(reqs, None)
+        if ok and all(q.results() is not None for q in reqs): return reqs
+        faults.append('%s %s: %s' % (why.domain(), why.code(), why.localizedDescription()) if why else 'no error and no result'); print('Text recognition:', faults[-1], file=sys.stderr, flush=True)
+    return []
 
 
 def _lines(req, r=(0, 0, 1, 1)):
@@ -76,8 +89,7 @@ def _better(whole, strips):
 
 
 def _whole(handler, guess):
-    whole = _requests([None], guess)
-    return _lines(whole[0]) if handler.performRequests_error_(whole, None)[0] else []
+    whole = _ask(handler, [None], guess); return _lines(whole[0]) if whole else []
 
 
 def _strips(handler, guess, n, side, back):
@@ -85,9 +97,8 @@ def _strips(handler, guess, n, side, back):
     regions = []
     for k in range(n):
         lo, hi = max(0, k / n - OVER), min(1, (k + 1) / n + OVER); regions.append((lo, 0, hi - lo, 1) if side else (0, lo, 1, hi - lo))
-    parts = _requests(regions, guess)
-    if not handler.performRequests_error_(parts, None)[0]: return []
-    kept = []
+    parts = _ask(handler, regions, guess); kept = []
+    if not parts: return []
     for k, (req, r) in enumerate(zip(parts, regions)):
         mid = lambda l: l[1] + l[3] / 2 if side else l[2] + l[4] / 2
         kept.append([l for l in _lines(req, r) if k / n <= mid(l) < (k + 1) / n or k == n - 1 and mid(l) >= 1])   # a line belongs to the strip its middle is in
@@ -192,16 +203,18 @@ def _rows(grey, box, n, light):
     row = _shapes(near)[2]((box[:, 0] + box[:, 2]) // 2, (box[:, 1] + box[:, 3]) // 2); order = np.lexsort((box[:, 0], row))
     for k in np.split(order, np.flatnonzero(np.diff(row[order])) + 1):
         if len(k) < 4: continue
-        size = np.median(h[k]); k = k[(h[k] > .5 * size) & (h[k] < 1.9 * size)]
-        if len(k) < 4: continue
-        b = box[k]; x0, y0, x1, y1 = b[:, 0].min(), b[:, 1].min(), b[:, 2].max(), b[:, 3].max(); step = max(1, .13 * size)
-        if max((abs(np.diff(b[:, side])) <= step).mean() for side in (1, 3)) < .5: continue
-        if n[k].std() < .07 * n[k].mean(): continue
+        b, m = box[k], n[k]; new = np.flatnonzero(np.r_[True, b[1:, 0] > np.maximum.accumulate(b[:, 2])[:-1]])   # where the next character begins: one of Chinese or with an accent has several shapes
+        whole = np.stack([b[new, 0], np.minimum.reduceat(b[:, 1], new), np.maximum.reduceat(b[:, 2], new), np.maximum.reduceat(b[:, 3], new)], 1)
+        for b, m in ((b, m), (whole, np.add.reduceat(m, new))):
+            tall = b[:, 3] - b[:, 1]; size = np.median(tall); ok = (tall > .5 * size) & (tall < 1.9 * size); b, m = b[ok], m[ok]; step = max(1, .13 * size)
+            if len(b) > 3 and max((abs(np.diff(b[:, side])) <= step).mean() for side in (1, 3)) >= .5 and m.std() >= .07 * m.mean(): break
+        else: continue
+        x0, y0, x1, y1 = b[:, 0].min(), b[:, 1].min(), b[:, 2].max(), b[:, 3].max()
         deep, dark, half, pale, bright = np.percentile(grey[y0:y1, x0:x1], (4, 15, 50, 85, 96)); ground, ink = (dark, bright) if light else (pale, deep)
         if abs(ground - ink) < 25 or abs(ground - half) > .35 * abs(ground - ink): continue
         m = max(2, int(size / 2)); edge = np.concatenate([grey[max(0, y0 - m):y0, x0:x1].ravel(), grey[y1:y1 + m, x0:x1].ravel()])   # above and below: calm beside print, not in a photo
         if len(edge) and np.subtract(*np.percentile(edge, (90, 25))) > CALM * abs(ground - ink): continue
-        out.append((x0, y0, x1, y1, float(size), len(k)))
+        out.append((x0, y0, x1, y1, float(size), len(b)))
     return out
 
 
@@ -213,26 +226,33 @@ class _Page:
         """The box of a line in points of the small picture, from the top."""
         h, w = self.shape; return max(0, int(l[1] * w) - 2), max(0, int((1 - l[2] - l[4]) * h) - 2), int((l[1] + l[3]) * w) + 3, int((1 - l[2]) * h) + 3
 
-    def nonsense(self, l):
-        """Many small letters under one unsure line: a column of short cells taken for one line from top to bottom, for example."""
-        if l[6] >= SURE: return False
-        import numpy as np
-        x0, y0, x1, y1 = self.spot(l)
-        for box, _ in self.letters:
-            b = box[(box[:, 0] >= x0) & (box[:, 1] >= y0) & (box[:, 2] <= x1) & (box[:, 3] <= y1)]
-            if len(b) > 7 and min(x1 - x0, y1 - y0) > 3 * np.median((b[:, 2:] - b[:, :2]).max(1)): return True
-        return False
+    def nonsense(self, lines):
+        """Unsure lines that lie over several rows of print: a column of short cells taken for one line from top to bottom, for example. An unsure reading of one row is a reading."""
+        every = None; out = []
+        for l in lines:
+            if l[6] >= SURE: continue
+            every = every or self.rows(); x0, y0, x1, y1 = self.spot(l)
+            for side, rows in enumerate(every):
+                a, b, c, d = (y0, x0, y1, x1) if side else (x0, y0, x1, y1); count, foot = 0, b
+                for r in sorted(rows, key=lambda r: r[3]):
+                    if a <= (r[0] + r[2]) / 2 <= c and r[1] >= max(b, foot) and r[3] <= d: count, foot = count + 1, r[3]
+                if count > 2: out.append(l); break
+        return out
+
+    def rows(self, read=None):
+        """The rows of print outside of `read`, for lines that run across and for lines that run up or down."""
+        found = ([], [])
+        for light, (box, n) in enumerate(self.letters):
+            if read is not None: k = ~read[(box[:, 1] + box[:, 3]) // 2, (box[:, 0] + box[:, 2]) // 2]; box, n = box[k], n[k]
+            found[0].extend(_rows(self.grey, box, n, light)); found[1].extend(_rows(self.grey.T, box[:, [1, 0, 3, 2]], n, light))
+        return found
 
     def left(self, lines):
         """(rows of print that no line covers, whether they run up or down)"""
         import numpy as np
-        read = np.zeros(self.shape, bool); found = []
+        read = np.zeros(self.shape, bool)
         for l in lines: x0, y0, x1, y1 = self.spot(l); read[y0:y1, x0:x1] = True
-        for side in (False, True):
-            rows = []
-            for light, (box, n) in enumerate(self.letters):
-                k = ~read[(box[:, 1] + box[:, 3]) // 2, (box[:, 0] + box[:, 2]) // 2]; b = box[k]; rows += _rows(self.grey.T if side else self.grey, b[:, [1, 0, 3, 2]] if side else b, n[k], light)
-            found.append(rows)
+        found = self.rows(read)
         side = bool(_lie(lines)[0]) if len(lines) > 2 else sum(r[5] / r[4] for r in found[1]) > sum(r[5] / r[4] for r in found[0])
         return found[side], side
 
@@ -281,34 +301,37 @@ def _again(handler, p, lines, began, wait):
     import time
     grey = _grey(p)
     if grey is None: return lines, False
-    page = _Page(grey); lines = [l for l in lines if not page.nonsense(l)]; until = time.monotonic() + min(wait, WAIT[1], max(WAIT[0], 2 * (time.monotonic() - began)))
-    rows, side = page.left(lines)
+    page = _Page(grey); until = time.monotonic() + min(wait, WAIT[1], max(WAIT[0], 2 * (time.monotonic() - began))); rows, side = page.left(lines)
+    if not lines and wait > 0 and any(len(box) > 3 for box, _ in page.letters):   # nothing read, but shapes like letters: Vision is asked once more from the start, for it has happened without a reason
+        handler = _handler(p); lines = [] if max(_size(p)) >= LARGE else _whole(handler, True) or _whole(handler, False)   # a large page is asked in fields, below
+    odd = page.nonsense(lines); lines = [l for l in lines if l not in odd]; rows, side = page.left(lines)
     for turn, many in enumerate(AGAIN):
         new = []
         for r in list(page.fields(rows, side, many))[:FIELDS]:
             if time.monotonic() > until: break
-            req = _requests([r])
-            if not handler.performRequests_error_(req, None)[0]: continue
-            for l in _lines(req[0], r):
+            for l in [l for q in _ask(handler, [r]) for l in _lines(q, r)]:
                 x, y = l[1] + l[3] / 2, l[2] + l[4] / 2
                 if l[6] >= SURE and _whole_in(l, r) and not any(_on(o, x, y) or _on(l, o[1] + o[3] / 2, o[2] + o[4] / 2) for o in lines + new): new.append(l)
         if new: lines = _placed(lines, new, *_lie(lines + new)); rows, side = page.left(lines)
         if not rows or turn and not new or time.monotonic() > until: break   # the first division may be the unlucky one, so a second one is always tried
-    return lines, _doubt(rows, lines)
+    return lines, _doubt(rows, lines) or bool(odd and rows)
+
+
+def _handler(p): return V.VNImageRequestHandler.alloc().initWithURL_options_(F.NSURL.fileURLWithPath_(str(p.absolute())), F.NSDictionary.dictionary())
 
 
 def reading(p, wait=WAIT[1]):
     """(the text, whether parts with probable text could not be read). Whoever uses the text says so to the reader and to the model.
     wait: seconds for looking again, for a caller with many pages."""
     import time
-    began = time.monotonic(); handler = V.VNImageRequestHandler.alloc().initWithURL_options_(F.NSURL.fileURLWithPath_(str(p.absolute())), F.NSDictionary.dictionary())
+    began = time.monotonic(); handler = _handler(p); faults.clear()
     lines = _read(handler, p, True)
     if not _sure(lines) or not lines and max(_size(p)) >= LARGE:
         plain = _read(handler, p, False)
         if _weight(plain) > _weight(lines): lines = plain
     try: lines, missing = _again(handler, p, lines, began, wait)
     except Exception: missing = True   # not known, so it is said; what Vision read is kept
-    return '\n'.join(l[0] for l in lines), missing
+    return '\n'.join(l[0] for l in lines), missing or bool(faults and not lines)
 
 
 def read(p): return reading(p)[0]
