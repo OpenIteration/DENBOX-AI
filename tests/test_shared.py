@@ -120,4 +120,9 @@ with tempfile.TemporaryDirectory() as folder:
     assert R.problems(trail) == [] and [r['state'] for r in trail if r['kind'] == 'result'] == ['done', 'unknown', 'declined'], (R.problems(trail), trail)
     trail[7]['state'] = 'done'
     assert [c for c, _ in R.problems(trail)] == ['evidence']
+# The visual states (shared/visual) look for parts by name. Every name must still be in the Mac's page, or nothing would be compared.
+page = ''.join(pathlib.Path(n).read_text('utf-8') for n in ('studio.html', 'workspace.js'))
+for name, state in json.loads(pathlib.Path('shared/visual/states.json').read_text('utf-8'))['states'].items():
+    for word in re.findall(r'[#.]([A-Za-z]+)', ' '.join(state['app']['parts'].values())):
+        assert re.search(r'''\bid=["']?%s\b|\.id=["']%s["']|["' ]%s["' ]''' % (word, word, word), page), (name, word)
 print('PASS the Mac app with the shared world: %d questions, %d failures, chats, settings and agent records. Known mistake: slide numbers from ten slides on' % (len(world['questions']), len(world['failures'])))

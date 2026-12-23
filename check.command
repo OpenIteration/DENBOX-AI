@@ -1,6 +1,7 @@
 #!/bin/zsh
 set -eu
 umask 077
+export DENBOX_NO_KEYCHAIN=1   # no test may reach the Keychain of this Mac; extend.py then refuses it
 cd "${0:A:h}"
 H="$HOME/Library/Application Support/HarborLocal"
 P="${DENBOX_PY:-$PWD/build/runtime/bin/python3}"; [[ -x "$P" ]] || P="$H/.venv/bin/python"
@@ -31,6 +32,7 @@ PY
 "$P" -I tests/test_doctor.py
 "$P" -I tests/test_redact.py
 "$P" -I tests/test_scan_release.py
+"$P" -I tests/test_workflows.py
 "$P" -I tests/test_cases.py
 "$P" -I tests/test_knowledge.py
 "$P" -I tests/test_assistants.py
@@ -51,6 +53,8 @@ PY
 "$P" -I tests/test_cloud.py
 "$P" -I tests/test_datapaths.py
 "$P" -I tests/test_compat.py
+"$P" -I tests/test_connect.py
+"$P" -I tests/test_import.py
 "$P" -I tests/test_browse.py
 "$P" -I tests/test_control.py
 "$P" -I shared/fixtures/check.py
@@ -58,6 +62,7 @@ PY
 "$P" -I shared/records/check.py
 "$P" -I shared/perf/check.py
 "$P" -I shared/perf/test.py
+"$P" -I shared/visual/test.py
 "$P" -I tests/test_shared.py
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc terminal.js tests/test_terminal.js
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc outgoing.js tests/test_outgoing.js

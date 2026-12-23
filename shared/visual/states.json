@@ -1,0 +1,43 @@
+{
+ "about": "The same situations in the app and on the website, by one name each, so that both can be looked at and compared. Data in the app comes from shared/fixtures only. No colour, picture or exact wording is part of a state, so a new look does not change this file.",
+ "version": 1,
+ "meaning": {
+  "looks": "How the page is shown. size: the name of a size below. scheme and motion are the settings of the system. text: percent of the usual text size (the app has its own setting, a browser has one for all pages).",
+  "sizes": "Width and height in points. The smallest app size is the smallest its window can have.",
+  "app": "chat: which data the app holds (empty: a first chat with nothing in it, lamps: the chats of shared/fixtures). then: what the page is told to do, as the person would by hand.",
+  "web": "The address below the start of the site.",
+  "parts": "The things a person looks for, by the same name on both sides, in reading order. The first match that can be seen counts.",
+  "text": "The part whose letters count as the text people read there."
+ },
+ "sizes": {
+  "app": {"small": [760, 540], "normal": [1230, 790], "wide": [1600, 1000]},
+  "web": {"small": [390, 844], "normal": [1230, 790], "wide": [1600, 1000]}
+ },
+ "looks": {
+  "normal-light": {"size": "normal", "scheme": "light", "motion": "full", "text": 100},
+  "normal-dark": {"size": "normal", "scheme": "dark", "motion": "full", "text": 100},
+  "normal-still": {"size": "normal", "scheme": "light", "motion": "reduced", "text": 100},
+  "normal-large-text": {"size": "normal", "scheme": "light", "motion": "full", "text": 125},
+  "small-light": {"size": "small", "scheme": "light", "motion": "full", "text": 100},
+  "small-dark-large-text-still": {"size": "small", "scheme": "dark", "motion": "reduced", "text": 125},
+  "wide-light": {"size": "wide", "scheme": "light", "motion": "full", "text": 100}
+ },
+ "states": {
+  "start": {"about": "Nothing done yet. What is this, and what can I do first?",
+   "app": {"chat": "empty", "then": "", "parts": {"menu": "#side", "title": "#thread .empty h1", "text": "#thread .empty p", "action": "#composerBox"}},
+   "web": {"at": "", "parts": {"menu": "header nav", "title": "main h1", "text": "main .lead", "action": "main .actions .button"}},
+   "text": "text"},
+  "reading": {"about": "Something longer to read, with what was asked or promised above it.",
+   "app": {"chat": "lamps", "then": "", "parts": {"menu": "#side", "title": "#heading", "question": "#thread section:last-of-type .bubble", "text": "#thread section:last-of-type .assistant"}},
+   "web": {"at": "tour/", "parts": {"menu": "header nav", "title": "main h1", "question": "main .lead", "text": "main > p:not(.lead)"}},
+   "text": "text"},
+  "privacy": {"about": "What stays on this computer and what does not.",
+   "app": {"chat": "lamps", "then": "settings('Privacy')", "parts": {"menu": "#modal .pages", "title": "#modal .pane h1, #modal .pane h2, #modal h2", "text": "#modal .pane p"}},
+   "web": {"at": "privacy/", "parts": {"menu": "header nav", "title": "main h1", "text": "main > p:not(.lead)"}},
+   "text": "text"},
+  "nothing-found": {"about": "What was looked for is not there, and there is a way on.",
+   "app": {"chat": "lamps", "then": "find.value='zzzz';find.oninput()", "parts": {"menu": "#side", "text": "#rooms p", "action": "#find"}},
+   "web": {"at": "no/such/page/", "parts": {"menu": "header nav", "text": "main .lead", "action": "main .actions .button"}},
+   "text": "text"}
+ }
+}

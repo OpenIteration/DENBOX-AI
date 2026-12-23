@@ -7,6 +7,7 @@ down everything it receives. The Keychain is a stand-in too. No model is loaded 
 import ast, contextlib, hashlib, http.server, json, os, pathlib, runpy, shutil, sqlite3, subprocess, sys, tempfile, threading, types
 
 here = pathlib.Path.cwd(); P = pathlib.Path; sys.dont_write_bytecode = True
+os.environ['DENBOX_NO_KEYCHAIN'] = '1'   # extend.py then refuses the Keychain of this Mac
 sys.path.insert(0, str(here / '.engineering/tests/composer'))
 import rig                                                            # noqa: E402
 sys.path.insert(0, str(here / 'tests')); from fakeserver import Fake    # noqa: E402

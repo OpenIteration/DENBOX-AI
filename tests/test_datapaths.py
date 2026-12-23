@@ -6,7 +6,7 @@
 2. The refusing state of every sensitive way out is tried here, with stand-ins that write down any attempt. Nothing is contacted."""
 import ast, contextlib, json, os, pathlib, re, runpy, sqlite3, sys, tempfile, threading, types
 
-P = pathlib.Path; here = P.cwd()
+P = pathlib.Path; here = P.cwd(); os.environ['DENBOX_NO_KEYCHAIN'] = '1'   # extend.py then refuses the Keychain of this Mac
 # Modules that reach the network or start programs: any use of these names counts, called or handed on.
 RISKY = dict(subprocess={'Popen', 'run', 'call', 'check_call', 'check_output', 'getoutput', 'getstatusoutput'}, socket={'socket', 'create_connection', 'create_server', 'socketpair', 'getaddrinfo', 'gethostbyname', 'fromfd'},
              os={'system', 'popen', 'openpty', 'forkpty', 'fork', 'posix_spawn', 'posix_spawnp', 'execv', 'execve', 'execvp', 'execvpe', 'execl', 'execle', 'execlp', 'execlpe', 'spawnv', 'spawnve', 'spawnl', 'spawnlp', 'startfile'},
@@ -257,9 +257,10 @@ def connection():
     g = load('extend.py', subprocess=Never('subprocess'), socket=Never('socket')); A = load('agent.py'); db = sqlite3.connect(':memory:'); keep = {}
     x = g['Extend'](db, None, types.SimpleNamespace(find=lambda a: (None, None), put=keep.__setitem__, drop=keep.pop, get=keep.get)); x.save(dict(name='Shop', kind='web', target='https://example.com/mcp')); x.save(dict(name='Tool', kind='program', target=['/bin/echo', 'a'])); assert x.offer() == {} and not tried
     for u in ('http://example.com/mcp', 'https://10.0.0.1/', 'https://a:b@example.com'): says('', g['endpoint'], u)
-    logged = []; me = types.SimpleNamespace(module={**g, 'connect': Never('connect')}, Problem=ValueError, question=lambda *a, **k: (False, False, ''), onmain=lambda f: f(), extend=types.SimpleNamespace(log=lambda *a: logged.append(a)))
-    run = dict(allowed=set(), refused=[], open={}); t = dict(link=1, tool='order', label='Shop', where='https://example.com', about='', schema=dict(properties={}), hash='h')
-    says('declined', A['Agent'].outside, me, run, {}, t, {}); says('Declined already', A['Agent'].outside, me, run, {}, t, {}); assert logged and not run['open']
+    logged = []; me = types.SimpleNamespace(module={**g, 'connect': Never('connect')}, Problem=ValueError, question=lambda *a, **k: (False, False, ''), onmain=lambda f: f(), extend=types.SimpleNamespace(log=lambda *a: logged.append(a), permit=lambda t, project: x.permit(t, project)))
+    run = dict(allowed=set(), refused=[], open={}, root=None); t = dict(link=1, tool='order', label='Shop', where='https://example.com', about='', schema=dict(properties={}), hash='h')
+    says('switched off', A['Agent'].outside, me, run, {}, t, {}); assert not logged and not run['open'] and not tried   # the real look before a call: nothing was switched on
+    me.extend.permit = lambda *a: None; says('declined', A['Agent'].outside, me, run, {}, t, {}); says('Declined already', A['Agent'].outside, me, run, {}, t, {}); assert logged and not run['open']
 
 
 @way('D13')

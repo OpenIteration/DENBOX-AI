@@ -1,7 +1,7 @@
 """Other AI programs the owner connects (servers.py), against stand-ins that speak their published interfaces. Neither Ollama nor
 LM Studio was run for this. Offline: only 127.0.0.1."""
 import contextlib, http.server, json, os, pathlib, runpy, shutil, signal, subprocess, sys, tempfile, threading, time
-P = pathlib.Path; here = P.cwd(); sys.dont_write_bytecode = True; sys.path.insert(0, str(here / 'tests')); from fakeserver import Fake, DIGEST, TAGS
+P = pathlib.Path; here = P.cwd(); sys.dont_write_bytecode = True; os.environ['DENBOX_NO_KEYCHAIN'] = '1'; sys.path.insert(0, str(here / 'tests')); from fakeserver import Fake, DIGEST, TAGS
 t = tempfile.mkdtemp(prefix='servers-'); data = P(t).resolve(); procs = []
 ask = lambda text: [dict(role='system', content='Be brief.'), dict(role='user', content=text)]
 

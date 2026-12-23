@@ -74,7 +74,10 @@ Limitations:
 - The interrupted restore was tested by killing the process at every step, not by cutting the power: files are not forced to the disk one by one.
 
 ## 2026-12-23 · connections and plugins (card M46)
-- The current MCP version, 2026-07-28, is not supported: it works without the greeting that DENBOX AI starts with. Servers that also accept older versions work. The full table and the open points for cards M47 to M49 are in docs/MCP_COMPATIBILITY.md.
+- MCP 2026-07-28 works for tools, but was tested only against a made-up server. Signing in through a browser is not supported, so many public services cannot be used. The full table is in docs/MCP_COMPATIBILITY.md.
+- Connections made before this version stay usable in every project until you change it under Preferences → Tools. Version 0.16.0 does not know the choice of projects: after going back to it, a connection that is on works in every project again.
+- A project is known by its folder. After moving or renaming the folder, allow its connections again. Skills have no choice of projects.
+- If the app itself is ended by force during a call, a connected program that ignores the end of its input can go on running.
 
 ## 2026-12-23 · what a cloud model or another program gets (cards P17, M28)
 - **0.16.0 (fixed in 0.16.1): private text can reach a cloud model through the chat history.** 0.16.0 checks only whether the chat is in a legal case and whether Knowledge is on at the moment of sending. The last messages go along, so text from a chat that was moved out of a case, earlier answers from Knowledge, agent reports and spoken words can be sent to the cloud model you chose. Case and Knowledge files attached to an ordinary chat are sent as well. Only people who switched cloud answers on are affected. **What to do in 0.16.0: start a new chat for a cloud model, and attach no case or Knowledge files to it.** What was already sent cannot be called back; ask the provider named in your Hugging Face account about deletion.
