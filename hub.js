@@ -284,6 +284,6 @@ function getStarted(){modalStart('Get started with DENBOX AI');el(modal,'p','DEN
  }
   let b2=el(rec,'section','','linkcard perm');let h2=el(b2,'div','','row');icon(h2,'search');el(h2,'b','Browse AI models');el(b2,'small','Search MLX models on Hugging Face, or use a model folder you already have.');const browse=btn(el(b2,'div','','row'),'arrow-right','Browse',()=>{setPref('setup.done','1');modal.close();settings('Model')})
   let c=el(rec,'section','','linkcard perm');let h3=el(c,'div','','row');icon(h3,'cloud');el(h3,'b','Use cloud AI, no download');el(c,'small','Uses your Hugging Face account and access token. Messages are sent to an online provider and usage may be charged.');btn(el(c,'div','','row'),'arrow-right','Set up cloud',()=>{setPref('setup.done','1');modal.close();settings('Model')})
-  command('x','Skip for now',()=>setPref('setup.done','1'));icons();browse.focus();check()
+  command('circle-help','Help me choose',()=>setTimeout(()=>helpOpen('no-model')));command('x','Skip for now',()=>setPref('setup.done','1'));icons();browse.focus();check()
 }
 setTimeout(()=>hubRefresh().catch(()=>{}),300)

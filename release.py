@@ -94,6 +94,7 @@ def onmain(f):
  return out[0][0]
 perf=__import__('types').SimpleNamespace(**runpy.run_path('perf.py'));gate=runpy.run_path('gate.py');browse=runpy.run_path('browse.py');control=runpy.run_path('control.py')
 companion_perf=runpy.run_path('companion_perf.py');link=companion_perf['Link'](store.prefs.get('perflimiter')=='1')   # PerfLimiter, only if the owner connected it
+guide=runpy.run_path('guide.py')   # what Help sees: fixed texts, no model
 policy=perf.Policy(store.prefs.get('adaptive')=='1',store.prefs.get('adaptive.hold')=='1')   # DENBOX adapts to this Mac; off until the owner turns it on
 def outsidenews(e):
  if e=='stop':agent.stopping.set();AppHelper.callAfter(agent.stop)   # refused from this moment, even if the window is busy
@@ -165,6 +166,7 @@ def diagnose(x):
     do=x.get('do')
     if do in ('connect','disconnect'):onmain(lambda:store.setting('perflimiter','1' if do=='connect' else '0'));link.switch(do=='connect')
     link.refresh(0 if do in ('connect','read') else 5);reply(linked())
+   elif op=='help':mic=onmain(lambda:store.prefs.get('perm.microphone',''));reply(dict(version=VERSION,rows=guide['look'](guide['facts'](VERSION,health,hub,backup,link,breaker.state,boot['safe'],mic,servertoken))))
    elif op=='reload':done=onmain(reheat);reply(dict(linked(),done=done))
    elif op=='models':
     t=[0]
@@ -1307,13 +1309,14 @@ menu=A.NSMenu.new()
 def command(menu,name,script,key,shift=False):
  item=menu.addItemWithTitle_action_keyEquivalent_(name,'menuCommand:',key);item.setTarget_(delegate);item.setRepresentedObject_(script)
  if shift:item.setKeyEquivalentModifierMask_(A.NSEventModifierFlagCommand|A.NSEventModifierFlagShift)
-for title,items in [('DENBOX AI',[('Quit DENBOX AI','terminate:','q')]),('File',[]),('Chat',[]),('Edit',[('Undo','undo:','z'),('Redo','redo:','Z'),('Copy','copy:','c'),('Cut','cut:','x'),('Paste','paste:','v'),('Select All','selectAll:','a')])]:
+for title,items in [('DENBOX AI',[('Quit DENBOX AI','terminate:','q')]),('File',[]),('Chat',[]),('Edit',[('Undo','undo:','z'),('Redo','redo:','Z'),('Copy','copy:','c'),('Cut','cut:','x'),('Paste','paste:','v'),('Select All','selectAll:','a')]),('Help',[])]:
  sub=A.NSMenu.alloc().initWithTitle_(title)
  if title=='DENBOX AI':command(sub,'Settings…','settings()',',')
  if title=='File':
   for name,script,key,shift in [('Open Folder…','chooseFolder()','o',False),('Go to File…','dev.on?quickOpen():codeMode(true)','p',False),('Save','dev.on&&save()','s',False),('Show or Hide Terminal','dev.on?toggleTerm():codeMode(true).then(newTerm)','j',False),('Close','closeFront()','w',False)]:command(sub,name,script,key,shift)
  if title=='Chat':
   for name,script,key,shift in [('New Chat','newChat()','n',False),('New Temporary Chat',"newChat('',true)",'n',True),('Find','searchChats()','f',False),('Commands','palette()','k',False),('Show or Hide Sidebar','toggleLeft()','b',False)]:command(sub,name,script,key,shift)
+ if title=='Help':command(sub,'DENBOX AI Help','helpOpen()','?')
  for n,s,k in items:sub.addItemWithTitle_action_keyEquivalent_(n,s,k)
  item=A.NSMenuItem.new();menu.addItem_(item);item.setSubmenu_(sub)
 app.setMainMenu_(menu);onscreen();AppHelper.callLater(20,tick);__import__('shutil').rmtree('watching',ignore_errors=True);heartbeat();threading.Thread(target=watchdog,daemon=True).start();window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)

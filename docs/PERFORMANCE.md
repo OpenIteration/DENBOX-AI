@@ -1,4 +1,11 @@
-# Adapting to this Mac
+# Performance modes
+
+**Balanced saves power by itself, always.** While this Mac is hot, or runs on battery at 20% or less, Balanced uses the settings of Battery
+saver for each answer and says so, also when "Let DENBOX adapt" below is off. The released version does the same. Maximum
+performance and Battery saver do not change by themselves unless you let DENBOX adapt. If you let it adapt and then keep your own mode,
+Balanced stays exactly as chosen.
+
+## Adapting to this Mac
 
 Preferences → Performance → **Let DENBOX adapt**. Off until you choose it. The code is `Policy` in `perf.py`.
 
@@ -22,7 +29,6 @@ that is being written. A question you ask is always answered.
 - **Sleep.** Time asleep was not observed, so it counts neither as hot nor as cool; after waking the 30 seconds or 5 minutes start again.
 - **Scheduled tasks** that wait start when the reason has passed, or at once with Run now in Preferences → Schedule.
 
-While it is on, DENBOX reads five values from macOS every 20 seconds. While it is off, nothing is read for it, and Balanced behaves as it always
-did: each answer saves power while the Mac is hot or the battery is at 20% or less.
+While it is on, DENBOX reads five values from macOS every 20 seconds. While it is off, nothing is read for it.
 
 Tested with a made-up clock and made-up readings (`tests/test_policy.py`), not with real heat, load or a real empty battery.
