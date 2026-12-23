@@ -47,6 +47,7 @@ class Window(SHARED['Window']):
                 link, _ = door.accept()
             except (OSError, subprocess.SubprocessError):
                 raise Trouble('DENBOX Control could not be started.')
+        self.life += 1
         link.settimeout(None)
         self.link, self.p = link, Pipe(link, self)
         threading.Thread(target=self.read, args=(self.p,), daemon=True).start()
@@ -153,7 +154,17 @@ class Control(SHARED['Browse']):
         super().__init__(window, stop, ask)
         self.find, self.app, self.good, self.spots = find, None, {}, ''
 
+    def program(self):
+        return self.app['pid'] if self.app else 0
+
+    def lapse(self, whole=True):
+        self.free.clear()
+        self.good = {self.app['bundle']: 1} if self.app and not whole else {}
+        if whole:
+            self.app = None
+
     def send(self, op, **k):
+        self.last(op)
         v = self.w.ask(op, self.stop, **k)
         for wait in (.1, .3, .6, 1):    # now and then macOS says for a moment that an open app has quit. The helper answers that before it does anything, so asking again is safe
             if not v.get('quit') or not lives(k.get('pid')): break
@@ -295,6 +306,7 @@ class Control(SHARED['Browse']):
         return *self.page(did=self.said(did), v=now or None), {}
 
     def act(self, name, args):
+        self.renew()
         if name == 'list_apps':
             apps = [a['name'] for a in self.running() if not refusal(a['bundle'], a['name'], a['path'])]
             return 'Open apps you may ask to use: ' + (', '.join(apps) or 'none') + '. Other installed apps can be opened by name with use_app.', '%d apps' % len(apps), {}
@@ -436,7 +448,7 @@ class Control(SHARED['Browse']):
         self.made.append(dict(name='?'))   # found by its look, so it cannot be repeated without the model
         return r
 
-    def busy(self, text):
+    def tell(self, text):
         if text or self.w.alive():
             with contextlib.suppress(Trouble):
                 self.w.ask('busy', threading.Event(), text=text)

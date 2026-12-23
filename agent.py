@@ -191,7 +191,7 @@ def noted(mode, state, steps, saved):
             if hit: add(many(len(hit), *text), [(title(s), '') for s in hit])
         if not any(c for _, c in came): add('No action was recorded')
     if slips := sum(bool(s.get('unused')) for s in steps): add(many(slips, 'step of the AI model could not be used, and nothing was done with it', 'steps of the AI model could not be used, and nothing was done with them'))
-    for what, text in (('failed', ('step failed', 'steps failed')), ('declined', ('step was declined', 'steps were declined')), ('working', ('step was under way at the end. It is not known whether it happened', 'steps were under way at the end. It is not known whether they happened'))):
+    for what, text in (('failed', ('step failed', 'steps failed')), ('declined', ('step was declined', 'steps were declined')), ('skipped', ('step was not run', 'steps were not run')), ('working', ('step was under way at the end. It is not known whether it happened', 'steps were under way at the end. It is not known whether they happened'))):
         hit = [s for s in steps if s['state'] == what and not s.get('unused')]
         if hit: add(many(len(hit), *text), [(title(s), '') for s in hit])
     return out
@@ -207,11 +207,18 @@ def spoken(report, facts):
     return plain(facts) + '\n\n' + CLAIM + '\n\n' + report
 
 
+def foryou(says):
+    """Why a step was not done, for the owner. The same words tell the model what to do next, which is of no use to a person."""
+    says = str(says).replace('The owner paused the task here and may have changed something', 'You paused the task')
+    says = says.replace('Finish and tell the owner to open', 'Open').replace('the owner fills', 'you fill').replace('declined this and was not', 'declined this and were not').replace('the owner', 'you').replace('The owner', 'You')
+    return re.sub(r' (Look at the window again|Read (the|it|this) ?(app|page|window)? ?again|Do not try another|Choose the app again|Finish( now)? and)[^.]*\.', '', says)
+
+
 class Agent:
     """One task at a time. `dev` is the workspace engine, whose path rules every file operation goes through."""
 
     def __init__(self, db, dev, emit, problem, command=('./q4run', 'agentworker.py'), extend=None, module=None, onmain=lambda f: f(), far=None, gate=None, journal=None):
-        self.gate, self.journal, self.holding, self.last = gate, journal, threading.Event(), None   # gate(stop, journal, run, hold, engine) guards what far modes do
+        self.gate, self.journal, self.holding, self.last = gate, journal, runpy.run_path(str(HERE / 'gate.py'))['Hold'](), None   # gate(stop, journal, run, hold, engine) guards what far modes do
         self.far = far or {}   # {mode: function(stop, ask) returning an object with act, busy and done}
         self.extend, self.module, self.onmain = extend, module, onmain
         if extend:
@@ -233,7 +240,7 @@ class Agent:
             except (OSError, ValueError):
                 steps = None
             if steps is None and mode in self.far and journal:   # the record of far modes is the journal of their gate
-                steps = [dict(n=n, name='step', title=s['title'], target='', said='', detail='', state={'declined': 'declined', 'failed': 'failed'}.get(s['state'], 'done'), receipt=dict(state=s['state'], evidence='')) for n, s in enumerate(journal.steps(i), 1)] or None
+                steps = [dict(n=n, name='step', title=s['title'], target='', said='', detail='', state={'declined': 'declined', 'failed': 'failed', 'canceled': 'skipped'}.get(s['state'], 'done'), receipt=dict(state=s['state'], evidence=s.get('evidence') or '')) for n, s in enumerate(journal.steps(i), 1)] or None
             db.execute("update agent_runs set state='interrupted',ended=started,saved=?,answer=?,steps=?,noted=? where id=?", (saved, says, json.dumps(steps or []), int(steps is not None), i))
         if 'chat' not in [c[1] for c in db.execute('pragma table_info(agent_runs)')]:
             db.execute('alter table agent_runs add column chat integer default 0')   # 1: started in a chat, and erased with it
@@ -243,7 +250,7 @@ class Agent:
         db.commit()
         self.run, self.proc, self.lock = None, None, threading.Lock()
         self.stopping, self.answer = threading.Event(), threading.Condition()
-        self.reply = None
+        self.reply, self.asks, self.byhand = None, 0, False   # byhand: paused because somebody used the app, not with the button
         self.model, self.env = None, None   # which model does the next task, and how its process is told (routing.py)
 
     # ---- main thread
@@ -298,9 +305,34 @@ class Agent:
     def pause(self, on):
         """Holds the next step in a web page or another app, so that the owner can work there. Reading starts anew afterwards."""
         if self.run and self.run['mode'] in self.far:
-            (self.holding.set if on else self.holding.clear)()
-            self.push(self.run)
+            self.hold(self.run, on)
         return self.view()
+
+    def hold(self, run, on, byhand=False):
+        """Pauses or goes on. A question that is open then is withdrawn: an answer from before a pause is none afterwards."""
+        with self.answer:
+            self.byhand = on and byhand
+            if on:
+                self.holding.set()
+                self.reply = run['waiting'] = None
+            else:
+                if hand := run.get('hand'):
+                    getattr(hand, 'person', None) and hand.person.forget()
+                self.holding.clear()
+            self.answer.notify_all()
+        self.push(run)
+        if hasattr(run.get('hand'), 'held'):
+            threading.Thread(target=run['hand'].held, args=(on,), daemon=True).start()   # the window may be busy
+
+    def taken(self, run):
+        """Pauses the task if somebody has clicked, scrolled or typed in the program the agent works in."""
+        if self.run is run and not self.holding.is_set() and not self.stopping.is_set() and run['hand'].taken():
+            self.hold(run, True, True)
+
+    def watch(self, run):
+        while self.run is run and not self.stopping.is_set() and not run.get('over'):
+            self.taken(run)
+            time.sleep(.05)
 
     def stop(self):
         self.stopping.set()
@@ -319,7 +351,9 @@ class Agent:
     def decide(self, asked, ok, always=False, note=''):
         """The owner's answer to the question now on screen. An answer to an older question is ignored."""
         with self.answer:
-            if self.run and self.run['waiting'] and self.run['waiting']['ask'] == asked and self.reply is None:
+            if self.run and self.run['waiting'] and self.run['waiting']['ask'] == asked and self.reply is None and not self.holding.is_set() and not self.stopping.is_set():
+                if hasattr(self.run.get('hand'), 'person'):
+                    self.run['hand'].person.forget()
                 self.reply = (bool(ok), bool(always), str(note)[:1000])
                 self.answer.notify_all()
                 return True
@@ -341,7 +375,7 @@ class Agent:
     def guard(self, run):
         """What the panel shows about the engine at work. Real counts only."""
         g = getattr(run.get('hand'), 'gate', None)
-        return dict(mode=run['mode'], turn=run.get('turn'), paused=self.holding.is_set(), guard=g and dict(engine=g.engine, where=run['hand'].where(), used=g.used, of=g.actions, minutes=g.seconds // 60))
+        return dict(mode=run['mode'], turn=run.get('turn'), paused=self.holding.is_set(), byhand=self.byhand, guard=g and dict(engine=g.engine, where=run['hand'].where(), used=g.used, of=g.actions, minutes=g.seconds // 60))
 
     # ---- steps the owner keeps, to repeat them without an AI model
     @staticmethod
@@ -415,6 +449,7 @@ class Agent:
             answer, state = 'The steps ended early because of an error (%s). Check what is done before you repeat them.' % type(e).__name__, 'failed'
         if self.stopping.is_set():
             answer, state = 'You stopped this task. What it had already done there stays.', 'stopped'
+        run['over'] = True
         if run.get('hand'):
             with contextlib.suppress(Exception):
                 run['hand'].done()
@@ -425,18 +460,26 @@ class Agent:
         self.hands(run)
         for n, s in enumerate(steps):
             args = {k: s[k] for k in ('address', 'app', 'text', 'menu', 'key') if k in s}
-            why = ''
-            if 'label' in s:
-                try:
-                    args['number'] = run['hand'].spot(s['kind'], s['label'], s.get('window', ''))
-                except Exception as e:
-                    if type(e).__name__ not in ('Trouble', 'Declined'):
-                        raise
-                    why = str(e)
-            if not why:
+            gate = getattr(run['hand'], 'gate', None)
+            while True:   # a step that was dropped by a pause is done anew, with its questions, after the owner goes on
+                why, held = '', getattr(gate, 'held', 0)
+                if 'label' in s:
+                    try:
+                        args['number'] = run['hand'].spot(s['kind'], s['label'], s.get('window', ''))
+                    except Exception as e:
+                        if type(e).__name__ not in ('Trouble', 'Declined', 'Refused'):
+                            raise
+                        if getattr(gate, 'held', 0) != held and not self.stopping.is_set():
+                            continue
+                        why = str(e)
+                        break
                 run['status'] = 'Doing step %d of %d' % (n + 1, len(steps))
                 self.perform(run, dict(name=s['name'], args=args))
                 did = run['steps'][-1]
+                if self.stopping.is_set() or did['state'] != 'failed' or getattr(gate, 'held', 0) == held or (did.get('receipt') or {}).get('state', 'canceled') != 'canceled':
+                    break
+                run['hand'].fresh()
+            if not why:
                 got = (did.get('receipt') or {}).get('state', 'verified')
                 sure += got == 'verified'
                 if did['state'] != 'done':
@@ -452,6 +495,8 @@ class Agent:
                 break
         else:
             answer = 'All %d steps were done. %s' % (len(steps), 'The result of each one was seen in the window.' if sure == len(steps) else 'The result was seen in the window for %d of them. Check the others.' % sure)
+        for s in steps[n + 1:] if state == 'failed' or self.stopping.is_set() else ():
+            run['steps'].append(dict(n=len(run['steps']) + 1, name=s['name'], title=self.told(dict(s, text='…') if 'text' in s else s), target='', said='', state='skipped', detail=''))
         return ('' if self.stopping.is_set() else answer), state
 
     def finish(self, run, answer, state):
@@ -540,6 +585,8 @@ class Agent:
                 if v.get('check') and run['mode'] in self.far:
                     run['status'] = 'Checking the result'
                     self.push(run)
+                    while self.holding.is_set() and not self.stopping.is_set():
+                        self.stopping.wait(.05)
                     seen = self.evidence(run)
                     if self.stopping.is_set():
                         break
@@ -567,6 +614,7 @@ class Agent:
             answer, state = 'You stopped this task. ' + ('What it had already done there stays.' if run['mode'] in self.far else 'Changes made before that are listed and can be undone.'), 'stopped'
         for c, _ in run['open'].values():
             c.way.close()
+        run['over'] = True
         if run.get('hand'):
             run['hand'].done()
         try:
@@ -618,13 +666,22 @@ class Agent:
     def question(self, run, step, kind, **shown):
         with self.answer:
             self.reply = None
-            run['asked'] = run.get('asked', 0) + 1   # one step can ask twice, so every question has its own number
-            run['waiting'], run['status'] = dict(ask=run['asked'], step=step['n'], kind=kind, **shown), 'Waiting for you'
+            self.asks += 1   # one step can ask twice, and a late answer can come after the next task has begun: every question has its own number
+            if self.holding.is_set():
+                return None
+            run['waiting'], run['status'] = dict(ask=self.asks, step=step['n'], kind=kind, **shown), 'Waiting for you'
             self.push(run)
-            while self.reply is None and not self.stopping.is_set():
-                self.answer.wait(1)
+            held = self.holding.n
+            gone = lambda: self.proc is not None and self.proc.poll() is not None   # who asked is no longer there
+            while self.reply is None and not self.stopping.is_set() and self.holding.n == held and not gone():
+                self.answer.wait(.5)
             run['waiting'] = None
             reply, self.reply = self.reply, None
+            if self.holding.n != held:
+                return None   # paused meanwhile: nobody has answered
+            if gone() and not self.stopping.is_set():
+                step['undone'] = True
+                raise self.Problem('The model process ended, so nothing was done.')
         return reply or (False, False, '')
 
     def use(self, run, call):
@@ -731,6 +788,12 @@ class Agent:
             step = run['steps'][-1]
             step['title'] = shown['title'].removesuffix('?')
             reply = self.question(run, step, 'step', **shown)
+            if reply is None:
+                if own:
+                    step['state'], step['detail'], step['undone'] = 'failed', 'The task was paused before you answered.', True
+                if gate := getattr(run['hand'], 'gate', None):
+                    gate.check()   # waits until the owner goes on, and then ends this step
+                reply = (False, False, '')
             if own:
                 step['state'] = 'done' if reply[0] else 'declined'
             return reply
@@ -738,6 +801,9 @@ class Agent:
         if self.gate:
             run['hand'].gate = self.gate(self.stopping, self.journal, run['id'], self.holding, engine={'Browse': 'DENBOX Browser window', 'Computer': 'macOS Accessibility'}.get(run['mode'], run['mode']))
         run['hand'].busy('The agent is using this window. Press Stop Agent or ⌘. to end it.')
+        if self.gate and hasattr(run['hand'], 'taken'):
+            run['hand'].gate.person = lambda: self.taken(run)
+            threading.Thread(target=self.watch, args=(run,), daemon=True).start()
         return run['hand']
 
     def distant(self, run, step, name, args):
@@ -763,8 +829,10 @@ class Agent:
             if kind == 'Declined':
                 return str(e), 'declined', str(e).replace('The owner declined.', 'You declined.')
             if kind in ('Trouble', 'Refused'):
+                if kind == 'Refused' or getattr(e, 'nothing', False) or sent and sent['state'] == 'canceled':
+                    step['undone'] = True   # nothing was sent: the page says so
                 new = hand.fresh() if getattr(e, 'stale', False) and hasattr(hand, 'fresh') else ''   # what the model chose from is no longer true
-                return 'Not done: ' + str(e) + (' It was read again:\n' + new if new else ''), 'failed', str(e)
+                return 'Not done: ' + str(e) + (' It was read again:\n' + new if new else ''), 'failed', foryou(e)
             raise
         if gate and gate.receipt:
             step['receipt'] = gate.receipt

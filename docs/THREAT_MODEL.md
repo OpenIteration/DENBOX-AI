@@ -47,6 +47,8 @@ Every way data can leave the app, with its question and its refusal: [DATA_PATHS
 | The agent repeats a press whose result was not seen | At most twice per task, by whatever way, if nothing changed at all. If something else changed, each further question says that an earlier try may have worked |
 | The control changes between your yes and the press | Just before the step the target is looked at again: app and process, window in front, name, content, switched on, neighbours; on a page also the address and what lies over it. If anything differs, nothing is pressed and the model gets the new list |
 | A change that has nothing to do with the step is taken for its success | "Done" only for a result that was looked for and seen (text, tick, position, window closed, page opened); anything else is "sent, result not seen" |
+| The agent and the owner work in the same window at once | A click, scroll or key of the real mouse or keyboard in the program in use pauses the task; asked every 0.05 seconds and again in the last moment before each step. A step that is already sent cannot be taken back. Input that another program makes does not count as real, that of a remote connection was not tried (open) |
+| A yes from before a pause or a crash is used afterwards | The open question is withdrawn, every question of a session has its own number, and the gate drops what was allowed |
 | DENBOX hangs while the agent works | The helper holds its own stop and refuses every later step |
 | Someone else's voice, or a loudspeaker, starts a task | It can start one, but nothing is opened, pressed or typed without a click on the screen |
 | A made-up success report | The app's own record limits the verdict; a refused or failed step can never lead to "all done" |

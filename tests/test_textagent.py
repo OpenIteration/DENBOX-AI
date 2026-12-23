@@ -102,7 +102,7 @@ with tempfile.TemporaryDirectory(prefix='textagent-') as t:
             w = live.get('waiting')
             if w and w['ask'] != last: last = w['ask']; asked.append(w); agent.decide(w['ask'], True)
             if during: during(live)
-        run = agent.view()['runs'][-1]; return run['steps'], asked, run['saved'], {n: (root / n).read_text() for n in START}, run['answer'], run['state'], seen
+        run = agent.view()['runs'][-1]; return run['steps'], [dict(w, ask=w['ask'] - asked[0]['ask'] + 1) for w in asked], run['saved'], {n: (root / n).read_text() for n in START}, run['answer'], run['state'], seen
     def server_gone():
         pid = int(P('server.pid').read_text()); end = time.time() + 6
         while time.time() < end:

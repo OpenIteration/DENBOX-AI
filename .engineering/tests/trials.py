@@ -70,7 +70,10 @@ with tempfile.TemporaryDirectory() as t:
             c.act('read_app', {}); number = ref(c, 'Add note'); kids[-1].kill(); kids[-1].wait()
             try: c.act('press', dict(number=number)); return False, None
             except C['Trouble']: pass
-            return read(i)[0], None
+            # the new helper starts with nothing allowed: the next step is refused, and the app has to be allowed again
+            try: c.act('press', dict(number=number)); return False, None
+            except C['Trouble']: pass
+            c.act('use_app', dict(app='Garden Notes')); return read(i)[0], None
         group('helper killed, error shown, starts again', crash)
     finally:
         w.close()

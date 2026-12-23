@@ -24,6 +24,12 @@ class Refused(Exception):
     """The step was not sent."""
 
 
+def nothing(says):
+    e = Refused(says)
+    e.nothing = True
+    return e
+
+
 def plain(text):
     return re.sub(r'\W+', ' ', str(text)).strip().lower()
 
@@ -182,27 +188,40 @@ class Journal:
                     p.unlink()
 
 
+class Hold(threading.Event):
+    """Pauses a task. Counts the pauses, so that one which is already over is noticed too: what was allowed before it counts no more."""
+    n = 0
+
+    def set(self):
+        self.n += not self.is_set()
+        super().set()
+
+
+PAUSED = 'The owner paused the task here and may have changed something, so this was not done. Look at the window again before going on.'
+
+
 class Gate:
     """Guards one task. `stop` is the event that ends it, `hold` the one that pauses it."""
     def __init__(self, stop, journal=None, run=0, hold=None, actions=ACTIONS, seconds=SECONDS, clock=time.monotonic, engine=''):
-        self.stop, self.hold = stop, hold or threading.Event()
+        self.stop, self.hold = stop, hold or Hold()
+        self.at, self.person = self.hold.n, lambda: False   # person(): pauses the task if somebody has just used the app by hand
         self.journal, self.run, self.engine, self.clock = journal, run, engine, clock
         self.actions, self.seconds, self.began, self.waited = actions, seconds, clock(), 0
         self.used, self.n, self.grant, self.receipt, self.tried, self.doubts, self.held = 0, 0, None, None, {}, {}, 0
 
     # ---- before a step
     def check(self):
+        """Before anything is done, and once more in the last moment before it is sent. Waits while the task is paused and refuses afterwards."""
+        self.person()
         if self.stop.is_set():
-            raise Refused('Stopped.')
-        if self.hold.is_set():
+            raise nothing('Stopped.')
+        if self.hold.is_set() or self.hold.n != self.at:
             began = self.clock()
             while self.hold.is_set() and not self.stop.is_set():
                 self.stop.wait(.05)
             self.waited += self.clock() - began
-            self.grant, self.held = None, self.held + 1
-            if self.stop.is_set():
-                raise Refused('Stopped.')
-            raise Refused('The owner paused the task here and may have changed something, so this was not done. Look at the window again before going on.')
+            self.grant, self.held, self.at = None, self.held + 1, self.hold.n
+            raise nothing('Stopped.' if self.stop.is_set() else PAUSED)
 
     def limits(self):
         if self.used >= self.actions:

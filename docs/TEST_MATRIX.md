@@ -45,6 +45,7 @@ Health tests updated (no runtime → FAIL; no model → WARN; damaged record →
 |---|---|---|
 | `tests/test_gate.py` | PASS | app, page, clock and model made up; rules real |
 | `tests/test_ownomlx.py` | PASS | oMLX and its model made up; the test, its process and `q4run` real |
+| `tests/test_takeover.py` | PASS | model, app, helper and the times of mouse and keyboard made up; rules, gate, task loop, record and the model's process real |
 | `tests/test_targets.py` | PASS | a made-up app and shop that rename, switch off, move, swap or cover a control between the yes and the press, and change for other reasons; helper and browser program real |
 | `tests/test_controls.py` | PASS | app and model made up, the shop a made-up site in the real browser program; the agent, its process, the gate and the check of each step real |
 | `.engineering/tests/trials.py 30` | 330 of 330 | real helper, made-up app, no model |
