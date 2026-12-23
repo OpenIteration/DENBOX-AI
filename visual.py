@@ -2,9 +2,11 @@ import pathlib,fcntl,sys
 from qwen import load4,mx
 from PIL import Image
 gate=open("gpu.lock","w");fcntl.flock(gate,fcntl.LOCK_EX)
-m,t=load4()
+from backends import chosen,own
+if not own(chosen()['runtime']):t=None   # nothing is asked of a cloud model or another program for this
+else:m,t=load4()
 from qwen import sees_pictures
-if not sees_pictures(t) or getattr(t,'text_only',False):
+if not t or not sees_pictures(t) or getattr(t,'text_only',False):
  print('[Not described: the chosen AI model reads text only. Choose a model that reads pictures in Preferences, Models.]');sys.exit(0)
 import mlx_vlm
 im=Image.open(sys.argv[1]).convert('RGB')
