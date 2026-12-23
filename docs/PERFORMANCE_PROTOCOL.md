@@ -116,6 +116,17 @@ Preferences → Models → **Measure two models…** (`bench.py`) writes one rec
 - The load of the Mac is read before and after a run. A short disturbance in the middle of a run is not seen.
 - `peak_memory` is the footprint of the engine process. It holds the weights of an MLX model but not the file llama.cpp maps, so the page adds the size of that file.
 
+## The way through the whole app
+
+`.engineering/tests/trace.zsh` opens the real window several times with a real GGUF model and writes one record of this form (`record`): from Send in the
+window to the text on the page, with the model loaded anew for every answer, as in a chat. Beside it, in the same file, are the start of the window and Stop.
+
+- It works on a copy of the app with marks in it, so the missing times below are not needed. All times come from the one clock of macOS that every process shares.
+- Stop is pressed 0.6 seconds after the first text of a long answer. Three times are written down: until the chat is free, until the engine has ended, and until everything started for the answer has ended.
+- Start of the window and Stop follow the same rules for other load, memory, heat and power. A middle value is given only for five good runs that lie within 20 %.
+- A first answer is called `cold` only if the Mac started less than 15 minutes ago and macOS says (`mincore`) that no page of the model file is in memory. The start of the window is never called cold, because the script runs with the same Python. The script restarts and empties nothing.
+- The number of prompt tokens includes the app's own instructions. The window is not in front.
+
 ## Before an answer in a chat can become such a record
 
 - `worker4.py` gives `tokens`, `speed`, `read` (tokens of the prompt, not a speed), `load` in tenths of a second and `cut`. Times of the
