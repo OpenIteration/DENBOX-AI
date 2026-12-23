@@ -55,16 +55,22 @@ with tempfile.TemporaryDirectory() as t:
     code, out = run(lib, t / 'other')
     assert code == 1 and out.count('FOUND  private key') == 2, out
 
-    # Licence texts name their authors' addresses. Only a listed text with exactly this content may, and only addresses.
-    texts = t / 'repo' / 'licences' / 'texts'; texts.mkdir(parents=True); address = 'Written by ' + 'jane' + '@' + 'mailbox.org' + '\n'
+    # Licence texts name their authors' addresses. Only a listed text with exactly this content may, only addresses, and only in the project's own folder.
+    texts = t / 'repo' / 'licences' / 'texts'; texts.mkdir(parents=True); start = os.getcwd(); os.chdir(t / 'repo'); address = 'Written by ' + 'jane' + '@' + 'mailbox.org' + '\n'
     def listed(**names): (texts.parent / 'index.json').write_text(json.dumps(dict(texts={n + '.txt': dict(sha256=hashlib.sha256(v.encode()).hexdigest()) for n, v in names.items()})))
-    (texts / 'a.txt').write_text(address); listed(a=address); code, out = run(t / 'repo'); assert code == 0, out
+    (texts / 'a.txt').write_text(address); listed(a=address)
+    for way in ('.', 'licences/texts/a.txt', t / 'repo'): code, out = run(way); assert code == 0, (way, out)
     (texts / 'a.txt').write_text(address + 'changed\n'); code, out = run(t / 'repo'); assert code == 1 and out.count('FOUND  e-mail address') == 1, out
     (texts / 'a.txt').write_text(address); (texts / 'b.txt').write_text(address); code, out = run(t / 'repo'); assert code == 1 and out.count('FOUND') == 1 and 'b.txt' in out, out
     (texts / 'b.txt').unlink(); (texts.parent / 'note.txt').write_text(address); code, out = run(t / 'repo'); assert code == 1 and 'note.txt' in out, out
     (texts.parent / 'note.txt').unlink(); leak = address + SECRETS['GitHub token']; (texts / 'a.txt').write_text(leak); listed(a=leak)
     code, out = run(t / 'repo'); assert code == 1 and 'FOUND  GitHub token' in out and 'e-mail' not in out, 'a secret in a listed text must still be found: ' + out
-    (texts.parent / 'index.json').write_text('{'); code, out = run(t / 'repo'); assert code == 1 and 'e-mail address' in out, out
+    (texts / 'a.txt').write_text(address); listed(a=address); (texts / 'LICENSE').write_text(address); code, out = run('.'); assert code == 1 and out.count('FOUND') == 1 and 'LICENSE' in out, 'a text without a known ending must be read: ' + out
+    (texts / 'LICENSE').unlink(); second = t / 'repo' / 'docs' / 'licences'; (second / 'texts').mkdir(parents=True); (second / 'index.json').write_bytes((texts.parent / 'index.json').read_bytes()); (second / 'texts' / 'a.txt').write_text(address)
+    code, out = run('.'); assert code == 1 and out.count('FOUND') == 1 and 'docs/licences/texts/a.txt' in out, 'a second folder with a list of its own allows nothing: ' + out
+    (second / 'texts' / 'a.txt').unlink(); os.chdir(t); code, out = run('repo'); assert code == 1 and 'a.txt' in out, 'from another folder nothing is allowed: ' + out
+    os.chdir(t / 'repo'); (texts.parent / 'index.json').write_text('{'); code, out = run(t / 'repo'); assert code == 1 and 'e-mail address' in out, out
+    os.chdir(start)
 
     if os.geteuid() != 0:
         locked = t / 'locked.txt'; locked.write_text('x'); locked.chmod(0)
