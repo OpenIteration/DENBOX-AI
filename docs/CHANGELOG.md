@@ -9,6 +9,7 @@
 - Data of 0.16.0 was opened with this version and compared field by field; see docs/TEST_MATRIX.md.
 - After a download the model shows Ready while DENBOX still tests answers as data and tools. A question no longer waits for these tests: they end, and run again after the answer.
 - A model download stops before it takes the last free space, which your chats need.
+- **Fixed:** now and then a task in a Mac app ended with "That app is no longer running" although the app was open. DENBOX now asks again before it says so.
 - **GGUF models.** Preferences → Models → "Use a model folder already on this Mac" also takes a GGUF file, or a folder with all parts of a split one. It runs with a packaged llama.cpp on the graphics chip, in a sandbox without internet access. Coding tasks still need an MLX model that reads pictures.
 - **Cloud answers ask first, every time.** Before anything is sent you see the exact text (message, earlier messages, instructions, notes, text from files), the model and the provider, and decide. Things that look like keys or passwords are named and need their own yes.
 - **What stays on this Mac:** a chat with a legal case, answers from Knowledge, an agent report or spoken words is never used with a cloud model, Ollama or LM Studio, also after it was copied, moved, branched or imported.

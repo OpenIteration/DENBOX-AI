@@ -97,6 +97,13 @@ def installed(name, places=('/Applications', '/System/Applications', '/Applicati
                         return dict(name=p.stem, bundle=plistlib.loads((p / 'Contents/Info.plist').read_bytes()).get('CFBundleIdentifier', ''), path=str(p.resolve()), pid=0)
 
 
+def lives(pid):
+    """Whether a program with this number runs."""
+    try: os.kill(int(pid or 0) or 2**30, 0); return True
+    except PermissionError: return True
+    except (OSError, OverflowError, TypeError, ValueError): return False
+
+
 class Control(SHARED['Browse']):
     def __init__(self, window, stop, ask, find=installed):
         super().__init__(window, stop, ask)
@@ -104,6 +111,11 @@ class Control(SHARED['Browse']):
 
     def send(self, op, **k):
         v = self.w.ask(op, self.stop, **k)
+        for wait in (.1, .3, .6, 1):    # now and then macOS says for a moment that an open app has quit. The helper answers that before it does anything, so asking again is safe
+            if not v.get('quit') or not lives(k.get('pid')): break
+            time.sleep(wait); v = self.w.ask(op, self.stop, **k)
+        if v.get('quit') and lives(k.get('pid')):
+            raise untouched('macOS gives no access to that app right now, though it is running. Read the app again.')
         for key, says in (('stopped', 'Stopped.'), ('locked', 'The screen is locked.'), ('quit', 'That app is no longer running.'), ('gone', 'There is no control with that number now. Read the app again.'),
                           ('changed', 'The control changed before this could be done, so nothing was pressed. Read the app again.'), ('off', 'That control is switched off in the app.'),
                           ('secret', 'That field is private. Only the owner fills it in. Finish and tell them.'), ('fixed', 'That field cannot be filled in.'), ('unknown', 'That key is not available.'),
