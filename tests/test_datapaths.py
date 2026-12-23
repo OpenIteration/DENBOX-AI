@@ -167,6 +167,7 @@ def program():
                 a = dict(runtime=kind, address='http://%s:%d' % (host, port), model='m'); assert o['asks'](a) is far; P('servers.json').write_text(json.dumps({kind: dict(address=a['address'], confirmed=far)}))
                 g = load('servers.py', link=Never('link')); says('Nothing was sent', g['Model'], a); g['allow'](dict(a, address='http://127.0.0.1:1')); says('Nothing was sent', g['Model'], a); assert not tried
                 says('legal case', o['gate'], a, dict(a, mark='m'), 2, 'm'); says('spoken', o['gate'], a, dict(a, mark='m'), 3, 'm'); says('in no chat', o['gate'], a, dict(a, mark='m'), 9, 'm'); says('Nothing was sent', o['gate'], a, None, 1, 'm')
+                for other in (dict(address='http://127.0.0.1:1'), dict(model='x'), dict(runtime='cloud')): says('model that answers changed', o['gate'], a, {**a, 'mark': 'm', **other}, 1, 'm')
                 if far: says('needs your yes', o['gate'], a, a, 1, 'm'); says('not what you were shown', o['gate'], a, dict(a, mark='other'), 1, 'm')
                 assert o['gate'](a, dict(a, mark='m') if far else a, 1, 'm') is None;
                 for k, v in (('HARBOR_CASE', 'x'), ('HARBOR_KNOWLEDGE', '1')):
