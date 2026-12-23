@@ -11,6 +11,7 @@ cd "${0:A:h:h}"
 VERSION=1.2.0; TAG=b13368; COMMIT=7b923e60af99239b876f33c192b736623ab573cf   # release v1.2.0 of 2026-12-16 publishes its programs as b13368: the same commit
 NAME="llama.cpp-$COMMIT.tar.gz"; SIZE=OPEN
 WANT=OPEN
+[[ "$WANT" != OPEN ]] || { echo "The llama.cpp source has no pinned checksum yet: nothing is fetched and nothing is built"; exit 1 }
 URL="https://codeload.github.com/ggml-org/llama.cpp/tar.gz/$COMMIT"
 # The build tool, from PyPI. Used on the build machine only and not part of the app.
 CMAKE=cmake-4.5.1-py3-none-macosx_10_10_universal2.whl; CMAKE_SIZE=56761098
