@@ -502,6 +502,158 @@
     "tcl/itcl.txt"
    ]
   },
+  "llama": {
+   "name": "llama.cpp and ggml (llama-server)",
+   "version": "1.2.0 (b13368)",
+   "licence": "MIT",
+   "texts": [
+    "llama/llama.cpp.txt"
+   ],
+   "source": "https://github.com/ggml-org/llama.cpp/tree/7b923e60af99239b876f33c192b736623ab573cf",
+   "sources": [
+    "vendor/hash/hash.*"
+   ]
+  },
+  "llama/arm-optimized-routines": {
+   "name": "Arm Optimized Routines (parts of it)",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "MIT OR Apache-2.0 WITH LLVM-exception",
+   "texts": [
+    "llama/arm-optimized-routines.txt"
+   ],
+   "says": "(?i)arm limited"
+  },
+  "llama/base64.hpp": {
+   "name": "base64.hpp",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "Unlicense (public domain)",
+   "texts": [
+    "llama/base64.hpp.txt"
+   ],
+   "sources": [
+    "common/base64.hpp"
+   ]
+  },
+  "llama/cpp-httplib": {
+   "name": "cpp-httplib",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "MIT",
+   "texts": [
+    "llama/cpp-httplib.txt"
+   ],
+   "sources": [
+    "vendor/cpp-httplib/*"
+   ]
+  },
+  "llama/json": {
+   "name": "JSON for Modern C++ (nlohmann/json)",
+   "version": "3.12.0",
+   "licence": "MIT",
+   "texts": [
+    "llama/nlohmann-json.txt"
+   ],
+   "sources": [
+    "vendor/nlohmann/*"
+   ]
+  },
+  "llama/llamafile": {
+   "name": "Matrix code from llamafile",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "MIT",
+   "texts": [
+    "llama/llamafile-sgemm.txt"
+   ],
+   "sources": [
+    "ggml/src/ggml-cpu/llamafile/sgemm.cpp"
+   ],
+   "says": "Mozilla Foundation"
+  },
+  "llama/miniaudio": {
+   "name": "miniaudio",
+   "version": "0.11.26",
+   "licence": "Unlicense OR MIT-0",
+   "texts": [
+    "llama/miniaudio.txt"
+   ],
+   "sources": [
+    "vendor/miniaudio/*"
+   ]
+  },
+  "llama/rotate-bits": {
+   "name": "rotate-bits",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "MIT",
+   "texts": [
+    "llama/rotate-bits.txt"
+   ],
+   "sources": [
+    "vendor/hash/rotate-bits/*"
+   ]
+  },
+  "llama/sha1": {
+   "name": "SHA-1 in C",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "public domain",
+   "texts": [
+    "llama/sha1.txt"
+   ],
+   "sources": [
+    "vendor/hash/sha1/*"
+   ]
+  },
+  "llama/sha256": {
+   "name": "SHA-256 (vendor/hash/sha256)",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "public domain",
+   "texts": [
+    "llama/sha256.txt"
+   ],
+   "sources": [
+    "vendor/hash/sha256/*"
+   ]
+  },
+  "llama/subprocess.h": {
+   "name": "subprocess.h",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "Unlicense (public domain)",
+   "texts": [
+    "llama/subprocess.h.txt"
+   ],
+   "sources": [
+    "vendor/sheredom/*"
+   ]
+  },
+  "llama/wuffs": {
+   "name": "Wuffs",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "Apache-2.0 OR MIT",
+   "texts": [
+    "llama/wuffs.txt"
+   ],
+   "sources": [
+    "vendor/wuffs/*"
+   ]
+  },
+  "llama/xxhash": {
+   "name": "xxHash",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "BSD-2-Clause",
+   "texts": [
+    "llama/xxhash.txt"
+   ],
+   "sources": [
+    "vendor/hash/xxhash/*"
+   ]
+  },
+  "llama/yarn": {
+   "name": "YaRN",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "MIT",
+   "texts": [
+    "llama/yarn.txt"
+   ],
+   "says": "Jeffrey Quesnelle"
+  },
   "lxml/libiconv": {
    "name": "GNU libiconv",
    "version": "1.18",
@@ -2048,6 +2200,59 @@
   ],
   "lib/thread3.0.7/libthread3.0.7.dylib": [
    "thread"
+  ],
+  "llama/libggml-base.1.dylib": [
+   "llama"
+  ],
+  "llama/libggml-blas.1.dylib": [
+   "llama"
+  ],
+  "llama/libggml-cpu.1.dylib": [
+   "llama",
+   "llama/llamafile",
+   "llama/yarn",
+   "llama/arm-optimized-routines"
+  ],
+  "llama/libggml-metal.1.dylib": [
+   "llama",
+   "llama/yarn"
+  ],
+  "llama/libggml.1.dylib": [
+   "llama"
+  ],
+  "llama/libllama-common.1.dylib": [
+   "llama",
+   "llama/cpp-httplib",
+   "llama/json",
+   "llama/subprocess.h",
+   "llama/base64.hpp"
+  ],
+  "llama/libllama-server-impl.dylib": [
+   "llama",
+   "llama/cpp-httplib",
+   "llama/json",
+   "llama/subprocess.h",
+   "llama/base64.hpp",
+   "llama/sha1",
+   "llama/sha256",
+   "llama/rotate-bits",
+   "llama/xxhash"
+  ],
+  "llama/libllama.1.dylib": [
+   "llama"
+  ],
+  "llama/libmtmd.1.dylib": [
+   "llama",
+   "llama/wuffs",
+   "llama/miniaudio",
+   "llama/subprocess.h",
+   "llama/sha1",
+   "llama/sha256",
+   "llama/rotate-bits",
+   "llama/xxhash"
+  ],
+  "llama/llama-server": [
+   "llama"
   ]
  },
  "page": {
@@ -2311,6 +2516,69 @@
   "lgpl/libiconv-COPYING.LIB": {
    "from": "https://git.savannah.gnu.org/cgit/libiconv.git/plain/COPYING.LIB?h=v1.18",
    "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95"
+  },
+  "llama/arm-optimized-routines.txt": {
+   "from": "https://raw.githubusercontent.com/ARM-software/optimized-routines/master/LICENSE",
+   "sha256": "650afbf29f214451e02241adc42534e82c9d6ae2b38e2444b92b5a1ffcaf9346",
+   "note": "as published on 2026-12-23; llama.cpp does not say which version it took"
+  },
+  "llama/base64.hpp.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/common/base64.hpp",
+   "sha256": "a5e1a235759d6131a1e9e5443a7fa611dc1030dcbb617387ccd037752ee8161a",
+   "lines": "1-26"
+  },
+  "llama/cpp-httplib.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/cpp-httplib/LICENSE",
+   "sha256": "4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b"
+  },
+  "llama/llama.cpp.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/LICENSE",
+   "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"
+  },
+  "llama/llamafile-sgemm.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/ggml/src/ggml-cpu/llamafile/sgemm.cpp",
+   "sha256": "733a637fc0bd23db9abe25e821ff4e90b277626e4095aabfe473d62ab4d242b5",
+   "lines": "1-22"
+  },
+  "llama/miniaudio.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/miniaudio/miniaudio.h",
+   "sha256": "3a0fd41237bf8341d1e4cdd89a52ff4a96228c4fad26e272840ed0ee03efcaf7",
+   "lines": "96901-96949"
+  },
+  "llama/nlohmann-json.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/licenses/LICENSE-jsonhpp",
+   "sha256": "c0d068392ea65358b798b8c165103560f06e9e3b38c4ab4e2d8810a7b931af86"
+  },
+  "llama/rotate-bits.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/hash/rotate-bits/LICENSE.md",
+   "sha256": "ca0b44aec101afb6b46f4c39b23369fa06a64fb9c0add37c2689d702156fee55"
+  },
+  "llama/sha1.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/hash/sha1/sha1.h",
+   "sha256": "d03f7b3acb89b459aeb77ec4b2394bf1ae14da110fb4daeb728377fd4c328fb0",
+   "lines": "4-8"
+  },
+  "llama/sha256.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/hash/sha256/LICENSE",
+   "sha256": "b81d0022ca6367918c67b57e9647d3513ee58809fd4b0ef0b3492f1356bced25"
+  },
+  "llama/subprocess.h.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/sheredom/subprocess.h",
+   "sha256": "0bc26379d10e8dc97d4bab5b007391e3ce25454f080fd0f2b12be4afe238e6df",
+   "lines": "1-31"
+  },
+  "llama/wuffs.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/wuffs/LICENSE",
+   "sha256": "f8ac2c75e7f629a87565c80d61ff9fe5aa15cdea0bda997d52a4dc13fdbd19cb"
+  },
+  "llama/xxhash.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/hash/xxhash/LICENSE",
+   "sha256": "6ffedbc0f7878612d2b23589f1ff2ab15633e1df7963a5d9fc750ec5500c7e7a"
+  },
+  "llama/yarn.txt": {
+   "from": "https://raw.githubusercontent.com/jquesnelle/yarn/master/LICENSE",
+   "sha256": "c3ec00ded224ebaaa673373961babc2d79f3081914897f3325cb7927a76234c1",
+   "note": "as published on 2026-12-23; llama.cpp does not say which version it took"
   },
   "lxml/libxml2-2.14.6-backport1.patch": {
    "from": "https://raw.githubusercontent.com/lxml/lxml/lxml-6.2.1/libxml2-2.14.6-backport1.patch",

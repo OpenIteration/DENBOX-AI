@@ -124,7 +124,8 @@ def fill(runtime, target, root=ROOT):
     row = lambda e, tx, name='': '%s %s | %s | %s' % (e['name'], e['version'], e['licence'], where(tx, name)) + (' | source: ' + e['source'] if e.get('source') else '')
     lines += [row(e, e['texts']) for e in index['page'].values()] + ['', '== Python and what comes with it', '']
     named = {p for e in index['packages'].values() for p in e.get('parts', [])}
-    lines += [row(e, e['texts']) + (' | packages/%s/' % p if 'own' in e else '') for p, e in index['parts'].items() if p not in named] + ['', '== Python packages, and the libraries inside them', '']
+    apart = [(p, row(e, e['texts']) + (' | packages/%s/' % p if 'own' in e else '')) for p, e in index['parts'].items() if p not in named]; engine = [r for p, r in apart if p.split('/')[0] == 'llama']
+    lines += [r for _, r in apart if r not in engine] + (['', '== The engine for GGUF models, and what is inside it', ''] + engine if engine else []) + ['', '== Python packages, and the libraries inside them', '']
     for name, (written, version, own, _) in sorted(here.items()):
         e = index['packages'][name]; lines.append('%s %s | %s | %s' % (written, version, e['licence'], ', '.join(x for x in ((folder[name] + '/') if own else '', where(e.get('texts', []), name)) if x)) + (' | source: ' + e['source'] if e.get('source') else ''))
         for p in e.get('parts', []): lines.append('    ' + ('%d Rust libraries, listed below' % len(rust['inside'][p[5:]]) if p.startswith('rust/') and p != 'rust/std' else row(index['parts'][p], index['parts'][p]['texts'], name)))

@@ -5,20 +5,45 @@ import contextlib, http.client, json, os, pathlib, re, runpy, shutil, signal, st
 here = pathlib.Path.cwd()
 P = pathlib.Path
 
-# The pin: one asset with an exact size and checksum, the same in the script and in the documentation, and its licence text.
+# The pin: the source and the build tool with an exact size and checksum, the same in the script and in the documentation, and the licence text.
 pin = (here / 'package/llama.command').read_text(); docs = (here / 'docs/DEPENDENCIES.md').read_text()
 get = lambda name: re.search(r'\b%s=([\w.]+)' % name, pin)[1]
-tag, sha = get('TAG'), get('WANT')
-assert re.fullmatch(r'b\d+', tag) and re.fullmatch(r'[0-9a-f]{64}', sha) and 'github.com/ggml-org/llama.cpp/releases/download/$TAG' in pin
-assert sha in docs and tag in docs and format(int(get('SIZE')), ',') in docs
+tag, sha, commit, number = get('TAG'), get('WANT'), get('COMMIT'), re.search(r'^VERSION=([\d.]+);', pin, re.M)[1]
+assert re.fullmatch(r'b\d+', tag) and re.fullmatch(r'[0-9a-f]{64}', sha) and re.fullmatch('[0-9a-f]{40}', commit) and re.fullmatch('[0-9a-f]{40}', get('TREE')) and 'URL="https://codeload.github.com/ggml-org/llama.cpp/tar.gz/refs/tags/v$VERSION"' in pin and pin.index('engine.py tree') < pin.index('tar -xzf')
+assert all(x in docs for x in (sha, tag, commit, get('TREE'), get('CMAKE_WANT'), format(int(get('SIZE')), ','), format(int(get('CMAKE_SIZE')), ',')))
+assert all('-D%s=OFF' % o in pin for o in ('LLAMA_BUILD_UI', 'LLAMA_USE_PREBUILT_UI', 'LLAMA_OPENSSL', 'LLAMA_BUILD_BORINGSSL', 'LLAMA_BUILD_LIBRESSL', 'LLAMA_SUBPROCESS', 'LLAMA_BUILD_IS_DEV', 'GGML_NATIVE')) and '(deny network*)' in pin   # no web page, no TLS, runs on every Apple silicon Mac, fetches nothing
 assert 'package/llama.command "$R"' in (here / 'package/runtime.command').read_text() and 'llama/llama-server' in (here / 'package/build.command').read_text()
 assert (here / 'vendor/llama.license').read_text().startswith('MIT License') and 'llama.license' in (here / 'THIRD_PARTY_NOTICES.md').read_text()
 with tempfile.TemporaryDirectory() as t:
     B = runpy.run_path('package/sbom.py'); B['llama'].__globals__['sys'] = type('S', (), dict(prefix=t))
     assert B['llama']() == []   # a runtime without the engine lists nothing
-    (P(t) / 'llama').mkdir(); (P(t) / 'llama/VERSION').write_text('llama.cpp 1.2.0 (%s), x.tar.gz, SHA-256 %s\n' % (tag, sha))
-    c, = B['llama'](); assert c['version'] == '1.2.0 (%s)' % tag and c['hashes'][0]['content'] == sha and c['externalReferences'][0]['url'].endswith('/%s/x.tar.gz' % tag)
-print('ok   the engine is pinned by tag, size and checksum, and listed with its licence')
+    (P(t) / 'llama').mkdir(); (P(t) / 'llama/VERSION').write_text('llama.cpp 1.2.0 (%s), own build of llama.cpp-%s.tar.gz, SHA-256 %s\n' % (tag, number, sha))
+    c, = B['llama'](); assert c['version'] == '1.2.0 (%s)' % tag and c['hashes'][0]['content'] == sha and c['externalReferences'][0]['url'].endswith('/tar.gz/refs/tags/v' + number)
+print('ok   the engine is pinned by commit, size and checksum, and listed with its licence')
+# What package/engine.py says about a source and a build of our own: the same tree as git, and no foreign part without a text.
+E = runpy.run_path('package/engine.py'); index = json.loads((here / 'licences/index.json').read_text())
+with tempfile.TemporaryDirectory() as t:
+    src, out = P(t) / 'llama.cpp-1.2.0', P(t) / 'out'; git = lambda *a: subprocess.run(['/usr/bin/git', '-c', 'core.autocrlf=false', *a], cwd=src, env=dict(PATH='/usr/bin:/bin', HOME=t), capture_output=True, text=True, check=True).stdout.strip()
+    made = {'src/llama.cpp': '// plain\n', 'src/llama.h': 'int a;\r\n', 'src.txt': 'x', 'src-b/run.sh': '#!/bin/sh\n', '.gitignore': '*.o\n', 'kept.o': 'ignored, but in the commit', 'vendor/cpp-httplib/httplib.cpp': '//  Copyright (c) 2026 Yuji Hirose. All rights reserved.\n//  MIT License\n',
+            'ggml/src/ggml-metal/kernels/rope.metal': '// MIT licensed. Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng.\n', 'vendor/unused/x.h': '// Copyright 2020 Nobody\n', 'common/base64.hpp': 'This is free and unencumbered software released into the public domain.\n', 'src/own.h': '// Copyright (c) 2023-2026 The ggml authors\n// adapted from https://example.org/x\n'}
+    for name, text in made.items(): (src / name).parent.mkdir(parents=True, exist_ok=True); (src / name).write_bytes(text.encode())
+    (src / 'src-b/run.sh').chmod(0o755); git('init', '-q'); git('add', '-f', '.'); want = git('write-tree'); shutil.rmtree(src / '.git')
+    subprocess.run(['/usr/bin/tar', '-czf', 'a.tar.gz', src.name], cwd=t, env=dict(PATH='/usr/bin:/bin', COPYFILE_DISABLE='1'), check=True); assert E['tree'](P(t) / 'a.tar.gz') == want
+    (src / 'src/llama.h').write_text('int a;\n'); subprocess.run(['/usr/bin/tar', '-czf', 'b.tar.gz', src.name], cwd=t, env=dict(PATH='/usr/bin:/bin', COPYFILE_DISABLE='1'), check=True); assert E['tree'](P(t) / 'b.tar.gz') != want, 'one line end is another tree'
+    note = out / 'src/CMakeFiles/llama.dir/llama.cpp.o.d'; note.parent.mkdir(parents=True)
+    def built(*names): note.write_text('CMakeFiles/llama.dir/llama.cpp.o: \\\n ' + ' \\\n  '.join(str(src / n) for n in names) + ' /usr/include/stdio.h\n'); return E['parts'](src, out, index)
+    lines, gaps = built('src/llama.cpp', 'src/own.h', 'vendor/cpp-httplib/httplib.cpp', 'common/base64.hpp'); text = '\n'.join(lines); assert not gaps, gaps
+    assert 'PART llama/cpp-httplib: 1 files, in llama;' in text and 'PART llama/yarn: 1 files, in metal text;' in text and 'PART llama/miniaudio: NOT compiled in' in text and 'HINT src/own.h:2' in text, text
+    (src / 'src/sly.h').write_text('int b;\n/* Copyright (c) 2019 Somebody Else */\n'); _, gaps = built('src/llama.cpp', 'src/sly.h', 'vendor/unused/x.h'); assert len(gaps) == 3 and any('src/sly.h:2: /* Copyright (c) 2019 Somebody Else */' in g for g in gaps) and any(g.startswith('vendor/unused/x.h: a foreign file') for g in gaps), gaps
+    less = json.loads(json.dumps(index)); less['parts']['llama/base64.hpp']['texts'] = []; index, kept = less, index; assert built('common/base64.hpp')[1] == ['part llama/base64.hpp: no licence text']; index = kept
+    assert all(set(e) & {'sources', 'says'} for k, e in index['parts'].items() if k.split('/')[0] == 'llama'), 'each part of the engine says which files or lines it is about'
+print('ok   the source is known by its git tree, and a foreign part without a licence text stops the build')
+# The finished engine, where there is one: nothing of llama.cpp's web page and no TLS. Every one of these is found in the program that llama.cpp publishes.
+real = here / 'build/runtime/llama'
+if (real / 'llama-server').exists():
+    inside = b''.join(f.read_bytes() for f in sorted(real.iterdir())); hit = [w for w in (b'_app/immutable', b'LlamaSans', b'LlamaMono', b'BoringSSL', b'SSL_CTX') if w in inside]; assert not hit, hit
+    print('ok   the engine in build/runtime holds nothing of a web page and no TLS')
+else: print('note no engine in build/runtime, so it was not read')
 
 
 # ---- a stand-in for llama-server: same options, log line, key, streaming and errors; what it does depends on the last message
