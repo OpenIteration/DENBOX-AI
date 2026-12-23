@@ -1,4 +1,4 @@
-# One question to macOS 15: which cells of a large table does Apple Vision lose there, and how would it find them?
+# Second question to macOS 15: does the new ocr.py find what Apple Vision loses there, or say so, and how long does it take?
 # Only on the branch of this probe, which is never merged. Made-up pictures; the answer is text in the log and in the notes of the run.
 # Read-only token, actions pinned to full commit IDs, no secrets used.
 name: ocr-probe
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   probe:
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,10 +25,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Install Vision for Python and Pillow
+      - name: Install Vision for Python, Pillow and NumPy
         run: |
           python -m pip install --disable-pip-version-check --require-hashes --no-deps --only-binary=:all: -r probe/requirements.txt
       - name: Ask Vision
         env:
-          PROBE_SECONDS: 600
+          PROBE_SECONDS: 1300
         run: python -I probe/ocr_probe.py
