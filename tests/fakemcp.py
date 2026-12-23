@@ -20,9 +20,12 @@ def probe():
 def answer(m):
     if 'id' not in m: return None
     k, p = m.get('method'), m.get('params') or {}
+    if mode == 'modern':   # MCP 2026-07-28 only: no greeting, the version is in every request
+        asked = (p.get('_meta') or {}).get('io.modelcontextprotocol/protocolVersion')
+        if asked != '2026-07-28': return dict(jsonrpc='2.0', id=m['id'], error=dict(code=-32022, message='Unsupported protocol version', data=dict(supported=['2026-07-28'], requested=asked or p.get('protocolVersion'))))
     if k == 'initialize':
         if mode == 'old': return dict(jsonrpc='2.0', id=m['id'], result=dict(protocolVersion='1999-01-01'))
-        r = dict(protocolVersion='2025-06-18', capabilities=dict(tools={}), serverInfo=dict(name='Garden shop'))
+        r = dict(protocolVersion='2025-11-25' if mode == 'latest' else '2025-06-18', capabilities=dict(tools={}), serverInfo=dict(name='Garden shop'))
     elif k == 'tools/list':
         t = tools(); r = dict(tools=t[1:]) if p.get('cursor') else dict(tools=t[:1], nextCursor='2')
     elif k == 'tools/call':
@@ -43,8 +46,10 @@ if '--http' in args:
             m = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
             def out(code, body=b'', **h):
                 self.send_response(code); [self.send_header(k.replace('_', '-'), v) for k, v in h.items()]; self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+            if self.path == '/sse': return out(405)
             if self.path == '/move': return out(302, Location='https://example.com/')
             if self.headers.get('Authorization') != 'Bearer sesame-123': return out(401)
+            if mode == 'modern' and 'error' in (answer(m) or {}): return out(400, json.dumps(answer(m)).encode(), Content_Type='application/json')
             if m.get('method') != 'initialize' and self.headers.get('Mcp-Session-Id') != 's1': return out(400)
             r = answer(m)
             if not r: return out(202)

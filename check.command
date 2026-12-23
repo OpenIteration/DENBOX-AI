@@ -14,6 +14,8 @@ PY
 "$P" -I tests/test_names.py
 "$P" -I tests/test_store.py
 "$P" -I tests/test_attachments.py
+"$P" -I tests/test_ocr.py
+"$P" -I tests/test_documents.py
 "$P" -I tests/test_health.py
 "$P" -I tests/test_models.py
 "$P" -I tests/test_runtimes.py
@@ -21,6 +23,7 @@ PY
 "$P" -I tests/test_chats.py
 "$P" -I tests/test_donate.py
 "$P" -I tests/test_backup.py
+"$P" -I tests/test_restore.py
 "$P" -I tests/test_erase.py
 "$P" -I tests/test_doctor.py
 "$P" -I tests/test_redact.py
@@ -41,6 +44,7 @@ PY
 "$P" -I tests/test_pages.py
 "$P" -I tests/test_voice.py
 "$P" -I tests/test_extend.py
+"$P" -I tests/test_compat.py
 "$P" -I tests/test_browse.py
 "$P" -I tests/test_control.py
 "$P" -I shared/fixtures/check.py

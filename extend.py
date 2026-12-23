@@ -10,7 +10,7 @@ import contextlib, ctypes, ctypes.util, hashlib, http.client, json, os, pathlib,
 
 P = pathlib.Path
 VERSION = '2025-06-18'
-KNOWN = ('2025-06-18', '2025-03-26', '2024-11-05')
+KNOWN = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
 BIG = 4_000_000
 PATH = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'
 ASK = {'type': 'object', 'properties': {}}
@@ -262,6 +262,11 @@ class Site:
                 raise Trouble('The site refused access (%d). Check the access token. Signing in through a browser is not supported.' % r.status)
             if 300 <= r.status < 400:
                 raise Trouble('The site redirects to another address. Enter the final address instead.')
+            if r.status == 400:                            # a server of 2026-07-28 or later says here what it speaks
+                with contextlib.suppress(ValueError):
+                    v = json.loads(r.read(100_000))
+                    if isinstance(v, dict) and newer(v.get('error')):
+                        return v
             if r.status not in (200, 202):
                 raise Trouble('The site answered with error %d.' % r.status)
             session = r.getheader('Mcp-Session-Id')
@@ -299,6 +304,14 @@ class Site:
         pass
 
 
+def newer(error):
+    """The versions named by a server that no longer knows the greeting (MCP 2026-07-28 and later), or None."""
+    data = error.get('data') if isinstance(error, dict) else None
+    listed = data.get('supported') if isinstance(data, dict) else None
+    listed = [v for v in listed if isinstance(v, str) and re.fullmatch(r'\d{4}-\d\d-\d\d', v)][:5] if isinstance(listed, list) else []
+    return listed if listed and not set(listed) & set(KNOWN) else None
+
+
 class Client:
     """One open connection, after the greeting."""
     def __init__(self, way, stop):
@@ -316,6 +329,8 @@ class Client:
         m = self.way.ask(dict(jsonrpc='2.0', id=self.n, method=method, params=params), seconds, self.stop)
         if not isinstance(m, dict) or 'error' in m or not isinstance(m.get('result'), dict):
             e = m.get('error') if isinstance(m, dict) else None
+            if listed := newer(e):
+                raise Trouble('It only speaks newer versions of MCP (%s) than this app knows (up to %s).' % (', '.join(listed), KNOWN[0]))
             raise Trouble('It answered with an error: ' + str(e.get('message', '') if isinstance(e, dict) else 'no result')[:400])
         return m['result']
 
@@ -348,7 +363,7 @@ class Client:
 
 def describe(t):
     """Keeps what the owner reviews and the model is told, with a fingerprint of exactly that."""
-    if not isinstance(t, dict) or not re.fullmatch(r'[\w./:-]{1,100}', str(t.get('name', ''))):
+    if not isinstance(t, dict) or not re.fullmatch(r'[\w./:-]{1,128}', str(t.get('name', ''))):
         return None
     schema = t.get('inputSchema') if isinstance(t.get('inputSchema'), dict) else ASK
     core = dict(name=t['name'], about=str(t.get('description') or '')[:4000], schema=schema)
@@ -477,7 +492,10 @@ def inspect(folder):
                     links.append(dict(name=n, kind='web', target=str(s['url']), env={}, secrets=['TOKEN'] if s.get('headers') else []))
         except (ValueError, AttributeError, TypeError):
             raise Trouble('The plugin’s .mcp.json cannot be read.')
-    ignored = [label for f, label in (('hooks', 'hooks'), ('agents', 'agents'), ('.lsp.json', 'language servers')) if (folder / f).exists()]
+    parts = (('hooks', 'hooks', 'hooks'), ('agents', 'agents', 'agents'), ('.lsp.json', 'lspServers', 'language servers'), ('output-styles', 'outputStyles', 'output styles'), ('workflows', 'workflows', 'workflows'), ('themes', 'themes', 'themes'), ('monitors', 'monitors', 'monitors'), ('bin', '', 'programs in bin'),
+             ('', 'mcpServers', 'connections named in plugin.json'), ('', 'skills', 'skill folders named in plugin.json'), ('', 'commands', 'prompts named in plugin.json'), ('', 'userConfig', 'settings to fill in'), ('', 'channels', 'channels'), ('', 'dependencies', 'other plugins it needs'))
+    extra = {**m, **(m['experimental'] if isinstance(m.get('experimental'), dict) else {})}
+    ignored = [label for f, key, label in parts if f and (folder / f).exists() or key and extra.get(key)]
     return dict(name=name, version=str(m.get('version', ''))[:30], about=str(m.get('description', ''))[:500], skills=skills, prompts=prompts, links=links, ignored=ignored)
 
 
@@ -500,7 +518,8 @@ class Extend:
 
     @property
     def vault(self):
-        self.vault_ = self.vault_ or Vault()
+        if self.vault_ is None:
+            self.vault_ = Vault()
         return self.vault_
 
     # ---- connections

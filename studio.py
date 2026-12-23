@@ -470,10 +470,8 @@ def knowledge(x):
    return knowview()
   if op=='open':
    kdb=know.connect()
-   try:row=kdb.execute('select stored from docs where id=?',(int(a['doc']),)).fetchone()
+   try:f=know.original(kdb,a['doc'])   # refused when the copy is missing or was replaced
    finally:kdb.close()
-   f=know.ROOT/'originals'/row['stored'] if row else None
-   if not f or not f.is_file() or f.is_symlink():raise Problem('That document is no longer in Knowledge.')
    A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.fileURLWithPath_(str(f.resolve())));return True
   if op=='search':
    kdb=know.connect()
@@ -1191,7 +1189,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    # Only a committed message supersedes pending input. Regeneration has no composer room.
    if type(x.get('room')) is int:typed.pop(x['room'],None)
    if attached:
-    env['HARBOR_ATTACH']=json.dumps([dict(path='artifacts/'+a['file'],name=a['name'],kind=a['kind']) for a in attached])
+    env['HARBOR_ATTACH']=json.dumps([dict(path='artifacts/'+a['file'],name=a['name'],kind=a['kind'],sha256=a.get('sha256','')) for a in attached])
    history()
    # Files, search, sums and deep thinking take the normal route, after the voice model has been unloaded.
    if talk and not attached and not useknow and warm and warm.poll() is None and x.get('style')=='Spoken' and not skill and not caseenv().get('HARBOR_CASE') and speech['plain'](q):

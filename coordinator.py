@@ -38,7 +38,7 @@ if attached:
  os.environ['HARBOR_IMAGES']=json.dumps(images)
  # The file text is passed apart from the owner's words, so nothing written inside a file can choose what the app does.
  request=json.dumps([i,question,past,block,more.get('parts',[])])
-found=None
+found=None;lost={}
 if os.environ.get('HARBOR_KNOWLEDGE')=='1':
  needs_model()
  # Knowledge: passages from the owner's own documents are found here, on this Mac, and given to the model as data.
@@ -48,7 +48,9 @@ if os.environ.get('HARBOR_KNOWLEDGE')=='1':
  print(json.dumps(dict(status='Searching your documents')),flush=True)
  know=runpy.run_path('knowledge.py');kdb=know['connect']()
  only=json.loads(os.environ.get('HARBOR_KNOWLEDGE_DOCS') or 'null')
- found=know['search'](kdb,question,docs=only);kdb.close()
+ found=know['search'](kdb,question,docs=only,lost=lost);kdb.close()
+ if not found and lost:
+  print(json.dumps(dict(answer='Nothing could be answered from your documents.'+know['absent'](lost))),flush=True);sys.exit(0)
  if not found and only:
   print(json.dumps(dict(answer='This assistant\'s documents are no longer in Knowledge, so there is nothing to answer from. Choose its documents again in Preferences, Assistants.')),flush=True);sys.exit(0)
  if not found:
@@ -58,6 +60,7 @@ if os.environ.get('HARBOR_KNOWLEDGE')=='1':
  request=json.dumps(sent);os.environ['HARBOR_KNOWLEDGE_RULE']=know['RULE']
  print(json.dumps(dict(extract=sent[3],turn=i)),flush=True)
 covered='\n\n'+'\n'.join('*What was looked at in %s*'%c.replace('*','') for c in more['cover']) if attached and more.get('cover') else ''
+if lost:covered+=know['absent'](lost)
 expr=None if attached or found else re.fullmatch(r'(?:calculate|evaluate|run python|compute)[: ]+([0-9+*%/.() -]{1,250})',question.strip(),re.I)
 if expr:
  try:answer=str(runpy.run_path('calc.py')['calc'](expr.group(1)))
@@ -101,7 +104,7 @@ if plan and p.returncode==0:
   files=runpy.run_path('render.py')['render'](i,tools,data)
   resources['sample']('after rendering')
   answer=data['title']+'\n\n'+'\n\n'.join(data['paragraphs'])
-  if found:answer=know['finished'](answer,found)
+  if found:answer=know['finished'](answer,found)+know['absent'](lost)
   if 'mp4' in tools and not data.get('_video'):answer+='\n\nVideo format: LTX 2.3 · 49 frames at 24 fps.'
   if 'music' in tools:answer+='\n\nAudio format: synthesized instrumental melody.'
   print(json.dumps(dict(answer=answer,files=files)),flush=True)

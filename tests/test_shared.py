@@ -6,9 +6,6 @@ M = runpy.run_path(str(source / 'shared/fixtures/make.py'))
 world = M['world']()
 asked = {q['id']: q for q in world['questions']}
 flat = lambda t: ' '.join(t.split())
-# Known mistake in caseingest.py: it takes slides in the order of their names (slide1, slide10, slide2), so from ten slides on the
-# shown number is wrong. The passages themselves are found. When this fails because it is right, take the question out of this set.
-WRONG_SLIDE = {'slide', 'slide10'}
 with tempfile.TemporaryDirectory() as folder:
     for name in ('attachments.py', 'knowledge.py', 'caseingest.py', 'casestore.py', 'store.py', 'characters.py', 'ocr.py'): shutil.copy(source / name, folder)
     os.chdir(folder)
@@ -31,7 +28,7 @@ with tempfile.TemporaryDirectory() as folder:
             p = found(q)
             assert p, '%s: the passage is not among those for the model' % q['id']
             shown, unit = k.where(p), {'.pdf': 'page', '.pptx': 'slide', '.xlsx': 'sheet'}.get(p['ext'])
-            assert (shown == q['file'] + (', %s %d' % (unit, q['page']) if unit else '')) == (q['id'] not in WRONG_SLIDE), (q['id'], shown)
+            assert (shown == q['file'] + (', %s %d' % (unit, q['page']) if unit else '')), (q['id'], shown)
 
     # The failures.
     count = len(k.listing(db)['docs'])
