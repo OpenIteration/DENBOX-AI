@@ -59,8 +59,8 @@ assert not claim_faults(HELP['articles']), claim_faults(HELP['articles'])
 broken = copy.deepcopy(ARTICLES['no-model']); broken['text'].append('DENBOX is tested on every Mac.'); assert claim_faults([broken])
 broken = copy.deepcopy(ARTICLES['this-mac']); broken['facts'][0]['quote'] = 'Any Mac'; assert claim_faults([broken])
 macs = {r['mac'].rsplit(',', 1)[0] for r in json.loads(read('tested.json'))['rows']}; assert macs == {'Apple M4 Max, 48 GB'}, ('the article this-mac names one Mac', macs)
-# This branch leaves a place for a character, not the character.
-assert not re.search(r'rivet', read('help.json') + read('help.js') + read('guide.py'), re.I) and 'helpPresenter' in read('help.js')
+# Help leaves a place for a character and does not name one: the texts are true without him, and his name has one place (tests/test_name.py).
+assert runpy.run_path('characters.py')['NAME'] not in re.sub('DENBOX', '', read('help.json') + read('help.js') + read('guide.py')) and 'helpPresenter' in read('help.js')
 
 # 3. The page: the articles are inside it, and what draws them neither asks a model nor changes anything.
 js = read('help.js'); assert re.findall(r"healthAsk\('(\w+)'", js) == ['help'] and not re.search(r"\bpost\((?!'copy',)|hubAsk|fetch\(|XMLHttp|innerHTML|\.click\(\)(?!;else)", js)

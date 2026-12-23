@@ -37,14 +37,14 @@ def fill():
     for n in ('artifacts', 'drafts', 'models', 'skills/letters'): P(n).mkdir(parents=True, exist_ok=True)
     store = load('store.py').Store(); do = lambda **x: store.manage(x); db = store.db
     A = load('attachments.py'); P('own.txt').write_text('The quay closes at nine.')
-    store.setting('theme', 'Lighthouse'); store.setting('tolly.on', 'On')
+    store.setting('theme', 'Lighthouse'); store.setting('mascot.on', 'On')
     helper = do(action='assistantSave', name='Plain English', instructions='Be brief.', docs=[1])['assistantSaved']
     do(action='new', project='Garden', assistant=helper); room = store.current
     card = A.stage('own.txt', 'own.txt'); store.stage(room, card); first, _ = store.submit('What closes?', None, [card], [], A.DRAFTS)
     for i, text in ((first, 'The quay.'), (store.insert('And when?'), 'At nine.')): db.execute('update turns set response=? where id=?', (text, i))
     again = store.insert('And when?', slot=store.rows()[-1][4]); db.execute('update turns set response=?,stats=? where id=?', ('At nine o’clock.', '{"model":"made-up-4b"}', again)); db.commit()
     do(action='branch', id=first); do(action='draft', id=store.current, text='not sent yet')
-    do(action='new', character='tolly'); store.stage(store.current, A.stage('own.txt', 'waiting.txt'))
+    do(action='new', character='mascot'); store.stage(store.current, A.stage('own.txt', 'waiting.txt'))
     do(action='memoryAdd', project='Garden', text='The fern needs shade.'); do(action='promptSave', title='Short', text='Be short.')
     do(action='promptSave', id=store.prompts()[0][0], title='Short', text='Be very short.'); do(action='feedback', id=again, value='helpful')
     os.chmod(P('own.txt'), 0o600)
@@ -122,9 +122,9 @@ with tempfile.TemporaryDirectory() as made:
         check('restore: originals are read-only again and the folders private', lambda: all(not f.stat().st_mode & 0o222 for f in [*P('cases').rglob('originals/*'), *P('knowledge/originals').iterdir()]) and not any(P(n).stat().st_mode & 0o077 for n in ('history.db', 'artifacts', 'cases', 'knowledge')))
         def opens():
             s, aside = load('store.py').opened(); rooms = s.packet()['rooms']; branch = next(r for r in rooms if r[1].startswith('Branch')); card = s.staged(max(r[0] for r in rooms))[0]
-            ok = not aside and s.assistants()[0][1] == 'Plain English' and s.db.execute('select parent from rooms where id=?', (branch[0],)).fetchone()[0] and P('drafts', card['file']).read_text() == 'The quay closes at nine.' and s.character(max(r[0] for r in rooms)) == 'tolly'
+            ok = not aside and s.assistants()[0][1] == 'Plain English' and s.db.execute('select parent from rooms where id=?', (branch[0],)).fetchone()[0] and P('drafts', card['file']).read_text() == 'The quay closes at nine.' and s.character(max(r[0] for r in rooms)) == 'mascot'
             s.db.close(); return bool(ok)
-        check('restore: the app opens it; the branch knows its parent, the waiting attachment is there, Tolly answers', opens)
+        check('restore: the app opens it; the branch knows its parent, the waiting attachment is there, the character answers', opens)
     with data() as t:
         B.stage(good); B.confirm(); B.apply_pending(); now = content(); check('restore on an empty Mac gives the same', lambda: not differs(before, now) or differs(before, now))
     with data(base) as t:   # a backup made by 0.16.0 has no waiting attachments and no skills: those in use stay
@@ -304,7 +304,7 @@ with tempfile.TemporaryDirectory() as made:
             S0, B0 = (types.SimpleNamespace(**runpy.run_path(str(t / n))) for n in ('store.py', 'backup.py')); was = content()['history.db']; s, aside = S0.opened()
             def back():
                 rooms = s.packet()['rooms']; s.manage(dict(action='new')); i = s.insert('written by 0.16.0'); s.db.execute("update turns set response='yes' where id=?", (i,)); s.db.commit(); s.db.close()
-                n = load('store.py').Store(); tolly = n.db.execute("select id from rooms where character='tolly'").fetchone()[0]; ok = not aside and rooms and n.character(tolly) == 'tolly' and n.prefs['tolly.on'] == 'On' and any('written by' in r[1] for r in n.rows()); n.db.close(); return bool(ok)
+                n = load('store.py').Store(); mascot = n.db.execute("select id from rooms where character='mascot'").fetchone()[0]; ok = not aside and rooms and n.character(mascot) == 'mascot' and n.prefs['mascot.on'] == 'On' and any('written by' in r[1] for r in n.rows()); n.db.close(); return bool(ok)
             check('0.16.0 opens and writes data of this version; coming back, the character is still set', back)
             def stated():
                 try: B0.stage(good)

@@ -23,5 +23,5 @@ def admit(label,amount):
   if r['pressure']==1 and r['free_inactive_bytes']>=amount*G:break
  help=' Close other apps and try again'+(', or c'+smaller if smaller else '.')
  if r['pressure']>1:raise RuntimeError('%s needs about %.1f GB of memory, and macOS reports that memory is short now.%s'%(who,amount,help))
- if r['free_inactive_bytes']<amount*G:raise RuntimeError('%s needs about %.1f GB of free memory, and %.1f GB is free now.%s'%(who,math.ceil(amount*10)/10,math.floor(r['free_inactive_bytes']/G*10)/10,help))
+ if r['free_inactive_bytes']<amount*G:raise RuntimeError('%s needs about %.1f GB of free memory, and %.1f GB is free now.%s'%(who,amount,max(0,min(math.floor(r['free_inactive_bytes']/G*10)/10,round(amount,1)-.1)),help))   # the figure of the memory button; what is free never reads as enough
  if r['available_disk']<5*G:raise RuntimeError('Less than 5 GB of disk space is free, so nothing was started. Free some space and try again.')

@@ -108,7 +108,10 @@ macOS and the other apps; otherwise with 80% of the memory. **Fits** means the u
 not fit** not even that. All sizes on the page are in units of 1,073,741,824 bytes, like "a Mac with 48 GB". A lowered limit never blocks a
 download, because it can be raised again. A raised one also lets larger models through.
 
-"Plan for conversations of" changes the estimates only. DENBOX itself accepts up to 32,768 tokens for a message with its conversation.
+"Plan for conversations of" changes the estimates only. To limit conversations for real, use the memory button at the message box (`budget.py`):
+the chosen length covers conversation and answer. A GGUF engine then reserves no more than that; for an MLX model the oldest messages are
+left out and the answer ends in time; the parts of a long video keep to it too. The button, each step and the check before loading ask the same
+`need(entry, tokens, pictures)` in `backends.py` and write the same figure, attached pictures included (`tests/test_onefigure.py`). DENBOX itself accepts up to 32,768 tokens for a message with its conversation.
 
 Not covered: several answers at once, pictures from long videos (up to 1536 points), and the part of the owner's oMLX model that stays on
 disk (its lower end is therefore 0).
@@ -121,7 +124,8 @@ picture. There is no setting to switch it off.
 
 - **Length.** An answer counts what the model reads (a careful count without the model: three bytes a token, digits and signs one each) and the
   room for thinking and writing (4,096, 8,192 or 16,384 tokens). Agent and legal cases count 32,768. Voice counts 32,768 or, if that is not free,
-  16,384, and then refuses longer chats. A test counts 4,096. So the check can ask for more than the page shows for a shorter conversation.
+  16,384, and then refuses longer chats. A test counts 4,096. So the check can ask for more than the page shows for a shorter conversation. With a length chosen at the memory button it never asks for more than
+  the button says: that length limits the count (`HARBOR_CONTEXT`). For a short chat an MLX model may be asked less, because it takes memory as the chat grows.
 - **Measured** memory replaces the size of the files only if a test on this Mac passed with exactly this revision, engine version and
   settings (`tested.peak()`); the page follows the same rule.
 - **GGUF** reserves its whole context. If that is not free, the context is only as long as this answer can use.

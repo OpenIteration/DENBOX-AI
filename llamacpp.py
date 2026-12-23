@@ -172,6 +172,21 @@ class Model:
         if kind == 'exceed_context_size_error': return EngineError('This is too long for the model: it can take in about %d words at once. Shorten the message or start a new chat.' % (self.context * 2 // 3 // 100 * 100))
         return EngineError('The GGUF engine refused the request: %s' % (text[:140] or 'no reason given'))
 
+    def count(self, messages, think=False):
+        """Tokens the model reads for these messages: the engine writes them out with the model's own template and counts."""
+        body = dict(messages=messages, chat_template_kwargs=dict(enable_thinking=bool(think)))
+        try:
+            for path, take in (('/apply-template', lambda v: dict(content=v['prompt'], add_special=True, parse_special=True)), ('/tokenize', lambda v: len(v['tokens']))):
+                c, r = self._post(path, body)
+                try:
+                    if r.status != 200: raise self._refused(r.read(4000))
+                    body = take(json.loads(r.read()))
+                finally: c.close()
+            return body
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as e:
+            if isinstance(e, EngineError): raise
+            raise EngineError('The GGUF engine stopped before the answer. This Mac may be short of memory: close unused applications and try again.')
+
     def stream(self, messages, limit, temperature=0.0, think=False, images=()):
         """The answer, step by step. Reasoning comes first and ends with </think>, as with the other engines; when it was not
         asked for it is left out. The last step has no text, only the final numbers."""

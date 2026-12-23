@@ -66,6 +66,7 @@ vision tests/test_cases.py
 vision tests/test_knowledge.py
 vision tests/test_assistants.py
 "$P" -I tests/test_characters.py
+"$P" -I tests/test_name.py
 "$P" -I tests/test_compare.py
 "$P" -I tests/test_devspace.py
 "$P" -I tests/test_agent.py
@@ -83,6 +84,8 @@ vision tests/test_assistants.py
 "$P" -I tests/test_companion.py
 "$P" -I tests/test_companion_review.py
 "$P" -I tests/test_fit.py
+"$P" -I tests/test_budget.py
+"$P" -I tests/test_onefigure.py
 "$P" -I tests/test_firstrun.py
 "$P" -I tests/test_pages.py
 "$P" -I tests/test_voice.py

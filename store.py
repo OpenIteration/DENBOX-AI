@@ -12,7 +12,7 @@ ROOM_COLUMNS = 'id,title,project,pin,archive,instructions,fav,temp,trashed,updat
 characters = types.SimpleNamespace(**runpy.run_path(str(pathlib.Path(__file__).with_name('characters.py'))))
 agents = runpy.run_path(str(pathlib.Path(__file__).with_name('agent.py'))); under, NOTED, CLAIM, MISSING = (agents[k] for k in ('plain', 'NOTED', 'CLAIM', 'MISSING'))
 IMPORTED = 'The imported file says that DENBOX AI recorded this:'
-PREFS = ('theme', 'size', 'accent', 'density', 'left', 'width', 'motion', 'depth', 'sort', 'filter', 'send', 'voice', 'pace', 'talksend', 'power', 'video', 'setup.done', 'knowledge') + characters.keys()
+PREFS = ('theme', 'size', 'zoom', 'accent', 'density', 'left', 'width', 'motion', 'depth', 'sort', 'filter', 'send', 'voice', 'pace', 'talksend', 'power', 'video', 'memory.tokens', 'setup.done', 'knowledge') + characters.keys()
 FILE = re.compile(r'Harbor-\d+\.[A-Za-z0-9.]+')
 QUOTES = str.maketrans('“”„‟«»″‘’‚‛‹›′', '"' * 7 + "'" * 7)   # one character for one, so places in the text stay the same
 
@@ -107,6 +107,12 @@ class Store:
             for name, kind in columns:
                 if name not in have(table):
                     db.execute(f'alter table {table} add column {name} {kind}')
+        db.execute('create table if not exists settings(k text primary key,v text)')
+        for old in characters.OLD_KEYS:   # a character that had another key in an earlier copy; what was chosen since stays
+            if db.execute('select 1 from rooms where character=?', (old,)).fetchone(): db.execute("update rooms set character='mascot' where character=?", (old,))
+            if db.execute('select 1 from settings where substr(k,1,?)=?', (len(old) + 1, old + '.')).fetchone():
+                db.execute("insert or ignore into settings(k,v) select 'mascot'||substr(k,?),v from settings where substr(k,1,?)=?", (len(old) + 1, len(old) + 1, old + '.'))
+                db.execute('delete from settings where substr(k,1,?)=?', (len(old) + 1, old + '.'))
         db.executescript("""create table if not exists settings(k text primary key,v text);
         create table if not exists prompts(id integer primary key,title text,text text);
         create table if not exists prompt_history(id integer primary key autoincrement,prompt integer,title text,text text,saved real);

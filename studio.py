@@ -103,6 +103,7 @@ def onmain(f):
  if out[0][1]:raise out[0][1]
  return out[0][0]
 perf=__import__('types').SimpleNamespace(**runpy.run_path('perf.py'));gate=runpy.run_path('gate.py');browse=runpy.run_path('browse.py');control=runpy.run_path('control.py')
+budget=__import__('types').SimpleNamespace(**runpy.run_path('budget.py'))   # how long a conversation the model may hold (the memory control at the message box)
 companion_perf=runpy.run_path('companion_perf.py');link=companion_perf['Link'](store.prefs.get('perflimiter')=='1')   # PerfLimiter, only if the owner connected it
 guide=runpy.run_path('guide.py')   # what Help sees: fixed texts, no model
 policy=perf.Policy(store.prefs.get('adaptive')=='1',store.prefs.get('adaptive.hold')=='1')   # DENBOX adapts to this Mac; off until the owner turns it on
@@ -164,6 +165,7 @@ def diagnose(x):
     reply(dict(state(),checks=checks,last=float(store.prefs.get('health.last',0))))
    elif op=='load':
     now=onmain(modenow);reply(dict(perf.measure(),**now,speeds=perf.speeds()[-20:]))
+   elif op=='budget':reply(budgetview(x.get('key'),x.get('pictures')))
    elif op=='adapt':
     # on, off, and hold (the owner's own mode stays) or resume. It changes DENBOX only.
     def turn():
@@ -217,7 +219,35 @@ def linked():
  return dict(link.view(),busy=bool(job))
 hub=__import__('types').SimpleNamespace(**runpy.run_path('models.py'))
 firstrun=__import__('types').SimpleNamespace(**runpy.run_path('firstrun.py'))
-machine_info={}
+machine_info={};lengthseen=[None,[]]
+def lengths(model,pictures=0):
+ """The steps of the memory control for a model. Worked out again only when the model, its test answer or the room for thinking changed."""
+ room=int(perf.settings(powermode()[0])['HARBOR_THINK'])
+ try:when=os.stat(hub.REGISTRY).st_mtime_ns
+ except OSError:when=0
+ mark=(json.dumps(model,sort_keys=True,default=str),room,when,pictures)
+ if lengthseen[0]!=mark:lengthseen[:]=[mark,budget.steps(model,room,pictures)]
+ return lengthseen[1]
+def limited(model):
+ """The length the owner allows, for chat answers and scheduled tasks. Legal cases, live voice and the agent have lengths of their own."""
+ wish=store.prefs.get('memory.tokens')
+ return budget.env(lengths(model),wish,store.prefs.get('depth','Auto')) if wish else {}
+def budgetview(key=None,pictures=0):
+ """What the memory control shows. key: the model that answers next, as the page shows it (routing.py). pictures: attached to the message in the box. It reads this Mac and, if it is connected, the limit of PerfLimiter; it changes neither."""
+ if link.on:link.refresh(5)
+ app=hub.active();one=hub.installed().get(key) if isinstance(key,str) and key!=(app or {}).get('key') else None;model=hub._record(key,one) if one else app
+ seeing=lambda e:max(0,min(pictures,4)) if type(pictures) is int and e and e.get('kind')=='vision' else 0   # as coordinator.py counts them
+ wish,found,loaded=onmain(lambda:(store.prefs.get('memory.tokens'),lengths(model,seeing(model)),bool(job or warm and warm.poll() is None)))
+ now=perf.memory();mb=link.mb();room=hub.room(mb);name=lambda e:str(e.get('repo') or e.get('model') or e.get('name') or '').split('/')[-1]
+ known=bool(found) and not hub.ENGINE['need'](model,8192,seeing(model))[0].startswith(hub.UNKNOWN)
+ state=lambda gb:budget.verdict(gb if known else None,room,now['spare'],loaded);at=budget.pick(found,wish);smaller=None
+ if at and state(at['gb']) in ('short','over'):   # a model on this Mac that fits now, the largest of them
+  for k,e in hub.installed().items():
+   if k==model.get('key') or e.get('state')!='READY' or not hub.ENGINE['own'](e.get('runtime')):continue
+   row=hub._record(k,e);gb=budget.pick(budget.steps(row,8192,seeing(row)),wish)['gb']
+   if gb<at['gb'] and budget.verdict(gb,room,now['spare'])=='fits' and (not smaller or gb>smaller['gb']):smaller=dict(key=k,name=name(e),gb=gb)
+ return dict(model=name(model) if model else None,own=bool(model and hub.ENGINE['own'](model.get('runtime'))),known=known,steps=[dict(s,state=state(s['gb'])) for s in found],
+             at=found.index(at) if at else None,room=room,linked=mb is not None,now=now,loaded=loaded,smaller=smaller)
 downloads={};download_gate=threading.Lock();hubvault=extends['Vault']();hub.recover()
 outgoing=__import__('types').SimpleNamespace(**runpy.run_path('outgoing.py'));asked=[None]   # the cloud answer the owner is being asked about: its words, files and chat
 RUNTIME='denbox-runtime/bin/python3'
@@ -816,8 +846,9 @@ def perform(task,early=False):
   db.execute('update turns set response=? where id=?',('This scheduled task was not done. '+route['why'],i));db.commit()
   history();return send({'schedules':routes.planned(plans.view(),hub.active()),'notice':'“%s” was not done. %s'%(title,route['why'])})
  background=(room,title)
- env={**os.environ,**tuned(),'HARBOR_MEMORY':json.dumps(store.notes(room)),**routes.env(route)};env.pop('HARBOR_CASE',None)
- model=route['model'] or {};answered_by[i]=route['name']   # nobody can say yes here, so only a program on this Mac gets what it needs to answer
+ model=route['model'] or {}
+ env={**os.environ,**tuned(),**limited(model),'HARBOR_MEMORY':json.dumps(store.notes(room)),**routes.env(route)};env.pop('HARBOR_CASE',None)
+ answered_by[i]=route['name']   # nobody can say yes here, so only a program on this Mac gets what it needs to answer
  launch('coordinator.py',i,[i,prompt,past],env,given(model) if outgoing.program(model) and not outgoing.asks(model) else None,model);history();send({'schedules':routes.planned(plans.view(),hub.active()),'notice':'“%s” started in its own chat'%title})
 def tick():
  AppHelper.callLater(20,tick)
@@ -1130,13 +1161,18 @@ def onscreen():
    item=m.addItemWithTitle_action_keyEquivalent_(label,'trayCommand:','');item.setTarget_(delegate);item.setRepresentedObject_(script)
   tray.setMenu_(m)
  elif not show and tray:A.NSStatusBar.systemStatusBar().removeStatusItem_(tray);tray=None
+def zoomed():
+ """The size of everything in the window, as chosen by the owner; anything unknown is the usual size."""
+ size={'110 %':1.1,'125 %':1.25,'150 %':1.5,'175 %':1.75,'200 %':2}.get(store.prefs.get('zoom'),1)
+ if view.pageZoom()!=size:view.setPageZoom_(size)
+ return size
 def small(on):
  """A small window that stays on top, and back to the size it had."""
  global wide
  if on and not wide:
-  wide=window.frame();window.setFrameAutosaveName_('');window.setMinSize_((420,520))   # the usual size stays the remembered one
+  size=zoomed();width=min(760,440*size);wide=window.frame();window.setFrameAutosaveName_('');window.setMinSize_((width-20,520))   # the usual size stays the remembered one
   area=(window.screen() or A.NSScreen.mainScreen()).visibleFrame()
-  window.setFrame_display_animate_(((area.origin.x+area.size.width-460,area.origin.y+20),(440,min(680,area.size.height-40))),True,False)
+  window.setFrame_display_animate_(((area.origin.x+area.size.width-width-20,area.origin.y+20),(width,min(680*size,area.size.height-40))),True,False)
  elif not on and wide:
   window.setMinSize_((760,540));window.setFrameAutosaveName_('HarborStudio')
   window.setFrame_display_animate_(wide,True,False);wide=None   # after the name: setting a name brings back the frame stored under it
@@ -1258,7 +1294,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    return
   if action=='load':
    global said_boot
-   history()
+   zoomed();history()
    if not said_boot:
     said_boot=True
     if boot['loop']:send({'safeOffer':1})
@@ -1599,7 +1635,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    past=earlier
    instructions,companion=guide()
    if companion:send({'companion':dict(room=store.current,**companion)})
-   env=caseenv({**tuned(),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**routes.env(route)})
+   env=caseenv({**tuned(),**({} if caseenv().get('HARBOR_CASE') else limited(model)),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**routes.env(route)})
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin,typed=not x.get('replace') or bool(x.get('edit')))
    answered_by[i]=route['name']
    if away:stayed[i]=outgoing.stays(kept)
@@ -1626,6 +1662,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if action=='promptSave' and x.get('id') and not db.execute('select 1 from prompts where id=?',(x['id'],)).fetchone():
     return send({'promptResult':x.get('request'),'promptError':'This prompt was removed. Save again to make a new copy.','missingPrompt':True})
    result=store.manage(x)
+   if action=='pref' and x.get('key')=='zoom':zoomed()
    if action=='pref' and x.get('key')=='power' and policy.on:policy.hold(True);store.setting('adaptive.hold','1')   # a mode chosen by hand stays
    if action=='characterReset' or action=='pref' and str(x.get('key')).partition('.')[0] in cast.CHARACTERS:onscreen()
    if action not in ('pref','find','draft','library','feedback'):agent.sweep(store.runs())
@@ -1669,13 +1706,15 @@ menu=A.NSMenu.new()
 def command(menu,name,script,key,shift=False):
  item=menu.addItemWithTitle_action_keyEquivalent_(name,'menuCommand:',key);item.setTarget_(delegate);item.setRepresentedObject_(script)
  if shift:item.setKeyEquivalentModifierMask_(A.NSEventModifierFlagCommand|A.NSEventModifierFlagShift)
-for title,items in [('DENBOX AI',[('Quit DENBOX AI','terminate:','q')]),('File',[]),('Chat',[]),('Edit',[('Undo','undo:','z'),('Redo','redo:','Z'),('Copy','copy:','c'),('Cut','cut:','x'),('Paste','paste:','v'),('Select All','selectAll:','a')]),('Help',[])]:
+for title,items in [('DENBOX AI',[('Quit DENBOX AI','terminate:','q')]),('File',[]),('Chat',[]),('View',[]),('Edit',[('Undo','undo:','z'),('Redo','redo:','Z'),('Copy','copy:','c'),('Cut','cut:','x'),('Paste','paste:','v'),('Select All','selectAll:','a')]),('Help',[])]:
  sub=A.NSMenu.alloc().initWithTitle_(title)
  if title=='DENBOX AI':command(sub,'Settings…','settings()',',')
  if title=='File':
   for name,script,key,shift in [('Open Folder…','chooseFolder()','o',False),('Go to File…','dev.on?quickOpen():codeMode(true)','p',False),('Save','dev.on&&save()','s',False),('Show or Hide Terminal','dev.on?toggleTerm():codeMode(true).then(newTerm)','j',False),('Close','closeFront()','w',False)]:command(sub,name,script,key,shift)
  if title=='Chat':
   for name,script,key,shift in [('New Chat','newChat()','n',False),('New Temporary Chat',"newChat('',true)",'n',True),('Find','searchChats()','f',False),('Commands','palette()','k',False),('Show or Hide Sidebar','toggleLeft()','b',False)]:command(sub,name,script,key,shift)
+ if title=='View':
+  for name,script,key in [('Larger','zoomStep(1)','+'),('Smaller','zoomStep(-1)','-'),('Usual Size','zoomStep(0)','0')]:command(sub,name,script,key)
  if title=='Help':command(sub,'DENBOX AI Help','helpOpen()','?')
  for n,s,k in items:sub.addItemWithTitle_action_keyEquivalent_(n,s,k)
  item=A.NSMenuItem.new();menu.addItem_(item);item.setSubmenu_(sub)

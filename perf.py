@@ -51,18 +51,25 @@ def low():
         return None
 
 
-def measure():
-    """One reading. A value that could not be measured is None, never a guess."""
+def memory():
+    """The memory of the Mac now, and when it was read. spare: what admit() in resources.py counts as free. What could not be read is None."""
     vm = out('/usr/bin/vm_stat')
     page = number(r'page size of (\d+)', vm, int)
-    used = [number(r'Pages %s:\s+(\d+)' % k, vm, int) for k in ('active', 'wired down', 'occupied by compressor')]
+    pages = lambda *names: (lambda n: None if None in (page, *n) else sum(n) * page)([number(r'Pages %s:\s+(\d+)' % k, vm, int) for k in names])
     total = number(r'(\d+)', out('/usr/sbin/sysctl', '-n', 'hw.memsize'), int)
     level = number(r'(\d+)', out('/usr/sbin/sysctl', '-n', 'kern.memorystatus_vm_pressure_level'), int)
+    return dict(memory=pages('active', 'wired down', 'occupied by compressor'), spare=pages('free', 'inactive', 'speculative'), total=total,
+                pressure={1: 'normal', 2: 'raised', 4: 'critical'}.get(level), at=time.time())
+
+
+def measure():
+    """One reading. A value that could not be measured is None, never a guess."""
+    now = memory()
     idle = re.findall(r'CPU usage:.*?([\d.]+)% idle', out('/usr/bin/top', '-l', '2', '-n', '0', '-s', '1'))
     disk = shutil.disk_usage('.')
     return dict(cpu=round(100 - float(idle[-1])) if len(idle) > 1 else None,
                 gpu=number(r'"Device Utilization %"=(\d+)', out('/usr/sbin/ioreg', '-r', '-d', '1', '-c', 'IOAccelerator'), int),
-                memory=None if None in (page, *used) else sum(used) * page, total=total, pressure={1: 'normal', 2: 'raised', 4: 'critical'}.get(level),
+                memory=now['memory'], total=now['total'], pressure=now['pressure'],
                 swap=number(r'used = ([\d.]+)M', out('/usr/sbin/sysctl', '-n', 'vm.swapusage')), heat=heat(), low=low(), free=disk.free, disk=disk.total, **power())
 
 
