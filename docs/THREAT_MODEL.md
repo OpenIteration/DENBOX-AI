@@ -1,4 +1,7 @@
 # Threat model (new surfaces only)
+
+Every way data can leave the app, with its question and its refusal: [DATA_PATHS.md](DATA_PATHS.md).
+
 | Threat | Defence |
 |---|---|
 | Changed QR or address redirects tips | Hash + decode-back check; mismatch hides the code; tests swap a picture and edit an address |

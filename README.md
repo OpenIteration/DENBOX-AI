@@ -31,7 +31,7 @@ package/build.command 0.16.0     # makes dist/DENBOX AI.app and a disk image
 
 ## Privacy
 
-Nothing is sent anywhere unless you ask for it: a web search, a page you approve, a model download, or a cloud model you chose. See [docs/PERMISSIONS.md](docs/PERMISSIONS.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+Nothing is sent anywhere unless you ask for it: a web search, a page you approve, a model download, or a cloud model you chose. See [docs/DATA_PATHS.md](docs/DATA_PATHS.md) for every way out, [docs/PERMISSIONS.md](docs/PERMISSIONS.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## Third-party components
 

@@ -4,6 +4,7 @@
 - **GGUF models.** Preferences → Models → "Use a model folder already on this Mac" also takes a GGUF file, or a folder with all parts of a split one. It runs with a packaged llama.cpp on the graphics chip, in a sandbox without internet access. Text only for now; coding tasks still need an MLX model that reads pictures.
 - **Cloud answers ask first, every time.** Before anything is sent you see the exact text (message, earlier messages, instructions, notes, text from files), the model and the provider, and decide. Things that look like keys or passwords are named and need their own yes.
 - **What stays on this Mac:** a chat with a legal case, answers from Knowledge, an agent report or spoken words is never used with a cloud model, also after it was copied, moved, branched or imported. Before, such text could reach the cloud model as part of the chat history.
+- Every way something can leave the app is listed in docs/DATA_PATHS.md, and a test compares the list with the code.
 - Web search is not used inside a legal case. A connection is refused when a key or password is part of its command or web address.
 - "Check a model folder…" checks GGUF files completely: cut-off downloads, missing or mixed-up parts, architecture, chat template.
 - **Fixed:** when the record of the chosen model was missing or damaged, an answer could start the owner's own oMLX instead. Now nothing is loaded, and the app says how to choose a model again.

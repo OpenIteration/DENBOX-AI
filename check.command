@@ -42,6 +42,7 @@ PY
 "$P" -I tests/test_voice.py
 "$P" -I tests/test_extend.py
 "$P" -I tests/test_cloud.py
+"$P" -I tests/test_datapaths.py
 "$P" -I tests/test_browse.py
 "$P" -I tests/test_control.py
 "$P" -I shared/fixtures/check.py
