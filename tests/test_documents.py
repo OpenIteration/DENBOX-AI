@@ -152,6 +152,13 @@ with tempfile.TemporaryDirectory() as folder:
     check('a quotation cited to the wrong page is reported with the right one', lambda: '“the lighthouse stairs have 212 steps” is in [2] yard.pdf, page 4, not in [1]' in (c := k.checked('It says “the lighthouse stairs have 212 steps” [1], and the quay closes at nine [2][3].', found)) or c)
     check('a quotation cited to the wrong document is reported', lambda: 'is in [3] quay.docx, not in [2]' in (c := k.checked('The rule is "The Granite quay closes at nine" [2].', found)) or c)
     check('an invented quotation is still reported', lambda: 'Not found in the cited passages: “the quay never closes at all”' in (c := k.checked('“the quay never closes at all” [3]', found)) or c)
+    # ---- the number of the page is in the answer, but on no page as text
+    deck = found + [dict(name='plan 2027.pptx', ext='.pptx', page=3, text='The date moved to 26 March.')]
+    said = lambda t: (re.findall('Not found in the cited passages: ([^.]*)', k.checked(t, deck)) or [''])[0]
+    for text, extra in (('Page 4 says the stairs have 212 steps [2].', ''), ('It is on pages 1 and 4: painted in 1987, and 212 steps [1][2].', ''), ('Slide 3 moved it to 26 March [4].', ''),
+                        ('“plan 2027.pptx” moved it to 26 March [4].', ''), ('Page 5 says the stairs have 212 steps [2].', '5'), ('Pages 4 and 5 say 212 steps [2].', '5'), ('Page 3 moved it to 26 March [4].', '3'),
+                        ('Page 4 names 4 landings [2].', '4'), ('Page 4 is right [1].', '4'), ('The quay is on page 1 [3].', '1'), ('Page 4,000 of 212 [2].', '4,000'), ('Page 4 says 213 steps [2].', '213')):
+        check('page in an answer: ' + text, lambda: said(text) == extra or said(text))
     check('a citation at the end of the sentence covers its quotation', lambda: 'not in' not in (c := k.checked('“The Granite quay closes at nine”, while the stairs have 212 steps [2][3].', found)) or c)
 
     # ---- the kept copy of a document is missing or was replaced

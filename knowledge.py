@@ -367,9 +367,12 @@ def search(db, query, limit=SHOWN, docs=None, lost=None):
     return out
 
 
+UNITS = {'.pdf': 'page', '.pptx': 'slide', '.xlsx': 'sheet'}
+
+
 def where(p):
     """'report.pdf, page 3': pages for PDFs, slides and sheets; other files have no fixed pages."""
-    unit = {'.pdf': 'page', '.pptx': 'slide', '.xlsx': 'sheet'}.get(p['ext'])
+    unit = UNITS.get(p['ext'])
     return p['name'] + (', %s %d' % (unit, p['page']) if unit else '')
 
 
@@ -400,6 +403,7 @@ def misplaced(answer, found, good):
     nowhere, wrong, texts = [], [], [plain(p['text']) for p in found]
     for m in re.finditer(r'["“]([^"”]{12,200})["”]', answer):
         words = plain(re.sub(r'\[\d{1,2}\]', ' ', m[1])).rstrip('.,;:!?')
+        if words in {plain(found[n - 1]['name']) for n in good}: continue    # the name of a cited file, not a quotation
         has = [n for n, t in enumerate(texts, 1) if words in t]
         runs = [[int(n) for n in re.findall(r'\d+', r)] for r in re.findall(r'\[\d{1,2}\](?:[\s,]*\[\d{1,2}\])*', answer[m.end():].split('\n')[0])[:1]
                 + re.findall(r'\[\d{1,2}\](?:[\s,]*\[\d{1,2}\])*', answer[:m.start()].split('\n')[-1])[-1:]]
@@ -409,6 +413,16 @@ def misplaced(answer, found, good):
         elif not set(has) & set(beside):
             wrong.append((m[1], has, beside))
     return nowhere, wrong
+
+
+def placeless(answer, cited):
+    """The answer without the places it rightly names: "page 3" when a cited passage is from page 3, and the names of the cited files.
+    The number of a page is on no page as text, so it would be reported as not found. Any other page number stays and is reported."""
+    for name in {p['name'] for p in cited}: answer = answer.replace(name, ' ')
+    places = {(UNITS[p['ext']], p['page']) for p in cited if p['ext'] in UNITS}
+    def keep(m):
+        unit = m[1].lower().rstrip('s'); return re.sub(r'\d+', lambda n: ' ' if (unit, int(n[0])) in places else n[0], m[0])
+    return re.sub(r'\b(pages?|slides?|sheets?)\s+\d{1,5}(?![\d.,]*\d)(?:(?:\s*,\s*|\s+(?:and|or)\s+)\d{1,5}(?![\d.,]*\d))*', keep, answer, flags=re.I)
 
 
 def checked(answer, found):
@@ -424,7 +438,7 @@ def checked(answer, found):
         lines.append('')
         source = ' '.join(found[n - 1]['text'] for n in good).lower()
         have = set(re.findall(r'\d+(?:[.,]\d+)*', source))
-        body = re.sub(r'\[\d{1,2}\]', ' ', answer)
+        body = placeless(re.sub(r'\[\d{1,2}\]', ' ', answer), [found[n - 1] for n in good])
         extra = [t for t in dict.fromkeys(re.findall(r'\d+(?:[.,]\d+)*', body)) if t not in have and t.rstrip('.,') not in have]
         quotes, moved = misplaced(answer, found, good)
         if extra or quotes:
