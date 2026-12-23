@@ -52,6 +52,6 @@ with tempfile.TemporaryDirectory() as d:
     assert run({}) == 'omlx' and run(dict(HARBOR_MODEL=json.dumps(dict(runtime='bundled', path='gemma')))) == 'bundled'
     pathlib.Path('active-model.json').write_text(json.dumps(dict(runtime='bundled')))
     assert run(dict(HARBOR_MODEL=json.dumps(dict(runtime='omlx')))) == 'omlx' and run({}) == 'bundled'
-    assert run(dict(HARBOR_MODEL='not json')) == 'omlx'   # unreadable: the owner's own checkpoint, never a cloud service
+    assert run(dict(HARBOR_MODEL='not json')) == 'bundled'   # unreadable: DENBOX's own runtime, which loads nothing and says so (test_runtimes.py)
     os.chdir(source)
 print('PASS compare')

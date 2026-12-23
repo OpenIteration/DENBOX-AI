@@ -19,7 +19,7 @@ if attached:
  reader=runpy.run_path('attachments.py')
  # Pictures go to the model only if the chosen model itself takes pictures; otherwise their text is read out (and labelled so).
  try:chosen=json.loads(os.environ['HARBOR_MODEL']) if os.environ.get('HARBOR_MODEL') else json.load(open('active-model.json'))
- except (OSError,ValueError):chosen={'runtime':'omlx'}
+ except (OSError,ValueError):chosen={}
  if chosen.get('runtime')=='omlx':
   try:vision='vision_config' in json.load(open(pathlib.Path(json.load(open('q4.json'))['id'].split('/')[-1])/'config.json'))
   except (OSError,ValueError,KeyError):vision=False
