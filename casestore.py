@@ -113,6 +113,69 @@ def lost(db, cid):
     return {d['id']: (d['label'], d['filename'], s) for d in documents(db, cid) if (s := state(d))}
 
 
+def gaps(note):
+    """The pages of which parts could not be read, from the note caseingest.py wrote; a picture is page 1."""
+    said = re.search(r'Parts of (?:pages? (\d+(?:, \d+)*)|this picture) could not be read', note or '')
+    return [int(n) for n in said[1].split(', ')] if said and said[1] else [1] if said else []
+
+
+def partly(db, cid):
+    """One line for each document of the case with pages that could not be read completely."""
+    return [f"{d['label']} ({d['filename']}): parts of page{'s' * (len(g) > 1)} {', '.join(map(str, g))}" for d in documents(db, cid) if (g := gaps(d['note']))]
+
+
+# ---- text read from a picture. One wording for attachments, Knowledge and cases: a lost or wrong character often cannot be noticed (ocr.py)
+CAREFUL = 'This text was read from a picture. Single letters or digits can be wrong or missing, even without a warning. Compare important numbers with the original.'
+TOLD = ('Single letters or digits in text read from a picture can be wrong or missing, even without a warning. Do not present numbers, names or '
+        'dates from it as certain: say that they were read from a picture and should be compared with the original.')
+PICTURES = ('.png', '.jpg', '.jpeg', '.webp')
+
+
+def pictured(note, pages):
+    """The pages whose text was read from a picture, from the note caseingest.py wrote. [0]: some, but a note of an older version does not say which."""
+    note = note or ''
+    if said := re.search(r'text recognition \(OCR\) was used on pages? (\d[\d, -]*)', note):
+        return [n for a, b in re.findall(r'(\d+)(?:-(\d+))?', said[1]) for n in range(int(a), int(b or a) + 1)]
+    if said := re.search(r'text recognition \(OCR\) was used on (\d+) page\(s\)', note):
+        return list(range(1, pages + 1)) if int(said[1]) >= pages else [0]
+    return [1] if note.startswith('image; only text recognised') else []
+
+
+def spans(pages):
+    """'page 3', 'pages 1-3, 7' or 'some pages'."""
+    runs = []
+    for n in sorted(set(pages)):
+        if runs and n == runs[-1][1] + 1: runs[-1][1] = n
+        else: runs.append([n, n])
+    return 'some pages' if 0 in pages else 'page%s %s' % ('s' * (len(set(pages)) > 1), ', '.join('%d-%d' % (a, b) if b > a else str(a) for a, b in runs))
+
+
+def named(name, pages, label=''):
+    """'“scan.pdf”, page 3' or, in a case, 'D1 (scan.pdf), page 3'. A picture has no pages."""
+    return ('%s (%s)' % (label, name) if label else '“%s”' % name).replace('*', '') + ('' if name.lower().endswith(PICTURES) else ', ' + spans(pages))
+
+
+def careful(names, most=5):
+    """The note below an answer, or '' when nothing in it was read from a picture."""
+    names = list(dict.fromkeys(names))
+    return '*%s: %s*' % ('; '.join(names[:most]) + (' and %d more' % (len(names) - most) if len(names) > most else ''), CAREFUL) if names else ''
+
+
+def marked(row):
+    """What the model is told beside one passage (or fact) of a page."""
+    pages = pictured(row['note'], row['pages'])
+    return 'read from a picture' if row['page'] in pages else 'may have been read from a picture' if 0 in pages else ''
+
+
+def scans(db, cid, answer=None):
+    """The documents of a case read from pictures, for careful(). With `answer`: only the pages it cites, or all of them when it cites none."""
+    cited = {}
+    for label, page in re.findall(r'\b(D\d+) p\.(\d+)', answer or ''): cited.setdefault(label, set()).add(int(page))
+    found = {d['label']: (d['filename'], pages) for d in documents(db, cid) if (pages := pictured(d['note'], d['pages']))}
+    if cited: found = {label: (name, use) for label, (name, pages) in found.items() if label in cited and (use := pages if 0 in pages else [n for n in pages if n in cited[label]])}
+    return [named(name, pages, label) for label, (name, pages) in found.items()]
+
+
 def keep(source, stored, digest):
     """Copy an original into the case, read-only, and check the copy."""
     stored.parent.mkdir(parents=True, exist_ok=True)
@@ -185,7 +248,7 @@ def search(db, cid, query, limit=12):
         return []
     match = ' OR '.join('"' + w.replace('"', '') + '"' for w in dict.fromkeys(words))
     return db.execute(
-        'select p.id,p.page,p.para,p.text,d.label,d.filename,d.category from passage_index '
+        'select p.id,p.page,p.para,p.text,d.label,d.filename,d.category,d.note,d.pages from passage_index '
         'join passages p on p.id=passage_index.rowid join documents d on d.id=p.doc_id '
         'where passage_index match ? and d.case_id=? order by bm25(passage_index) limit ?',
         (match, cid, limit)).fetchall()
@@ -193,7 +256,7 @@ def search(db, cid, query, limit=12):
 
 def facts(db, cid):
     return db.execute(
-        'select f.*,d.label,d.filename,d.category,p.page,p.para,p.text as passage from facts f '
+        'select f.*,d.label,d.filename,d.category,d.note,d.pages,p.page,p.para,p.text as passage from facts f '
         'join documents d on d.id=f.doc_id join passages p on p.id=f.passage_id '
         'where f.case_id=? order by f.id', (cid,)).fetchall()
 
