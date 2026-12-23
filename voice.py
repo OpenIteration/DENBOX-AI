@@ -99,8 +99,22 @@ def voices():
     return found
 
 
-def open_helper(path):
-    subprocess.run(['/usr/bin/open', '-n', '-g', str(pathlib.Path(HELPER).resolve()), '--args', path], check=True, capture_output=True, timeout=20)
+def open_helper(path, *more):
+    subprocess.run(['/usr/bin/open', '-n', '-g', str(pathlib.Path(HELPER).resolve()), '--args', path, *more], check=True, capture_output=True, timeout=20)
+
+
+def permission(helper=open_helper, wait=10):
+    """What macOS says about the microphone now: allowed, denied, restricted or notasked, or '' if there was no answer. The helper only
+    looks: it does not listen, and no question of macOS appears."""
+    with tempfile.TemporaryDirectory(prefix='dv') as d, socket.socket(socket.AF_UNIX) as door:
+        try:
+            door.bind(d + '/s'); door.listen(1); door.settimeout(wait); helper(d + '/s', 'check'); link, _ = door.accept()
+            with link, link.makefile('rb') as f:
+                link.settimeout(wait); head = f.read(5)
+                if len(head) < 5 or head[:1] != b'J' or not 0 < (n := struct.unpack('>I', head[1:])[0]) < 1000: return ''
+                word = json.loads(f.read(n))['status']
+                return word if word in ('allowed', 'denied', 'restricted', 'notasked') else ''
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError): return ''
 
 
 class Voice:

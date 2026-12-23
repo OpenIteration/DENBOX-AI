@@ -58,7 +58,9 @@ with place(30) as (hub, e):
 # ---- "Restart AI Engine" says that the model processes were stopped
 with place(30) as (hub, e):
     ask(e, 'check', key=KEY); until(runs); pid = int(runs()[0][0]); said = []
-    e.update(breaker=types.SimpleNamespace(restarting=lambda: None, state='HEALTHY'), boot=dict(safe=False), VERSION='0'); e['health'].events = lambda n: []; exec(code['diagnose'], e); e['diagnose'](dict(op='restart', id=1))
+    e.update(breaker=types.SimpleNamespace(restarting=lambda: None, state='HEALTHY'), boot=dict(safe=False), VERSION='0'); e['health'].events = lambda n: []; exec(code['diagnose'], e); exec(code['restarted'], e)
+    e['repairs'] = runpy.run_path(str(here / 'repairs.py'))['Repairs'](types.SimpleNamespace(pending=lambda: None), types.SimpleNamespace(record=lambda *a: None), list, dict(restart=(e['restarted'], lambda: 'HEALTHY'))); e['backup'] = types.SimpleNamespace(pending=lambda: None, REMOVE=P('remove-pending.json'))
+    e['diagnose'](dict(op='do', id=1, what='restart', token=e['repairs'].plan('restart')['token']))
     check('Restart AI Engine ends a model test', until(lambda: not alive(pid), 4), 'the test process is still there')
 # ---- a model deleted while it is tested
 with place(1.5) as (hub, e):
@@ -82,6 +84,14 @@ for done in (False, True):   # asked before the first of the two tests had a res
 with place(30) as (hub, e):   # the test before "Ready" is not ended: without it there is no model to ask
     ask(e, 'check', key=KEY); until(runs); pid = int(runs()[0][0]); e['giveway'](); time.sleep(.3); check('the first test of a model goes on', alive(pid)); e['quitting'].set(); e['endtest']()
 # ---- a measurement of two models
+def repairing(e):
+    """The app's own repairs, with its own wiring. Returns what makes one, preview first."""
+    src = P(here, 'studio.py').read_text(); wired = next(ast.get_source_segment(src, n) for n in ast.parse(src).body if isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') == 'repairs')
+    e.update(breaker=types.SimpleNamespace(restarting=lambda: None, state='HEALTHY'), boot=dict(safe=False), fixes=runpy.run_path(str(here / 'repairs.py')), boxed=list, backup=types.SimpleNamespace(pending=lambda: None, REMOVE=P('remove-pending.json'), GROUPS=())); e['link'].view = lambda: dict(older=[])
+    e['health'].events = lambda n: []; [exec(code[n], e) for n in ('diagnose', 'restarted', 'reloaded', 'reheat')]; exec(wired, e)
+    def repair(what):
+        n = 5000 + len(e['said']); e['diagnose'](dict(op='do', id=n, what=what, token=e['repairs'].plan(what)['token'])); until(lambda: any(isinstance(v, dict) and v.get('dev', {}).get('id') == n for v in e['said']), 15)
+    return repair
 MEASURE = """import json, os, pathlib, subprocess, sys, time
 def machine(*a): return {}
 FULL, QUICK, CONTEXT = 6, 2, 8192; kept = []
@@ -103,14 +113,38 @@ def measured(takes):
         P('models', OTHER).mkdir(); (P('models', OTHER) / 'm').write_bytes(b'1' * 9); hub.update(OTHER, repo='a/C', commit='d' * 40, path=str(P('models', OTHER).resolve()), kind='text', runtime='bundled', size=9, state='READY')
         P('bench.py').write_text(MEASURE); e.update(bench=types.SimpleNamespace(**runpy.run_path('bench.py')), perf=types.SimpleNamespace(awake=lambda pid: None, measure=lambda: dict(total=9, memory=1)), VERSION='0', modenow=lambda: dict(mode='Balanced')); e['link'].mb = lambda: None
         P('models/routes-seen').write_text(''); e['routes'] = types.SimpleNamespace(planned=lambda tasks, app: tasks, decide=lambda *a, **k: P('models/routes-seen').write_text('asked'), choose=lambda *a, **k: P('models/routes-seen').write_text('changed'))
-        r = ask(e, 'measure', keys=[OTHER, KEY])(); assert r and 'ok' in r, r; assert until(lambda: P('engine').exists() and P('engine').read_text()); yield hub, e, int(P('engine').read_text())
+        repairing(e); r = ask(e, 'measure', keys=[OTHER, KEY])(); assert r and 'ok' in r, r; assert until(lambda: P('engine').exists() and P('engine').read_text()); yield hub, e, int(P('engine').read_text())
 def told(e): return [v['bench'] for v in e['said'] if isinstance(v, dict) and 'bench' in v]
 with measured(30) as (hub, e, pid):
     order = []; e['agent'] = types.SimpleNamespace(stop=lambda: order.append(alive(pid)), busy=lambda: False); e['typed'][1] = 'half a sentence'; saved = []; e['db'] = types.SimpleNamespace(execute=lambda q, a=(): saved.append(a), commit=lambda: None, close=lambda: None); a = time.monotonic(); e['applicationWillTerminate_'](None, None)
     check('Quit ends a measurement first, before everything else', order == [False] and not alive(pid) and time.monotonic() - a < 5, (order, alive(pid))); check('and typed words are saved, nothing is kept', ('half a sentence', 1) in saved and not e['bench'].kept, saved)
 with measured(30) as (hub, e, pid):
-    e.update(breaker=types.SimpleNamespace(restarting=lambda: None, state='HEALTHY'), boot=dict(safe=False)); e['health'].events = lambda n: []; exec(code['diagnose'], e); e['diagnose'](dict(op='restart', id=1))
+    repair = repairing(e); p = e['repairs'].plan('restart'); check('the preview of a restart says that a measurement ends', any('measurement' in c and 'nothing of it is kept' in c for c in p['changes']), p); check('looking ends nothing', alive(pid) and e['measuring'])
+    repair('restart')
     check('Restart AI Engine ends a measurement', until(lambda: not alive(pid) and not e['measuring'], 4) and 'Stopped' in told(e)[-1]['error'], told(e)); r = ask(e, 'measure', keys=[KEY, OTHER])(); check('and it can be started again', r and 'ok' in r, r); e['endmeasure']()
+with measured(30) as (hub, e, pid):   # what Load it again does first, and what other repairs do not do beside a measurement
+    repair = repairing(e); p = e['repairs'].plan('reload'); check('the preview of Load it again says so too', any('measurement' in c and 'nothing of it is kept' in c for c in p['changes']), p)
+    for what in ('tidy', 'safe', 'unsafe', 'history', 'restore', 'removal', 'undo'):
+        for go in (lambda: e['repairs'].plan(what), lambda: e['repairs'].do(what, 'x')):
+            try: go(); why = 'nothing was refused'
+            except Exception as x: why = str(x)
+            check('a repair waits while two models are measured: ' + what, why == e['MEASURES'] and alive(pid), why)
+    repair('reload'); check('Load it again ends a measurement first, and nothing is kept', until(lambda: not alive(pid) and not e['measuring'], 4) and not e['bench'].kept, told(e))
+    inside, leave = threading.Event(), threading.Event(); e['repairs'].acts['restart'] = (lambda: (inside.set(), leave.wait(9)), lambda: 'HEALTHY')
+    t = threading.Thread(target=repair, args=('restart',), daemon=True); t.start(); inside.wait(5); n = len(told(e)); r = ask(e, 'measure', keys=[KEY, OTHER])(); check('a measurement does not start during a repair', 'repair' in r.get('error', '') and not e['measuring'] and len(told(e)) == n, r)
+    leave.set(); t.join(5); r = ask(e, 'measure', keys=[KEY, OTHER])(); check('and starts after it', r and 'ok' in r, r); e['endmeasure']()
+with measured(30) as (hub, e, pid):   # both at the same moment, often: never both, and one of them always gets its turn
+    repairing(e); e['endmeasure'](); until(lambda: not e['measuring']); both = []; ran = [0, 0]
+    e['health'].JOURNAL = P('health.jsonl'); e['health'].JOURNAL.touch(); token = e['repairs'].plan('history')['token']
+    e['health'].clear_events = lambda: (both.append(1) if e['measuring'] else None, time.sleep(.004), both.append(2) if e['measuring'] else None)
+    for n in range(40):
+        gate = threading.Barrier(2)
+        def fix():
+            gate.wait(); time.sleep(n % 4 / 1000 * (n < 20))
+            try: e['repairs'].do('history', token); ran[0] += 1
+            except Exception: pass
+        t = threading.Thread(target=fix); t.start(); gate.wait(); time.sleep(n % 4 / 1000 * (n >= 20)); r = ask(e, 'measure', keys=[KEY, OTHER])(); ran[1] += 'ok' in r; t.join(); e['endmeasure'](); until(lambda: not e['measuring'])
+    check('a repair and a measurement asked for at the same moment do not run beside each other', not both and ran[0] and ran[1] and ran[0] + ran[1] >= 40, (both, ran))
 with measured(30) as (hub, e, pid):
     check('the two models that were chosen are measured, with the memory the app counts for an answer', json.loads(P('asked').read_text()) == [[k, hub.ENGINE['need'](dict(hub.installed()[k], key=k), 8192)[1] * 2**30] for k in (OTHER, KEY)], P('asked').read_text()); check('the model for everything and the ones for projects stay as they are and have no say here', hub.active()['key'] == KEY and P('models/routes-seen').read_text() == '')
     n = len(runs()); got = [ask(e, op, key=KEY)() for op in ('check', 'remove', 'download')]; check('no model is tested, deleted or downloaded meanwhile', all('being measured' in r.get('error', '') for r in got) and len(runs()) == n and KEY in hub.installed(), got)

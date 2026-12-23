@@ -19,6 +19,7 @@ PY
 "$P" -I tests/test_documents.py
 "$P" -I tests/test_health.py
 "$P" -I tests/test_help.py
+"$P" -I tests/test_readings.py
 "$P" -I tests/test_models.py
 "$P" -I tests/test_runtimes.py
 "$P" -I tests/test_gguf.py
@@ -35,6 +36,7 @@ PY
 "$P" -I tests/test_donate.py
 "$P" -I tests/test_backup.py
 "$P" -I tests/test_restore.py
+"$P" -I tests/test_repairs.py
 "$P" -I tests/test_erase.py
 "$P" -I tests/test_doctor.py
 "$P" -I tests/test_redact.py

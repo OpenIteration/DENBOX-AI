@@ -146,7 +146,7 @@ def _look(key, entry):
             for head, state in (('Passed', True), ('Failed', False), ('Not tested', None)):
                 found = [SAY[w] + (' (%s)' % str(got[w]['why']).rstrip('.') if state is False and got[w].get('why') else '') for w in can if can[w] is state]
                 if found: parts.append('%s: %s.' % (head, ', '.join(found)))
-            return say('passed' if r['ok'] else 'failed', 'Tested %s on %s with %s. %s' % (where or 'by DENBOX AI on another Mac (%s)' % r.get('mac'), r.get('date'), r['version'].split(', llama-')[0], ' '.join(parts) + ' Number of questions: %s. With so few, a model, above all a small one, can pass or fail by chance.' % ', '.join('%s %d' % (SAY[w], ASKED[w]) for w in can if can[w] is not None)), not where or not all(can.values()))
+            return dict(say('passed' if r['ok'] else 'failed', 'Tested %s on %s with %s. %s' % (where or 'by DENBOX AI on another Mac (%s)' % r.get('mac'), r.get('date'), r['version'].split(', llama-')[0], ' '.join(parts) + ' Number of questions: %s. With so few, a model, above all a small one, can pass or fail by chance.' % ', '.join('%s %d' % (SAY[w], ASKED[w]) for w in can if can[w] is not None)), not where or not all(can.values())), date=r.get('date'), here=bool(where))
     old = next((r for r in here if r.get('key') == key and _ability(r) == 'text'), None)
     if old: return say('untested', 'Not tested as it is now: %s. The result of %s no longer counts.' % ('its files are different now' if old['revision'] != now['revision'] else next(t for k, t in CHANGED if old[k] != now[k]), old.get('date')), True)
     return say('untested', 'Not tested in this form. An earlier test answer did not record the engine version.' if entry.get('check') else 'Not tested.', True)

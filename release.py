@@ -18,6 +18,7 @@ def reopen(note):
  # Opens the app again once this process has ended (gives up after a minute, e.g. if quitting is cancelled).
  subprocess.Popen(['/bin/sh','-c','i=0; while kill -0 "$1" 2>/dev/null; do i=$((i+1)); [ $i -gt 300 ] && exit 0; sleep 0.2; done; exec /usr/bin/open "$2"','reopen',str(os.getpid()),str(bundle)],start_new_session=True,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
  app.terminate_(None)
+fixes=runpy.run_path('repairs.py');mended=fixes['recover']()   # a repair that was cut off is put back before anything reads the folder
 removed=backup.apply_removal(startup_trash)   # data the owner chose to remove, moved before any database is opened
 restored=backup.apply_pending()   # a restore the owner confirmed, put in place before any database is opened
 attachments=__import__("types").SimpleNamespace(**runpy.run_path("attachments.py"))
@@ -140,15 +141,15 @@ def hands(x):
   except Exception as e:emit({'dev':{'id':x.get('id'),'error':str(e) or 'That did not work.'}})
  threading.Thread(target=work,daemon=True).start()
 def diagnose(x):
- """Diagnostics & System Health. Every button does what it says; slow work runs off the main thread."""
+ """Diagnostics & System Health. Every button does what it says; slow work runs off the main thread. A repair is shown first (plan), then made (do)."""
  op=x.get('op');rid=x.get('id')
  def reply(v):AppHelper.callAfter(send,{'dev':{'id':rid,'ok':v}})
  def fail(e):AppHelper.callAfter(send,{'dev':{'id':rid,'error':str(e) or 'That did not work.'}})
- def state():return dict(version=VERSION,engine=breaker.state,safe=boot['safe'],nextsafe=pathlib.Path('safe-mode').exists(),events=health.events(40),mic=store.prefs.get('perm.microphone','not asked'),busy=bool(job))
+ def state():return dict(version=VERSION,engine=breaker.state,safe=boot['safe'],nextsafe=pathlib.Path('safe-mode').exists(),events=health.events(40),mic=store.prefs.get('perm.microphone','not asked'),busy=bool(job),undo=repairs.last(),waiting=dict(restore=backup.pending() is not None,removal=backup.REMOVE.exists()))
  def work():
   try:
    if op in ('run','status'):
-    checks=health.check(VERSION) if op=='run' else []
+    checks=health.check(VERSION,*planned()) if op=='run' else []
     if op=='run':
      onmain(lambda:store.setting('health.last',str(time.time())));health.record('diagnostics','%d checks, %d not OK'%(len(checks),sum(c['status']!='OK' for c in checks)))
     reply(dict(state(),checks=checks,last=float(store.prefs.get('health.last',0))))
@@ -166,23 +167,21 @@ def diagnose(x):
     do=x.get('do')
     if do in ('connect','disconnect'):onmain(lambda:(store.setting('perflimiter','1' if do=='connect' else '0'),link.switch(do=='connect')))   # together, so that a quick second click cannot come between
     link.refresh(0 if do in ('connect','read') else 5);reply(linked())
-   elif op=='help':mic=onmain(lambda:store.prefs.get('perm.microphone',''));reply(dict(version=VERSION,rows=guide['look'](guide['facts'](VERSION,health,hub,backup,link,breaker.state,boot['safe'],mic,servertoken))))
-   elif op=='reload':done=onmain(reheat);reply(dict(linked(),done=done))
+   elif op=='help':mic,plan=onmain(lambda:(store.prefs.get('perm.microphone',''),store.prefs.get('hub.context')));reply(guide['page'](VERSION,guide['facts'](VERSION,health,hub,backup,link,breaker.state,boot['safe'],mic,servertoken,perf,plan)))
    elif op=='models':
     t=[0]
     def prog(done,total):
      if time.time()-t[0]>.5:t[0]=time.time();AppHelper.callAfter(send,{'healthProgress':round(100*done/total)})
     reply(dict(state(),checks=[health.verify_models(prog)]))
    elif op=='integrity':reply(dict(state(),checks=[health.integrity()]))
-   elif op=='repair':
-    files=onmain(lambda:[json.loads(c)['file'] for (c,) in db.execute('select card from staged')])
-    reply(dict(state(),done=health.repair(files)))
-   elif op=='restart':
-    def go():
-     endmeasure();stop();cool();endtest();breaker.restarting()
-    onmain(go);reply(dict(state(),done=['Model processes started by DENBOX AI were stopped. The next message starts the model fresh.']))
+   elif op=='plan':reply(dict(plan=repairs.plan(x.get('what'))))   # what a repair would change; nothing is changed yet
+   elif op=='do':v=repairs.do(x.get('what'),x.get('token'));reply(dict(state(),**v))
+   elif op=='mic':
+    got={'allowed':'granted','denied':'denied','restricted':'restricted','notasked':'not asked'}.get(speech['permission']())
+    if got:onmain(lambda:store.setting('perm.microphone',got))
+    reply(dict(mic=got))
    elif op=='export':
-    text=health.report(VERSION,health.check(VERSION),breaker.state)
+    text=health.report(VERSION,health.check(VERSION,*planned()),breaker.state)
     def save():
      panel=A.NSSavePanel.savePanel();panel.setNameFieldStringValue_('DENBOX diagnostic report.txt')
      if panel.runModal()==A.NSModalResponseOK:store.save_export(panel.URL().path(),text);return True
@@ -198,9 +197,6 @@ def diagnose(x):
     page=x.get('page')
     if page not in ('Privacy_Microphone','Privacy_Accessibility','Privacy_ScreenCapture'):return fail('Unknown settings page')
     onmain(lambda:A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.URLWithString_('x-apple.systempreferences:com.apple.preference.security?'+page)));reply(state())
-   elif op=='clear':health.clear_events();reply(dict(state(),done=['Diagnostic history cleared.']))
-   elif op=='safe':
-    health.set_safe(bool(x.get('on')));reply(dict(state(),done=['Safe mode starts the next time you open DENBOX AI. Quit and reopen it now to use it.' if x.get('on') else 'Safe mode ends the next time you open DENBOX AI.']))
    else:fail('Unknown request')
   except Exception as e:fail(e)
  threading.Thread(target=work,daemon=True).start()
@@ -423,7 +419,11 @@ def modelhub(x):
     def begin():
      if measuring:raise bench.BenchError(MEASURES)
      if job or talk or agent.busy() or downloads or checking:raise bench.BenchError('Wait until the answer, voice chat, agent task, download or model test has finished.')
-     stop=threading.Event();t=threading.Thread(target=pair,args=(keys,x.get('quick') is True,stop),daemon=True);measuring.update(stop=stop,text='Getting ready',thread=t);t.start()
+     stop=threading.Event();t=threading.Thread(target=pair,args=(keys,x.get('quick') is True,stop),daemon=True)
+     try:
+      with repairs.alone():measuring.update(stop=stop,text='Getting ready',thread=t)
+     except fixes['Trouble'] as e:raise bench.BenchError(str(e))
+     t.start()
     onmain(begin);reply({})
    elif op=='measureStop':
     if measuring:measuring['stop'].set()
@@ -960,6 +960,18 @@ def appversion():
 VERSION=appversion()
 health=__import__('types').SimpleNamespace(**runpy.run_path('health.py'))
 boot=health.begin(VERSION);breaker=health.Breaker();said_boot=False
+if mended:health.record('repair',mended)
+def planned():
+ """The length of conversation the owner plans for, and the memory limit, for the check of the memory."""
+ return store.prefs.get('hub.context'),link.mb()
+def restarted():
+ endmeasure();stop();cool();endtest();breaker.restarting()
+def reloaded():
+ endmeasure();return reheat()
+def boxed():
+ """Names of the files that wait in a message box. A repair leaves them alone."""
+ return onmain(lambda:[json.loads(c)['file'] for (c,) in db.execute('select card from staged')])
+repairs=fixes['Repairs'](backup,health,boxed,dict(restart=(lambda:onmain(restarted),lambda:breaker.state),reload=(lambda:onmain(reloaded),lambda:[o for o in link.view()['older'] if o[0]=='voice'])),boot['safe'],lambda:MEASURES if measuring else '')
 if boot['safe']:
  # Safe mode: optional parts that could be the cause are off. Chats, files and the model still work.
  _skills=extend.skills;extend.offer=lambda *a,**k:{};extend.skills=lambda *a,**k:type(_skills(*a,**k))()
@@ -986,7 +998,7 @@ def about():
  a=hub.active() or {}
  packs=[('image','Pictures'),('flux','Picture editing'),('video','Video'),('ltx','Video'),('gemma','Video prompts'),('speech','Speech'),('whisper','Transcription')]
  emit({'about':dict(version=VERSION,folder=str(pathlib.Path('.').resolve()),model=dict(id=a.get('repo') or a.get('model') or 'No model chosen',revision=str(a.get('commit') or '')[:12],bytes=a.get('size') or 0 if a.get('runtime')=='llama' else size(a['path']) if a.get('path') else 0,where='Cloud · '+a.get('provider','') if a.get('runtime')=='cloud' else hub.ENGINE['ENGINES'][a['runtime']]['name']+' at '+a['address'].split('://')[1] if a.get('address') else 'On this Mac'),packs=[[n,u,size(n)] for n,u in packs if pathlib.Path(n).exists()],
-  stored=[[label,size(p)] for label,p in (('Chats, notes and settings','history.db'),('Files made in chats','artifacts'),('Legal cases','cases'),('Knowledge (your documents)','knowledge'),('Dropped files','imports'),('Agent undo copies','checkpoints'),('Copy from an earlier upgrade','history.before-v2.db'))])})
+  stored=[[label,size(p)] for label,p in (('Chats, notes and settings','history.db'),('Files made in chats','artifacts'),('Legal cases','cases'),('Knowledge (your documents)','knowledge'),('Dropped files','imports'),('Agent undo copies','checkpoints'),('Set aside by repairs','repair-holding'),('Copy from an earlier upgrade','history.before-v2.db'))])})
 answered_by={}   # turn → the model asked for it, recorded with its answer
 def finish(p,i,result):
  global job,background

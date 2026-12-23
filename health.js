@@ -1,30 +1,48 @@
 // Diagnostics & System Health, and Setup & permissions. Every button asks the app to do the real thing.
 const healthAsk=(op,args={})=>new Promise((ok,no)=>{let id=dev.next++;dev.waiting.set(id,[ok,no]);post('health',{op,id,...args})})
 const HEALTH_ICON={OK:'circle-check',WARN:'triangle-alert',FAIL:'circle-x'}
-function askBox(title,text,label,fn,i='check'){modalStart(title);el(modal,'p',text,'muted');command(i,label,fn).className='primary';command('x','Cancel',()=>{}).focus();icons()}
+// A repair: first what will change, where, what stays and whether it can be undone. Cancel is chosen, and until the yes nothing is changed.
+// Afterwards the app makes the same check again, and the page says how it ended.
+const REPAIR_END={solved:['circle-check','ok','Solved'],'still there':['triangle-alert','warn','Still there'],'not known':['circle-help','warn','Not known']};let repairEnd=null
+async function repairBox(what,page='Diagnostics',why=''){try{repairAsk(what,(await healthAsk('plan',{what})).plan,page,why)}catch(e){repairSay({error:e.message},page)}}
+function repairAsk(what,p,page,why=''){
+ modalStart(p.title);if(why)el(modal,'p',why)
+ for(let t of [...p.blocked,...(p.nothing?[p.nothing]:[])])el(modal,'p',t,'muted');if(p.nothing){command('check','OK',()=>{}).focus();icons();return}
+ let box=el(modal,'dl','','plan');for(let [name,text] of [['What changes',p.changes],['Where',[p.where]],['What stays',[p.stays]],['Can it be undone?',[p.undo]]]){el(box,'dt',name);for(let t of text)el(box,'dd',t)}
+ command(REPAIR_ICON[what]||'wrench',p.label,async()=>{modalStart(p.title);let wait=el(modal,'p','Working…','muted');wait.setAttribute('role','status');let v
+  try{v=await healthAsk('do',{what,token:p.token})}catch(e){v={error:e.message}}
+  if(v.plan)repairAsk(what,v.plan,page,'Something has changed since this was shown, so nothing was done. This is how it is now.');else repairSay(v,page,wait.isConnected&&modal.open)}).className='primary'+(what==='history'?' danger':'')
+ command('x','Cancel',()=>{}).focus();icons()
+}
+const REPAIR_ICON={restart:'rotate-ccw',reload:'rotate-cw',safe:'life-buoy',unsafe:'life-buoy',history:'eraser',undo:'undo-2'},repairText=v=>v.error||v.name+(v.undone?' undone':'')+'. Checked again: '+REPAIR_END[v.result][2]+'. '+v.said
+function repairSay(v,page,open=true){if(!open)return message(repairText(v));repairEnd=v;settings(page);$('repairline')?.focus()}
+function repairLine(parent){let v=repairEnd,box=el(parent,'div','','repairline');repairEnd=null;box.id='repairline';box.tabIndex=-1;box.setAttribute('role','status');box.hidden=!v;if(v){let [i,c]=v.error?['circle-x','fail']:REPAIR_END[v.result];box.classList.add('check',c);icon(box,i);el(box,'span',repairText(v))}}
 function healthRows(box,checks,first=false){for(let c of checks.slice().reverse()){let r=document.createElement('div');r.className='check '+c.status.toLowerCase();first?box.prepend(r):box.insertBefore(r,box.firstChild);icon(r,HEALTH_ICON[c.status]||'circle');let t=el(r,'div');el(t,'b',c.label);el(t,'span',' · '+c.detail);if(c.fix)el(t,'small',c.fix)}icons()}
 function healthWhen(t){if(!t)return'never';let s=(Date.now()/1000-t)|0;return s<60?'just now':s<3600?Math.round(s/60)+' min ago':new Date(t*1000).toLocaleString()}
 PAGES['Diagnostics']=()=>{
  el(pane,'p','Checks run on this Mac. Nothing is sent anywhere, and reports never contain your chats or files.','muted')
- let top=el(pane,'div','','healthtop'),acts=el(pane,'div','','healthacts'),err=el(pane,'p','','toolerror'),done=el(pane,'div','','healthdone'),list=el(pane,'div','','checks'),bar=el(pane,'progress');bar.id='healthbar';bar.max=100;bar.hidden=true;err.hidden=true;err.setAttribute('role','alert');done.setAttribute('role','status')
+ let top=el(pane,'div','','healthtop'),acts=el(pane,'div','','healthacts');repairLine(pane);let err=el(pane,'p','','toolerror'),done=el(pane,'div','','healthdone'),list=el(pane,'div','','checks'),bar=el(pane,'progress');bar.id='healthbar';bar.max=100;bar.hidden=true;err.hidden=true;err.setAttribute('role','alert');done.setAttribute('role','status')
  let hist=el(pane,'details','','healthlog');el(hist,'summary','Recent events and crash history');let log=el(hist,'div')
  const show=v=>{if(!pane.contains(top))return;top.replaceChildren();for(let [a,b] of [['Version',v.version],['AI engine',v.engine+(v.busy?' · answering':'')],['Mode',v.safe?'Safe mode':'Normal'+(v.nextsafe?' · safe mode at next start':'')],['Last full check',healthWhen(v.last)]]){let r=el(top,'div','','shortcut');el(r,'span',a);el(r,'small',b)}
   if(v.checks?.length){list.replaceChildren();healthRows(list,v.checks)}
   if(v.done?.length){done.replaceChildren();for(let d of v.done)el(done,'p',d)}
   log.replaceChildren();if(!v.events.length)el(log,'p','No events yet.','muted');for(let e of v.events.slice().reverse()){let r=el(log,'div','','shortcut');el(r,'span',e.kind.replaceAll('_',' ')+(e.detail?' — '+e.detail:''));el(r,'small',new Date(e.t*1000).toLocaleString())}
-  safeBtn.lastChild.textContent=v.nextsafe?'Leave safe mode':'Enter safe mode'}
- const run=async(op,args,busyText)=>{err.hidden=true;done.replaceChildren();let b=document.activeElement;for(let x of acts.querySelectorAll('button'))x.disabled=true;if(busyText)el(done,'p',busyText,'muted');if(op==='models')bar.hidden=false;try{let v=await healthAsk(op,args);if(op!=='run'&&op!=='status'&&v.checks)healthRows(list,v.checks,true);show(op==='status'||op==='run'?v:{...v,checks:null,last:lastSeen})}catch(e){err.textContent=e.message;err.hidden=false}finally{bar.hidden=true;if(pane.contains(acts))for(let x of acts.querySelectorAll('button'))x.disabled=false;b?.focus?.()}}
+  safeBtn.lastChild.textContent=v.nextsafe?'Leave safe mode':'Enter safe mode';restoreBtn.hidden=!v.waiting.restore;keepBtn.hidden=!v.waiting.removal
+  undoBtn.hidden=!v.undo;if(v.undo)undoBtn.title='Undo the last repair: '+v.undo.name+', '+healthWhen(v.undo.at),undoBtn.setAttribute('aria-label',undoBtn.title)}
+ // The check that runs by itself when the page opens leaves the buttons usable: Help may be pointing at one of them.
+ const run=async(op,args,busyText,itself)=>{err.hidden=true;done.replaceChildren();let b=document.activeElement;if(!itself)for(let x of acts.querySelectorAll('button'))x.disabled=true;let wait=busyText&&el(done,'p',busyText,'muted');if(op==='models')bar.hidden=false;try{let v=await healthAsk(op,args);if(op!=='run'&&op!=='status'&&v.checks)healthRows(list,v.checks,true);show(op==='status'||op==='run'?v:{...v,checks:null,last:lastSeen})}catch(e){err.textContent=e.message;err.hidden=false}finally{if(wait)wait.remove();bar.hidden=true;if(pane.contains(acts))for(let x of acts.querySelectorAll('button'))x.disabled=false;if(document.activeElement===document.body)b?.focus?.()}}
  let lastSeen=0
  btn(acts,'stethoscope','Run Full Diagnostics',()=>run('run',{},'Checking…').then(()=>lastSeen=Date.now()/1000))
- btn(acts,'rotate-ccw','Restart AI Engine',()=>askBox('Restart the AI engine?','Any answer being written now is stopped. Your chats are kept.','Restart',()=>run('restart'),'rotate-ccw'))
+ btn(acts,'rotate-ccw','Restart AI Engine',()=>repairBox('restart'))
  btn(acts,'fingerprint','Verify Model Files',()=>run('models',{},'Reading every model file. A large model takes a minute or two…'))
  btn(acts,'shield-check','Check Application Integrity',()=>run('integrity',{},'Checking the app’s signature and files…'))
- btn(acts,'wrench','Repair Recoverable Issues',()=>run('repair'))
+ btn(acts,'wrench','Repair Recoverable Issues',()=>repairBox('tidy'))
+ let undoBtn=btn(acts,'undo-2','Undo the last repair',()=>repairBox('undo')),restoreBtn=btn(acts,'x','Give up the restore…',()=>repairBox('restore')),keepBtn=btn(acts,'x','Keep the data…',()=>repairBox('removal'));undoBtn.hidden=restoreBtn.hidden=keepBtn.hidden=true
  btn(acts,'file-down','Export Diagnostic Report',()=>run('export'))
  btn(acts,'folder-open','Open Logs',()=>run('logs'))
- let safeBtn=btn(acts,'life-buoy','Enter safe mode',()=>{let on=safeBtn.lastChild.textContent.startsWith('Enter');if(on)askBox('Use safe mode?','At the next start, scheduled tasks, connected tools, plugin skills and voice warm-up stay off. Chats, files and the AI model still work. Nothing is deleted.','Use safe mode',()=>run('safe',{on:true}),'life-buoy');else run('safe',{on:false})})
- btn(hist,'eraser','Clear diagnostic history',()=>confirmBox('Clear the diagnostic history?','Only the list of events is cleared. Chats and files are not affected.','Clear',()=>run('clear')))
- healthAsk('status').then(v=>{lastSeen=v.last;show(v);run('run',{},'Checking…')}).catch(e=>{err.textContent=e.message;err.hidden=false})
+ let safeBtn=btn(acts,'life-buoy','Enter safe mode',()=>repairBox(safeBtn.lastChild.textContent.startsWith('Enter')?'safe':'unsafe'))
+ btn(hist,'eraser','Clear diagnostic history',()=>repairBox('history'))
+ healthAsk('status').then(v=>{lastSeen=v.last;show(v);run('run',{},'Checking…',true)}).catch(e=>{err.textContent=e.message;err.hidden=false})
  icons()
 }
 const PERMISSIONS=[
@@ -40,15 +58,23 @@ PAGES['Setup']=()=>{
  el(pane,'p','What DENBOX AI needs on this Mac, and why. macOS asks you itself; DENBOX AI never approves anything for you.','muted')
  let checks=el(pane,'div','','checks');el(checks,'p','Checking this Mac…','muted');let perms=el(pane,'div','','perms'),err=el(pane,'p','','toolerror');err.hidden=true
  healthAsk('run').then(v=>{if(!pane.contains(checks))return;checks.replaceChildren();healthRows(checks,v.checks.filter(c=>['os','chip','memory','disk','write','database','runtime','model','integrity','network'].includes(c.key)));drawPerms(v.mic,null)}).catch(e=>{err.textContent=e.message;err.hidden=false})
- const drawPerms=(mic,hands)=>{perms.replaceChildren();el(perms,'h3','Permissions')
+ // macOS decides. DENBOX says where, and looks afterwards whether it worked; it never opens the question of macOS from here.
+ const look=async(name,kind)=>{let yes=null,why='';err.hidden=true
+  try{if(kind==='mic'){let v=await healthAsk('mic');if(v.mic)known.mic=v.mic;yes=v.mic==='granted'||(v.mic==='not asked'||!v.mic?null:false);if(v.mic==='not asked')why='macOS was not asked yet. It asks when you start voice chat for the first time.'}
+   else{known.hands=await new Promise((ok,no)=>{let id=dev.next++;dev.waiting.set(id,[ok,no]);post('hands',{op:'status',id,args:{}})});yes=known.hands[name==='Accessibility'?'access':'screen']??null}
+  }catch(e){why=e.message}
+  if(!pane.contains(perms))return;known.said={name,text:yes?'Solved: macOS allows it now.':yes===false?'Still there: macOS does not allow it. Choose Open System Settings, switch on '+(kind==='mic'?'DENBOX Microphone':'DENBOX Control')+' there, then check again.':'Not known: '+(why||'there was no answer. Try again.')}
+  drawPerms(known.mic,known.hands,known.said);announceText(name+': '+known.said.text);[...perms.querySelectorAll('button')].find(b=>b.title==='Check now: '+name)?.focus()}
+ const known={mic:'',hands:null}
+ const drawPerms=(mic,hands,said)=>{known.mic=mic;perms.replaceChildren();el(perms,'h3','Permissions')
   for(let [i,name,kind,why,decline,page] of PERMISSIONS){let card=el(perms,'section','','linkcard perm');let h=el(card,'div','','row');icon(h,i);el(h,'b',name)
    let status=kind==='mic'?{granted:'Granted',denied:'Denied',restricted:'Restricted','not asked':'Not requested'}[mic]||'Not requested':kind==='hands'?(hands?(hands[name==='Accessibility'?'access':'screen']?'Granted':'Not granted'):'Not checked'):kind
    el(h,'span',status,'pill '+status.toLowerCase().replace(/ /g,''));el(card,'small',why);if(decline)el(card,'small','If you decline: '+decline,'muted')
-   let row=el(card,'div','','row');if(page)btn(row,'settings','Open System Settings',()=>post('health',{op:'privacy',page}));if(kind==='hands')btn(row,'refresh-cw','Check now',async()=>{try{let v=await new Promise((ok,no)=>{let id=dev.next++;dev.waiting.set(id,[ok,no]);post('hands',{op:'status',id,args:{}})});drawPerms(mic,v)}catch(e){err.textContent=e.message;err.hidden=false}})
+   let row=el(card,'div','','row');if(page)btn(row,'settings','Open System Settings',()=>post('health',{op:'privacy',page}));if(page)btn(row,'refresh-cw','Check now',()=>look(name,kind),'Check now: '+name);let told=el(card,'p','','permsaid');told.setAttribute('role','status');if(said?.name===name)told.textContent=said.text;else told.hidden=true
   }
   let end=el(perms,'div','','row');btn(end,'check','Done',()=>{setPref('setup.done','1');modal.close()}).className='primary';icons()}
 }
-function safeOffer(){askBox('DENBOX AI ended unexpectedly several times','Safe mode starts it without scheduled tasks, connected tools, plugin skills or voice warm-up, so you can check what is wrong. Your chats and files are kept.','Use safe mode',()=>{post('health',{op:'safe',on:true,id:-1});message('Safe mode is set. Quit and reopen DENBOX AI to start in it.')},'life-buoy')}
+function safeOffer(){repairBox('safe','Diagnostics','DENBOX AI ended unexpectedly several times. Safe mode starts it with less, so you can check what is wrong. Your chats and files are kept.')}
 // PerfLimiter, an optional app next to DENBOX: only its limit for GPU memory is read. What each state means and what to do about it.
 const agoText=s=>s<10?'just now':s<60?s+' seconds ago':s<3600?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago',mbText=n=>(n/1024).toFixed(1).replace('.0','')+' GB'
 const LINK_TEXT={
@@ -62,10 +88,10 @@ const linkText=v=>LINK_TEXT[v.state]+(v.state==='denied'?' '+v.why+' Install Per
 // Model processes of DENBOX that began under another limit. A program keeps the limit from its start, so this says who is affected and offers to load only what is idle.
 const OLDER_TEXT={voice:n=>'The model kept ready for voice chat was loaded when the limit was '+n+'. It keeps that limit until it is loaded again.',answer:n=>'An answer is being written. It may keep the earlier limit of '+n+' until it is finished. It is not interrupted, and the next answer uses the new limit.',agent:n=>'The agent is working. It may keep the earlier limit of '+n+' until it is finished. It is not interrupted, and the next task uses the new limit.'}
 function drawOlder(parent){
- let box=el(parent,'div','','older'),say=el(box,'p');say.setAttribute('role','status');say.tabIndex=-1;let told=''
- let again=btn(el(box,'div','','healthacts'),'rotate-cw','Load it again',async()=>{say.focus();again.hidden=true;try{let v=await healthAsk('reload');told=v.done?'It is being loaded again with the limit of now.':'';show(v);setTimeout(()=>{told='';if(!say.textContent.startsWith('It is being'))return;say.textContent=''},6000)}catch(e){say.textContent=e.message}})
+ let box=el(parent,'div','','older'),say=el(box,'p');say.setAttribute('role','status');repairLine(box)
+ let again=btn(el(box,'div','','healthacts'),'rotate-cw','Load it again',()=>repairBox('reload','Performance'))
  again.setAttribute('aria-label','Load it again: the model for voice chat');again.hidden=true
- const show=v=>{let old=v.older||[],voice=old.some(o=>o[0]==='voice'),t=old.map(([k,mb])=>OLDER_TEXT[k](mbText(mb))+(k==='voice'&&v.busy?' An answer is being written now, so it is left alone until that is finished.':'')).join(' ')||told;if(say.textContent!==t)say.textContent=t;again.hidden=!voice||v.busy}
+ const show=v=>{let old=v.older||[],voice=old.some(o=>o[0]==='voice'),t=old.map(([k,mb])=>OLDER_TEXT[k](mbText(mb))+(k==='voice'&&v.busy?' An answer is being written now, so it is left alone until that is finished.':'')).join(' ');if(say.textContent!==t)say.textContent=t;again.hidden=!voice||v.busy}
  return show
 }
 function drawLink(here){

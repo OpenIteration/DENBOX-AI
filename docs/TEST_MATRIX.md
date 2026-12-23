@@ -130,6 +130,16 @@ Data of 0.16.0 in this version, and back (card M54, same day, same Mac). The dat
 | `.engineering/tests/upgradewin.zsh`: the window, with real key and mouse events, after its start was ended by force at 8 moments | PASS | the model and its answers are stand-ins |
 | 0.16.0 in its own window with data this version had used | opens; every chat shows its messages | the Keychain was replaced by a stand-in |
 
+Repairs (card M39, same day, same Mac). The data was made up:
+
+| Run | Result | Real or simulated |
+|---|---|---|
+| `tests/test_repairs.py` (in check.command): preview and Cancel compared file by file, undo, twice in a row, old previews, two at the same time | PASS | real files in a throwaway folder; the model processes are stand-ins |
+| in the same test: a call that changes the disk refused 95 times, once or from there on as on a full disk; the process ended by force at 70 points | each time the state from before, or the finished repair | the full disk is a refused call, not a full disk; not a power cut |
+| `.engineering/tests/repairwin.zsh`: the window, with real key presses only, also after the app was ended by force in the middle of a repair | PASS | the worker, and what macOS says about the microphone and Accessibility, are stand-ins |
+
+Not tried: "Check now" for the microphone with the real helper and the real answer of macOS.
+
 2026-12-23, measuring two models merged with the first start, a model per project and the review (card M27):
 
 | What | Result | How real |
