@@ -21,6 +21,8 @@ and settings stay as they are. It has all security corrections of 0.16.2.
   Four gaps remain where we could not find a text or an exact version. They are named under "Known gaps" here:
   https://github.com/OpenIteration/DENBOX-AI/blob/v0.16.3/THIRD_PARTY_NOTICES.md
 - This page also has the source of libiconv (`libiconv-1.18.tar.gz`, under the LGPL, built into lxml) and of lxml (`lxml-6.2.1.tar.gz`). You do not need them to use the app.
+  lxml's build script also asks for a small file that its archive lacks, `libxml2-2.14.6-backport1.patch`. It is in the app under
+  `Contents/Resources/licences/texts/lxml/`, and in our source under `licences/texts/lxml/`.
 
 **What it means for you**
 - If you only use DENBOX AI: nothing to do except to update.

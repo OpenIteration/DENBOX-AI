@@ -10,7 +10,9 @@ ALLOWED lists findings that are known and public: a test fixture shipped inside 
 library, or the contact address in a bundled library's licence. Each entry names the rule and a
 path ending, so the same text anywhere else still fails. The licence texts of other projects name their
 authors' public addresses: an address is allowed in a text that licences/index.json lists with this
-exact content, and nowhere else in that folder. Every other rule applies to these texts as well.
+exact content, and nowhere else. "licences" is the folder at the top of the project, so run this from there, as the
+release does. In that folder the text rules read every file, whatever its ending, and every other rule applies as well.
+Which listed texts may hold an address is fixed in tests/test_licences.py, so a new line in the list is not enough.
 """
 import hashlib
 import json
@@ -80,13 +82,19 @@ def public_key(path, match):
     return any(lib in path and body.startswith(keys) for lib, keys in KNOWN_PUBLIC_KEYS.items())
 
 
+def in_licences(path):
+    """The name below the project's own licences folder, or None. The project is the current folder."""
+    name = os.path.relpath(os.path.realpath(path), os.path.realpath(os.curdir)).replace(os.sep, '/')   # /tmp and /var are links on a Mac
+    return name.removeprefix('licences/') if name.startswith('licences/') else None
+
+
 def licence_text(path, data):
-    """True for an unchanged text from the list of licences beside it."""
-    top, found, name = path.replace(os.sep, '/').rpartition('licences/texts/')
-    if not found:
+    """True for an unchanged text from the list of licences."""
+    name = in_licences(path)
+    if name is None or not name.startswith('texts/'):
         return False
     try:
-        listed = json.loads(pathlib.Path(top, 'licences/index.json').read_text('utf-8'))['texts'][name]['sha256']
+        listed = json.loads(pathlib.Path('licences/index.json').read_text('utf-8'))['texts'][name.removeprefix('texts/')]['sha256']
     except (OSError, ValueError, KeyError, TypeError):
         return False
     return listed == hashlib.sha256(data).hexdigest()
@@ -117,7 +125,7 @@ def scan(paths):
                 continue
             s = str(p)
             rules = dict(RULES)
-            text = p.suffix.lower() in TEXT_SUFFIXES and ('/Contents/' not in s or any(o in s for o in OWN_CODE))
+            text = (p.suffix.lower() in TEXT_SUFFIXES or in_licences(s) is not None) and ('/Contents/' not in s or any(o in s for o in OWN_CODE))
             if text:
                 rules.update(TEXT_RULES)
             for name, rx in rules.items():
