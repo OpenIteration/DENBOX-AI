@@ -29,6 +29,12 @@ def xcrun_cache():
     return [f'(allow file-write* (regex #"^{re.escape(t)}/xcrun_db[^/]*$"))'] if t.startswith('/private/var/folders/') else []
 
 
+# Names that a sandbox rule closes, in capitals and small letters alike: macOS 27 compares them so by itself, but nothing promises it for every macOS and disk.
+either = lambda *rules: ' '.join('(regex #"%s")' % re.sub('[a-z]', lambda c: '[%s%s]' % (c[0], c[0].upper()), r) for r in rules)
+GIT = either(r'/\.git($|/(hooks|config|commondir|modules|worktrees|(info|objects|objects/info)$))', '/(info/attributes|objects/info/alternates)$')
+PRIVATE = either(r'/(\.env(\.(local|production|development|staging|test))*|\.netrc|\.npmrc|\.pypirc|id_rsa|id_ed25519|id_ecdsa)$', r'\.(pem|p12|pfx)$')
+
+
 def profile(root, temp):
     q = lambda p: json.dumps(str(p), ensure_ascii=False)
     home = P.home()
@@ -39,13 +45,13 @@ def profile(root, temp):
         '(deny signal)', '(allow signal (target same-sandbox))',
         '(deny file-write*)', f'(allow file-write* (subpath {q(root)}) (subpath {q(temp)}) (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))',
         *xcrun_cache(),
-        '(deny file-write* (regex #"/\\.[gG][iI][tT]($|/(hooks|config|commondir|modules|worktrees|(info|objects|objects/info)$))") (regex #"/(info/attributes|objects/info/alternates)$"))',   # also not by renaming the folder: DENBOX runs Git outside this sandbox
-        '(deny file-write-unlink file-link (regex #"/(\\.env(\\.(local|production|development|staging|test))*|\\.netrc|\\.npmrc|\\.pypirc|id_rsa|id_ed25519|id_ecdsa)$") (regex #"\\.(pem|p12|pfx)$"))',   # nor read under another name
+        '(deny file-write* ' + GIT + ')',   # also not by renaming the folder: DENBOX runs Git outside this sandbox
+        '(deny file-write-unlink file-link ' + PRIVATE + ')',   # nor read under another name
         f'(deny file-read* (subpath {q(home)}))', f'(allow file-read-metadata (subpath {q(home)}))',
         *(f'(allow file-read* (subpath {q(home / d)}))' for d in ('.cargo', '.rustup', '.nvm', '.pyenv', '.rbenv', '.local/bin', '.local/share/uv')),
         f'(allow file-read* (subpath {q(pathlib.Path(sys.base_prefix).resolve())}))',  # DENBOX's own Python runtime, read-only
         f'(allow file-read* (subpath {q(root)}) (subpath {q(temp)}))',
-        '(deny file-read-data (regex #"/(\\.env(\\.(local|production|development|staging|test))*|\\.netrc|\\.npmrc|\\.pypirc|id_rsa|id_ed25519|id_ecdsa)$") (regex #"\\.(pem|p12|pfx)$"))'])
+        '(deny file-read-data ' + PRIVATE + ')'])
 
 
 def sandboxed(command, root, stop, seconds=180):

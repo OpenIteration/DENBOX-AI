@@ -1,7 +1,7 @@
 """Ways around a boundary that were open once (review P22): out of the command sandbox through Git, into the window through a dropped file, past a question
 with an address, with invisible characters, out of a page made in a chat, or with a name in capitals. Made-up data; nothing is contacted, and no other program is touched."""
 import json, os, pathlib, runpy, sqlite3, subprocess, sys, tempfile, threading
-P = pathlib.Path; HERE = P.cwd(); A, D, E, B = (runpy.run_path(f + '.py') for f in ('agent', 'devspace', 'extend', 'browse')); T = P(tempfile.mkdtemp()).resolve(); never = threading.Event()
+os.environ.update(GIT_CONFIG_GLOBAL='/dev/null'); P = pathlib.Path; HERE = P.cwd(); A, D, E, B = (runpy.run_path(f + '.py') for f in ('agent', 'devspace', 'extend', 'browse')); T = P(tempfile.mkdtemp()).resolve(); never = threading.Event()
 
 # ---- a command in the sandbox cannot make DENBOX, which runs Git outside of it, start a program
 def project(name, below=''):
@@ -35,6 +35,18 @@ for kind, do in (('command', lambda c, r: A['sandboxed'](c, r, never)[1]), ('too
     r = T / ('private-' + kind); (r / 'd').mkdir(parents=True); (r / '.env').write_text('KEY=hunter2'); (r / 'd/server.pem').write_text('hunter2')
     for c in ('cat .env', 'mv .env e; cat e', 'ln .env f; cat f', 'ln -s .env g; cat g', 'cp .env h; cat h', 'mv d/server.pem d/x; cat d/x', 'mv d dd; cat dd/server.pem'): assert 'hunter2' not in do(c, r), (kind, c)
     do('echo A=1 > .env.local; mkdir -p new; echo x > new/a', r); assert (r / '.env.local').exists() and (r / 'new/a').exists()
+# capitals and small letters: read in the rules themselves, because the sandbox of this macOS makes no difference between them and would hide a rule that does; then with files stored in capitals
+import re
+for text in (A['profile'](T, T), E['fence'](T, T, writes=[T])):
+    rules = {op: [re.compile(x) for l in text.splitlines() if l.startswith('(deny ' + op) for x in re.findall('regex #"(.*?)"', l)] for op in ('file-write* (regex', 'file-write-unlink', 'file-read-data')}; closed = lambda op, name: any(x.search('/p/' + name) for x in rules[op])
+    for name in ('.git', '.git/config', '.git/config.worktree', '.git/commondir', '.git/hooks/x', '.git/modules/x', '.git/worktrees/x', '.git/info', '.git/objects', '.git/objects/info', '.git/info/attributes', '.git/objects/info/alternates', 'b/info/attributes', 'b/objects/info/alternates'):
+        assert all(closed('file-write* (regex', s) for s in (name, name.upper(), name.title(), name.swapcase()[:-1] + name[-1])), name
+    for name in ('.env', '.env.local', '.netrc', '.npmrc', '.pypirc', 'id_rsa', 'id_ed25519', 'id_ecdsa', 'd/server.pem', 'd/x.p12', 'd/x.pfx'): assert all(closed(op, s) for op in ('file-write-unlink', 'file-read-data') for s in (name, name.upper(), name.title())), name
+    assert not any(closed(op, s) for op in rules for s in ('.github/config', '.gitignore', '.git/index', '.git/info/exclude', '.git/objects/ab/cd', 'environment.py', 'pem.txt', 'src/config'))
+r = T / 'capitals'; r.mkdir()
+for name in ('.ENV', 'ID_RSA', 'Server.PEM'):
+    (r / name).write_text('hunter2')
+    for do in (lambda c, r: A['sandboxed'](c, r, never)[1], lambda c, r: (lambda p: p.stdout + p.stderr)(tool(c, r))): assert not any('hunter2' in do(c % name, r) for c in ('cat %s', 'mv %s x; cat x', 'ln %s y; cat y')), name
 print('ok   a sandboxed command or tool cannot change what Git runs outside the sandbox, nor read private files under another name')
 
 # ---- the window keeps its page: a file that takes its place would have the bridge to the whole app

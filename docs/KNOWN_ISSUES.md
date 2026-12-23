@@ -33,14 +33,14 @@ Limitations:
 - With 8 GB, do not count on answers: the smallest recommended model needs about 4 GB of free memory for a chat of normal length, which macOS may not
   leave. Voice, tasks in Mac apps and legal cases ask for the longest conversation, about 6 GB with that model and 11 GB with the other two.
 - A model whose need cannot be worked out, and your own oMLX, still ask for 25 GB. A very large model that 0.16.0 tried to load can now be refused.
-- Open in 0.16.0 and 0.16.1: the test answer after a download is not preceded by a check of free memory.
-- Open in 0.16.0 and 0.16.1: Quit and "Restart AI Engine" do not end a model test that is running; it goes on until it is done.
-- Open in 0.16.0 and 0.16.1: if two apps with the same name are installed, a task can take the one that is open instead of the usual one. The question before each task shows where the app lies; decline if it is the wrong one.
-- Open in 0.16.0 and 0.16.1: a model deleted while it is tested can show up again in the list. Delete it once more.
-- Open in 0.16.0 and 0.16.1: a second click on "Check again" starts a second test after the first.
-- Open in 0.16.0 and 0.16.1: a model test, or "Run now" of a scheduled task, during voice chat loads a second model beside the one of voice chat. End voice chat first.
-- Open in 0.16.0 and 0.16.1: a file that a scheduled task makes for a chat you deleted for good meanwhile stays in `artifacts`, and the task is still announced as finished.
-- Open in 0.16.0 and 0.16.1: the line above an answer says "Waiting for available memory" also while a model test runs, and "Loading Qwen4" for every model.
+- Open in 0.16.0, 0.16.1 and 0.16.2: the test answer after a download is not preceded by a check of free memory.
+- Open in 0.16.0, 0.16.1 and 0.16.2: Quit and "Restart AI Engine" do not end a model test that is running; it goes on until it is done.
+- Open in 0.16.0, 0.16.1 and 0.16.2: if two apps with the same name are installed, a task can take the one that is open instead of the usual one. The question before each task shows where the app lies; decline if it is the wrong one.
+- Open in 0.16.0, 0.16.1 and 0.16.2: a model deleted while it is tested can show up again in the list. Delete it once more.
+- Open in 0.16.0, 0.16.1 and 0.16.2: a second click on "Check again" starts a second test after the first.
+- Open in 0.16.0, 0.16.1 and 0.16.2: a model test, or "Run now" of a scheduled task, during voice chat loads a second model beside the one of voice chat. End voice chat first.
+- Open in 0.16.0, 0.16.1 and 0.16.2: a file that a scheduled task makes for a chat you deleted for good meanwhile stays in `artifacts`, and the task is still announced as finished.
+- Open in 0.16.0, 0.16.1 and 0.16.2: the line above an answer says "Waiting for available memory" also while a model test runs, and "Loading Qwen4" for every model.
 - A model that asks for its own program code stays in the list as ready until it is used or checked again; then it is refused with the reason.
 - mlx-vlm's image-processor loader asks transformers for `trust_remote_code=True` internally; harmless here because
   repository code is never downloaded and models declaring `auto_map` are refused.
@@ -90,4 +90,4 @@ Limitations:
 - After the engine dies in the middle of an answer the partial answer says "Stopped before this answer was finished", the same words as after pressing Stop.
 - Fixed 2026-12-15 on claude/sup-01 (tests only): test windows opened at the size the last test window was left at. At 960 points the sidebar is hidden by design, and two search suites failed. Test copies now always open at the standard size.
 - Browse mode cannot be tested with the network blocked by `sandbox-exec`: WebKit does not run inside it. It needs a person to switch the network off.
-- A click in the picture of a window that has already begun when you press the Stop button can still go out.
+- A click in the picture of a window that has already begun when you press the Stop button can still go out. The stop key and the banner stop the helper itself.
