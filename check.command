@@ -51,6 +51,7 @@ PY
 "$P" -I tests/test_compat.py
 "$P" -I tests/test_connect.py
 "$P" -I tests/test_import.py
+"$P" -I tests/test_versions.py
 "$P" -I tests/test_browse.py
 "$P" -I tests/test_control.py
 "$P" -I shared/fixtures/check.py

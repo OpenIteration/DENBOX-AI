@@ -454,10 +454,13 @@ def toolask(op,a):
  elif op=='look':
   panel=A.NSOpenPanel.openPanel();panel.setCanChooseDirectories_(True);panel.setCanChooseFiles_(False);panel.setPrompt_('Look Inside')
   if panel.runModal()!=A.NSModalResponseOK:return None
-  path=str(panel.URL().path());looked=(path,extends['measure'](path));return extends['inspect'](path)
+  path=str(panel.URL().path());looked=(path,extends['measure'](path));return extend.look(path)
  elif op=='add':
   if not looked:raise Problem('Choose the folder again.')
-  extend.add(*looked);looked=None
+  (extend.update if a.get('update') else extend.add)(*looked);looked=None
+ elif op=='back':extend.back(a['name'],a['id'])
+ elif op=='discard':extend.discard(a['name'],a['id'])
+ elif op=='lend':extend.lend(a['name'],a['where'])
  elif op=='plug':extend.plug(a['name'],a['on'] is True)
  elif op=='unplug':extend.unplug(a['name'])
  elif op=='clearlog':db.execute('delete from tool_log');db.commit()

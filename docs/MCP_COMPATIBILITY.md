@@ -4,7 +4,7 @@ Checked on 2026-12-23 (UTC) against the public documents listed at the end. The 
 
     build/runtime/bin/python3 -I tests/test_compat.py -v
 
-Rows marked "connect" are in `tests/test_connect.py`, against the same server (`build/runtime/bin/python3 -I tests/test_connect.py`). Rows marked "import" are in `tests/test_import.py`.
+Rows marked "connect" are in `tests/test_connect.py`, against the same server (`build/runtime/bin/python3 -I tests/test_connect.py`). Rows marked "import" are in `tests/test_import.py`, "versions" in `tests/test_versions.py`.
 
 No real outside server, account or published plugin was used. "Read in the code" means there is no example. The model sees and calls a tool only after the owner allowed it; see PERMISSIONS.md.
 
@@ -81,7 +81,9 @@ DENBOX AI is a client for **tools**. It speaks the MCP versions that start with 
 | `skills/<name>/SKILL.md` | Read | S1 |
 | One `SKILL.md` at the top of the plugin | Not used; named | S3, import |
 | `commands/*.md` | Become prompts. `$ARGUMENTS` is removed; `$1` and named arguments stay as text | S5 |
-| Marketplaces, updates, going back to an earlier version | No. Remove the plugin and add the new folder | read in the code |
+| Updates | Choose the new folder; the version in use is kept beside it. See below | versions |
+| Marketplaces, looking for updates | No | read in the code |
+| `plugin.json`: `engines` | Not compared with the app; named | read in the code |
 
 ### SKILL.md
 
@@ -122,6 +124,18 @@ DENBOX AI is a client for **tools**. It speaks the MCP versions that start with 
 | Projects | Only the folders the owner allows; a folder inside one of them counts as another project. Switching a connection on allows it in the open project if it is allowed nowhere yet. "In every project" is a choice of its own | import |
 | Before each call | Plugin, its files, connection, tool and project are checked again: before the owner is asked, after the answer, and for each later call of a task that was allowed as a whole | import |
 | Connections from before this version | Keep their settings and stay usable in every project, as they were, until the owner changes it | import |
+| Skills | Your own: every project, unless you choose. From a plugin: the project that is open when you switch it on; you can change it. You can always pick a skill yourself | versions |
+
+## Versions of a plugin
+
+| Step | DENBOX AI today | Example |
+| - | - | - |
+| Before an update | Shows the files that differ, new connections, passwords, skills and prompts, what is gone, and which permissions stay | versions |
+| After an update | Plugin and connections are off and have to be connected again. A connection that is set up as before keeps its projects, its access to files and the internet, its passwords and the tools that have not changed. One that is new or set up differently begins with nothing | versions |
+| Beside each other | Each version has its own folder, permissions, passwords and a copy of the data of its connections. Three are kept besides the one in use; older ones go to the Trash | versions |
+| Going back | The other version gets back the permissions, passwords and data it had, and works at once if it was on. Changed files are refused. Data saved since then stays with the version that saved it | versions |
+| Taken away | A tool, project, connection or access that the owner takes away is taken away in all kept versions. What is allowed for one version does not count for another | versions |
+| Cut off in the middle | The change is one step in the database, so one complete version is in use, also when the app is killed or the disk is full | versions |
 
 ## Open points
 
@@ -133,11 +147,7 @@ DENBOX AI is a client for **tools**. It speaks the MCP versions that start with 
 **Import, after M48**
 1. Read `mcpServers`, `skills` and `commands` in `plugin.json`, a single `SKILL.md` and `userConfig`; today they are named and left out.
 2. Files next to `SKILL.md`: decide whether the model may read them.
-3. Skills have no choice of projects; a skill of a plugin that is on can be used in every project.
-
-**M49, versions**
-1. Replace a plugin with a newer copy, keep the earlier one and go back to it, without bringing back removed permissions.
-2. Read `engines` and `dependencies`, at least to warn.
+3. Who made a plugin: there is no signature, so a folder with the same name is offered as an update. The files, wishes and permissions that stay are shown first.
 
 ## Sources
 

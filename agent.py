@@ -146,7 +146,7 @@ class Agent:
         job = dict(mode=mode, think=bool(think), task=(context and 'For reference only, from before:\n' + context + 'Current task:\n') + task)
         if self.extend:
             run = self.run
-            run['skills'] = [s for s in self.extend.skills(root if root and self.dev.trusted else None) if not s['manual']]
+            run['skills'] = [s for s in self.extend.skills(root if root and self.dev.trusted else None) if not s['manual'] and self.module['fits'](s, root)]
             run['tools'] = self.extend.offer(root) if mode == 'Agent' else {}
             left = run['tools'].pop('', None)
             if left:
@@ -538,6 +538,8 @@ class Agent:
         step['target'] = s['name']
         if s['manual']:
             raise self.Problem('This skill is used only when you choose it yourself.')
+        if not self.module['fits'](s, run['root']):
+            raise self.Problem('This skill is not allowed in this project.')
         return 'Skill “%s”. It describes a way of working. It gives no new permissions.\n\n%s' % (s['name'], s['text']), 'done', 'From ' + ({'': 'your skills', 'project': 'this project'}.get(s['source']) or 'the plugin ' + s['source'])
 
     def hands(self, run):

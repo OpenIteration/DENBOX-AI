@@ -76,5 +76,7 @@ Limitations:
 ## 2026-12-23 · connections and plugins (card M46)
 - MCP 2026-07-28 works for tools, but was tested only against a made-up server. Signing in through a browser is not supported, so many public services cannot be used. The full table is in docs/MCP_COMPATIBILITY.md.
 - Connections made before this version stay usable in every project until you change it under Preferences → Tools. Version 0.16.0 does not know the choice of projects: after going back to it, a connection that is on works in every project again.
-- A project is known by its folder. After moving or renaming the folder, allow its connections again. Skills have no choice of projects.
+- A project is known by its folder. After moving or renaming the folder, allow its connections again.
+- A plugin has no signature. A folder with the same name is shown as an update, with what differs; its connections get the passwords and permissions of the earlier ones only if they are set up in the same way, and only after you connect again.
+- After an update of a plugin, version 0.16.0 of the app shows the plugin as blocked. If the app is killed during an update, a copy can stay in `plugins` until the plugin is removed.
 - If the app itself is ended by force during a call, a connected program that ignores the end of its input can go on running.

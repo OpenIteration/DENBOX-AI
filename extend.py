@@ -608,9 +608,9 @@ def skills_in(folder):
     return found
 
 
-def measure(folder):
-    """Fingerprint of every file and its path. Links and odd files are refused."""
-    total, size, digest = 0, 0, hashlib.sha256()
+def listing(folder):
+    """Every file as ([path, may be run], digest), in a fixed order. Links and odd files are refused."""
+    total, size = 0, 0
     for d, dirs, files in os.walk(folder):
         dirs.sort()
         for n in sorted(f for f in files if f != '.DS_Store') + [x for x in dirs if os.path.islink(os.path.join(d, x))]:
@@ -620,7 +620,14 @@ def measure(folder):
             total, size = total + 1, size + p.stat().st_size
             if total > 3000 or size > 60_000_000:
                 raise Trouble('That folder is too large for a plugin (over 3,000 files or 60 MB).')
-            digest.update(json.dumps([str(p.relative_to(folder)), bool(p.stat().st_mode & 0o111)]).encode() + hashlib.sha256(p.read_bytes()).digest())
+            yield [str(p.relative_to(folder)), bool(p.stat().st_mode & 0o111)], hashlib.sha256(p.read_bytes()).digest()
+
+
+def measure(folder):
+    """Fingerprint of every file and its path."""
+    digest = hashlib.sha256()
+    for name, inside in listing(folder):
+        digest.update(json.dumps(name).encode() + inside)
     return digest.hexdigest()
 
 
@@ -690,7 +697,7 @@ UNUSED = (('hooks', 'hooks', 'hooks', 'These commands would run by themselves. D
           ('monitors', 'monitors', 'monitors', 'These commands would run by themselves. DENBOX AI never runs them.'),
           ('bin', '', 'programs in bin', 'Never started. Only a connection you allow starts a program.'),
           ('', 'mcpServers', 'connections named in plugin.json', 'Only the file .mcp.json is read.'), ('', 'skills', 'skill folders named in plugin.json', 'Only the folder “skills” is read.'), ('', 'commands', 'prompts named in plugin.json', 'Only the folder “commands” is read.'),
-          ('', 'userConfig', 'settings to fill in', 'They cannot be filled in here.'), ('', 'channels', 'channels', 'Not supported.'), ('', 'dependencies', 'other plugins it needs', 'They are not added with it.'))
+          ('', 'userConfig', 'settings to fill in', 'They cannot be filled in here.'), ('', 'channels', 'channels', 'Not supported.'), ('', 'dependencies', 'other plugins it needs', 'They are not added with it.'), ('', 'engines', 'the app version it asks for', 'It is not compared with this app.'))
 
 
 def inspect(folder):
@@ -766,6 +773,39 @@ def heads(given):
     return {k: re.sub(r'\$\{[^}]*\}', '${TOKEN}', v) for k, v in given.items()}
 
 
+COLUMNS = ('id', 'name', 'kind', 'target', 'env', 'secrets', 'net', 'folder', 'isOn', 'tools', 'tested', 'plugin', 'note', 'scope')
+KEEP = 3                                          # versions of a plugin that stay beside the one in use
+
+
+# Where something may be used, as text in the database: '' every project, 'new' none yet, otherwise a list of folders.
+def spread(text):
+    return None if text == '' else [] if text == 'new' else json.loads(text)
+
+
+def moved(text, where, here):
+    """The same after the owner's choice: `add` or `drop` the open project, `all` or `none`."""
+    if where in ('add', 'drop') and not here:
+        raise Trouble('Open a project folder first.')
+    if where not in ('add', 'drop', 'all', 'none'):
+        raise Trouble('That choice does not exist.')
+    return '' if where == 'all' else '[]' if where == 'none' else json.dumps([p for p in spread(text) or [] if p != here] + ([here] if where == 'add' else []))
+
+
+def without(text, was, now):
+    """What is left of one choice of projects after another one went from `was` to `now`. It never grows."""
+    mine, was, now = spread(text), spread(was), spread(now)
+    if now is None or was is not None and set(was) <= set(now):
+        return text
+    if mine is None:
+        return json.dumps(now)
+    return json.dumps([p for p in mine if p in now or was is not None and p not in was])
+
+
+def alike(a, b):
+    """The same connection in two versions of a plugin: same program or address, settings and passwords asked for."""
+    return all(a[k] == b[k] for k in ('kind', 'target', 'env', 'secrets'))
+
+
 def fits(r, project):
     return r['scope'] is None or bool(project) and str(project) in r['scope']
 
@@ -781,16 +821,24 @@ class Extend:
     """Owns the lists. Methods run on the main thread unless marked; `emit` may be called from any."""
     def __init__(self, db, trash, vault=None):
         self.db, self.trash, self.vault_ = db, trash, vault
+        old = db.execute("select 1 from sqlite_master where name='plugins'").fetchone() and not db.execute("select 1 from sqlite_master where name='skill_use'").fetchone()
         db.executescript('''
             create table if not exists links(id integer primary key,name text unique collate nocase,kind text,target text,env text default '{}',secrets text default '[]',net integer default 0,folder text default 'No',isOn integer default 0,tools text default '[]',tested real,plugin text default '');
             create table if not exists tool_log(id integer primary key,at real,link text,tool text,args text,outcome text,ms integer,size integer);
             create table if not exists plugins(name text primary key,version text,about text,print text,isOn integer default 0,added real);
+            create table if not exists plugin_versions(id integer primary key,name text,version text,about text,print text,isOn integer,added real,at text,links text,since real);
+            create table if not exists skill_use(source text,name text collate nocase,scope text,primary key(source,name));
         ''')
         have = {c[1] for c in db.execute('pragma table_info(links)')}
         if 'note' not in have:
             db.execute("alter table links add column note text default '[]'")   # names of tools that cannot be used
         if 'scope' not in have:
             db.execute("alter table links add column scope text default ''")    # '' is every project, as before there was a choice; new ones start with none
+        if 'at' not in {c[1] for c in db.execute('pragma table_info(plugins)')}:
+            db.execute("alter table plugins add column at text default ''")     # its folder in `plugins`; '' is its name
+        if old:   # skills that were there before the choice of projects stay as they are
+            for n, in db.execute('select name from plugins').fetchall():
+                db.executemany("insert or ignore into skill_use values(?,?,'')", [(n, s) for s, *_ in skills_in(self.home(n) / 'skills')])
         db.commit()
 
     @property
@@ -805,7 +853,7 @@ class Extend:
         rows = [dict(zip(keys, r)) for r in self.db.execute('select id,name,kind,target,env,secrets,net,folder,isOn,tools,tested,plugin,note,scope from links order by name')]
         for r in rows:
             r['target'], r['env'], r['secrets'], r['tools'], r['left'] = (json.loads(r[k]) for k in ('target', 'env', 'secrets', 'tools', 'left'))
-            r['scope'] = json.loads(r['scope']) if r['scope'] else None      # None: every project. Otherwise the folders it may be used in
+            r['where'], r['scope'] = r['scope'], spread(r['scope'])      # None: every project. Otherwise the folders it may be used in
             r['account'] = 'connection %d ' % r['id']
         return rows
 
@@ -856,17 +904,22 @@ class Extend:
             else:
                 for n in set(old['secrets']) - set(names):
                     self.vault.drop(old['account'] + n)
-            self.db.execute('update links set name=?,kind=?,target=?,secrets=?,net=?,folder=?,isOn=isOn*?,tools=?,tested=?,scope=? where id=?', (name, kind, json.dumps(target), json.dumps(names), net, folder, same, json.dumps(old['tools'] if same else []), old['tested'] if same else None, '[]' if not same else '' if old['scope'] is None else json.dumps(old['scope']), i))
+            self.db.execute('update links set name=?,kind=?,target=?,secrets=?,net=?,folder=?,isOn=isOn*?,tools=?,tested=?,scope=? where id=?', (name, kind, json.dumps(target), json.dumps(names), net, folder, same, json.dumps(old['tools'] if same else []), old['tested'] if same else None, old['where'] if same else 'new', i))
+            self.less(old, lambda l: l.update(net=l['net'] and int(net), folder=min(l['folder'], folder, key=('No', 'Read', 'Change').index)))
         else:
             # Never reuse a number: a leftover Keychain item must not reach a new connection.
-            i = max(int(time.time()), (self.db.execute('select max(id) from links').fetchone()[0] or 0) + 1)
-            self.db.execute('insert into links(id,name,kind,target,env,secrets,net,folder,plugin,scope) values(?,?,?,?,?,?,?,?,?,\'[]\')', (i, name, kind, json.dumps(target), json.dumps(x.get('env') or {}), json.dumps(names), net, folder, plugin))
+            i = self.number()
+            self.db.execute('insert into links(id,name,kind,target,env,secrets,net,folder,plugin,scope) values(?,?,?,?,?,?,?,?,?,\'new\')', (i, name, kind, json.dumps(target), json.dumps(x.get('env') or {}), json.dumps(names), net, folder, plugin))
         self.db.commit()
         for n, v in (x.get('values') or {}).items():
             if n in names and str(v).strip():
                 self.vault.put('connection %d for' % i, owner(kind, target))
                 self.vault.put('connection %d %s' % (i, n), str(v).strip())
         return i
+
+    def number(self):
+        used = [i for i, in self.db.execute('select id from links')] + [l['id'] for k in self.kept() for l in k['links']]
+        return max([int(time.time()), *(i + 1 for i in used)])
 
     def remove(self, i):
         r = self.link(i)
@@ -884,19 +937,26 @@ class Extend:
             self.intact(r['plugin'])
         self.db.execute('update links set isOn=? where id=?', (bool(on), r['id']))
         self.db.commit()
-        if on and r['scope'] == [] and self.here():
+        if on and r['where'] == 'new' and self.here():
             self.scope(i, 'add')
+        if not on:
+            self.less(r, lambda l: l.update(isOn=0))
 
     def here(self):
         """The open project; the agent fills this in."""
 
     def scope(self, i, where):
-        """In which projects a connection may be used: `add` or `drop` the open one, `all` or `none`."""
-        r, here = self.link(i), str(self.here() or '')
-        if where in ('add', 'drop') and not here:
-            raise Trouble('Open a project folder first.')
-        now = None if where == 'all' else [] if where == 'none' else [p for p in r['scope'] or [] if p != here] + ([here] if where == 'add' else [])
-        self.db.execute('update links set scope=? where id=?', ('' if now is None else json.dumps(now), r['id']))
+        """In which projects a connection may be used."""
+        r = self.link(i)
+        now = moved(r['where'], where, str(self.here() or ''))
+        self.db.execute('update links set scope=? where id=?', (now, r['id']))
+        self.db.commit()
+        self.less(r, lambda l: l.update(scope=without(l['scope'], r['where'], now)))
+
+    def lend(self, name, where):
+        """In which projects the agent may pick a skill. The owner can always pick it."""
+        s = self.skill(name)
+        self.db.execute('insert or replace into skill_use values(?,?,?)', (s['source'], s['name'], moved(s['where'], where, str(self.here() or ''))))
         self.db.commit()
 
     def permit(self, t, project):
@@ -924,6 +984,20 @@ class Extend:
                 t.pop('changed', None)
         self.db.execute('update links set tools=? where id=?', (json.dumps(r['tools']), r['id']))
         self.db.commit()
+        if not on:
+            self.less(r, lambda l: l.update(tools=json.dumps([dict(t, on=False) if t['name'] == name else t for t in json.loads(l['tools'])])))
+
+    def less(self, r, change):
+        """What the owner takes away from a plugin's connection is taken away in its other versions too, so that no change of
+        version brings it back. What the owner allows counts for the version in use only."""
+        if not r['plugin']:
+            return
+        for k in self.kept(r['plugin']):
+            for l in k['links']:
+                if slug(l['name']) == slug(r['name']):
+                    change(l)
+            self.db.execute('update plugin_versions set links=? where id=?', (json.dumps(k['links']), k['id']))
+        self.db.commit()
 
     def ready(self, i):
         """Everything needed to connect, gathered on the main thread."""
@@ -940,7 +1014,7 @@ class Extend:
             raise Trouble('“%s” needs %s first. Add it under Edit.' % (r['name'], ', '.join(missing)))
         if r['plugin']:
             self.intact(r['plugin'])
-            r['root'] = str((P('plugins') / r['plugin']).resolve())
+            r['root'] = str(self.home(r['plugin']).resolve())
         return r
 
     def learned(self, i, tools):
@@ -991,7 +1065,7 @@ class Extend:
     def places(self, project=None):
         yield '', P('skills')
         for n, in self.db.execute('select name from plugins where isOn=1 order by name'):
-            yield n, P('plugins') / n / 'skills'
+            yield n, self.home(n) / 'skills'
         if project:
             for d in ('.denbox/skills', '.claude/skills'):
                 yield 'project', P(project) / d
@@ -999,6 +1073,7 @@ class Extend:
     def skills(self, project=None):
         """[{name, about, from, file}] with the owner's own first. The same name counts once."""
         out, seen = [], set()
+        use = {(s, n.lower()): w for s, n, w in self.db.execute('select source,name,scope from skill_use')}
         for source, folder in self.places(project):
             if source and source != 'project':
                 try:
@@ -1008,7 +1083,8 @@ class Extend:
             for n, a, own, f in skills_in(folder):
                 if n.lower() not in seen:
                     seen.add(n.lower())
-                    out.append(dict(name=n, about=a, manual=own, source=source, file=str(f)))
+                    where = '' if source == 'project' else use.get((source, n.lower()), 'new' if source else '')
+                    out.append(dict(name=n, about=a, manual=own, source=source, file=str(f), where=where, scope=spread(where)))
         return out[:60]
 
     def skill(self, name, project=None):
@@ -1032,21 +1108,32 @@ class Extend:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / '.new').write_text('---\nname: %s\ndescription: %s\n%s---\n%s\n' % (name, about.replace('---', '–'), 'disable-model-invocation: true\n' if manual else '', text), 'utf-8')
         os.replace(folder / '.new', folder / 'SKILL.md')
+        if old and old.lower() != name.lower():
+            self.db.execute("update or replace skill_use set name=? where source='' and name=?", (name, old))
+            self.db.commit()
 
     def erase(self, name):
         s = self.skill(name)
         if s['source']:
             raise Trouble('That skill belongs to a plugin. Switch the plugin off instead.')
         self.trash(P(s['file']).parent)
+        self.db.execute("delete from skill_use where source='' and name=?", (s['name'],))
+        self.db.commit()
 
     # ---- plugins
+    def home(self, name):
+        row = self.db.execute('select at from plugins where name=?', (name,)).fetchone()
+        return P('plugins') / (row and row[0] or name)
+
+    def sound(self, folder, mark):
+        try:
+            return measure(folder) == mark
+        except (Trouble, OSError):
+            return False
+
     def intact(self, name):
         row = self.db.execute('select print from plugins where name=?', (name,)).fetchone()
-        try:
-            same = row and measure(P('plugins') / name) == row[0]
-        except (Trouble, OSError):
-            same = False
-        if not same:
+        if not row or not self.sound(self.home(name), row[0]):
             raise Trouble('The files of the plugin “%s” changed after you added it, so it is blocked. Remove it and add it again.' % name)
 
     def plugins(self):
@@ -1054,9 +1141,10 @@ class Extend:
         for n, v, a, on, added in self.db.execute('select name,version,about,isOn,added from plugins order by name').fetchall():
             try:
                 self.intact(n)
-                out.append(dict(inspect(P('plugins') / n), on=bool(on), added=added))
+                out.append(dict(inspect(self.home(n)), on=bool(on), added=added))
             except Trouble as e:
                 out.append(dict(name=n, version=v, about=a, on=False, broken=str(e), skills=[], manual=[], prompts=[], links=[], ignored=[], skipped=[]))
+            out[-1]['kept'] = [dict(id=k['id'], version=k['version'], since=k['since'], on=bool(k['isOn'])) for k in self.kept(n)]
         return out
 
     def add(self, folder, expect):
@@ -1066,9 +1154,7 @@ class Extend:
             raise Trouble('“%s” is already added. Remove it first to replace it.' % x['name'])
         if measure(folder) != expect:
             raise Trouble('The folder changed while you were looking at it. Open it again.')
-        for l in x['links']:
-            if not slug(l['name']) or any(slug(r['name']) == slug(l['name']) for r in self.links()):
-                raise Trouble('It brings a connection called “%s”, and you already have one with that name.' % l['name'])
+        self.free(x['links'])
         target = P('plugins') / x['name']
         if target.exists():
             shutil.rmtree(target)
@@ -1092,12 +1178,158 @@ class Extend:
         self.db.commit()
         return x['name']
 
+    def free(self, links, plugin=None):
+        for l in links:
+            if not slug(l['name']) or any(slug(r['name']) == slug(l['name']) and (not plugin or r['plugin'] != plugin) for r in self.links()):
+                raise Trouble('It brings a connection called “%s”, and you already have one with that name.' % l['name'])
+
+    # Every version has its own folder, its own connections with their permissions, their own data and passwords. Changing the
+    # version changes only the database, in one step, so there is always one complete version in use.
+    def kept(self, name=None):
+        keys = ('id', 'name', 'version', 'about', 'print', 'isOn', 'added', 'at', 'links', 'since')
+        rows = self.db.execute('select %s from plugin_versions where ?1 is null or name=?1 order by since desc,id desc' % ','.join(keys), (name,)).fetchall()
+        return [dict(zip(keys, r), links=json.loads(r[8])) for r in rows]
+
+    def rows(self, plugin):
+        return [dict(zip(COLUMNS, r)) for r in self.db.execute('select %s from links where plugin=? order by id' % ','.join(COLUMNS), (plugin,))]
+
+    def look(self, folder):
+        """What a folder offers, and for a plugin that is already there, what would change."""
+        x = inspect(folder)
+        row = self.db.execute('select version,print from plugins where name=?', (x['name'],)).fetchone()
+        if row:
+            x['update'] = self.changes(x, folder, *row)
+        return x
+
+    def changes(self, x, folder, version, mark):
+        home, new = self.home(x['name']), measure(folder)
+        whole = self.sound(home, mark)
+        if new == mark and whole:
+            raise Trouble('This is the version of “%s” you already have.' % x['name'])
+        if any(k['print'] == new and self.sound(P('plugins') / k['at'], new) for k in self.kept(x['name'])):
+            raise Trouble('This version of “%s” is still here. Choose it among its other versions.' % x['name'])
+        def read(f, get, other):
+            try:
+                return get(f)
+            except (Trouble, OSError):
+                return other
+        was, now = read(home, lambda f: {n[0]: (n[1], d) for n, d in listing(f)}, {}), {n[0]: (n[1], d) for n, d in listing(folder)}
+        before = read(home, inspect, None) or dict(skills=[], prompts=[], skipped=[])
+        have = {slug(r['name']): dict(r, **{k: json.loads(r[k]) for k in ('target', 'env', 'secrets', 'tools')}) for r in self.rows(x['name'])}
+        more, less, keeps = [], [], []
+        for l in x['links']:
+            o = have.pop(slug(l['name']), None)
+            if o and alike(o, l):
+                on = sum(bool(t.get('on')) for t in o['tools'])
+                can = [*(['may use the internet'] if o['net'] or o['kind'] == 'web' else []), *(['may %s the open project' % dict(Read='read', Change='change')[o['folder']]] if o['folder'] != 'No' else []),
+                       *(['gets its saved passwords'] if o['secrets'] else []), *(['%d allowed tool%s, if unchanged' % (on, '' if on == 1 else 's')] if on else [])]
+                keeps.append('Connection “%s”: %s' % (l['name'], ', '.join(can) or 'no permissions'))
+            else:
+                more.append(('Connection “%s” is set up differently. It begins again without its permissions and passwords: ' if o else 'New connection “%s”: ') % l['name'] + (l['target'] if l['kind'] == 'web' else shlex.join(l['target'])))
+                if asks := [n for n in l['secrets'] if not o or n not in o['secrets']]:
+                    more.append('Connection “%s” asks for %s' % (l['name'], ', '.join(asks)))
+        less += ['Connection “%s” is gone' % r['name'] for r in have.values()]
+        for k, word in (('skills', 'skill'), ('prompts', 'prompt')):
+            a, b = {s[0] for s in before[k]}, {s[0] for s in x[k]}
+            more += ['New %s “%s”' % (word, n) for n in sorted(b - a)]
+            less += ['The %s “%s” is gone' % (word, n) for n in sorted(a - b)]
+        return dict(version=version, repair=not whole, more=more, less=less, keeps=keeps, new=sorted(now.keys() - was.keys())[:200], gone=sorted(was.keys() - now.keys())[:200], changed=sorted(n for n in now.keys() & was.keys() if now[n] != was[n])[:200])
+
+    def update(self, folder, expect):
+        """Puts a version the owner has just looked at in place of the one in use, switched off. The other one is kept."""
+        x = inspect(folder)
+        name = x['name']
+        row = self.db.execute('select version,print from plugins where name=?', (name,)).fetchone()
+        if not row:
+            raise Trouble('That plugin is no longer listed.')
+        if measure(folder) != expect:
+            raise Trouble('The folder changed while you were looking at it. Open it again.')
+        self.changes(x, folder, *row)
+        self.free(x['links'], name)
+        have, links, first = {slug(r['name']): r for r in self.rows(name)}, [], self.number()
+        at = '%s@%d' % (name, time.time_ns())
+        made, copied = [P('plugins') / at], []
+        try:
+            shutil.copytree(folder, made[0], ignore=shutil.ignore_patterns('.DS_Store'))
+            if measure(made[0]) != expect:
+                raise Trouble('The copy does not match the folder. Nothing was changed.')
+            for i, l in enumerate(x['links'], first):
+                o = have.get(slug(l['name']))
+                new = dict(id=i, name=l['name'], kind=l['kind'], target=json.dumps(l['target']), env=json.dumps(l['env']), secrets=json.dumps(l['secrets']), net=int(l['kind'] == 'web'), folder='No', isOn=0, tools='[]', tested=None, plugin=name, note='[]', scope='new')
+                if o and alike({k: json.loads(o[k]) if k != 'kind' else o[k] for k in ('kind', 'target', 'env', 'secrets')}, l):
+                    new.update({k: o[k] for k in ('net', 'folder', 'tools', 'scope')})
+                    copied.append((o, i))
+                    if (P('tooldata') / str(o['id'])).is_dir():   # a copy, so the new version cannot spoil the data of the other one
+                        made.append(P('tooldata') / str(i))
+                        said = subprocess.run(['/bin/cp', '-Rc', str(P('tooldata') / str(o['id'])), str(made[-1])], capture_output=True, text=True).stderr
+                        if [s for s in said.splitlines() if not s.endswith('(not copied).')]:
+                            raise Trouble('The data of “%s” could not be copied. Nothing was changed.' % l['name'])
+                links.append(new)
+            self.swap(name, dict(version=x['version'], about=x['about'], print=expect, isOn=0, added=time.time(), at=at, links=links))
+        except BaseException:
+            self.db.rollback()
+            for f in made:
+                shutil.rmtree(f, ignore_errors=True)
+            raise
+        for o, i in copied:   # after the change, so that no password is left behind without its connection
+            kind, target = o['kind'], json.loads(o['target'])
+            with contextlib.suppress(Trouble):   # a missing one is asked for before the connection is used
+                if (names := json.loads(o['secrets'])) and self.vault.get('connection %d for' % o['id']) in (None, owner(kind, target)):
+                    for n in names:
+                        if v := self.vault.get('connection %d %s' % (o['id'], n)):
+                            self.vault.put('connection %d for' % i, owner(kind, target))
+                            self.vault.put('connection %d %s' % (i, n), v)
+        for k in self.kept(name)[KEEP:]:
+            self.discard(name, k['id'])
+
+    def swap(self, name, new):
+        """One step in the database: the version in use is set aside with its permissions, and `new` takes its place."""
+        keys = ('version', 'about', 'print', 'isOn', 'added', 'at')
+        now = self.db.execute('select version,about,print,isOn,added,at from plugins where name=?', (name,)).fetchone()
+        self.db.execute('insert into plugin_versions(name,version,about,print,isOn,added,at,links,since) values(?,?,?,?,?,?,?,?,?)', (name, *now[:5], now[5] or name, json.dumps(self.rows(name)), time.time()))
+        self.db.execute('delete from links where plugin=?', (name,))
+        for l in new['links']:
+            self.db.execute('insert into links(%s) values(%s)' % (','.join(COLUMNS), ','.join('?' * len(COLUMNS))), [l[c] for c in COLUMNS])
+        self.db.execute('update plugins set version=?,about=?,print=?,isOn=?,added=?,at=? where name=?', (*(new[k] for k in keys), name))
+        self.db.commit()
+
+    def back(self, name, i):
+        """Uses another version again, with the permissions it had, less what the owner took away since."""
+        k = next((k for k in self.kept(name) if k['id'] == int(i)), None)
+        if not k:
+            raise Trouble('That version is no longer here.')
+        if not self.sound(P('plugins') / k['at'], k['print']):
+            raise Trouble('The files of that version changed, so it is not used. The present version stays.')
+        self.free(k['links'], name)
+        try:
+            self.db.execute('delete from plugin_versions where id=?', (k['id'],))
+            self.swap(name, k)
+        except BaseException:
+            self.db.rollback()
+            raise
+
+    def discard(self, name, i):
+        """Removes a version that is not in use, with its data and passwords."""
+        for k in self.kept(name):
+            if k['id'] == int(i):
+                for l in k['links']:
+                    for n in [*names, 'for'] if (names := json.loads(l['secrets'])) else []:
+                        self.vault.drop('connection %d %s' % (l['id'], n))
+                    shutil.rmtree(P('tooldata') / str(l['id']), ignore_errors=True)
+                self.db.execute('delete from plugin_versions where id=?', (k['id'],))
+                self.db.commit()
+                if (P('plugins') / k['at']).exists():
+                    self.trash(P('plugins') / k['at'])
+
     def plug(self, name, on):
         if on:
             self.intact(name)
         self.db.execute('update plugins set isOn=? where name=?', (bool(on), name))
         if not on:
             self.db.execute('update links set isOn=0 where plugin=?', (name,))
+            self.db.execute('update plugin_versions set isOn=0 where name=?', (name,))
+        elif self.here():   # its skills may be picked in this project, unless the owner chose before
+            self.db.executemany('insert or ignore into skill_use values(?,?,?)', [(name, s, json.dumps([str(self.here())])) for s, *_ in skills_in(self.home(name) / 'skills')])
         self.db.commit()
 
     def unplug(self, name):
@@ -1106,10 +1338,15 @@ class Extend:
         for r in self.links():
             if r['plugin'] == name:
                 self.remove(r['id'])
+        for k in self.kept(name):
+            self.discard(name, k['id'])
+        home = self.home(name)
         self.db.execute('delete from plugins where name=?', (name,))
+        self.db.execute('delete from skill_use where source=?', (name,))
         self.db.commit()
-        if (P('plugins') / name).exists():
-            self.trash(P('plugins') / name)
+        for f in [home, *(f for f in P('plugins').glob('*@*') if f.name.rpartition('@')[0] == name)]:   # also what an update left that was cut off
+            if f.exists():
+                self.trash(f)
 
     def view(self):
         links = self.links()
@@ -1117,9 +1354,9 @@ class Extend:
             r['saved'] = [n for n in r['secrets'] if self.vault.find(r['account'] + n)[0]] if r['secrets'] else []
             r['command'] = shlex.join(r['target']) if r['kind'] == 'program' else r['target']
             r['tools'] = [dict(name=t['name'], about=t['about'], on=bool(t.get('on')), changed=bool(t.get('changed')), inputs=list((t['schema'].get('properties') or {}))[:30]) for t in r['tools']]
-            del r['target'], r['account'], r['env']
+            del r['target'], r['account'], r['env'], r['where']
         logs = [list(r) for r in self.db.execute('select at,link,tool,args,outcome,ms,size from tool_log order by id desc limit 100')]
-        return dict(links=links, plugins=self.plugins(), skills=[{k: s[k] for k in ('name', 'about', 'source', 'manual')} for s in self.skills()], log=logs, project=str(self.here() or ''))
+        return dict(links=links, plugins=self.plugins(), skills=[{k: s[k] for k in ('name', 'about', 'source', 'manual', 'scope')} for s in self.skills()], log=logs, project=str(self.here() or ''))
 
 
 def connect(r, stop, project=None):
