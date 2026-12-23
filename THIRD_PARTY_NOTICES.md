@@ -82,6 +82,17 @@ The notices of these versions were wrong in these points:
 - They gave the MIT licence for KaTeX's fonts. The fonts say that they are under the SIL Open Font License 1.1.
 - They did not name the fonts inside reportlab, or the code for D1 and Sapiens2. All of these are left out from 0.16.3 on.
 
+## Correction for 0.16.3
+
+Four licence texts in 0.16.3 were not those of the versions it contains. They came from the publisher of the Python build, who keeps older copies:
+
+- **libffi 3.8.3** and **Expat 2.11.0**: the text had an older year in the copyright line (2019 instead of 2026, 2022 instead of 2025).
+- **mpdecimal 4.0.0**: the same (2020 instead of 2024), and two small differences in layout and quotation marks.
+- **bzip2 1.0.8**: the text of version 1.0.6, with an older year (2010 instead of 2019), address and version line.
+
+The conditions are the same in both. The next version has the text of exactly the version inside, and names the versions of libffi and mpdecimal,
+which 0.16.3 called "not stated".
+
 ## AI models
 
 No model weights are in this repository or in the app. Models are downloaded by the person using the app, from their

@@ -34,9 +34,9 @@ scripts run. The build refuses any wheel tagged for a macOS newer than 14, and a
 | `package/runtime-macos14.lock` | `mlx` and `mlx-metal` in the files for macOS 14. They are offered for several macOS versions, and the app needs the oldest |
 | `package/dmgbuild.lock` | `dmgbuild` and the two packages it needs. Build machine only |
 
-- **State: checked against PyPI's descriptions, not installed yet.** Versions, dependencies, hashes and licences come from pypi.org (JSON) and the
-  `.metadata` files beside the packages. None of the files was downloaded for this, and no runtime was built from the lists. Before a release:
-  run `package/runtime.command`, which stops at the first file that differs, then the whole of `check.command` with that runtime.
+- **State:** the runtime of 0.16.3 holds exactly these packages, from exactly these files (`package/lock.py runtime`). This version's own runtime has
+  not been built from the lists yet. Before a release: run `package/runtime.command`, which stops at the first file that differs, then the whole of
+  `check.command` with that runtime. Versions, dependencies, hashes and licences come from pypi.org (JSON) and the `.metadata` files beside the packages.
 - **Versions:** those of the runtime DENBOX AI was developed with. Letting pip choose on 2026-12-23 would have given the same, and OpenCV with them. They are also the versions in 0.16.3. Two files differ:
   the development runtime has `mlx` and `mlx-metal` for macOS 27. The published 0.16.0 had 17 packages in an older version: fastapi 0.168.1, filelock 4.6.1,
   kernels 0.19.1, llguidance 1.9.1, markdown-it-py 4.3.0, mlx-audio 0.6.11, opentelemetry-api 1.46.1, protobuf 7.37.0, pyarrow 26.0.1, pygments 2.21.0,
