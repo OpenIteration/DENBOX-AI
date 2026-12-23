@@ -138,7 +138,7 @@ w = yaml(check); on, steps = w['on'], w['jobs']['check']['steps']; paths = on['p
 assert set(on) == {'push', 'pull_request', 'workflow_dispatch'} and paths == on['pull_request']['paths'] and set(on['pull_request']) == {'paths'} and list(w['jobs']) == ['check']
 run = next(s for s in steps if 'check.command' in s.get('run', '')); assert 'if' not in run and not [x for x in (w['jobs']['check'], *steps) if 'continue-on-error' in x] and 'if' not in w['jobs']['check']
 assert [s['if'] for s in steps if 'if' in s] == ['failure()'] and steps[-1]['if'] == 'failure()'
-assert not starts(paths, ['README.md', 'docs/INSTALL.md', 'docs/CHANGELOG.md', 'shared/records/README.md', '.engineering/DEXTER.md'])
+assert not starts(paths, ['README.md', 'docs/INSTALL.md', 'shared/records/README.md', '.engineering/DEXTER.md'])
 for f in ('studio.py', 'check.command', 'tests/test_store.py', 'shared/visual/states.json', 'vendor/llama.license', 'package/runtime-requirements.txt', '.github/workflows/check.yml', 'q4run'): assert starts(paths, ['README.md', f]) and starts(paths, [f]), f
 read = {f for t in [*ROOT.glob('*.py'), *ROOT.glob('tests/*.py'), *ROOT.glob('shared/**/*.py')] for f in re.findall(r'''(?:/ ?|\()['"]([\w./-]+\.md)['"]''', t.read_text('utf-8')) if (ROOT / f).is_file() and f != 'README.md'}
 assert read >= {'docs/DEPENDENCIES.md', 'docs/MODEL_COMPATIBILITY.md', 'docs/PERFLIMITER.md', 'THIRD_PARTY_NOTICES.md'} and all(starts(paths, [f]) for f in read), sorted(f for f in read if not starts(paths, [f]))

@@ -22,7 +22,7 @@
   post('harness',{nav:'tab'})
   await wait(250)
   focused('Browse')
-  for(const [nav,label] of [['tab','Set up cloud'],['tab','Skip for now'],['tab','Download and set up'],['back','Skip for now']]){
+  for(const [nav,label] of [['tab','Set up cloud'],['tab','Help me choose'],['tab','Skip for now'],['tab','Download and set up'],['back','Skip for now']]){
    post('harness',{nav});await wait(170);focused(label)
   }
   post('harness',{nav:'escape'})
