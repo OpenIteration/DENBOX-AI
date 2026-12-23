@@ -6,10 +6,14 @@ source = pathlib.Path.cwd(); P = pathlib.Path; bad = 0
 FONT = '/System/Library/Fonts/Supplemental/Arial Unicode.ttf'
 
 
+REAL = runpy.run_path(str(pathlib.Path.cwd() / 'tests/real_vision.py'))
+
+
 def check(name, test):
     global bad
     try: got = test(); ok = got is True
     except Exception as e: got, ok = '%s: %s' % (type(e).__name__, e), False
+    if REAL['refused'](): REAL['stop'](bad)
     bad += not ok; print(('PASS ' if ok else 'FAIL ') + name + ('' if ok else ' | ' + str(got)[:500]))
 
 
@@ -83,8 +87,9 @@ def slides(path):
 SHOWN = {1: 1, 2: 12, 3: 2, 4: 3, 6: 5, 11: 10, 12: 11}   # place in the presentation: number the slide was made as
 
 with tempfile.TemporaryDirectory() as folder:
-    for name in ('knowledge.py', 'caseingest.py', 'casestore.py', 'ocr.py', 'attachments.py', 'importfile.py', 'legalflow.py', 'authority.py', 'store.py', 'agent.py', 'characters.py', 'video.py', 'coordinator.py', 'registry.py', 'resolve.py', 'outgoing.py', 'redact.py', 'servers.py', 'research.py', 'resources.py', 'backends.py', 'models.py', 'tested.py', 'llamacpp.py', 'doctor.py'):
+    for name in ('knowledge.py', 'caseingest.py', 'casestore.py', 'attachments.py', 'importfile.py', 'legalflow.py', 'authority.py', 'store.py', 'agent.py', 'characters.py', 'video.py', 'coordinator.py', 'registry.py', 'resolve.py', 'outgoing.py', 'redact.py', 'servers.py', 'research.py', 'resources.py', 'backends.py', 'models.py', 'tested.py', 'llamacpp.py', 'doctor.py'):
         shutil.copy(source / name, folder)
+    REAL['put'](folder, source)
     os.chdir(folder); P('own').mkdir(); own = P('own')
     pdf(own / 'yard.pdf', PAGES); word(own / 'quay.docx'); sheets(own / 'rates.xlsx'); slides(own / 'talk.pptx')
     (own / 'berths.csv').write_text('berth,owner,metres\nNorth,"Quist, Ada",14\nSouth,Ravel,9\n')

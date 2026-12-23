@@ -208,3 +208,4 @@ Each boundary was taken out of a copy of the code once, to see whether a test no
 | Test | Result | What is real |
 |---|---|---|
 | `tests/test_boundaries.py` (in check.command) | PASS; it fails without each of the boundaries it names | the real sandbox, Git and WebKit; no window is shown; the agent's questions, sites and apps are made up |
+| `tests/test_refused.py` (in check.command) | PASS; it fails with the code of 0.16.3 | the app's own code for chats, Knowledge, cases and imports, and the start of a new process; the refusal by macOS and the recognised words are made up |

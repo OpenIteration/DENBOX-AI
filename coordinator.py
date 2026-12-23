@@ -57,10 +57,10 @@ if os.environ.get('HARBOR_KNOWLEDGE')=='1':
  print(json.dumps(dict(status='Searching your documents')),flush=True)
  know=runpy.run_path('knowledge.py');kdb=know['connect']()
  only=json.loads(os.environ.get('HARBOR_KNOWLEDGE_DOCS') or 'null')
- found=know['search'](kdb,question,docs=only,lost=lost);why='' if found or lost else know['nothing'](kdb,only);kdb.close()
+ found=know['search'](kdb,question,docs=only,lost=lost);why='' if found or lost else know['nothing'](kdb,only);unread=know['unread'](kdb,only);kdb.close()
  if not found and lost:
-  print(json.dumps(dict(answer='Nothing could be answered from your documents.'+know['absent'](lost))),flush=True);sys.exit(0)
- if not found:print(json.dumps(dict(answer=why)),flush=True);sys.exit(0)
+  print(json.dumps(dict(answer='Nothing could be answered from your documents.'+know['absent'](lost)+unread)),flush=True);sys.exit(0)
+ if not found:print(json.dumps(dict(answer=why+unread)),flush=True);sys.exit(0)
  sent=json.loads(request);sent+=['',[]][len(sent)-3:]
  sent[3]=(sent[3]+'\n\n' if sent[3] else '')+know['block'](found)
  request=json.dumps(sent);os.environ['HARBOR_KNOWLEDGE_RULE']=know['RULE']
@@ -68,6 +68,7 @@ if os.environ.get('HARBOR_KNOWLEDGE')=='1':
 covered='\n\n'+'\n'.join('*What was looked at in %s*'%c.replace('*','') for c in more['cover']) if attached and more.get('cover') else ''
 if attached:covered+=reader['careful'](block)+reader['gaps'](block)
 if lost:covered+=know['absent'](lost)
+if found:covered+=unread
 expr=None if attached or found else re.fullmatch(r'(?:calculate|evaluate|run python|compute)[: ]+([0-9+*%/.() -]{1,250})',question.strip(),re.I)
 if expr:
  try:answer=str(runpy.run_path('calc.py')['calc'](expr.group(1)))

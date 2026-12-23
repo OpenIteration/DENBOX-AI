@@ -32,8 +32,7 @@ def refused(path, name):
 
 with tempfile.TemporaryDirectory() as d:
     os.chdir(d)
-    for n in ('ocr.py',):
-        (pathlib.Path(n)).write_bytes((here / n).read_bytes())
+    runpy.run_path(str(here / 'tests/real_vision.py'))['put'](d, here)
     from PIL import Image, ImageDraw
     im = Image.new('RGB', (900, 300), 'white'); ImageDraw.Draw(im).text((40, 120), 'HARBOR TEST 4417', fill='black', font_size=60)
     im.save('photo.png'); im.save('photo.jpg')

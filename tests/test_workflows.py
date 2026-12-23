@@ -158,4 +158,18 @@ with tempfile.TemporaryDirectory() as t:
     assert r.returncode == 3 and len(note) == 1 and note[0].startswith('::error title=check.command failed at bad.py (exit 3)::line 20%0A') and note[0].endswith('line 59%0A') and 'good' not in note[0], (r.returncode, note, r.stderr)
     (t / 'bad.py').write_text('raise SystemExit("100% sure: this broke")'); r = step('bad'); assert r.returncode == 1 and '::error title=check.command failed at bad.py (exit 1)::100%25 sure: this broke%0A\n' in r.stdout, r
     assert '+./check.command:5> ' in (t / 'temp/check.log').read_text()
+    # A test in which macOS refused to read pictures: tried three times, the others still run, and in the end it is neither a pass nor called a failure of that test. A real failure stays one.
+    real = (ROOT / 'check.command').read_text(); a = real.index('REFUSED=()\n'); b = real.index('\n}\n', a) + 3; ending = re.search(r'(?m)^if \(\( \$#REFUSED .*\n', real)[0]
+    def pictures(body):
+        (t / 'count').write_text(''); (t / 'eye.py').write_text("n = len(open('count').read()); open('count', 'a').write('x')\n" + body)
+        (t / 'check.command').write_text('#!/bin/zsh\nset -eu\nP="%s"\nsleep() { echo "pause $1" }\n%svision eye.py\n"$P" -I good.py\n%secho done\n' % (sys.executable, real[a:b], ending))
+        r = subprocess.run(['/bin/bash', '-e', 'step.sh'], cwd=t, env=dict(PATH=os.environ['PATH'], RUNNER_TEMP=str(t / 'temp')), capture_output=True, text=True); return r, len((t / 'count').read_text()), [l for l in r.stdout.split('\n') if l.startswith('::error')]
+    r, n, note = pictures('raise SystemExit(75)'); assert r.returncode == 75 and n == 3 and r.stdout.count('\npause 20') == 2 and 'PASS good one' in r.stdout and 'done' not in r.stdout.split('\n') and len(note) == 1 and 'failed' not in note[0] and 'macOS refused to read pictures (exit 75)::NOT CHECKED' in note[0] and '1 of the tests (eye.py)' in note[0], (r, n)
+    r, n, note = pictures('raise SystemExit(75 if n == 0 else 0)'); assert r.returncode == 0 and n == 2 and not note and 'done' in r.stdout, (r, n)
+    for code in (1, 'a wrong reading'): r, n, note = pictures('raise SystemExit(75 if n == 0 else %r)' % code); assert r.returncode == 1 and n == 2 and 'failed at eye.py (exit 1)' in note[0] and 'good one' not in r.stdout, (r, n)
+    # every test that has macOS read pictures says so by this way, and is run by it
+    others = {f.name: f.read_text('utf-8') for f in (ROOT / 'tests').glob('test_*.py') if f.name not in ('test_workflows.py', 'test_refused.py')}   # the second has made-up refusals only
+    users = {n for n, text in others.items() if "tests/real_vision.py'" in text}; assert users == set(re.findall(r'(?m)^vision tests/(\S+)$', real)) and len(users) == 7, users
+    assert [n for n in users if "['put'](" not in others[n]] == ['test_ocr.py'], 'one of them has no ocr.py that says when macOS refuses'
+    loose = [n for n, text in others.items() if re.search(r"'ocr\.py'[^\n]*(?:\n[^\n]*)?copy", text)]; assert not loose, loose
 print('PASS workflows: %d files keep the rules, %d spoiled ones are refused, %d documents start the check because a test reads them, a failing test is named' % (len(files), len(spoiled), len(read)))

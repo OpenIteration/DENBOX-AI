@@ -12,11 +12,23 @@ for path in [*Path('.').glob('*.py'), *Path('tests').glob('*.py')]:
 assert Path('studio.py').read_bytes()==Path('release.py').read_bytes(), "Keep studio.py and release.py synchronized"
 assert not Path('built.html').is_symlink(), "Refusing a linked output"
 PY
+# A test in which macOS reads pictures. 75: macOS itself refused that (tests/real_vision.py). It gets two more tries as a new process; after that it is counted, and check.command does not pass.
+REFUSED=()
+vision() {
+  local n rc
+  for n in 1 2 3; do
+    rc=0; "$P" -I "$1" || rc=$?
+    (( rc == 75 )) || return $rc
+    (( n == 3 )) || sleep 20
+  done
+  REFUSED+=("$1"); echo "NOT CHECKED: $1, macOS refused to read pictures"
+}
 "$P" -I tests/test_names.py
 "$P" -I tests/test_store.py
-"$P" -I tests/test_attachments.py
-"$P" -I tests/test_ocr.py
-"$P" -I tests/test_documents.py
+vision tests/test_attachments.py
+vision tests/test_ocr.py
+vision tests/test_documents.py
+"$P" -I tests/test_refused.py
 "$P" -I tests/test_health.py
 "$P" -I tests/test_help.py
 "$P" -I tests/test_readings.py
@@ -50,9 +62,9 @@ PY
 "$P" -I tests/test_gpl.py
 "$P" -I tests/test_licences.py
 "$P" -I tests/test_sources.py
-"$P" -I tests/test_cases.py
-"$P" -I tests/test_knowledge.py
-"$P" -I tests/test_assistants.py
+vision tests/test_cases.py
+vision tests/test_knowledge.py
+vision tests/test_assistants.py
 "$P" -I tests/test_characters.py
 "$P" -I tests/test_compare.py
 "$P" -I tests/test_devspace.py
@@ -99,7 +111,7 @@ PY
 "$P" -I shared/perf/check.py
 "$P" -I shared/perf/test.py
 "$P" -I shared/visual/test.py
-"$P" -I tests/test_shared.py
+vision tests/test_shared.py
 "$P" -I .engineering/tests/composer/test_composer.py
 "$P" -I .engineering/tests/composer/test_quit.py
 "$P" -I .engineering/tests/stream/test_branch.py
@@ -113,4 +125,5 @@ PY
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc outgoing.js tests/test_outgoing.js
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc tests/test_answer_style.js
 "$P" -I bundle.py
+if (( $#REFUSED )); then echo "NOT CHECKED, macOS refused to read pictures: $#REFUSED of the tests ($REFUSED). Everything else passed. This is no pass: run check.command again later."; exit 75; fi
 echo 'Built the development copy only.'

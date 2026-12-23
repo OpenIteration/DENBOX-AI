@@ -62,7 +62,8 @@ def scanned(page, text):
 
 def pdf_text(path, index, page, look=True):
     """(text of one page, how). `how` is '' for the page's own text, 'ocr' when recognised in its picture, and 'left'
-    when that would have been needed but `look` is off. 'part' is added when parts of the picture could not be read."""
+    when that would have been needed but `look` is off. 'part' is added when parts of the picture could not be read, 'now' when macOS
+    refused to read it: then nothing is known about what is missing."""
     text = page.extract_text() or ''
     if not scanned(page, text):
         return text, ''
@@ -72,7 +73,7 @@ def pdf_text(path, index, page, look=True):
         seen, missing = _ocr_pdf_page(Path(path), index)
     except Exception:
         seen, missing = '', True
-    more = ' part' if missing else ''
+    more = ' now' if missing == 'now' else ' part' if missing else ''
     return (seen, 'ocr' + more) if len(seen.strip()) > len(text.strip()) else (text, more.strip())
 
 
@@ -182,7 +183,7 @@ def read_pages(path):
         total = len(reader.pages)
         if total > MAX_PAGES:
             notes.append(f'only the first {MAX_PAGES} of {total} pages were indexed')
-        pages, looked, used, left, blank, part = [], 0, [], 0, 0, []
+        pages, looked, used, left, blank, part, now, some = [], 0, [], 0, 0, [], [], []
         for index, page in enumerate(reader.pages[:MAX_PAGES]):
             text, how = pdf_text(path, index, page, looked < MAX_OCR_PAGES)
             looked += 'ocr' in how or not text.strip()
@@ -190,8 +191,10 @@ def read_pages(path):
                 used.append(index + 1)
             if 'part' in how:
                 part.append(index + 1)
+            if 'now' in how:
+                (some if text.strip() else now).append(index + 1)
             left += how == 'left'
-            blank += how != 'left' and not text.strip()
+            blank += how not in ('left', 'now') and not text.strip()
             pages.append(paragraphs(text))
         if used:
             notes.append('text recognition (OCR) was used on ' + cs.spans(used))   # casestore.py finds the pages in it again (`pictured`)
@@ -199,6 +202,7 @@ def read_pages(path):
             notes.append(f'{left} page(s) that are pictures were not read, because text recognition stops after {MAX_OCR_PAGES} pages')
         if part:
             notes.append(partly(part))
+        notes += [cs.refused(p, p is some) for p in (now, some) if p]
         if blank:
             notes.append(f'{blank} page(s) have no readable text')
         return pages, '; '.join(notes)
@@ -219,7 +223,8 @@ def read_pages(path):
             text, missing = runpy.run_path('ocr.py')['reading'](path)
         except Exception:
             text, missing = '', True
-        return [paragraphs(text)], ('image; only text recognised by OCR is searchable' if text.strip() else 'image with no recognisable text') + ('; ' + IN_PICTURE if missing else '')
+        found = 'image; only text recognised by OCR is searchable' if text.strip() else 'image' if missing else 'image with no recognisable text'
+        return [paragraphs(text)], found + ('; ' + (cs.refused(parts=bool(text.strip())) if missing == 'now' else IN_PICTURE) if missing else '')
     if ext == '.pptx':
         pages = [[q for item in slide for q in paragraphs(item)] for slide in slides(path)]
         empty = sum(not p for p in pages)
@@ -228,6 +233,9 @@ def read_pages(path):
         found, cut = sheets(path)
         return [rows for _, rows in found], 'each sheet is a page' + ('; only the first 20,000 rows were read' if cut else '')
     return [[]], 'stored as an original only; this file type is not text-indexed yet'
+
+
+RETRY = ' ' + cs.AGAIN + ' The original is kept. Import the same file again in a few minutes, and it is read again.'
 
 
 def ingest(case_name, path, display_name):
@@ -239,10 +247,18 @@ def ingest(case_name, path, display_name):
         cid = cs.case_id(db, case_name)
         old = db.execute('select * from documents where case_id=? and sha256=?', (cid, cs.sha256_file(path))).fetchone()
         gone = cs.state(old) if old else ''
+        waits = cs.later(old['note']) if old else []
         row, new = cs.add_document(db, cid, path, display_name or path.name, pages, note)
+        again = bool(waits) and cs.read_again(db, row, pages, note)
+        row = db.execute('select * from documents where id=?', (row['id'],)).fetchone()
         count = db.execute('select count(*) from passages where doc_id=?', (row['id'],)).fetchone()[0]
     finally:
         db.close()
+    if again:
+        return (f'{row["label"]} in case “{case_name}” was read again: {count} passage(s).' + (' Note: ' + row['note'] + '.' if row['note'] else '')
+                + (RETRY if cs.later(row['note']) else ''))
+    if waits:
+        return f'macOS still could not read all of {row["label"]} in case “{case_name}”. What was there stays as it was.' + RETRY
     if gone:
         return f'The original of {row["label"]} in case “{case_name}” was {gone}. It has been put back from this identical file.'
     if not new:
@@ -251,4 +267,4 @@ def ingest(case_name, path, display_name):
             f'suggested category: {row["category"]} · SHA-256 {row["sha256"][:16]}… · original kept read-only.')
     if row['note']:
         line += ' Note: ' + row['note'] + '.' + (' ' + cs.CAREFUL if cs.pictured(row['note'], row['pages']) else '')
-    return line + ' Importing a document does not authenticate it.'
+    return line + (RETRY if cs.later(row['note']) else '') + ' Importing a document does not authenticate it.'

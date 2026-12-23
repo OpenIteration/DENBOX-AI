@@ -24,8 +24,8 @@ function knowReceive(v){
   return
  }
  if(v.view){
-  knowState=v.view;knowLast={added:v.added||[],failed:v.failed||[],stopped:v.stopped};knowLine=''
-  let words=(v.added.length?'Added '+v.added.length+(v.added.length===1?' document':' documents')+' to Knowledge.':'')+(v.failed.length?' '+v.failed.length+' could not be added.':'')+(v.stopped?' Adding was stopped.':'')
+  knowState=v.view;knowLast={added:v.added||[],failed:v.failed||[],stopped:v.stopped,again:v.again};knowLine=''
+  let words=(v.again&&v.added.length?'Read again: '+v.added.join(', ')+'.':v.added.length?'Added '+v.added.length+(v.added.length===1?' document':' documents')+' to Knowledge.':'')+(v.failed.length?' '+v.failed.length+(v.again?' could not be read again.':' could not be added.'):'')+(v.stopped?' Adding was stopped.':'')
   if(modal.open&&settingsPage==='Knowledge')knowDraw();else message(words.trim()||'Nothing was added.',v.failed.length?'Show why':'',()=>settings('Knowledge'))
  }
 }
@@ -42,7 +42,7 @@ function knowDraw(){
  el(box,'small','PDF, Word, PowerPoint, Excel, text, Markdown, CSV, and pictures with text in them. Up to 200 MB each. Your originals are not changed.','muted')
  if(knowLast&&!knowState.adding){
   let r=el(box,'div','','note');r.setAttribute('role','status');let t=el(r,'div')
-  el(t,'b',(knowLast.added.length?'Added: '+knowLast.added.join(', '):'Nothing new was added')+(knowLast.stopped?' · stopped before the end':''))
+  el(t,'b',(knowLast.added.length?(knowLast.again?'Read again: ':'Added: ')+knowLast.added.join(', '):knowLast.again?'Nothing new was read':'Nothing new was added')+(knowLast.stopped?' · stopped before the end':''))
   for(let why of knowLast.failed)el(t,'small',why)
  }
  el(box,'h3',knowState.docs.length?knowState.docs.length+(knowState.docs.length===1?' document':' documents')+' · '+knowState.passages+' passages · '+bytes(knowState.bytes):'No documents yet')
@@ -52,6 +52,7 @@ function knowDraw(){
   if(d.note)el(t,'small',d.note)
   if(!d.meaning)el(t,'small','Found by its words only: the macOS language model was not available when it was added.')
   let r=el(a,'div','','row');btn(r,'external-link','Open',()=>knowDo('open',{doc:d.id}),'Open your copy of '+d.name)
+  if(d.again&&!knowState.adding)btn(r,'refresh-cw','Read again',()=>knowDo('again',{doc:d.id,name:d.name}),'Read '+d.name+' again')
   btn(r,'trash-2','Remove',()=>confirmBox('Remove “'+d.name+'” from Knowledge?','Its copy in the DENBOX data folder goes to the Trash. Your original file is not touched.','Remove',async()=>{await knowDo('remove',{doc:d.id});settings('Knowledge')}),'Remove '+d.name)
  }
  if(!knowState.docs.length)return icons()

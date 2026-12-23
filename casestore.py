@@ -113,15 +113,37 @@ def lost(db, cid):
     return {d['id']: (d['label'], d['filename'], s) for d in documents(db, cid) if (s := state(d))}
 
 
+# ---- macOS itself refuses to read a picture now and then, for seconds or minutes (ocr.py). That says nothing about the page, and it is read when it is tried again.
+AGAIN = 'That does not mean that there is no text.'
+
+
+def refused(pages=None, parts=False):
+    """'macOS could not read pages 2, 5 just now', or with `parts` 'macOS could not read parts of …'; without pages it is about a picture. later() finds it again."""
+    return 'macOS could not read %s%s just now' % ('parts of ' * parts, 'page%s %s' % ('s' * (len(pages) > 1), ', '.join(map(str, pages))) if pages else 'this picture')
+
+
+def _pages(said):
+    return sorted({n for pages in said for n in (map(int, pages.split(', ')) if pages else [1])})
+
+
+def later(note):
+    """The pages that macOS refused to read, all or in part, from the note caseingest.py wrote; a picture is page 1."""
+    return _pages(re.findall(r'macOS could not read (?:parts of )?(?:pages? (\d+(?:, \d+)*)|this picture) just now', note or ''))
+
+
 def gaps(note):
-    """The pages of which parts could not be read, from the note caseingest.py wrote; a picture is page 1."""
-    said = re.search(r'Parts of (?:pages? (\d+(?:, \d+)*)|this picture) could not be read', note or '')
-    return [int(n) for n in said[1].split(', ')] if said and said[1] else [1] if said else []
+    """The pages of which parts could not be read, for any reason; a picture is page 1."""
+    return _pages(re.findall(r'Parts of (?:pages? (\d+(?:, \d+)*)|this picture) could not be read', note or '') + [str(n) for n in later(note)])
 
 
 def partly(db, cid):
     """One line for each document of the case with pages that could not be read completely."""
-    return [f"{d['label']} ({d['filename']}): parts of page{'s' * (len(g) > 1)} {', '.join(map(str, g))}" for d in documents(db, cid) if (g := gaps(d['note']))]
+    out, pages = [], lambda g: f"page{'s' * (len(g) > 1)} {', '.join(map(str, g))}"
+    for d in documents(db, cid):
+        name, wait = f"{d['label']} ({d['filename']}): ", later(d['note'])
+        if g := [n for n in gaps(d['note']) if n not in wait]: out.append(name + 'parts of ' + pages(g))
+        if wait: out.append(name + 'macOS could not read ' + ('it' if d['filename'].lower().endswith(PICTURES) else pages(wait)) + ' when the file was added. Import the same file again to read it')
+    return out
 
 
 # ---- text read from a picture. One wording for attachments, Knowledge and cases: a lost or wrong character often cannot be noticed (ocr.py)
@@ -213,14 +235,36 @@ def add_document(db, cid, source, filename, pages, note='', category=None):
         'values(?,?,?,?,?,?,?,?,?,?)',
         (cid, label, filename, digest, source.stat().st_size, category or guess_category(filename, text), len(pages),
          time.time(), str(stored), note)).lastrowid
+    _index(db, doc_id, pages)
+    log(db, cid, 'document added', f'{label} {filename} sha256={digest}')
+    db.commit()
+    return db.execute('select * from documents where id=?', (doc_id,)).fetchone(), True
+
+
+def read_again(db, doc, pages, note):
+    """Put a new reading in the place of one that macOS had refused, unless the new one lacks a page that is there now. Returns whether it did."""
+    if not set(later(note)) < set(later(doc['note'])) or len(pages) != doc['pages']:
+        return False
+    text = '\n'.join(p for page in pages for p in page)
+    empty = not db.execute('select 1 from passages where doc_id=?', (doc['id'],)).fetchone()
+    for row in passages(db, doc['id']):   # an index beside its table has to be told what it forgets
+        db.execute("insert into passage_index(passage_index,rowid,text) values('delete',?,?)", (row['id'], row['text']))
+    db.execute('delete from facts where doc_id=?', (doc['id'],))   # they are found anew: facts_version says so
+    db.execute('delete from passages where doc_id=?', (doc['id'],))
+    _index(db, doc['id'], pages)
+    db.execute("update documents set note=?, facts_version='', category=? where id=?",
+               (note, guess_category(doc['filename'], text) if empty else doc['category'], doc['id']))
+    log(db, doc['case_id'], 'document read again', f"{doc['label']} {doc['filename']}")
+    db.commit()
+    return True
+
+
+def _index(db, doc_id, pages):
     for page_number, page in enumerate(pages, 1):
         for para_number, para in enumerate(page, 1):
             pid = db.execute('insert into passages(doc_id,page,para,text) values(?,?,?,?)',
                              (doc_id, page_number, para_number, para)).lastrowid
             db.execute('insert into passage_index(rowid,text) values(?,?)', (pid, para))
-    log(db, cid, 'document added', f'{label} {filename} sha256={digest}')
-    db.commit()
-    return db.execute('select * from documents where id=?', (doc_id,)).fetchone(), True
 
 
 def documents(db, cid):

@@ -440,7 +440,8 @@ def question(db, cid, q, past):
     hits = cs.search(db, cid, q, 12)
     if not hits:
         total = db.execute('select count(*) from passages p join documents d on d.id=p.doc_id where d.case_id=?', (cid,)).fetchone()[0]
-        return ('No documents have been added to this case yet. Use Attach to import evidence, then ask again.' if not total else
+        return ('No text could be read yet from the documents of this case, so there is nothing to answer from.' if not total and cs.documents(db, cid) else
+                'No documents have been added to this case yet. Use Attach to import evidence, then ask again.' if not total else
                 'I searched the imported documents and found no passage matching this question. Try naming the person, place, date or document involved.')
     hits = sorted(hits, key=lambda r: (r['label'], r['page'], r['para']))
     allowed = {cs.ref(r) for r in hits}

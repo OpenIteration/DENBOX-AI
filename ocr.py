@@ -34,9 +34,16 @@ def _requests(regions, guess=True):
 
 faults = []         # what Vision answered in place of a reading, for the reader of the log and for reading()
 PAUSES = .3, 1, 3, 6, 12   # seconds before Vision is asked again after an error. macOS keeps its reading model ready for all apps in one place; when it is missing there, every
-# request fails until it is built again. On 23 Dec 2026 that happened 25 times on one Mac, for 1 to 22 seconds, two times for about 75.
+# request fails until it is built again. On 23 Dec 2026 that happened 25 times on one Mac, for 1 to 22 seconds, two times for about 75, and once a program was refused for
+# 4 minutes, until it ended. Programs started meanwhile could read at once. So after the first pauses a process of its own is asked (`_apart`).
+HERE = 3            # pauses in this process before that
+SHUT = 60           # seconds after a refusal by both in which the next pictures (a long scan) are asked for without pauses and without another process
+NOW = 'now'         # what reading() says in place of True when macOS refused: the same picture can be read later
 patience = [sum(PAUSES)]   # seconds of waiting left for this picture
 given_up = []       # questions that stayed without an answer
+shut = [None]       # when macOS last refused this process and a new one
+lame = [False]      # macOS refused this process and not a new one: then there is no use in waiting here
+refused = []        # those of them that macOS may answer later; a damaged picture is none of them
 
 
 def _ask(handler, regions, guess=True):
@@ -49,7 +56,7 @@ def _ask(handler, regions, guess=True):
         broken = bool(why) and (str(why.domain()), int(why.code())) == ('com.apple.Vision', 13)   # no picture: waiting does not help
         if n and (broken or patience[0] <= 0) or n == len(PAUSES): break
         if not broken and patience[0] > 0: nap = min(PAUSES[n], patience[0]); patience[0] -= nap; time.sleep(nap)
-    given_up.append(len(regions)); return []
+    given_up.append(len(regions)); refused.extend([] if broken else [len(regions)]); return []
 
 
 def _lines(req, r=(0, 0, 1, 1)):
@@ -466,18 +473,39 @@ def _inside(r, q): return q[0] - 3 <= r[0] and q[1] - 3 <= r[1] and r[2] <= q[2]
 def _handler(p): return V.VNImageRequestHandler.alloc().initWithURL_options_(F.NSURL.fileURLWithPath_(str(p.absolute())), F.NSDictionary.dictionary())
 
 
-def reading(p, wait=WAIT[1]):
+def _apart(p, wait):
+    """The same reading by a new process, or None. macOS gives a new process its reading model when it goes on refusing an old one."""
+    import json, pathlib, subprocess
+    try: text, missing = json.loads(subprocess.run([sys.executable, '-I', str(pathlib.Path(__file__).absolute()), str(p.absolute()), str(wait)], capture_output=True, text=True, timeout=90).stdout)
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError): return None
+    return str(text), missing
+
+
+def reading(p, wait=WAIT[1], apart=True):
     """(the text, whether parts with probable text could not be read). Whoever uses the text says so to the reader and to the model.
-    wait: seconds for looking again, for a caller with many pages."""
+    NOW in place of True: macOS refused to read, so nothing is known about the text that is missing, and it can be tried again later.
+    wait: seconds for looking again, for a caller with many pages. apart: whether a new process may be asked when macOS refuses this one."""
     import time
-    began = time.monotonic(); handler = _handler(p); faults.clear(); given_up.clear(); patience[0] = min(sum(PAUSES), max(1, wait))
+    began = time.monotonic(); handler = _handler(p); faults.clear(); given_up.clear(); refused.clear()
+    closed = apart and shut[0] is not None and began - shut[0] < SHUT
+    patience[0] = 0 if closed or lame[0] and apart else min(sum(PAUSES[:HERE] if apart else PAUSES), max(1, wait))
     lines = _read(handler, p, True)
     if not _sure(lines) or not lines and max(_size(p)) >= LARGE:
         plain = _read(handler, p, False)
         if _weight(plain) > _weight(lines): lines = plain
     try: lines, missing = _again(handler, p, lines, began, wait)
     except Exception: missing = True   # not known, so it is said; what Vision read is kept
-    return '\n'.join(l[0] for l in lines), missing or bool(given_up)
+    text = '\n'.join(l[0] for l in lines)
+    if apart and not refused: shut[0], lame[0] = None, False
+    if refused and apart and not closed:
+        other = _apart(p, wait); lame[0] = bool(other) and other[1] != NOW; shut[0] = None if lame[0] else time.monotonic()
+        if other and (lame[0] or len(other[0]) > len(text)): return other
+    return text, NOW if refused else missing or bool(given_up)
 
 
 def read(p): return reading(p)[0]
+
+
+if __name__ == '__main__':   # _apart
+    import json, pathlib
+    print(json.dumps(reading(pathlib.Path(sys.argv[1]), float(sys.argv[2]), apart=False)))

@@ -72,7 +72,8 @@ jobs:
             awk '/^\+[^ ]*check\.command:[0-9]+> /{n=0} {line[n++]=$0} END{for(i=(n>41?n-40:1);i<n;i++)print line[i]}' "$RUNNER_TEMP/check.log" > "$RUNNER_TEMP/failed.log"
             test=$(grep -E '^\+[^ ]*check\.command:[0-9]+> ' "$RUNNER_TEMP/check.log" | tail -n 1 | sed -e 's/.* //' | tr -cd 'A-Za-z0-9_./-')
             msg=$(tr -d '\r' < "$RUNNER_TEMP/failed.log" | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-            echo "::error title=check.command failed at $test (exit $rc)::$msg"
+            if [ "$rc" -eq 75 ]; then echo "::error title=check.command did not check everything, macOS refused to read pictures (exit 75)::$(grep '^NOT CHECKED, ' "$RUNNER_TEMP/check.log" | sed -e 's/%/%25/g')"
+            else echo "::error title=check.command failed at $test (exit $rc)::$msg"; fi
           fi
           exit "$rc"
       - name: Keep the whole log of a failure

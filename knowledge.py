@@ -218,7 +218,7 @@ def add(db, source, name=None, reader=None, step=lambda s: None):
     digest = sha256(source)
     old = db.execute('select * from docs where sha256=?', (digest,)).fetchone()
     if old and not state(old):
-        return old, False
+        return read_again(db, old, reader, step) if cs.later(old['note']) else (old, False)
     stored = ROOT / 'originals' / (old['stored'] if old else digest[:24] + ext)
     if os.path.lexists(stored):
         stored.unlink()
@@ -238,23 +238,13 @@ def add(db, source, name=None, reader=None, step=lambda s: None):
         except Exception:
             raise Refused('%s could not be read. It may be damaged or protected by a password.' % name)
         parts = passages(pages)
-        if not parts:
+        if not parts and not cs.later(note):   # a picture macOS refused to read just now is kept, to be read again
             raise Refused('%s has no text that could be read.' % name)
-        vectors, meaning = [], True   # one vector per sentence: a passage is as near as its nearest sentence
-        for k, (_, _, text) in enumerate(parts):
-            if k % 10 == 0:
-                step('Indexing %s · passage %d of %d' % (name, k + 1, len(parts)))
-            vs = sentence_vectors(text) if meaning else None
-            meaning = meaning and vs is not None
-            vectors.append(vs)
+        vectors, meaning = _vectors(parts, name, step)
         with db:
             doc = db.execute('insert into docs(name,sha256,bytes,ext,pages,passages,added,stored,note,meaning) values(?,?,?,?,?,?,?,?,?,?)',
                              (name, digest, size, ext, len(pages), len(parts), time.time(), stored.name, note or '', int(meaning))).lastrowid
-            for (page, n, text), vs in zip(parts, vectors):
-                cid = db.execute('insert into chunks(doc,page,n,text) values(?,?,?,?)', (doc, page, n, text)).lastrowid
-                db.execute('insert into chunk_index(rowid,text) values(?,?)', (cid, text))
-                if meaning:
-                    db.executemany('insert into sentences(chunk,vec) values(?,?)', [(cid, v) for v in vs])
+            _index(db, doc, parts, vectors, meaning)
         return db.execute('select * from docs where id=?', (doc,)).fetchone(), True
     except BaseException:
         if stored.exists():
@@ -263,16 +253,73 @@ def add(db, source, name=None, reader=None, step=lambda s: None):
         raise
 
 
+def _vectors(parts, name, step):
+    """One vector per sentence: a passage is as near as its nearest sentence."""
+    vectors, meaning = [], True
+    for k, (_, _, text) in enumerate(parts):
+        if k % 10 == 0:
+            step('Indexing %s · passage %d of %d' % (name, k + 1, len(parts)))
+        vs = sentence_vectors(text) if meaning else None
+        meaning = meaning and vs is not None
+        vectors.append(vs)
+    return vectors, meaning
+
+
+def _index(db, doc, parts, vectors, meaning):
+    for (page, n, text), vs in zip(parts, vectors):
+        cid = db.execute('insert into chunks(doc,page,n,text) values(?,?,?,?)', (doc, page, n, text)).lastrowid
+        db.execute('insert into chunk_index(rowid,text) values(?,?)', (cid, text))
+        if meaning:
+            db.executemany('insert into sentences(chunk,vec) values(?,?)', [(cid, v) for v in vs])
+
+
+def _forget(db, doc):
+    """The passages of a document go; the document stays."""
+    for (cid,) in db.execute('select id from chunks where doc=?', (doc,)).fetchall():
+        db.execute('delete from chunk_index where rowid=?', (cid,))
+    db.execute('delete from sentences where chunk in (select id from chunks where doc=?)', (doc,))
+    db.execute('delete from chunks where doc=?', (doc,))
+
+
+def read_again(db, row, reader=None, step=lambda s: None):
+    """Read the kept copy of a document that macOS had refused to read. What was there stays unless the new reading has more of the
+    pages and lacks none. Returns (row, False). Raises Refused when macOS refuses again."""
+    name, waits = row['name'], set(cs.later(row['note']))
+    step('Reading %s again' % name)
+    reader = reader or types.SimpleNamespace(**runpy.run_path('caseingest.py'))
+    try:
+        pages, note = reader.read_pages(original(db, row['id']))
+    except Refused:
+        raise
+    except Exception:
+        raise Refused('%s could not be read. It may be damaged or protected by a password.' % name)
+    if not set(cs.later(note)) < waits:
+        raise Refused('macOS still could not read all of %s. It is kept; press Read again in a few minutes.' % name)
+    parts = passages(pages)
+    vectors, meaning = _vectors(parts, name, step)
+    with db:
+        _forget(db, row['id'])
+        db.execute('update docs set pages=?,passages=?,note=?,meaning=? where id=?', (len(pages), len(parts), note or '', int(meaning), row['id']))
+        _index(db, row['id'], parts, vectors, meaning)
+    return db.execute('select * from docs where id=?', (row['id'],)).fetchone(), False
+
+
+def unread(db, docs=None):
+    """One line for the owner about documents (of an assistant, or all) that macOS refused to read, all or in part, or ''."""
+    only = None if docs is None else {int(d) for d in docs}
+    waits = [(r['name'].replace('*', ''), cs.later(r['note']), r['ext']) for r in db.execute('select id,name,note,ext from docs order by id') if (only is None or r['id'] in only) and cs.later(r['note'])]
+    return '\n\n*Not read yet: %s. macOS could not read %s when added. Press Read again in Preferences, Knowledge.*' % (
+        '; '.join('“%s”' % n + (', ' + cs.spans(p) if e in UNITS else '') for n, p, e in waits[:5]) + (' and %d more' % (len(waits) - 5) if len(waits) > 5 else ''),
+        'it' if len(waits) == 1 else 'them') if waits else ''
+
+
 def remove(db, doc, trash):
     """Remove a document and its passages. Its copy in the data folder goes to the Trash; the owner's original is not touched."""
     row = db.execute('select stored from docs where id=?', (int(doc),)).fetchone()
     if not row:
         raise Refused('That document is no longer in Knowledge.')
     with db:
-        for (cid,) in db.execute('select id from chunks where doc=?', (int(doc),)).fetchall():
-            db.execute('delete from chunk_index where rowid=?', (cid,))
-        db.execute('delete from sentences where chunk in (select id from chunks where doc=?)', (int(doc),))
-        db.execute('delete from chunks where doc=?', (int(doc),))
+        _forget(db, int(doc))
         db.execute('delete from docs where id=?', (int(doc),))
     copy = ROOT / 'originals' / row['stored']
     if copy.exists():
@@ -293,7 +340,9 @@ def tidy(db, age=120):
 def listing(db):
     docs = [dict(r) for r in db.execute('select id,name,bytes,ext,pages,passages,added,note,meaning,stored from docs order by added desc')]
     for d in docs:
+        d['again'] = bool(cs.later(d['note']))   # the page shows a button for it
         if cs.pictured(d['note'], d['pages']): d['note'] += '. ' + cs.CAREFUL
+        if d['again']: d['note'] = d['note'].rstrip('.') + '. ' + cs.AGAIN + ' Press Read again in a few minutes.'
         if what := state(d, full=False):
             d['note'] = 'Not used for answers: its copy in DENBOX is %s. Add the file again.' % what + (' ' + d['note'] if d['note'] else '')
         del d['stored']
@@ -383,8 +432,7 @@ def where(p):
 
 def gaps(note):
     """The pages of which parts could not be read, from the note caseingest.py wrote; a picture is page 1."""
-    said = re.search(r'Parts of (?:pages? (\d+(?:, \d+)*)|this picture) could not be read', note or '')
-    return [int(n) for n in said[1].split(', ')] if said and said[1] else [1] if said else []
+    return cs.gaps(note)
 
 
 def place(p):
@@ -502,7 +550,7 @@ def checked(answer, found):
     return '\n\n' + '\n'.join(lines).strip()
 
 
-OWN = re.compile(r'\n*(?:\*\*Sources\*\*|\*This answer cites no passage|\*Not found in the cited passages|\*Parts of (?:pages? \d|“)|\*Not used: “|\*“[^*\n]*: This text was read from a picture|\*\[\d{1,2}\](?:, \[\d{1,2}\])* do(?:es)? not refer to a passage)[\s\S]*$')
+OWN = re.compile(r'\n*(?:\*\*Sources\*\*|\*Not read yet: “|\*This answer cites no passage|\*Not found in the cited passages|\*Parts of (?:pages? \d|“)|\*Not used: “|\*“[^*\n]*: This text was read from a picture|\*\[\d{1,2}\](?:, \[\d{1,2}\])* do(?:es)? not refer to a passage)[\s\S]*$')
 
 
 def finished(answer, found):
@@ -528,7 +576,7 @@ def main():
         say(status='%s (%d of %d)' % (label, k, len(items)))
         try:
             row, new = add(db, path, name, reader, lambda s: say(status='%s (%d of %d)' % (s, k, len(items))))
-            say(added=label, new=new, passages=row['passages'], note=row['note'], meaning=bool(row['meaning']))
+            say(added=label + (' (macOS could not read all of it just now)' if cs.later(row['note']) else ''), new=new, passages=row['passages'], note=row['note'], meaning=bool(row['meaning']))
         except Refused as e:
             say(failed=label, why=str(e))
         except Exception as e:

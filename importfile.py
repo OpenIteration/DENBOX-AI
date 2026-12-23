@@ -9,7 +9,9 @@ def extract(p,pictured=None):
  if ext in ['.txt','.md','.csv','.pdf','.docx','.pptx','.xlsx']:
   import runpy
   text,cut=runpy.run_path('attachments.py')['extracted'](p,pictured=pictured)
-  return text+('\n\n['+cut+']' if cut and text.strip() else '')
+  words=runpy.run_path('casestore.py');refused=words['later'](cut)
+  if refused:cut+=' '+words['AGAIN']+' Import the file again in a few minutes to try again.'
+  return (text+('\n\n['+cut+']' if cut and (text.strip() or refused) else '')).strip()
  if ext in ['.wav','.m4a','.mp3','.aiff','.mp4','.mov']:
   try:import imageio_ffmpeg
   except ImportError:raise Missing
@@ -41,7 +43,8 @@ if __name__=='__main__':
    except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:   # the engine is gone or stuck: what was read without it is kept
     s='[Not described: %s]'%runpy.run_path('health.py')['gone'](-signal.SIGALRM if isinstance(e,subprocess.TimeoutExpired) else e.returncode)
    if written:s+='\n\nRecognized text\n'+written;pictured=[1]
-   if missing:s+='\n\n[Parts of this picture could not be read as text.]'
+   if missing=='now':words=runpy.run_path('casestore.py');s+='\n\n[%s. %s The picture is kept here. Import it again in a few minutes to try again.]'%(words['refused'](parts=bool(written)),words['AGAIN'])
+   elif missing:s+='\n\n[Parts of this picture could not be read as text.]'
   else:
    try:s=extract(p,pictured)
    except Exception:

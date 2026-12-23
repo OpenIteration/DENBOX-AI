@@ -662,13 +662,13 @@ def knowview():
   if not (adding[0] and adding[0].poll() is None):know.tidy(kdb,0)   # no add runs (there is only ever one): nothing is in use
   return dict(know.listing(kdb),adding=bool(adding[0] and adding[0].poll() is None))
  finally:kdb.close()
-def knowadd(chosen):
+def knowadd(chosen,again=False):
  """Adds files in a process of its own, so the window stays responsive and Stop can end it at once."""
  p=adding[0]=subprocess.Popen([sys.executable,'-I','knowledge.py','add'],stdin=-1,stdout=-1,text=True,start_new_session=True)
  def read():
   added,failed=[],[]
   try:
-   p.stdin.write(json.dumps([[c,pathlib.Path(c).name] for c in chosen])+'\n');p.stdin.close()
+   p.stdin.write(json.dumps([c if isinstance(c,list) else [c,pathlib.Path(c).name] for c in chosen])+'\n');p.stdin.close()
    for line in p.stdout:
     try:v=json.loads(line)
     except ValueError:continue
@@ -679,7 +679,7 @@ def knowadd(chosen):
   except Exception:traceback.print_exc()
   def done():
    ended=p.returncode not in (0,None)
-   emit({'knowledge':{'view':knowview(),'added':added,'failed':failed,'stopped':ended}})
+   emit({'knowledge':{'view':knowview(),'added':added,'failed':failed,'stopped':ended,'again':again}})
   AppHelper.callAfter(done)
  threading.Thread(target=read,daemon=True).start()
 def knowstop():quell(adding[0],3)
@@ -694,6 +694,12 @@ def knowledge(x):
    chosen=[str(u.path()) for u in panel.URLs()]
    if chosen:knowadd(chosen)
    return knowview()
+  if op=='again':
+   if adding[0] and adding[0].poll() is None:raise Problem('Files are still being added. Wait until they are done, or stop them.')
+   kdb=know.connect()
+   try:f=know.original(kdb,a['doc'])   # the copy in DENBOX
+   finally:kdb.close()
+   knowadd([[str(f),str(a.get('name') or f.name)]],True);return knowview()
   if op=='stop':knowstop();return knowview()
   if op=='remove':
    kdb=know.connect()

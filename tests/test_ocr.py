@@ -4,9 +4,9 @@ On GitHub one region takes 1.5 to 3 seconds. So by itself this test uses smaller
 import hashlib, pathlib, runpy, sys, tempfile, time
 from PIL import Image, ImageDraw, ImageFont
 import Foundation as F, Vision as V
-O = runpy.run_path('ocr.py'); read = O['read']
+O = runpy.run_path('ocr.py'); REAL = runpy.run_path(str(pathlib.Path.cwd() / 'tests/real_vision.py'))
 FONT = ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Unicode.ttf', 44)
-LONG = 'long' in sys.argv[1:]; G = read.__globals__; began = time.time(); spent = [0, 0.0]   # regions Vision was really asked for, and seconds of waiting for it
+LONG = 'long' in sys.argv[1:]; G = O['reading'].__globals__; began = time.time(); spent = [0, 0.0]   # regions Vision was really asked for, and seconds of waiting for it
 known = V.VNRecognizeTextRequest.new().supportedRecognitionLanguagesAndReturnError_(None)[0]
 
 
@@ -21,6 +21,13 @@ def counted(handler, regions, guess=True, ask=G['_ask']):
     try: return ask(handler, regions, guess)
     finally: spent[0] += len(regions); spent[1] += time.time() - t
 G['_ask'] = counted
+G['_apart'] = lambda p, wait: None; G['HERE'], G['SHUT'] = len(G['PAUSES']), 0   # the lines are judged by their places, which only this process has; so it has all pauses itself (tests/test_refused.py has the other process)
+def reading(p, *a, ask=O['reading']):
+    """When macOS itself refuses for good, the rest cannot be checked. A made-up refusal is one of the cases below."""
+    got = ask(p, *a); real = [f for f in O['faults'] if 'made-up' not in f]
+    if got[1] == O['NOW'] and real: REAL['mark'].write_text(real[-1]); REAL['stop']()
+    return got
+O['reading'] = reading
 def so_far(what): print('   %4.0f s, %d regions in %.0f s of Vision: %s' % (time.time() - began, *spent, what), flush=True)
 
 
@@ -216,9 +223,9 @@ with tempfile.TemporaryDirectory() as t:
             G['_lines'] = lambda *a: []; assert O['reading'](p) == ('', True), ('always empty: it is said', line)
         G['_lines'] = real_lines
         pauses = G['PAUSES']
-        for times, want in ((1, (text, False)), (4, (text, False)), (10 ** 6, ('', True))):   # the service behind Vision is shared: when it fails for some seconds, it is asked again after a pause
+        for times, want in ((1, (text, False)), (4, (text, False)), (10 ** 6, ('', O['NOW']))):   # the service behind Vision is shared: when it fails for some seconds, it is asked again after a pause
             calls.clear(); G['PAUSES'] = pauses if times == 1 else (.02,) * len(pauses); G['_handler'] = lambda p: Broken(p, times); got = O['reading'](p); assert got == want and 'made-up failure' in O['faults'][0], (times, got, O['faults'][:2])
-        G['_handler'], G['PAUSES'] = real_handler, pauses; Image.new('RGB', (1240, 1000), 'white').save(p); assert O['reading'](p) == ('', False) and not O['faults'], 'an empty page is an empty page'
+        G['_handler'], G['PAUSES'] = real_handler, pauses; Image.new('RGB', (1240, 1000), 'white').save(p); assert O['reading'](p) == ('', False) and not [f for f in O['faults'] if 'CRImageReaderError' not in f], 'an empty page is an empty page'
     finally: G['_lines'], G['_handler'] = real_lines, real_handler
     so_far('errors and empty answers')
     # What Vision left out is found again from the picture itself, or it is said that something is missing. (macOS 15 lost 102 of 300 cells, 23 Dec 2026)
@@ -313,5 +320,5 @@ with tempfile.TemporaryDirectory() as t:
     row = lambda text, sure: (text, 0, 0, .1, .01, (0, -1), sure); right, wrong = [row('Berth 101', 1.0)] * 30, [row('何他仍似4怎506171879他們但但814', .3)] * 30
     assert O['_better'](wrong, right) is right and O['_better'](right, wrong) is right and O['_sure'](right) and not O['_sure'](wrong)
     pieces = [row('Berth', 1.0), row('101', 1.0)] * 30; assert O['_better'](pieces, [row('Berth 101', 1.0)] * 30) != pieces
-    p.write_bytes(b'\x89PNG\r\n\x1a\nnot a picture'); assert read(p) == ''
+    p.write_bytes(b'\x89PNG\r\n\x1a\nnot a picture'); assert O['reading'](p)[0] == ''
 print('PASS text recognition: English, German, French, Russian, Chinese and Japanese, turned pages, small print, what Vision left out, empty and broken pictures (%s, %d seconds%s)' % ('long' if LONG else 'short', time.time() - began, ', %d regions, %.0f of the seconds in Vision' % tuple(spent)))
