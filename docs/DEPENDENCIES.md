@@ -15,7 +15,7 @@ its text, is in `Contents/Resources/licences`; start with `LICENCES.txt` there. 
 | mlx-vlm | 0.8.1 | PyPI | MIT | Loads and runs text-and-picture models; brings scipy, datasets, fastapi and others |
 | transformers / tokenizers / safetensors / sentencepiece / tiktoken | 5.25.1 / 0.23.3 / 0.8.0 / 0.2.3 / 0.14.0 | PyPI | Apache-2.0 / Apache-2.0 / Apache-2.0 / Apache-2.0 / MIT | Tokenizers and chat templates; `trust_remote_code` is never enabled |
 | huggingface-hub | 2.7.0 | PyPI | Apache-2.0 | Used by the MLX loaders for local folders only; the catalog and downloads use DENBOX's own HTTPS code (`models.py`) |
-| llama.cpp (`llama-server` and its libraries, Metal) | 1.2.0, binaries b13368 | github.com/ggml-org/llama.cpp; size and SHA-256 pinned in `package/llama.command` | MIT (+ parts below) | Runs GGUF models |
+| llama.cpp (`llama-server` and its libraries, Metal) | 1.2.0 (b13368), built here from source | github.com/ggml-org/llama.cpp; size and SHA-256 of the source pinned in `package/llama.command` | MIT; the parts inside it are listed in `licences/index.json` | Runs GGUF models |
 | pyobjc-core and frameworks (Cocoa, Quartz, Vision, WebKit) | 13.1 | PyPI | MIT | The native window, menus, OCR |
 | pillow, pypdf, defusedxml, python-docx, openpyxl, python-pptx, reportlab, xlsxwriter | see RUNTIME-VERSIONS.txt | PyPI | permissive (HPND, BSD, PSF, MIT) | Reading attachments, making documents |
 | lxml | 6.2.1 | PyPI | BSD-3-Clause; contains GNU libiconv 1.18, LGPL-2.1 or later (see below) | Needed by python-docx and python-pptx to read and write Word and PowerPoint files |
@@ -37,7 +37,7 @@ scripts run. The build refuses any wheel tagged for a macOS newer than 14, and a
 - **State: checked against PyPI's descriptions, not installed yet.** Versions, dependencies, hashes and licences come from pypi.org (JSON) and the
   `.metadata` files beside the packages. None of the files was downloaded for this, and no runtime was built from the lists. Before a release:
   run `package/runtime.command`, which stops at the first file that differs, then the whole of `check.command` with that runtime.
-- **Versions:** those of the runtime DENBOX AI was developed with. Letting pip choose on 2026-12-23 would have given the same, and OpenCV with them. 0.16.3 has newer `httpcore2`, `httpx2` (2.18.2) and `regex` (2026.12.23). Two files differ:
+- **Versions:** those of the runtime DENBOX AI was developed with. Letting pip choose on 2026-12-23 would have given the same, and OpenCV with them. They are also the versions in 0.16.3. Two files differ:
   the development runtime has `mlx` and `mlx-metal` for macOS 27. The published 0.16.0 had 17 packages in an older version: fastapi 0.168.1, filelock 4.6.1,
   kernels 0.19.1, llguidance 1.9.1, markdown-it-py 4.3.0, mlx-audio 0.6.11, opentelemetry-api 1.46.1, protobuf 7.37.0, pyarrow 26.0.1, pygments 2.21.0,
   python-multipart 0.0.34, regex 2026.12.10, starlette 1.10.0, tqdm 4.70.1, typer 0.29.3, urllib3 2.8.0, uvicorn 0.57.0.
@@ -58,25 +58,31 @@ Not in passing: a new list is a commit of its own.
 4. `python3 -I tests/test_lock.py`, then `package/runtime.command` (this downloads the packages) and `check.command` with the new runtime.
 5. Commit `package/*.lock` alone with what changed them, and **paste the printed list into the message**, so that the history says what came in and when.
 
-## llama.cpp (added 2026-12-22)
+## llama.cpp (added 2026-12-22, built from source since 2026-12-23)
 
 Added to the runtime as `runtime/llama` by `package/llama.command`, which `package/runtime.command` calls.
 
-- **Pinned:** the stable release v1.2.0 (2026-12-16). It publishes its binaries under the tag b13368; both tags are commit
-  `7b923e60af99239b876f33c192b736623ab573cf`. Asset `llama-b13368-bin-macos-arm64.tar.gz`, 17,629,551 bytes, SHA-256
-  `615d610946ca893197d29d6fe4fced29db4a65aafc06c6883617902cdf8b066c`, equal to the digest GitHub publishes for it. The builds that
-  llama.cpp publishes several times a day are pre-releases, so they are not used.
-- **Kept:** `llama-server` and the ten libraries it links to (33 MB). The command line tools, benchmarks and converters are left out.
-- **Minimum macOS:** 13.3 in every file (`vtool -show-build`), below the macOS 14 this app needs. The script refuses anything newer than 14,
-  any file that is not arm64, and any library that is neither beside it nor part of macOS.
-- **Licence:** MIT, `vendor/llama.license`, shipped as `runtime/llama/LICENSE`. The script stops if the licence in a release differs.
-  Compiled into it: cpp-httplib (MIT), nlohmann/json (MIT), BoringSSL (Apache-2.0), Wuffs (Apache-2.0 or MIT), miniaudio (public domain or
-  MIT-0). Found on 2026-12-23 in the source at that commit and in the files: also xxHash (BSD-2-Clause), rotate-bits (MIT), SHA-1 and SHA-256
-  code and sheredom/subprocess.h (public domain), matrix code from llamafile (MIT, Mozilla Foundation), and llama.cpp's web page: about 300
-  files with their npm packages, two fonts (SIL OFL 1.1). DENBOX AI starts the server with `--no-ui`, but the page is in the file. This list
-  comes from reading and may not be complete. The release carries no texts for any of these. **Open: add them to the app before a public release.**
-- **Read on 2026-12-22, at v1.2.0:** github.com/ggml-org/llama.cpp/releases/tag/v1.2.0, `tools/server/README.md` (options and HTTP API),
-  `.github/workflows/release.yml` (built with `CMAKE_OSX_DEPLOYMENT_TARGET=13.3` and the Metal library embedded), `docs/build.md`,
+- **Pinned:** the source of the stable release v1.2.0 (2026-12-16), commit `7b923e60af99239b876f33c192b736623ab573cf`. The release publishes its
+  programs under the tag b13368, which is the same commit. Archive `llama.cpp-7b923e60af99239b876f33c192b736623ab573cf.tar.gz` from
+  codeload.github.com, OPEN bytes, SHA-256 `OPEN`. GitHub makes this archive when it is asked for and gives no digest for it; if GitHub ever packs it
+  differently, the script stops. The builds that llama.cpp publishes several times a day are pre-releases, so they are not used.
+- **Why not the published program:** it holds llama.cpp's web page (about 300 files, with npm packages, fonts and brand files under licences of their own)
+  and BoringSSL. DENBOX AI started it with `--no-ui` anyway and talks to it over `http` on 127.0.0.1 only.
+- **How it is built:** nothing in the source is changed; only llama.cpp's own options are used. `LLAMA_BUILD_UI=OFF` and `LLAMA_USE_PREBUILT_UI=OFF`: no
+  page, neither built nor fetched. `LLAMA_OPENSSL=OFF` and `LLAMA_BUILD_BORINGSSL=OFF`: no TLS. `GGML_NATIVE=OFF` with `GGML_CPU_ARM_ARCH`: only
+  instructions that every Mac with Apple silicon has, whatever Mac builds it. `GGML_METAL_EMBED_LIBRARY=ON` as in the published program: the Metal code is
+  inside as text, so Xcode's Metal compiler is not needed. The build runs with an empty environment and without network access. It needs Apple's command
+  line tools and `cmake` 4.5.1, which the script takes from PyPI (56,761,098 bytes, SHA-256 `0186dbbe478778bf84be5285ae3ed7efdf16cd7956aa10b150b52d3d3846c853`);
+  cmake is used on the build machine only and is not in the app.
+- **Checked by the script:** the finished files hold nothing of the page, of BoringSSL or of the build folder's name; every file is for arm64 and for macOS 14 or
+  older; every library is beside it or part of macOS; the server starts and names the pinned build; `doctor.py` names the same number types and architectures.
+- **Kept:** `llama-server` and the nine libraries it links to. The command line tools, benchmarks, converters and the part for computing on other machines (RPC) are left out.
+- **Licence:** MIT, `vendor/llama.license`, shipped as `runtime/llama/LICENSE`. The script stops if the licence in the source differs. What is compiled into
+  each file is in `licences/index.json` under `llama/`, with the texts from the same commit in `licences/texts/llama`. Two of these texts come from the projects themselves,
+  because llama.cpp only names them: YaRN and Arm Optimized Routines. The code for the "DRY" sampler comes from KoboldCpp (AGPL-3.0); its author allowed
+  llama.cpp to use it under the MIT licence (github.com/ggml-org/llama.cpp/pull/9702#discussion_r1805786189).
+- **Read on 2026-12-22 and 23, at v1.2.0:** github.com/ggml-org/llama.cpp/releases/tag/v1.2.0, `tools/server/README.md` (options and HTTP API), the
+  `CMakeLists.txt` files, `ui/apps/chat/CMakeLists.txt` and `scripts/ui-assets.cmake` (the web page), `.github/workflows/release.yml`, `docs/build.md`,
   `SECURITY.md` ("always execute untrusted models within a sandbox", which `llamacpp.py` does), `src/llama-arch.cpp`,
   `ggml/src/gguf.cpp` and `ggml/include/ggml.h` (what `doctor.py` checks).
 
