@@ -59,7 +59,8 @@ with tempfile.TemporaryDirectory() as t:
     texts = t / 'repo' / 'licences' / 'texts'; texts.mkdir(parents=True); start = os.getcwd(); os.chdir(t / 'repo'); address = 'Written by ' + 'jane' + '@' + 'mailbox.org' + '\n'
     def listed(**names): (texts.parent / 'index.json').write_text(json.dumps(dict(texts={n + '.txt': dict(sha256=hashlib.sha256(v.encode()).hexdigest()) for n, v in names.items()})))
     (texts / 'a.txt').write_text(address); listed(a=address)
-    for way in ('.', 'licences/texts/a.txt', t / 'repo'): code, out = run(way); assert code == 0, (way, out)
+    (t / 'link').symlink_to(t / 'repo')
+    for way in ('.', 'licences/texts/a.txt', t / 'repo', t / 'link' / 'licences'): code, out = run(way); assert code == 0, (way, out)
     (texts / 'a.txt').write_text(address + 'changed\n'); code, out = run(t / 'repo'); assert code == 1 and out.count('FOUND  e-mail address') == 1, out
     (texts / 'a.txt').write_text(address); (texts / 'b.txt').write_text(address); code, out = run(t / 'repo'); assert code == 1 and out.count('FOUND') == 1 and 'b.txt' in out, out
     (texts / 'b.txt').unlink(); (texts.parent / 'note.txt').write_text(address); code, out = run(t / 'repo'); assert code == 1 and 'note.txt' in out, out

@@ -84,7 +84,7 @@ def public_key(path, match):
 
 def in_licences(path):
     """The name below the project's own licences folder, or None. The project is the current folder."""
-    name = os.path.relpath(path).replace(os.sep, '/')
+    name = os.path.relpath(os.path.realpath(path), os.path.realpath(os.curdir)).replace(os.sep, '/')   # /tmp and /var are links on a Mac
     return name.removeprefix('licences/') if name.startswith('licences/') else None
 
 
