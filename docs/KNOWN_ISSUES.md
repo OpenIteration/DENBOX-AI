@@ -219,10 +219,15 @@ Limitations:
 - The lists in `package/*.lock` were checked against what PyPI publishes about each file. No runtime was built from them yet, and the changed `runtime.command`, `build.command` and `check.yml` were not run with the real packages. The real pip was run with made-up packages only.
 - pillow 13.0.0 has a public security notice without a corrected version (docs/DEPENDENCIES.md). DENBOX AI does not use the part it is about.
 
-## 2026-12-23 · 0.16.1 and this version
-- Open in 0.16.0 and 0.16.1, corrected in this version: no check of free memory before the test answer of a model; Quit does not end a model test; of two apps with the same name a task can take the open one instead of the usual one; a model deleted during its test shows up again; a second click on "Check again" starts a second test; a model test during voice chat loads a second model; a file of a scheduled task stays when its chat was deleted for good meanwhile; the line above an answer says "Loading Qwen4" for every model.
+## 2026-12-23 · 0.16.1, 0.16.2 and this version
+- Open in 0.16.0, 0.16.1 and 0.16.2, corrected in this version: no check of free memory before the test answer of a model; Quit does not end a model test; of two apps with the same name a task can take the open one instead of the usual one; a model deleted during its test shows up again; a second click on "Check again" starts a second test; a model test during voice chat loads a second model; a file of a scheduled task stays when its chat was deleted for good meanwhile; the line above an answer in a chat says "Loading Qwen4" for every model, and blames the memory while a model test runs.
+- Still open in this version: in a legal case that line says "Loading Qwen4" whatever model is used.
 - An answer cannot take on the look of the app's own questions (0.16.1 and this version), but it can still say in plain words that DENBOX asks for something.
-- After going back to 0.16.0, the problems corrected in 0.16.1 are there again.
+- After going back to 0.16.0 or 0.16.1, the problems corrected later are there again.
+- A project whose Git data was changed by a command before 0.16.2 is not cleaned or recognised by the update. If you do not trust what ran there, get a fresh copy of the project.
+- A command of the agent cannot make a new Git repository, change Git's settings or, since 0.16.2, commit in a submodule or a linked worktree. The Code page can commit there.
+- In any folder of a project, a command of the agent cannot write a file named `info/attributes` or `objects/info/alternates`, because Git gives these names a meaning (since 0.16.2).
+- The agent's sandbox closes files with passwords and keys by their usual names (`.env`, `.pem`, `id_rsa` and others). Under another name it cannot know them.
 - "Remove data from this Mac" does not remove passwords of connections or your Hugging Face token from the Keychain. Remove the connections and the token in Preferences first, or delete them in the app Keychain Access ("DENBOX AI connection").
 
 ## 2026-12-23 · Stop in other apps (card M45)

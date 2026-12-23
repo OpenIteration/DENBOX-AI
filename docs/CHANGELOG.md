@@ -12,6 +12,7 @@
 - **Fixed:** "Use a model folder already on this Mac" called the recommended Qwen3-VL-4B-Instruct incomplete, because of a list in it that belongs to another packing of the model.
 - **Fixed:** a very narrow picture (a strip of more than 200 to 1) ended with an error of the picture library, and a conversation that is too long is now refused with a picture too.
 - **Fixed:** in tasks in Mac apps, the step under way went on for up to about a second after the Stop button, such as the small moves of a slider. Now it ends at once. A click or a key that has begun is finished.
+- All corrections of 0.16.2 (below) are in this version too. The next lines describe those that both share.
 - **Fixed:** a command you allowed an agent, or a connected program with access to the project, could prepare the project's Git folder so that Git later ran something outside the sandbox, or could read a `.env` or key file under another name. Both are refused now. An agent can therefore no longer commit inside a submodule or a linked worktree; do that yourself in Code.
 - **Fixed:** the window keeps its own page. A web page file dropped on a preview at the wrong moment could take its place.
 - **Fixed:** a page made in a chat could reach the network through the browser technique for calls (WebRTC). It is switched off.
@@ -102,6 +103,21 @@
 - **Fixed:** quitting during a model test left the test running for a while, with the model in memory. Deleting a model during its test left a failed entry in the list, and a second click on "Check again" tested it twice.
 - **Fixed:** the line under an answer always said "Loading Qwen4", whatever model was used. It names the model now, and says so when an answer waits for a model test instead of blaming the memory.
 - **Fixed:** a file made by a scheduled task whose chat was deleted for good in the meantime stayed on the disk.
+
+## 0.16.2 (developer preview: ad hoc signed, not notarized, pre-release) — 2026-12-23
+Corrections only, nothing new. Data of 0.16.0 and 0.16.1 is used as it is.
+- **A command could get out of its limits.** A command of the agent that you approved, or a connected program that may change a project, could replace Git's own data in the project. DENBOX's Code page, which runs Git without those limits, could then start a program from there. Both can no longer rename, replace or redirect a `.git` folder, and DENBOX's Git no longer accepts a folder made to look like a repository. Two more files that steer Git (`info/attributes` and `objects/info/alternates`) are closed to them as well; nothing is known that needed this. A project changed before the update is not cleaned by it.
+- Files with passwords and keys (such as `.env` and `.pem`) could be read by such a command after it had renamed them. It can no longer rename them.
+- **A dropped file could take the place of the window.** A web page file let go on a preview at an unlucky moment opened in place of DENBOX and could ask the app for everything. The window now keeps the page it started with.
+- **A page made in a chat could send something out** through WebRTC, which browsers use for calls. That is switched off in the window. Where macOS cannot switch it off, such a page is shown without its script.
+- **The Stop button did not end a moving slider in another app at once** (Computer mode). In 30 stops with a made-up app the slider still moved 236 times, the last time 1.07 seconds after Stop; in 30 stops now there was no new movement, only 2 that were already on their way. A click that has already begun can still go out.
+- Browse asks before it opens an address the agent put together itself, also on a site you allowed. Addresses from your task or from a page it read need no question.
+- A command with invisible characters is refused. In the inputs of a connected tool and in the change of a file they are written out.
+- Web lookups in a legal case also hold back names written in capitals or at the start of a sentence, and names of three letters.
+- Web search and law lookup ignore the settings file of `curl`, as reading a web page already did.
+- Changed on purpose: a command of the agent can no longer commit in a submodule or a linked worktree of Git. The Code page still can.
+- The release workflow waits until GitHub lists a new draft. For 0.16.1 it stopped there once and had to be run again.
+
 ## 0.16.1 (developer preview: ad hoc signed, not notarized, pre-release) — 2026-12-23
 Corrections only, nothing new. Data of 0.16.0 is used as it is.
 - **A model folder could run its own program code.** If you added a model from a folder yourself, and it is a picture model whose `config.json` names a `model_file`, the library that loads it ran that Python file. For two kinds of model (`got`, `inkling`), `auto_map` did the same when it was put into the folder after the model was added. DENBOX now refuses such models when you add them and again before every load, also those added earlier, and says what to do. Models downloaded inside DENBOX were not affected, because their Python files are never downloaded.

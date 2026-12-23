@@ -92,6 +92,12 @@ def cancelled(m):
     return dict(jsonrpc='2.0', method='notifications/cancelled', params=dict(requestId=m['id'], reason='No longer needed'))
 
 
+# Names that a sandbox rule closes, in capitals and small letters alike: macOS 27 compares them so by itself, but nothing promises it for every macOS and disk.
+either = lambda *rules: ' '.join('(regex #"%s")' % re.sub('[a-z]', lambda c: '[%s%s]' % (c[0], c[0].upper()), r) for r in rules)
+GIT = either(r'/\.git($|/(hooks|config|commondir|modules|worktrees|(info|objects|objects/info)$))', '/(info/attributes|objects/info/alternates)$')
+PRIVATE = either(r'/(\.env(\.(local|production|development|staging|test))*|\.netrc|\.npmrc|\.pypirc|id_rsa|id_ed25519|id_ecdsa)$', r'\.(pem|p12|pfx)$')
+
+
 def fence(home, data, reads=(), writes=(), net=False):
     """Sandbox rules for one connected program. Later rules win."""
     q = lambda p: json.dumps(str(p), ensure_ascii=False)
@@ -108,9 +114,9 @@ def fence(home, data, reads=(), writes=(), net=False):
         f'(allow file-read* (subpath {q(pathlib.Path(sys.base_prefix).resolve())}))',  # DENBOX's own Python runtime, read-only
         *(f'(allow file-read* (subpath {q(r)}))' for r in (*reads, *writes, data, home)),
         *(f'(allow file-write* (subpath {q(w)}))' for w in (*writes, data, home)),
-        '(deny file-write* (regex #"/\\.[gG][iI][tT]($|/(hooks|config|commondir|modules|worktrees))"))',   # also not by renaming the folder: DENBOX runs Git outside this sandbox
-        '(deny file-write-unlink file-link (regex #"/(\\.env(\\.(local|production|development|staging|test))*|\\.netrc|\\.npmrc|\\.pypirc|id_rsa|id_ed25519|id_ecdsa)$") (regex #"\\.(pem|p12|pfx)$"))',   # nor read under another name
-        '(deny file-read-data (regex #"/(\\.env(\\.(local|production|development|staging|test))*|\\.netrc|\\.npmrc|\\.pypirc|id_rsa|id_ed25519|id_ecdsa)$") (regex #"\\.(pem|p12|pfx)$"))'] )
+        '(deny file-write* ' + GIT + ')',   # also not by renaming the folder: DENBOX runs Git outside this sandbox
+        '(deny file-write-unlink file-link ' + PRIVATE + ')',   # nor read under another name
+        '(deny file-read-data ' + PRIVATE + ')'] )
 
 
 def program(name):

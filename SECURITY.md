@@ -12,6 +12,19 @@ tokens or other private data.
 
 DENBOX AI is in development, and only the newest version on `main` receives fixes. There is no signed public release yet.
 
+## Corrected in 0.16.2
+
+These problems are in 0.16.0 and 0.16.1. Please update.
+
+- **A command out of its limits.** Affected: you approved commands of the agent in a project, or let a connected program change a project, and the
+  project, a document or that program came from somebody you do not fully trust. Git's own data in the project could be changed so that DENBOX started
+  a program with your rights. Files with passwords and keys in the project could be read. The update does not clean such a project: get a fresh copy
+  from its source, and change passwords and keys that were in it.
+- **A dropped file in place of the window.** Affected: you dropped a web page file (`.html`) from somebody else on the preview beside a chat, and the window
+  then showed a strange page or stayed empty. That page could ask the app for everything it can do.
+- **A page made in a chat could send out what is written in it or typed into it.** Affected: you opened such a page after the model had read a text from somebody else. The page
+  could not read other chats or files.
+
 ## Corrected in 0.16.1
 
 These problems are in 0.16.0. Please update. The version in development does not have them either.
@@ -28,6 +41,9 @@ These problems are in 0.16.0. Please update. The version in development does not
 
 - Language models run on your Mac. Cloud models are off until you choose one, and you see the exact text and agree before each answer. Older messages from 0.16.0 and 0.16.1 stay on this Mac, unless 0.16.1 asked a cloud model.
 - Code shipped inside a model folder is never run: a model that asks for it is refused when it is added and before every load. Model downloads are checked against their published checksums.
+- A command of the agent runs only after your yes, in a sandbox: it can change files in the project, but not Git's settings there, and has no network and
+  no access to files with passwords and keys. DENBOX runs Git for the Code page outside of this sandbox.
+- A page made in a chat has no network and cannot call the app. The window never shows another page than its own.
 - Tokens are kept in the macOS Keychain. Diagnostic reports remove tokens, keys, e-mail addresses and private paths.
 - The app does not turn off Gatekeeper, quarantine or any other macOS protection.
 
