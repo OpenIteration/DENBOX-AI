@@ -18,9 +18,10 @@ off the ones you do not want to send.
 Who is affected: you removed your chats with it. The agent's undo copies of your files, skills, plugins and the folders of connections stayed.
 What to do: choose it once more in 0.16.1.
 
-**4. No answers on Macs with 8, 16 or 24 GB of memory.**
-Who is affected: everybody with such a Mac who uses a model on the Mac, and often those with 32 GB. 0.16.0 always asked for 25 GB of free memory.
-What to do: update, and choose a model that Preferences, Models recommends for your Mac.
+**Not corrected: Macs with less than 32 GB of memory.** 0.16.1, like 0.16.0, asks for 25 GB of free memory before every answer of a model on the Mac.
+With 8, 16 or 24 GB it therefore cannot answer, whatever model you choose, and with 32 GB often only after you close other apps. Downloading
+and testing a model does not warn you about it. If you have such a Mac, do not expect answers from this version.
 
-One more correction: a task in a Mac app no longer ends now and then because DENBOX took the open app for closed. Nothing else changed. This build is not signed or notarized by Apple; how to open it and the known limitations are in
+One more correction: a task in a Mac app no longer ends now and then because DENBOX took the open app for closed. Nothing else
+changed. This build is not signed or notarized by Apple; how to open it and the known limitations are in
 [RELEASE-0.16.0.md](RELEASE-0.16.0.md). To install, download it, compare its SHA-256 with `SHA256SUMS.txt`, quit DENBOX and replace the app.

@@ -20,8 +20,9 @@ Limitations:
 - After going back to 0.16.0, the problems corrected in 0.16.1 are there again.
 - "Remove data from this Mac" does not remove passwords of connections or your Hugging Face token from the Keychain. Remove the connections and the
   token in Preferences first, or delete them in the app Keychain Access ("DENBOX AI connection").
-- The memory an answer needs (0.16.1) is an estimate. It was tested with made-up readings, not on a real Mac with 8, 16 or 24 GB. A model whose need
-  cannot be worked out, and your own oMLX, still ask for 25 GB. A very large model that 0.16.0 tried to load can now be refused.
+- **Not corrected in 0.16.1: on Macs with 8, 16 or 24 GB of memory, a model on the Mac does not answer.** DENBOX asks for 25 GB of free memory before
+  every answer, however small the model is. With 32 GB an answer often fails as well, until other apps are closed. The message then says "Insufficient
+  memory or free disk space". A smaller model or closing apps does not help below 32 GB. A rule that goes by the model is being measured.
 - Open in 0.16.0 and 0.16.1: the test answer after a download is not preceded by a check of free memory.
 - Open in 0.16.0 and 0.16.1: Quit and "Restart AI Engine" do not end a model test that is running; it goes on until it is done.
 - Open in 0.16.0 and 0.16.1: if two apps with the same name are installed, a task can take the one that is open instead of the usual one. The question before each task shows where the app lies; decline if it is the wrong one.
