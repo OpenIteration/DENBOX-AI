@@ -147,6 +147,9 @@ with tempfile.TemporaryDirectory() as made:
                 if r is not True: return n, r
             return True
         check('refused: cut off at seven places', cuts)
+        def moved():   # the end of the archive says that its list starts later than it does, so every file would begin before the archive
+            at = raw.rindex(b'PK\5\6') + 16; x.write_bytes(raw[:at] + (int.from_bytes(raw[at:at + 4], 'little') + len(raw)).to_bytes(4, 'little') + raw[at + 4:]); return refused(x)
+        check('refused: its own list is said to be somewhere else', moved)
         def flips():
             for n in range(150):
                 at = chance.randrange(len(raw)); x.write_bytes(raw[:at] + bytes([raw[at] ^ (1 << chance.randrange(8))]) + raw[at + 1:])
