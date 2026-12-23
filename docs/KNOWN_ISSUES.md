@@ -130,3 +130,9 @@ Limitations:
 - Another program that works only in the middle of a run is not noticed, because the load is read before and after it.
 - A result cannot be published as a record of docs/PERFORMANCE_PROTOCOL.md, because the app does not know the commit it was built from.
 - Tests of models ask one question for each ability (three for pictures). The page gives the number. Repeated tests with a rate would need more questions.
+
+## 2026-12-23 · MLX models in the built-in engine (card M36)
+- Pictures with MLX were not tried with a real model in this version, only with a tiny one of random numbers: the picture reaches the model, but whether it is understood is not shown. docs/MODEL_COMPATIBILITY.md has the one command that closes this gap, with a public model of 1.8 GB.
+- None of the three recommended models was run with this version. MLX text was run for real with the weights of one small GGUF model, packed for MLX.
+- Models that mark their thinking in another way than `<think>` (Gemma 4, gpt-oss) were not tried. With Deep their answer may be replaced by “The reasoning budget was reached”.
+- An MLX text model reads the whole conversation again at every step of a task. docs/RUNTIMES.md has a proposal.

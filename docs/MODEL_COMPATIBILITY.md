@@ -22,7 +22,11 @@ merges/vocab. Names with `..`, absolute paths or other characters are refused.
 The owner's Qwen4 checkpoint (`qwen4_moe`, needs repository code and oMLX kernels) is deliberately not loadable in the
 bundled runtime. It runs only through an existing oMLX installation.
 
-Imported folders get the same rules (no `.py`, safetensors only, supported type) and are linked in place, never copied.
+Imported folders get the same rules (no `.py`, safetensors only, supported type) and are linked in place, never copied. An index
+(`model.safetensors.index.json`) that names only files that are not there is ignored when `model.safetensors` is: the recommended
+Qwen3-VL-4B-Instruct-4bit comes with such an index, left over from the model it was made from (seen 2026-12-23).
+
+A supported `model_type` says that the engine has code for it. It does not say that a model of this type was ever run (see below).
 
 ## GGUF files
 
@@ -114,6 +118,42 @@ start with the engine already prepared for the graphics chip and the file in mem
 | Qwen3-0.6B-Q8_0 (GGUF) | `sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | llama.cpp 1.2.0 (b13368) | text, context 32768 | tools-1 (1 question) | passed: 4.7 GB, loaded in 0.5 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
 
 - Not tested: GGUF models with a picture part: tested only with a stand-in and with a picture part of random numbers, never with a real one.
-- Not tested: MLX picture models in the built-in engine: tested only with a stand-in and with a tiny model of random numbers, never with a real one.
+- Not tested: MLX picture models in the built-in engine: with this version only a tiny model of random numbers was run, which shows that a picture reaches the model, not that it is understood. The last record of a run with a real one is from 0.10.0 (2026-12-14).
+- Not tested: MLX text models: with this version none that can be downloaded was run. The weights of Qwen3-0.6B-Q8_0 (GGUF), packed for MLX by tests/qualify_mlx.py, passed all its lines on 2026-12-23.
 
 Everything that is not in this table is untested, also where a rule above says "supported".
+
+### What the built-in MLX engine was seen to do (card M36)
+
+One command runs a line for each ability and says what that line proves. It needs no network and nothing private; pictures and conversations are made by it:
+
+    build/runtime/bin/python3 -I tests/qualify_mlx.py
+
+Without a model it makes two tiny ones of random numbers, with the parts, the names of the parts, the 4-bit packing and the settings of
+Qwen3-8B-4bit (`qwen3`, run by mlx_lm) and Qwen3-VL-4B-Instruct-4bit (`qwen3_vl`, run by mlx_vlm). They show that something **takes the right
+way** in the real libraries. Their answers mean nothing, so they never show that a model understands a question or a picture. `check.command` runs
+them with a shorter conversation. Results of 2026-12-23 with mlx 0.32.5, mlx-lm 0.32.2, mlx-vlm 0.8.1, transformers 5.25.1 on an Apple M4 Max:
+
+| Ability | Text engine (mlx_lm), real small model | Both engines, tiny models of random numbers |
+|---|---|---|
+| Text | answers rightly, ends by itself; text test 20 of 20 | the exact prompt is read; it ends at the end mark and at the limit |
+| Long conversation | a number from the first message found after 15,970 tokens, 20 of 20 | every token of 40 turns is read; 32,768 tokens are read, one more is refused, also with a picture |
+| Stop | gone 0.02 s after it, in the middle of an answer | the same; the next answer is as if nothing had been stopped |
+| Thinking | thinks, answers rightly, thinking is not shown | the switch reaches the prompt; thinking without an end is not shown as an answer. Qwen3-VL-Instruct cannot think: its answer is shown |
+| Data as JSON | 20 of 20 | the test ends with a verdict |
+| Tools | 19 of 20 | the test ends with a verdict; the reader of tool calls was given written calls (a stand-in for the model) |
+| One picture | cannot see | becomes the right number of tokens; another picture gives other numbers |
+| Several pictures | cannot see | all are read, in their order, four at most |
+| Turned, very large | cannot see | a photo stored lying is the same to the model as the upright one; 7000 × 5000 points are made smaller; over 40 million are refused; a very narrow strip is read |
+| Damaged pictures | cannot see | refused when attached; damaged afterwards: a message, no answer |
+
+- The real small model is Qwen3-0.6B-Q8_0 (GGUF, the file in the table above). The command packs its weights into an MLX folder, 8 bits as they are, and
+  rebuilds its tokenizer from the same file: `--text …/Qwen3-0.6B-Q8_0.gguf`. This is the real MLX engine with real weights, but not a model as
+  Hugging Face offers it for MLX, and none of the three DENBOX recommends.
+- **Open: no real picture model.** Whether pictures are understood is not shown for this version. This closes the gap, with
+  `mlx-community/Qwen3-VL-2B-Instruct-4bit` (1.8 GB, licence Apache 2.0, no approval needed; the small sister of the recommended model, same `qwen3_vl`):
+
+      HF_HUB_DISABLE_TELEMETRY=1 build/runtime/bin/python3 -I -m huggingface_hub.cli.hf download mlx-community/Qwen3-VL-2B-Instruct-4bit --revision 9c4f5209e57b31f4b9dfba735de3fb983739c9cc --local-dir ~/Downloads/Qwen3-VL-2B-Instruct-4bit && build/runtime/bin/python3 -I tests/qualify_mlx.py --pictures ~/Downloads/Qwen3-VL-2B-Instruct-4bit
+
+  It then has to name shapes, colours, the order of two pictures and the upper half of a turned photo. Any other MLX folder can be given instead.
+- Not looked at: models that mark their thinking in another way than `<think>…</think>` (Gemma 4, gpt-oss). With Deep their answer may be taken for thinking without an end.
