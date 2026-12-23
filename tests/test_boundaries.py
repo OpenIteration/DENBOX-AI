@@ -58,4 +58,27 @@ assert window(False), 'the stand-in for a dropped file does nothing, so the next
 assert not window(True), 'a dropped file took the place of the page and reached the app'
 print('ok   nothing takes the place of the page in the window, and what it shows in frames cannot call the app')
 
+# ---- a page made in a chat may run script, and WebRTC heeds neither the content policy nor the block rule. The listener is on this Mac
+import socket
+door = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); door.bind(('127.0.0.1', 0)); door.setblocking(False); at = src.index('class Pages('); exec(src[at:src.index('\ndef ', at)], space); assert 'pages.quiet(config.preferences());config.setURLSchemeHandler' in src
+page = T / 'made.html'; CALL = "<body><script>%s;let p=new RTCPeerConnection({iceServers:[{urls:'stun:127.0.0.1:%d'}]});p.createDataChannel('x');p.createOffer().then(o=>p.setLocalDescription(o))</script>"
+def made(quiet):
+    """(whether the page's script ran, whether something came to the listener)"""
+    page.write_text(CALL % (SAY % 'ran', door.getsockname()[1])); got.clear(); calls.clear(); space['artifact'] = lambda n: page; pages = space['Pages'].alloc().init(); c = space['Controller'].alloc().init(); config = WebKit.WKWebViewConfiguration.new()
+    if quiet == 'missing': pages.quiet(AppKit.NSObject.new())   # a macOS without the switch
+    elif quiet: pages.quiet(config.preferences())
+    else: pages.scripts = True
+    config.setURLSchemeHandler_forURLScheme_(pages, 'denbox-page'); v = view(c, config); v.setNavigationDelegate_(c)
+    v.loadHTMLString_baseURL_('<iframe sandbox="allow-scripts" src="denbox-page://chat/made.html"></iframe>', None); came = False
+    for _ in range(20 if quiet else 100):
+        wait(.1)
+        try: door.recv(500); came = True
+        except BlockingIOError: pass
+        if came and not quiet: break
+    v.loadHTMLString_baseURL_('', None); wait(.5); assert not calls; return heard('ran', False), came
+assert made(True) == (True, False), 'a page made in a chat reached the network'
+assert made(False) == (True, True), 'the page does not even try, so the line above proves nothing'
+assert made('missing') == (False, False), 'without the switch a page must not run script'
+print('ok   a page made in a chat cannot reach the network by a call between browsers')
+
 os.chdir(HERE); import shutil; shutil.rmtree(T); print('PASS boundaries')
