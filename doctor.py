@@ -14,7 +14,7 @@ MAX_JSON = 64 * 2**20             # config, index and tokenizer files read whole
 MAX_ST_HEADER = 100 * 2**20       # safetensors JSON header
 MAX_CARD = 256 * 1024             # model card text read for its license line
 GGUF_MAX_KV = 65536
-GGUF_MAX_TENSORS = 1 << 24
+GGUF_MAX_TENSORS = 1 << 20
 GGUF_MAX_STRING = 16 * 2**20
 GGUF_MAX_HEADER = 512 * 2**20     # bytes of GGUF metadata walked before giving up
 
@@ -25,17 +25,47 @@ PROCESSORS = ('preprocessor_config.json', 'processor_config.json', 'image_proces
 TEMPLATES = ('chat_template.jinja', 'chat_template.json')
 PICKLES = ('.bin', '.pt', '.pth', '.pkl', '.ckpt')
 SHARD = re.compile(r'^(.*)-(\d{5})-of-(\d{5})\.safetensors$')
+GGUF_SHARD = re.compile(r'^(.*)-(\d{5})-of-(\d{5})\.gguf$', re.I)
 SHELL = re.compile(r'(?m)^\s*(\$ |pip3? install|python3? |bash |sh |curl |wget |git clone|chmod |sudo )')
+
+# What the pinned llama.cpp (package/llama.command) reads, from its source at v1.2.0. Number types: id: (name, numbers in a block, bytes
+# of a block). File types: the label a quantized file carries. Architectures: src/llama-arch.cpp; those that do not chat are apart.
+GGUF_TYPES = {0: ('F32', 1, 4), 1: ('F16', 1, 2), 2: ('Q4_0', 32, 18), 3: ('Q4_1', 32, 20), 6: ('Q5_0', 32, 22), 7: ('Q5_1', 32, 24), 8: ('Q8_0', 32, 34), 9: ('Q8_1', 32, 36),
+              10: ('Q2_K', 256, 84), 11: ('Q3_K', 256, 110), 12: ('Q4_K', 256, 144), 13: ('Q5_K', 256, 176), 14: ('Q6_K', 256, 210), 15: ('Q8_K', 256, 292),
+              16: ('IQ2_XXS', 256, 66), 17: ('IQ2_XS', 256, 74), 18: ('IQ3_XXS', 256, 98), 19: ('IQ1_S', 256, 50), 20: ('IQ4_NL', 32, 18), 21: ('IQ3_S', 256, 110),
+              22: ('IQ2_S', 256, 82), 23: ('IQ4_XS', 256, 136), 24: ('I8', 1, 1), 25: ('I16', 1, 2), 26: ('I32', 1, 4), 27: ('I64', 1, 8), 28: ('F64', 1, 8),
+              29: ('IQ1_M', 256, 56), 30: ('BF16', 1, 2), 34: ('TQ1_0', 256, 54), 35: ('TQ2_0', 256, 66), 39: ('MXFP4', 32, 17), 40: ('NVFP4', 64, 36),
+              41: ('Q1_0', 128, 18), 42: ('Q2_0', 64, 18), 43: ('F8_E4M3', 1, 1), 143: ('PTQ1_0', 128, 28)}
+GGUF_FILES = {0: 'F32', 1: 'F16', 2: 'Q4_0', 3: 'Q4_1', 7: 'Q8_0', 8: 'Q5_0', 9: 'Q5_1', 10: 'Q2_K', 11: 'Q3_K_S', 12: 'Q3_K_M', 13: 'Q3_K_L', 14: 'Q4_K_S', 15: 'Q4_K_M',
+              16: 'Q5_K_S', 17: 'Q5_K_M', 18: 'Q6_K', 19: 'IQ2_XXS', 20: 'IQ2_XS', 21: 'Q2_K_S', 22: 'IQ3_XS', 23: 'IQ3_XXS', 24: 'IQ1_S', 25: 'IQ4_NL', 26: 'IQ3_S',
+              27: 'IQ3_M', 28: 'IQ2_S', 29: 'IQ2_M', 30: 'IQ4_XS', 31: 'IQ1_M', 32: 'BF16', 36: 'TQ1_0', 37: 'TQ2_0', 38: 'MXFP4', 39: 'NVFP4', 40: 'Q1_0', 41: 'Q2_0',
+              42: 'F8_E4M3', 143: 'PTQ1_0'}
+GGUF_ARCHS = set('''
+    llama llama4 deci falcon grok gpt2 gptj gptneox mpt baichuan starcoder refact bloom stablelm qwen qwen2 qwen2moe qwen2vl sensenova_u1 qwen3 flint
+    qwen3moe clover_moe qwen3next qwen3vl qwen3vlmoe qwen35 qwen35moe qwen4exp phi2 phi3 phimoe plamo plamo2 plamo3 codeshell orion internlm2 minicpm
+    minicpm3 gemma gemma2 gemma3 gemma3n gemma4 starcoder2 mamba mamba2 maple jamba falcon-h1 xverse command-r cohere2 cohere2moe dbrx olmo olmo2
+    olmoe muse-glimmer muse-spark openelm arctic deepseek deepseek2 deepseek2-ocr deepseek32 deepseek4 deepseek41 xing4_0 chatglm glm4 glm4moe glm-dsa
+    bitnet t5 jais jais2 nemotron nemotron_h nemotron_h_moe metis16 exaone exaone4 exaone-moe rwkv6 rwkv6qwen2 rwkv7 arwkv7 granite granitemoe
+    granitehybrid graniteswitch granite_swa chameleon plm bailingmoe bailingmoe2 bailingmoe3 dots1 dots3note arcee afmoe minicpm5_moe laguna ernie4_5
+    ernie4_5-moe hunyuan-moe hunyuan-dense hunyuan_vl hy_v3 hy_v4 hy_v4_flash smollm3 gpt-oss lfm2 lfm2moe lfm3 zaya1 dream smallthinker llada
+    llada-moe seed_oss grovemoe apertus minimax-01 hrm_text limite minimax-m2 minimax-m3 cogvlm rnd1 pangu-embedded mistral3 mistral4 mistral-large4
+    paddleocr mimo2 step35 spark2_5 maincoder maion-coder kimi-linear kimi-k3 kimi-k31 raon1 glm5-next talkie mellum nanbeige k2-horizon beam ergo
+    bienenelfe1 kolibri1 ricursive inkling2 inkling2_loop domynedge
+'''.split())
+GGUF_NOT_CHAT = set('''
+    clip bert modern-bert nomic-bert nomic-bert-moe neo-bert jina-bert-v2 jina-bert-v3 eurobert gemma-embedding gemma-embedding2 llama-embed t5encoder
+    wavtokenizer-dec gemma4-assistant eagle3 dflash cohere_asr_v2 qwen3tts pockettts moshi zonos3 kokoro tiny-voca clef clef-omni clef2 vllm-decision2
+'''.split())
 
 # What each code means for the owner, and what to do. The text is fixed here; findings only add names and numbers.
 ACTIONS = {
     'WEIGHTS_MISPLACED': 'Choose the folder that holds model.safetensors (or model-00001-of-…) directly. Adapter-only folders and weights in subfolders are not loaded.',
     'FOLDER_UNREADABLE': 'Choose the model folder itself (the one holding config.json), and check that it can be opened in Finder.',
-    'FORMAT_UNKNOWN': 'Choose a folder with an MLX model in safetensors format. Hugging Face lists many under mlx-community.',
+    'FORMAT_UNKNOWN': 'Choose a folder with an MLX model in safetensors format, or a GGUF file. Hugging Face lists many MLX models under mlx-community.',
     'UNSAFE_FORMAT': 'Use a safetensors version of this model. Pickle files can run code when loaded, so DENBOX AI never loads them.',
-    'ENGINE_MISSING': 'Look for an MLX version of the same model in Preferences, Models (search its name). DENBOX AI has no engine for this format.',
+    'ENGINE_MISSING': 'Download DENBOX AI again, or look for an MLX version of the same model in Preferences, Models (search its name).',
     'CONFIG_INVALID': 'Download the model again: its config.json is damaged or missing.',
-    'ARCH_UNRECOGNIZED': 'This architecture is not in the built-in MLX runtime. A later DENBOX AI with a newer runtime may add it; until then choose a model of a supported family.',
+    'ARCH_UNRECOGNIZED': 'This architecture is not in the built-in engine. A later DENBOX AI with a newer runtime may add it; until then choose a model of a supported family.',
     'CUSTOM_CODE': 'Choose a version that works without the publisher\'s own Python code. DENBOX AI never runs code that comes with a model.',
     'INTEGRITY_FAILED': 'Download the damaged file again. If it keeps failing, the files on Hugging Face may be incomplete.',
     'COMPANION_MISSING': 'Download the missing file(s) from the same model page and put them in this folder.',
@@ -47,6 +77,8 @@ ACTIONS = {
     'CARD_COMMANDS': 'Nothing to do: DENBOX AI shows the model card as text and never runs commands written in it.',
     'CODE_IGNORED': 'Nothing to do: DENBOX AI never runs code that comes with a model.',
     'PICKLE_IGNORED': 'Nothing to do: the safetensors files are used and the pickle files are never opened.',
+    'NOT_A_MODEL': 'Choose the GGUF file of a chat model. Its name often ends in Instruct or Chat and the compression, for example Q4_K_M.',
+    'SEVERAL_MODELS': 'Choose the one .gguf file you want to use instead of the folder. For a model in parts, choose its first part.',
     'TOO_MANY_FILES': 'Choose the model folder itself rather than a folder that holds many models.',
 }
 
@@ -145,16 +177,25 @@ def _gguf_value(rd, t, keep):
         if inner == 9: raise ValueError('nests arrays, which GGUF metadata does not use')
         if inner in _GGUF_FIXED:
             if n * _GGUF_FIXED[inner] > rd.size - rd.pos: raise ValueError('declares an array larger than the file')
-            rd.skip(n * _GGUF_FIXED[inner]); return n
+            if keep and n <= 4096: return [struct.unpack(_GGUF_FORMAT[inner], rd.take(_GGUF_FIXED[inner]))[0] for _ in range(n)]   # one number per layer
+            rd.skip(n * _GGUF_FIXED[inner]); return None
         if inner != 8: raise ValueError('uses an unknown value type %d' % inner)
         if n > rd.size - rd.pos: raise ValueError('declares an array larger than the file')
         for _ in range(n): rd.string(False)
-        return n
+        return None
     raise ValueError('uses an unknown value type %d' % t)
 
 
+_GGUF_KEEP = {'general.architecture', 'general.type', 'general.name', 'general.license', 'general.alignment', 'general.file_type',
+              'tokenizer.ggml.model', 'tokenizer.chat_template', 'split.no', 'split.count', 'split.tensors.count'}
+_GGUF_NUMBERS = {'layers': 'block_count', 'embedding': 'embedding_length', 'heads': 'attention.head_count', 'kv_heads': 'attention.head_count_kv',
+                 'head_size': 'attention.key_length', 'context': 'context_length'}
+
+
 def gguf_header(p):
-    """(facts, problem). Reads the GGUF header: version, counts, the metadata it needs, and each tensor's place, all bounded."""
+    """(facts, problem). Reads the GGUF header: version, counts, the metadata it needs, and each tensor's name, type, shape and
+    place, all bounded. The rules are those llama.cpp applies when it loads the file, so a file that ends too early, or whose
+    parts do not fit together, is found here and not while loading."""
     try:
         size = p.stat().st_size
         with open(p, 'rb') as r:
@@ -166,29 +207,116 @@ def gguf_header(p):
             # every tensor entry takes at least 8+1+4+8+4+8 bytes and every key at least 8+1+4+1
             if tensors > GGUF_MAX_TENSORS or tensors * 33 > size: return None, 'claims %d tensors, more than a %d-byte file can hold' % (tensors, size)
             if kvs > GGUF_MAX_KV or kvs * 14 > size: return None, 'claims %d metadata entries, more than the file can hold' % kvs
-            keep = {'general.architecture', 'general.name', 'general.license', 'general.alignment', 'tokenizer.ggml.model', 'tokenizer.chat_template'}
             meta = {}
             for _ in range(kvs):
                 k = rd.string(); t = rd.u32()
-                v = _gguf_value(rd, t, k in keep and k != 'tokenizer.chat_template')
-                if k in keep: meta[k] = True if k == 'tokenizer.chat_template' else v
+                keep = k in _GGUF_KEEP or k.endswith(tuple(_GGUF_NUMBERS.values()))
+                v = _gguf_value(rd, t, keep and k != 'tokenizer.chat_template')
+                if keep: meta[k] = t == 8 if k == 'tokenizer.chat_template' else v
             align = meta.get('general.alignment') or 32
             if not isinstance(align, int) or align <= 0 or align & (align - 1): return None, 'declares an invalid alignment'
-            offsets = []
+            names, types, places, expected = set(), {}, [], 0
             for _ in range(tensors):
-                rd.string(False); dims = rd.u32()
-                if dims > 8: return None, 'gives a tensor %d dimensions' % dims
-                for _ in range(dims): rd.u64()
-                rd.u32(); offsets.append(rd.u64())
-            start = -(-rd.pos // align) * align
-            if any(o >= 2**63 or start + o > size for o in offsets): return None, 'places a tensor beyond the end of the file'
+                name = rd.string()
+                if len(name) >= 64: return None, 'gives a tensor a name of %d characters' % len(name)
+                if name in names: return None, 'holds tensor %s twice' % _safe(name)
+                names.add(name); dims = rd.u32()
+                if dims > 4: return None, 'gives a tensor %d dimensions' % dims
+                shape = [rd.u64() for _ in range(dims)]; kind, offset = rd.u32(), rd.u64()
+                if kind not in GGUF_TYPES: return None, 'stores %s as number type %d, which this engine does not read' % (_safe(name), kind)
+                label, block, width = GGUF_TYPES[kind]; count = 1
+                for x in shape: count *= x
+                if any(x >= 2**63 for x in shape) or count >= 2**63: return None, 'claims a size for %s that overflows 64-bit arithmetic' % _safe(name)
+                if (shape or [1])[0] % block: return None, 'gives %s rows of %d numbers, which %s cannot hold' % (_safe(name), shape[0], label)
+                need = count // block * width
+                types[label] = types.get(label, 0) + need; places.append((name, offset, need, offset == expected)); expected += -(-need // align) * align
+            start = -(-rd.pos // align) * align if tensors else rd.pos
+            for name, offset, need, _ in places:
+                if start + offset + need > size:
+                    return None, 'places a tensor beyond the end of the file (%s ends at byte %d of %d): the file is cut off' % (_safe(name), start + offset + need, size)
+            if not all(x[3] for x in places): return None, 'places tensor %s where another one belongs' % _safe(next(x[0] for x in places if not x[3]))
     except ValueError as e:
         return None, str(e)
     except OSError:
         return None, 'cannot be read'
-    return dict(version=version, tensors=tensors, architecture=meta.get('general.architecture'), name=meta.get('general.name'),
-                license=meta.get('general.license'), tokenizer=meta.get('tokenizer.ggml.model'),
-                template=bool(meta.get('tokenizer.chat_template'))), None
+    text = lambda k: meta[k] if isinstance(meta.get(k), str) and meta[k] else None
+    arch = text('general.architecture')
+
+    def number(k):
+        v = meta.get(k); v = [x for x in v if type(x) is int] if isinstance(v, list) else [v]   # the largest, where layers differ
+        return max(v, default=0) if all(type(x) is int and 0 <= x < 2**31 for x in v) and max(v, default=0) else None
+    n = {k: number('%s.%s' % (arch, key)) for k, key in _GGUF_NUMBERS.items()} if arch else {}
+    if n.get('heads'):
+        n['kv_heads'] = n['kv_heads'] or n['heads']
+        n['head_size'] = n['head_size'] or (n['embedding'] or 0) // n['heads'] or None
+    main = max(types, key=types.get) if types else None   # what most of the weights are stored as; the label in the file is only a claim
+    return dict(version=version, tensors=tensors, names=names, architecture=arch, type=text('general.type'), name=text('general.name'),
+                license=text('general.license'), tokenizer=text('tokenizer.ggml.model'), template=bool(meta.get('tokenizer.chat_template')),
+                quantization=GGUF_FILES.get(meta.get('general.file_type')) if isinstance(meta.get('general.file_type'), int) else None, stored=main, numbers=n,
+                split=tuple(meta.get(k) if type(meta.get(k)) is int else None for k in ('split.no', 'split.count', 'split.tensors.count'))), None
+
+
+def _gguf_model(folder, names, facts, caps, add):
+    """Finds the one model among GGUF files and checks it. Reads headers only; `add` takes a finding."""
+    sets = {}
+    for n in names:
+        m = GGUF_SHARD.match(n)
+        sets.setdefault((m[1], int(m[3])) if m else (n, 0), {})[int(m[2]) if m else 1] = n
+    if len(sets) > 64: return add('SEVERAL_MODELS', 'blocker', 'The folder holds %d different GGUF files.' % len(sets))
+    heads = {k: gguf_header(folder / parts[min(parts)]) for k, parts in sets.items()}
+    side = {k: h[0] for k, h in heads.items() if h[0] and (h[0]['type'] in ('mmproj', 'adapter', 'imatrix') or h[0]['architecture'] == 'clip')}
+    models = [k for k in sets if k not in side]
+    pictures = [sets[k][min(sets[k])] for k, h in side.items() if h['type'] == 'mmproj' or h['architecture'] == 'clip']
+    if pictures: caps['pictures'] = dict(status='unsupported', why='A picture part is there (%s), but pictures with GGUF models are not supported yet.' % _safe(pictures[0]))
+    if not models: return add('NOT_A_MODEL', 'blocker', 'This is an addition to a model (%s), not a model that can answer.' % ', '.join(sorted({h['type'] or 'picture part' for h in side.values()})))
+    if len(models) > 1:
+        return add('SEVERAL_MODELS', 'blocker', 'The folder holds %d GGUF models (%s).' % (len(models), ', '.join(_safe(sets[k][min(sets[k])], 60) for k in sorted(models)[:4]) + ('…' if len(models) > 4 else '')))
+    (stem, total), parts = models[0], sets[models[0]]
+    facts['file'] = parts[min(parts)]
+    if total:
+        odd = [i for i in parts if not 1 <= i <= total]
+        if odd: add('INTEGRITY_FAILED', 'blocker', '%s has a part number outside 1 to %d.' % (_safe(parts[odd[0]]), total), file=parts[odd[0]])
+        missing = total - len(set(parts) - set(odd))
+        if missing:
+            show = [pathlib.Path('%s-%05d-of-%05d.gguf' % (stem, i, total)).name for i in range(1, min(total, len(parts) + 4) + 1) if i not in parts][:4]
+            add('COMPANION_MISSING', 'blocker', '%d of %d parts missing: %s.' % (missing, total, ', '.join(_safe(m) for m in show) + ('…' if missing > len(show) else '')))
+    good, seen = {}, set()
+    for i in sorted(parts):
+        n = parts[i]; g, bad = heads[models[0]] if i == min(parts) else gguf_header(folder / n)
+        if bad: add('INTEGRITY_FAILED', 'blocker', '%s %s.' % (n, bad), file=n); continue
+        no, count, _ = g['split']
+        if total and (no, count) != (i - 1, total):
+            add('INTEGRITY_FAILED', 'blocker', '%s says inside that it is %s, which does not match its name.' % (_safe(n), 'part %d of %d' % (no + 1, count) if no is not None and count else 'not part of a split model'), file=n); continue
+        if not total and (count or 0) > 1:
+            add('COMPANION_MISSING', 'blocker', '%s is part %d of %d of a split model, but its name does not say so. Put all parts in one folder under their original names.' % (_safe(n), (no or 0) + 1, count), file=n)
+        if seen & g['names']: add('INTEGRITY_FAILED', 'blocker', '%s repeats tensor %s of another part.' % (_safe(n), _safe(min(seen & g['names']))), file=n)
+        seen |= g['names']; good[i] = g; facts['weights_bytes'] += (folder / n).stat().st_size
+    if good and len(good) == (total or 1):
+        claimed = {g['split'][2] for g in good.values()} if total else {None}
+        if total and claimed != {len(seen)}: add('INTEGRITY_FAILED', 'blocker', 'The parts do not belong together: they hold %d tensors, and the files say %s.' % (len(seen), ' or '.join(str(c) for c in sorted(claimed, key=str))))
+        elif not seen: add('INTEGRITY_FAILED', 'blocker', '%s holds no weights.' % _safe(facts['file']))
+    g = good.get(1)
+    if not g: return   # the first part describes the model
+    arch = facts['architecture'] = _safe(g['architecture'], 60) if g['architecture'] else None
+    facts['license'] = facts['license'] or (_safe(g['license'], 60) if g['license'] else None)
+    stored = {}
+    for x in good.values():
+        if x['stored']: stored[x['stored']] = stored.get(x['stored'], 0) + len(x['names'])
+    label = g['quantization'] or (max(stored, key=stored.get) if stored else None)
+    bits = label and re.search(r'\d+', label)
+    if label: facts['quantization'] = dict(bits=int(bits[0]), mode=label)
+    facts['gguf'] = dict(g['numbers'], parts=len(parts), tensors=len(seen), template=g['template'], tokenizer=_safe(g['tokenizer'], 40) if g['tokenizer'] else None)
+    if not arch: add('ARCH_UNRECOGNIZED', 'blocker', '%s does not name its architecture.' % _safe(facts['file']))
+    elif g['architecture'] in GGUF_NOT_CHAT: add('NOT_A_MODEL', 'blocker', 'A model of type %s does not answer messages (it is for search, speech, decisions or speeding up another model).' % arch)
+    elif g['architecture'] not in GGUF_ARCHS: add('ARCH_UNRECOGNIZED', 'blocker', 'Architecture "%s" is not supported by the built-in llama.cpp engine.' % arch, key=arch)
+    if not g['tokenizer']: add('INTEGRITY_FAILED', 'blocker', '%s holds no tokenizer.' % _safe(facts['file']), file=facts['file'])
+    if not g['template']: add('TEMPLATE_MISSING', 'warning', 'No chat template was found.')
+
+
+def _parts(name):
+    """The file names of all parts of the split model a file belongs to, or just the file."""
+    m = GGUF_SHARD.match(name)
+    return [name] if not m else sorted({name, *(m[1] + '-%05d-of-%s%s' % (i, m[3], name[-5:]) for i in range(1, int(m[3]) + 1))})
 
 
 def _license(card):
@@ -209,12 +337,14 @@ def _eos_ids(cfg, gen):
 
 
 def inspect(folder, supported=None, memory_gb=None):
-    """The report for one folder. supported: {'lm': [...], 'vlm': [...]} model types the built-in runtime loads, or None
-    if that is not known. memory_gb: this Mac's memory. Returns a plain dict that can be saved as JSON."""
-    folder = pathlib.Path(folder)
+    """The report for one folder, or for one .gguf file (with its numbered parts beside it). supported: {'lm': [...], 'vlm': [...]}
+    model types the built-in runtime loads, or None if that is not known; 'gguf': False if the llama.cpp engine is not in this
+    copy. memory_gb: this Mac's memory. Returns a plain dict that can be saved as JSON."""
+    folder = pathlib.Path(folder); one = None
+    if folder.suffix.lower() == '.gguf' and folder.is_file(): one, folder = folder.name, folder.parent
     findings, facts = [], dict(format=None, architecture=None, kind=None, weights_bytes=0, files=0, quantization=None, license=None)
     caps = {}
-    report = dict(schema=SCHEMA, scope='built-in MLX runtime of DENBOX AI on this Mac', folder=_safe(folder.name, 120), checked=datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
+    report = dict(schema=SCHEMA, scope='built-in MLX runtime of DENBOX AI on this Mac', folder=_safe(one or folder.name, 120), checked=datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
                   facts=facts, capabilities=caps, findings=findings)
 
     def finish():
@@ -224,10 +354,18 @@ def inspect(folder, supported=None, memory_gb=None):
         findings.sort(key=lambda f: order[f['level']])
         return report
 
+    def memory():
+        # weights plus a working margin, against this Mac
+        if memory_gb and facts['weights_bytes']:
+            need = facts['weights_bytes'] * 1.15 / 2**30 + 1.5
+            facts['memory_estimate_gb'] = round(need, 1)
+            if need > memory_gb * 0.8:
+                findings.append(_f('MEMORY_ADMISSION_DENIED', 'blocker', 'Needs about %.0f GB of memory while answering (estimate: weights plus 15%% and 1.5 GB); this Mac has %.0f GB.' % (need, memory_gb)))
+
     try:
         if not folder.is_dir(): raise OSError
-        names = []
-        for root, dirs, files in os.walk(folder):
+        names = [] if not one else [n for n in _parts(one) if (folder / n).is_file()]   # nothing else in that folder is looked at
+        for root, dirs, files in os.walk(folder) if not one else ():
             dirs[:] = [d for d in dirs if not d.startswith('.')]
             for f in files:
                 if not f.startswith('.'): names.append(str(pathlib.Path(root, f).relative_to(folder)))
@@ -258,19 +396,16 @@ def inspect(folder, supported=None, memory_gb=None):
     gg = sorted(n for n in names if n.lower().endswith('.gguf'))
     pk = sorted(n for n in names if n.lower().endswith(PICKLES))
 
-    # ---- GGUF: inspected so the report can name the model, but there is no engine for it here ----
+    # ---- GGUF: one file, or numbered parts, that hold everything ----
     if gg and not st:
-        facts['format'] = 'GGUF'
-        for n in gg[:8]:
-            g, bad = gguf_header(folder / n)
-            if bad: findings.append(_f('INTEGRITY_FAILED', 'blocker', '%s %s.' % (n, bad), file=n)); continue
-            facts['architecture'] = facts['architecture'] or (_safe(g['architecture'], 60) if g['architecture'] else None)
-            facts['license'] = facts['license'] or (_safe(g['license'], 60) if isinstance(g['license'], str) else None)
-            facts['weights_bytes'] += (folder / n).stat().st_size
-        arch = facts['architecture']
-        findings.append(_f('ENGINE_MISSING', 'blocker', 'This is a GGUF model%s. GGUF needs a llama.cpp-type engine, which DENBOX AI does not include.'
-                           % (' (architecture %s)' % arch if arch else '')))
-        caps['text'] = dict(status='unsupported', why='No engine for GGUF in DENBOX AI.')
+        facts.update(format='GGUF', kind='text'); report['scope'] = 'built-in llama.cpp engine of DENBOX AI on this Mac'
+        _gguf_model(folder, gg, facts, caps, lambda code, level, text, **extra: findings.append(_f(code, level, text, **extra)))
+        if (supported or {}).get('gguf') is False:
+            findings.append(_f('ENGINE_MISSING', 'blocker', 'This copy of DENBOX AI came without the engine for GGUF models.'))
+        memory()
+        blocked = any(f['level'] == 'blocker' for f in findings)
+        caps['text'] = dict(status='unsupported' if blocked else 'declared',
+                            why='See the problems below.' if blocked else 'Files check out; a real test answer is made when you use the model.')
         if not facts['license']: findings.append(_f('LICENSE_UNKNOWN', 'note', 'No license is stated in the files.'))
         return finish()
 
@@ -385,12 +520,7 @@ def inspect(folder, supported=None, memory_gb=None):
     caps['text'] = dict(status='unsupported' if blocked_text else 'declared',
                         why='See the problems below.' if blocked_text else 'Files check out; a real test answer is made when you use the folder.')
 
-    # ---- memory: weights plus a working margin, against this Mac ----
-    if memory_gb and facts['weights_bytes']:
-        need = facts['weights_bytes'] * 1.15 / 2**30 + 1.5
-        facts['memory_estimate_gb'] = round(need, 1)
-        if need > memory_gb * 0.8:
-            findings.append(_f('MEMORY_ADMISSION_DENIED', 'blocker', 'Needs about %.0f GB of memory while answering (estimate: weights plus 15%% and 1.5 GB); this Mac has %.0f GB.' % (need, memory_gb)))
+    memory()
     if not facts['license']: findings.append(_f('LICENSE_UNKNOWN', 'note', 'No license is stated in the model card.'))
     return finish()
 

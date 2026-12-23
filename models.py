@@ -642,6 +642,7 @@ def import_folder(folder, supported):
     report = doctor()['inspect'](folder, supported, memory_gb())
     if report['verdict'] == 'blocked':
         raise DoctorBlocked(next(f['text'] for f in report['findings'] if f['level'] == 'blocker'), report)
+    if report['facts']['format'] == 'GGUF': raise HubError('This GGUF model passed the file checks, but answering with it is not connected yet.')
     cfg = json.loads((folder / 'config.json').read_text())
     tcfg = {}
     if (folder / 'tokenizer_config.json').is_file():

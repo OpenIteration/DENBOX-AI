@@ -22,3 +22,21 @@ The owner's Qwen4 checkpoint (`qwen4_moe`, needs repository code and oMLX kernel
 bundled runtime. It runs only through an existing oMLX installation.
 
 Imported folders get the same rules (no `.py`, safetensors only, supported type) and are linked in place, never copied.
+
+## GGUF files
+
+`doctor.py` reads the header of a GGUF file (a few hundredths of a second, nothing is loaded) and applies the rules llama.cpp applies
+when it loads one. `package/llama.command` compares its lists with the pinned engine.
+
+| Checked | Refused with |
+|---|---|
+| Signature, version 2 or 3, bounded counts and strings | INTEGRITY_FAILED |
+| Every tensor: known number type, whole blocks, exact place, inside the file (a cut-off download) | INTEGRITY_FAILED |
+| Parts of a split model (`name-00001-of-00003.gguf`): all there, number and count inside agree with the name, same model, no tensor twice | COMPANION_MISSING, INTEGRITY_FAILED |
+| Architecture is one the engine names, and one that chats | ARCH_UNRECOGNIZED, NOT_A_MODEL |
+| Tokenizer | INTEGRITY_FAILED |
+| Chat template | TEMPLATE_MISSING (a warning) |
+| One model only; adapters and picture parts (`mmproj`) are not models | SEVERAL_MODELS, NOT_A_MODEL |
+
+The report also gives, from the header, `facts.gguf`: layers, embedding, heads, kv_heads, head_size, context, parts, tensors, template,
+tokenizer; and `facts.quantization` (bits and label). A file that passes is still only "declared": a real test answer decides.

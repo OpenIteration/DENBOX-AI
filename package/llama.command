@@ -3,7 +3,7 @@
 # llama.cpp release, as published. Called by package/runtime.command; can be run alone to add it to a finished runtime.
 # Usage: package/llama.command [runtime folder]
 # The tag, asset, size and SHA-256 are pinned here. To move to another release, change them together, then update
-# GGUF_ARCHS and GGUF_TYPES in doctor.py and docs/DEPENDENCIES.md (package/llama.command checks the first list).
+# GGUF_ARCHS and GGUF_TYPES in doctor.py and docs/DEPENDENCIES.md (this script compares both with the engine).
 set -eu
 cd "${0:A:h:h}"
 VERSION=1.2.0; TAG=b13368   # release v1.2.0 of 2026-12-16 publishes its binaries as b13368: both are commit 7b923e60af99
@@ -34,6 +34,17 @@ cmp -s "$D/LICENSE" vendor/llama.license || { echo "The licence of llama.cpp cha
 # It must start by itself, with an empty environment, and be the pinned build.
 OUT=$(env -i "$D/llama-server" --version 2>&1)
 [[ "$OUT" == *"build ${TAG#b},"* ]] || { echo "llama-server did not start or is another build: $OUT"; exit 1 }
+# What doctor.py says this engine reads is asked from the engine itself: its number types, and the architectures it names.
+PY="$R/bin/python3"; [[ -x "$PY" ]] || PY="$PWD/build/runtime/bin/python3"
+"$PY" -I - "$D" <<'PYTHON'
+import ctypes, pathlib, runpy, sys
+doctor = runpy.run_path('doctor.py'); here = pathlib.Path(sys.argv[1]).resolve()
+base = ctypes.CDLL(str(here / 'libggml-base.1.dylib')); base.ggml_blck_size.restype = ctypes.c_int64; base.ggml_type_size.restype = ctypes.c_size_t; base.ggml_type_name.restype = ctypes.c_char_p
+real = {i: ((base.ggml_type_name(i) or b'').decode().upper(), base.ggml_blck_size(i), base.ggml_type_size(i)) for i in range(144) if base.ggml_type_size(i)}
+named = (here / 'libllama.1.dylib').read_bytes()
+gone = sorted(n for n in doctor['GGUF_ARCHS'] | doctor['GGUF_NOT_CHAT'] if b'\0' + n.encode() + b'\0' not in named)
+if real != doctor['GGUF_TYPES'] or gone: sys.exit('doctor.py does not match this llama.cpp: %s %s' % (sorted(set(real.items()) ^ set(doctor['GGUF_TYPES'].items())), gone))
+PYTHON
 print -r -- "llama.cpp $VERSION ($TAG), $NAME, SHA-256 $WANT" >"$D/VERSION"
 for f line in RUNTIME-VERSIONS.txt "llama.cpp==$VERSION ($TAG)" RUNTIME-LICENSES.txt $'llama.cpp=='"$VERSION ($TAG)"$'\tMIT (llama/LICENSE)'; do
   { grep -v '^llama.cpp==' "$R/$f" 2>/dev/null || true; print -r -- "$line" } >"$T/$f" && cp "$T/$f" "$R/$f"
