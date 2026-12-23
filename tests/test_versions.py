@@ -55,6 +55,17 @@ with tempfile.TemporaryDirectory() as t:
     check('back to 1.0: it works at once, with its permissions, password and data', lambda: plugin()['version'] == '1.0' and M['measure'](x.home('shop')) == print1 and b.link('beds') == before and (data() / 'notes').read_text() == 'first' and works())
     check('the connection of 2.0 is gone with it, both later versions are kept', lambda: b.link('far') is None and sorted(k['version'] for k in plugin()['kept']) == ['2.0', '3.0'] or plugin()['kept'])
 
+    # ---- where a version came from
+    def moved():
+        g = version('3.5', source + '\n# 3.5'); far = b.t / 'elsewhere' / 'shop'; far.parent.mkdir(); shutil.copytree(g, far); last = x.db.execute("select place from plugins where name='shop'").fetchone()[0]
+        said = x.look(str(far))['update']['place']; x.update(str(far), M['measure'](far)); (far / 'more.md').write_text('x'); again = x.look(str(far))['update']['place']; far.rename(b.t / 'third'); third = x.look(str(b.t / 'third'))['update']['place']
+        i = next(k['id'] for k in x.kept('shop') if k['version'] == '1.0'); x.back('shop', i); here = x.db.execute("select place from plugins where name='shop'").fetchone()[0]; x.discard('shop', other('3.5'))
+        return (said, again, third, here) == (dict(last=last, now=str(far.resolve())), None, dict(last=str(far.resolve()), now=str((b.t / 'third').resolve())), last) and last != '' or (said, again, third, here, last)
+    check('an update from another place than last time says so; going back brings back the place too', moved)
+    def unknown():
+        x.db.execute("update plugins set place=''"); r = x.look(str(version('3.6', source + '#3.6')))['update']['place']; return r['last'] == '' and bool(r['now']) or r
+    check('a plugin from before this was noted: said to be not known', unknown)
+
     # ---- what the owner takes away stays away
     same = lambda v, text='': version(v, source + '\n# ' + v + text); x.discard('shop', other('2.0')); x.discard('shop', other('3.0'))
     def round_trip(name, take, ok, give):

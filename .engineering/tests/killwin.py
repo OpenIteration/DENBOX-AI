@@ -1,5 +1,5 @@
 """Started by killwin.zsh in a staged folder. The real app is ended with SIGKILL in the middle of an answer, an import, Knowledge taking a file, a backup, a
-removal, a model test, a comparison and an agent step, and opened again. The engines are stand-ins that ignore a polite request to end. After each:
+removal, a model test, a comparison, a test of the owner's oMLX and an agent step, and opened again. The engines are stand-ins that ignore a polite request to end. After each:
 what the page says, that chats and typed words are there, that nothing the app started is left, and no half file."""
 import json, os, pathlib, signal, sqlite3, subprocess, sys, threading, time
 P = pathlib.Path; bad = 0; here = P.cwd()
@@ -69,9 +69,14 @@ B['schedule_removal'](['logs', 'backups']); P('slow').touch(); cut('removal', 0)
 report('removal: it was finished, and only what was chosen is gone', not any(map(os.path.lexists, gone)) and ask('select question,response from turns')[:len(chats)] == chats and not os.path.lexists(B['REMOVE']), [n for n in gone if os.path.lexists(n)])
 cut('test', 2); look('test')
 P('models/registry.json').write_text(json.dumps(reg)); P('models/measured.json').unlink(missing_ok=True); cut('compare', 2); look('compare'); report('compare: nothing was kept', not list(P('models').glob('measured*')), list(P('models').glob('*')))
+# "Test it now" for the model in the owner's own oMLX, which is made up here: a folder, a version and a program that is never the real one
+P('Big-35B').mkdir(); P('Big-35B/config.json').write_text('{"vision_config": {}}'); P('q4.json').unlink(missing_ok=True); P('q4.json').write_text(json.dumps(dict(id='own/Big-35B', sha='c' * 40, siblings=[]))); own = P('oMLX.app/Contents/MacOS/omlx-cluster-python')
+assert not os.path.lexists('oMLX.app'); own.parent.mkdir(parents=True); own.write_text('#!/bin/sh\nexit 1\n'); own.chmod(0o755); P('oMLX.app/Contents/Info.plist').write_bytes(__import__('plistlib').dumps(dict(CFBundleShortVersionString='1.4', CFBundleVersion='7')))
+cut('controls', 2); look('controls')
 P('agentworker.py').unlink(); P('agentworker.py').write_text(STUBBORN + CHILD + '''sys.stdin.readline()
 for c in (dict(name='edit_file',args=dict(path='a.txt',old='one',new='two')),dict(name='run_command',args=dict(command='sleep 90 & echo begun; sleep 90'))):print(json.dumps(dict(call=c)),flush=True);sys.stdin.readline()
 ''')
+swap('stageapp.py', "downloads={};download_gate=", "hub.TESTED['look']=lambda k,e:dict(state='passed',text='',again=False,can=dict(tools=True,controls=True))\ndownloads={};download_gate=")   # a model that passed the tool test, which a coding task asks for
 P('q4run').unlink(); P('q4run').write_text('#!/bin/sh\nexec ./denbox-runtime/bin/python3 -IB "$@"\n'); P('q4run').chmod(0o755)
 cut('agent', 4); report('agent: the file is whole', P('project/a.txt').read_text() == 'two\n'); look('agent'); report('agent: and undone after the new start', P('project/a.txt').read_text() == 'one\n', P('project/a.txt').read_text())
 report('no temporary file is left in the data folder', not [str(f) for f in P('.').rglob('*') if f.suffix in ('.tmp', '.partial', '.new') or f.name.startswith('.denbox-')], [str(f) for f in P('.').rglob('*') if f.suffix in ('.tmp', '.partial', '.new')])

@@ -29,12 +29,12 @@ with tempfile.TemporaryDirectory() as t:
         def read(i): r = c.act('read_app', {})[0]; return 'Cactus, water monthly' in r and 'hunter2' not in r, None
         def fill(i): s = 'Plant %d' % i; c.act('type_text', dict(number=ref(c, 'Title'), text=s)); return c.on('describe', ref=int(ref(c, 'Title')))['thing']['value'] == s, c.gate.receipt['state']
         def tick(i): had = len(lines()); c.act('press', dict(number=ref(c, 'Remind me'))); return len(got('pressed Remind me', had)) == 1, c.gate.receipt['state']
-        def press(i): c.act('type_text', dict(number=ref(c, 'Note'), text='n%d' % i)); had = len(lines()); c.act('press', dict(number=ref(c, 'Add note'))); return len(got('pressed Add note|', had)) == 1 and lines()[-1].endswith('|n%d' % i), None
+        def press(i): c.gate.doubts.clear(); c.act('type_text', dict(number=ref(c, 'Note'), text='n%d' % i)); had = len(lines()); c.act('press', dict(number=ref(c, 'Add note'))); return len(got('pressed Add note|', had)) == 1 and lines()[-1].endswith('|n%d' % i), None
         # This menu item changes nothing visible, so the engine refuses the same step a third time (tests/test_gate.py checks that).
         # Here each trial stands for itself, so what was tried before is forgotten.
-        def menu(i): c.gate.tried.clear(); had = len(lines()); c.act('choose_menu', dict(menu='Plants > Sort by name')); return len(got('menu Sort by name', had)) == 1, None
+        def menu(i): c.gate.tried.clear(); c.gate.doubts.clear(); had = len(lines()); c.act('choose_menu', dict(menu='Plants > Sort by name')); return len(got('menu Sort by name', had)) == 1, None
         def quiet(i):   # these change nothing that can be seen, so the only honest receipt is "unknown"
-            c.gate.tried.clear(); c.act('press', dict(number=ref(c, 'Add note'))); return c.gate.receipt['state'] == 'unknown', None
+            c.gate.tried.clear(); c.gate.doubts.clear(); c.act('press', dict(number=ref(c, 'Add note'))); return c.gate.receipt['state'] == 'unknown', None
         def private(i):
             try: c.act('type_text', dict(number=ref(c, 'Unlock code'), text='x')); return False, None
             except C['Trouble'] as e: return 'private' in str(e), None
@@ -51,11 +51,11 @@ with tempfile.TemporaryDirectory() as t:
         delays = []
         def halted(i):
             """Stop while a press is under way. Nothing may reach the app after it."""
-            c.gate.tried.clear(); at = []
+            c.gate.tried.clear(); c.gate.doubts.clear(); at = []
             def go(): at.append(time.monotonic()); stop.set()
             number = ref(c, 'Add note'); threading.Timer(.05 + i % 10 * .06, go).start()
             try:
-                while True: c.gate.tried.clear(); c.act('press', dict(number=number)); number = ref(c, 'Add note')
+                while True: c.gate.tried.clear(); c.gate.doubts.clear(); c.act('press', dict(number=number)); number = ref(c, 'Add note')
             except C['Trouble']: delays.append(time.monotonic() - at[0])
             time.sleep(.9); had = len(lines())
             try: c.act('press', dict(number=number)); ok = False
@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as t:
             time.sleep(.2); stop.clear(); c.act('read_app', {}); return ok and len(lines()) == had, None
         for name, f in (('read the window, private field hidden', read), ('type into a field', fill), ('tick box on and off', tick), ('type, then press a button', press), ('choose a menu item', menu), ('no visible effect is reported as unconfirmed', quiet),
                         ('private field refused', private), ('declined step stays undone by every way', declined), ('nothing is done while paused', paused), ('nothing is done after Stop', halted)):
-            c.act('read_app', {}); c.gate.tried.clear(); group(name, f)
+            c.act('read_app', {}); c.gate.tried.clear(); c.gate.doubts.clear(); group(name, f)
         delays.sort(); ms = [round(d * 1000) for d in delays]; print('Stop to the engine giving up the step under way: median %d ms, 95%% %d ms, worst %d ms' % (statistics.median(ms), ms[int(len(ms) * .95) - 1], ms[-1]))
         # the helper dies in the middle of the task: an error, no false success, and a fresh start works
         def crash(i):

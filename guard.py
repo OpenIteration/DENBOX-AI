@@ -18,7 +18,7 @@ _info = ctypes.CDLL('/usr/lib/libproc.dylib').proc_pidinfo; _info.argtypes = [ct
 def left(pid, start, whole):
     """Whether something of it is still there. A group keeps its number for as long as one of its programs lives."""
     now = born(pid)
-    if now: return start in (None, now)
+    if now: return start == now
     if not whole: return False
     try: os.killpg(pid, 0); return True
     except (ProcessLookupError, PermissionError): return False

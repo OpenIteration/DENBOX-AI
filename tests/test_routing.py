@@ -24,7 +24,7 @@ class Desk:
             g = b.ns; g['hub'].ENGINE = runpy.run_path(str(here / 'backends.py')); g['hub'].SERVER = runpy.run_path(str(here / 'servers.py'))
             def popen(argv, **k): made.jobs.append(types.SimpleNamespace(argv=argv, env=k.get('env') or {})); return b.jobs.append(rig.FakeJob()) or b.jobs[-1]
             agent = types.SimpleNamespace(busy=lambda: False, stop=lambda: None, sweep=lambda *a: None, view=lambda: {}, start=lambda *a: made.jobs.append(types.SimpleNamespace(argv=['agent', *a], env=agent.env)))
-            g.update(subprocess=types.SimpleNamespace(Popen=popen), re=__import__('re'), agent=agent, Problem=Exception, far={'Browse': 1, 'Computer': 1}, dev=types.SimpleNamespace(root=None, unsaved=0, shut=lambda: None, terms={}), asked=[None],
+            g.update(subprocess=types.SimpleNamespace(Popen=popen), agents=runpy.run_path(str(here / 'agent.py')), re=__import__('re'), agent=agent, Problem=Exception, far={'Browse': 1, 'Computer': 1}, dev=types.SimpleNamespace(root=None, unsaved=0, shut=lambda: None, terms={}), asked=[None],
                      hubvault=types.SimpleNamespace(get=lambda n: 'made-up'), link=types.SimpleNamespace(born=lambda *a: None), perf=types.SimpleNamespace(awake=lambda p: None), tuned=lambda: {'HARBOR_POWER': 'Balanced'},
                      plans=types.SimpleNamespace(started=lambda *a, **k: None, view=lambda: made.tasks), background=None, breaker=None, given=None, servertoken=lambda k: '', policy=None)
             wanted = ('given', 'launch', 'perform', 'agentask', 'agentchat', 'folderscope', 'shownroute')
@@ -129,18 +129,23 @@ def _(d):
 
 @case('the agent: the project of the chat, the open folder, or everywhere; told to its process and shown before')
 def _(d):
-    ask = lambda **a: d.g['agentask'](dict(op='start', args=dict(task='x', **a))); d.g['hub'].TESTED = dict(look=lambda k, e: dict(can=dict(tools=False) if k == A else {}))
+    ask = lambda **a: d.g['agentask'](dict(op='start', args=dict(task='x', **a))); d.g['hub'].TESTED = dict(coded=lambda e: False, look=lambda k, e: dict(can={A: dict(tools=False), B: dict(tools=True), V: dict(tools=True, controls=True)}.get(k, {})))
     d.g['agentchat'] = lambda room, start: start(); d.project('Taxes'); d.routes.set('Taxes', 'coding', V)
     ask(room=d.store.current, mode='Browse'); assert d.told() == V and d.g['agent'].model['key'] == V
     d.g['dev'].root = pathlib.Path('/tmp/made-up/site'); assert d.g['shownroute']()['folder']['key'] == A and d.g['shownroute']()['coding']['key'] == V
     try: ask(mode='Agent'); raise AssertionError('a model that cannot do it was started')
     except AssertionError: raise
-    except Exception as e: assert 'reads text and pictures' in str(e), e
-    d.routes.set('folder:/tmp/made-up/site', 'coding', V); ask(mode='Agent'); assert d.told() == V and 'site' in d.g['shownroute']()['folder']['about']
+    except Exception as e: assert 'failed the tool test' in str(e), e
+    d.routes.set('folder:/tmp/made-up/site', 'coding', B); ask(mode='Agent'); assert d.told() == B and d.g['agent'].model['key'] == B   # a text model that passed the tool test does tasks in a project
+    d.routes.set('Taxes', 'coding', B); n = len(d.jobs)
+    try: ask(room=d.store.current, mode='Browse'); raise AssertionError('a model without the test for it was started on the web')
+    except AssertionError: raise
+    except Exception as e: assert 'not been tested for working with controls' in str(e) and len(d.jobs) == n, e
+    assert 'not been tested for working with controls' in d.g['shownroute']()['coding']['outside'] and not d.g['shownroute']()['coding']['why']   # said before the start too
+    d.routes.set('Taxes', 'coding', V); d.routes.set('folder:/tmp/made-up/site', 'coding', V); ask(mode='Agent'); assert d.told() == V and 'site' in d.g['shownroute']()['folder']['about']
     n = len(d.jobs)
-    for key, why in ((B, 'reads text and pictures'), (A, 'reads text and pictures')):
-        try: d.routes.set('', 'coding', key); raise AssertionError('accepted for coding')
-        except ValueError as e: assert why in str(e), e
+    try: d.routes.set('', 'coding', A); raise AssertionError('accepted for coding')
+    except ValueError as e: assert 'failed the tool test' in str(e), e
     try: ask(mode='Agent', shown=B); raise AssertionError('started with another model than the one shown')
     except AssertionError: raise
     except Exception as e: assert 'Vista-4B' in str(e) and 'Nothing was started' in str(e), e
@@ -245,7 +250,7 @@ def _(d):
 
 @case('the page with the choices lists projects, folders and choices for projects that are gone')
 def _(d):
-    d.project('Taxes'); d.routes.set('Old', 'chat', B); d.b.installed.pop(B); v = d.routes.all('/tmp/made-up/site'); names = {s['id']: s for s in v['scopes']}
+    d.g['hub'].TESTED = dict(coded=lambda e: False, look=lambda k, e: dict(can=dict(tools=True) if k == V else {})); d.project('Taxes'); d.routes.set('Old', 'chat', B); d.b.installed.pop(B); v = d.routes.all('/tmp/made-up/site'); names = {s['id']: s for s in v['scopes']}
     assert list(names) == ['', 'Taxes', 'folder:/tmp/made-up/site', 'Old'] and names['Old']['set']['chat']['bad'] and names['Taxes']['name'] == 'Project “Taxes”' and 'made-up' not in names['folder:/tmp/made-up/site']['name'], names
     assert {m['key']: m['tasks'] for m in v['models']} == {A: ['chat', 'documents'], V: ['chat', 'documents', 'coding']}
 

@@ -9,8 +9,37 @@ it carries its own and downloads a model from Hugging Face on first launch.
 Limitations:
 - Public build: speech (voice chat, transcription), picture and video engines are not shipped; those features say so.
   On the owner's Mac they keep working through the linked Harbor engines.
-- The coding agent needs a local model that reads pictures (oMLX Qwen4 or a bundled vision model); with a text-only
-  or cloud model it explains this instead of starting. Picture descriptions in dropped files likewise.
+- A coding task needs a model on this Mac that passed the tool test (Preferences, Models), or oMLX, which DENBOX AI cannot test. Otherwise it
+  says so instead of starting. Picture descriptions in dropped files need a model that reads pictures.
+- Tasks in Mac apps and on the web need a model that passed the test for working with controls by number (`controls-1`): a model of the
+  built-in engines, MLX or GGUF, with or without pictures. After the update a model you already have must be tested once more
+  (Preferences, Models, "Test on this Mac") before such a task starts.
+- One path starts such tasks untested: a model in your own oMLX. It did so in 0.16.0, before there was a test, and an update must not take
+  that away. DENBOX AI says "not tested by DENBOX AI for working with controls" beside it, and "Test it now" asks the same four questions,
+  only when you press it. That loads the model once, as each answer does, in a process of its own; oMLX itself is not changed or stopped.
+  If the model fails, it can no longer start such tasks. A new version of oMLX makes it "not tested" again. All questions, limits and refusals
+  of wrong steps are the same there. Tried with a made-up oMLX only.
+- A model without pictures works from the names and numbers of controls. It cannot use what has no name there, except text that Apple Vision
+  finds in the window, and it says when a task needs to see something. The test is four single steps with made-up windows. It does not show that a
+  task of many steps works, or that a model refuses every trick a page can play; the questions before each step stay the protection.
+- No such task was done by a real text model yet. Tried on 2026-12-23: Qwen3-0.6B (GGUF) failed the test in 21 of 21 rounds. Started without it
+  for this trial, it did 0 of 5 small tasks in a made-up app and page. None of its steps reached them.
+- A task in an app or on the web ends after 3 wrong steps in a row, or 6 in all (a number that is not there, an input too many, control
+  characters, two steps at once). None of these reaches the app or the page.
+- For most buttons there is nothing DENBOX AI can look for, so the record says "sent, result not seen", also when the press worked. Limits of the
+  look before a step: "the same place" means the same neighbours in the list of controls, not the same spot on the screen; if both neighbours
+  or a text field of the window change all the time, such a control cannot be pressed; if a window is replaced by one with the same name, controls
+  and texts, nothing shows it; between the last look and the press remain a few milliseconds in an app (in a web
+  page none). A page that opens another address by itself in the second after a press of a button is taken for its result.
+- The tool test is one short question. A model can pass it and still be too weak for real coding work. Tried on 2026-12-23: Qwen3-0.6B (GGUF)
+  passed the test and then did 0 of 6 small tasks (correct one line, run the check). In 3 of them its report claimed a success that did not
+  happen. The report of a task is the model's own claim. Under it stands what DENBOX AI recorded: files changed, the last command and its exit
+  code, tests seen or not, steps failed or declined. That record does not say whether the work is any good.
+- The record of a task counts files changed by edits, not by commands. A test command is recognised by its name (such as `pytest`, `npm test`,
+  `check.py`); one with another name counts as "no test seen", and an exit code can come from something other than the tests. Tasks that were
+  interrupted before 0.16.1 have no steps; the record says that they are missing.
+- With an MLX text model the coding agent reads the whole conversation again at each step, so long tasks get slow, and the text of a step
+  appears only when it is complete. GGUF models show it when complete too.
 - Cloud answers are text only and never used in legal cases or voice.
 - mlx-vlm's image-processor loader asks transformers for `trust_remote_code=True` internally; harmless here because
   repository code is never downloaded and models declaring `auto_map` are refused.
@@ -19,7 +48,8 @@ Limitations:
 - Download speed depends on Hugging Face's CDN: 1.6–2 MB/s was observed here, so the 3.1 GB compact model took ~25 min.
 - Memory estimates are formulas, labelled as estimates; they were checked against one measurement per model on one Mac.
 - Crypto presets ($3–$50) apply to the card option only; the app fetches no prices, so it cannot convert dollars to crypto amounts.
-- Microphone status is known only after a first voice chat.
+- The state of the microphone is from the last voice chat or the last "Check now" in Preferences, Setup. macOS does not tell DENBOX when it changes.
+- A repair can be undone only until the next one that can be undone. After a crash in the middle of a repair, the next start puts everything back; until then a few copies may be in `repair-holding`.
 - Window stalls are recorded but cannot be prevented; the app cannot promise zero crashes.
 - Verify Model Files reads about 20 GB (a minute or two).
 - Window tests write a Bitcoin address to the clipboard (support test).
@@ -51,12 +81,11 @@ Limitations:
 - Assistants (0.13.0): chat exports do not include assistants or which chat belongs to one, so an imported chat is an ordinary chat. An assistant cannot choose its own model, starter questions or picture. Following instructions was observed for made-up instructions with Qwen4, not measured over many.
 - Comparing models (0.14.0): only models listed in Preferences, Models are offered. Each version loads its model afresh (Qwen4 about 5 s, Gemma 3 about 2–3 s here). Nothing judges which answer is better.
 - Pages the model writes (games, quizzes) are the model's code: the snake game made in testing played but left its title drawn over the board.
-- Not tried: the owner's own checkpoint in oMLX since 0.16.1 development. It now goes through `mlxengine.py` like the built-in MLX models; the code was compared with stand-ins and tiny models only, because oMLX was not to be used for the work.
+- Not tried: the owner's own checkpoint in oMLX since the work on the next version. It now goes through `mlxengine.py` like the built-in MLX models; the code was compared with stand-ins and tiny models only, because oMLX was not to be used for the work.
 - Models are loaded twice for the tests after a download or import (more often if a test breaks off), so with a large model the last results come some time later.
 - Downloading a GGUF variant was tested with a stand-in for Hugging Face only, never from the real site. A download needs a published SHA-256 for every file. Access to models that need approval is not supported, with or without a token. Pictures with GGUF models were never tried with a real picture model.
 - The catalogue with GGUF, filters and the saved copy was tested against a stand-in for Hugging Face only. The filters except use, format and order look at the loaded pages only.
 - The first screen (“Get started”) was tested with made-up models and a stand-in for Hugging Face. It suggests one of three models by rule and estimate, from figures that come with the app. None of the three has a passed test with this version in `tested.json`, and the screen says so. The new way with a real download, which `./stage.command fresh` tries, has not been run since it was changed. No Mac with 8 or 16 GB was tried.
-- **Macs with less than about 32 GB of memory:** before each answer DENBOX wants 25 GB of free memory for every MLX model, whatever its size (`need` in `backends.py`). The three recommended models are MLX models that need 3 to 7 GB. On a Mac with 8, 16 or 24 GB such a model would pass its test and then refuse to answer. GGUF models are counted by their real size.
 - Typed text on a full disk: it stays in the message box, and DENBOX asks before it closes. If the Mac switches off or the app is ended by force before there is room again, the text since the last saving is lost.
 - Not available: DENBOX choosing a model by itself for each kind of task (you can choose one for a project or a kind of task), fine-tuning, dragging in other apps. The app does not claim them.
 - Fixed 2026-12-15 on claude/sup-01: a save into a folder that cannot be written was not handled (answer, diagnostic report, made file). Each now says it could not save.
@@ -72,6 +101,9 @@ Limitations:
 ## 2026-12-23 · documents (card M51)
 - Presentations and spreadsheets added to Knowledge or a case before this version keep their old numbering. Remove and add them again (Knowledge) to get the right slide or sheet numbers; a case keeps its passages.
 - Excel cells with a formula and no saved result, speaker notes, footnotes, headers and text inside pictures of Office files are not read.
+- Text that Apple's recognition skips is found by its look: at least four separate letters or words in a row, of like size, on a calm ground. Single short words among pictures, very large letters, text across a busy photo and text whose letters are smaller than about 0.25% of the page's longer side can still be missing without a word. So can a single line in joined writing such as Arabic. Letters that were read wrongly are not noticed. Of 149 photos without text 4 were reported as "could not be read", of 22 complete made-up pages none; real handwriting and real maps were not tried.
+- Once, on 23 December 2026, Apple's recognition gave nothing for a clear line of large letters on macOS 27; the reason was not found, and about 3,300 later readings on the same Mac were right. DENBOX now asks again and, if it stays empty, says that the text could not be read.
+- Scans added to Knowledge or a case before this version are not looked at again and carry no such note. Remove and add them again (Knowledge) to have them read with the check.
 - Arabic text recognition was tried only with a picture drawn without joined letters; its order and quality are not verified. Chinese and Japanese text recognition is tested, searching such text in Knowledge finds whole phrases only.
 - The check of a quotation compares words. A citation that is right for the words but wrong for the meaning is not noticed.
 
@@ -84,13 +116,13 @@ Limitations:
 - MCP 2026-07-28 works for tools, but was tested only against a made-up server. Signing in through a browser is not supported, so many public services cannot be used. The full table is in docs/MCP_COMPATIBILITY.md.
 - Connections made before this version stay usable in every project until you change it under Preferences → Tools. Version 0.16.0 does not know the choice of projects: after going back to it, a connection that is on works in every project again.
 - A project is known by its folder. After moving or renaming the folder, allow its connections again.
-- A plugin has no signature. A folder with the same name is shown as an update, with what differs; its connections get the passwords and permissions of the earlier ones only if they are set up in the same way, and only after you connect again.
+- A plugin has no signature. A folder with the same name is shown as an update, with what differs and with both places if it comes from another one than last time (a new download often does, so this is a hint and no proof; for plugins added before this version the earlier place is not known); its connections get the passwords and permissions of the earlier ones only if they are set up in the same way, and only after you connect again.
 - After an update of a plugin, version 0.16.0 of the app shows the plugin as blocked. If the app is killed during an update, a copy can stay in `plugins` until the plugin is removed.
 - The sample for a repository reads only plain git folders with SHA-1 and an index of version 2 or 3; others, and additional worktrees, are refused with a message. Its history is the local record, so a fresh copy shows one entry.
 - Fixed 2026-12-23 (card M56): if the app itself was ended by force during a call, a connected program that ignored the end of its input could go on running.
 
 ## 2026-12-23 · what a cloud model or another program gets (cards P17, M28)
-- **0.16.0 (fixed in 0.16.1): private text can reach a cloud model through the chat history.** 0.16.0 checks only whether the chat is in a legal case and whether Knowledge is on at the moment of sending. The last messages go along, so text from a chat that was moved out of a case, earlier answers from Knowledge, agent reports and spoken words can be sent to the cloud model you chose. Case and Knowledge files attached to an ordinary chat are sent as well. Only people who switched cloud answers on are affected. **What to do in 0.16.0: start a new chat for a cloud model, and attach no case or Knowledge files to it.** What was already sent cannot be called back; ask the provider named in your Hugging Face account about deletion.
+- **0.16.0 (corrected in 0.16.1 and in this version): private text can reach a cloud model through the chat history.** 0.16.0 checks only whether the chat is in a legal case and whether Knowledge is on at the moment of sending. The last messages go along, so text from a chat that was moved out of a case, earlier answers from Knowledge, agent reports and spoken words can be sent to the cloud model you chose. Case and Knowledge files attached to an ordinary chat are sent as well. Only people who switched cloud answers on are affected. **What to do in 0.16.0: start a new chat for a cloud model, and attach no case or Knowledge files to it.** What was already sent cannot be called back; ask the provider named in your Hugging Face account about deletion.
 - With LM Link on, LM Studio can run a model on another of your devices and does not tell DENBOX AI. Switch LM Link off if the text must stay on this Mac. The same goes for a tunnel or proxy behind 127.0.0.1.
 - Whether a model of Ollama runs online is known only from what Ollama says. Neither Ollama nor LM Studio was run for the tests.
 - Keys and passwords are recognized by their shape. At an address on this Mac they are not asked about.
@@ -110,10 +142,21 @@ Limitations:
 - Tested with stand-ins for the models. Changing between two real models inside one project was not measured.
 
 ## 2026-12-23 · parts that meet (card P-review-2)
-- **0.16.0: "Remove data from this Mac" leaves agent undo copies (`checkpoints`), skills, plugins and `tooldata` in the data folder.** Fixed in 0.16.1. In 0.16.0, delete these folders in Finder yourself (Preferences, Privacy, "Show the data folder").
+- **0.16.0: "Remove data from this Mac" leaves agent undo copies (`checkpoints`), skills, plugins and `tooldata` in the data folder.** Corrected in 0.16.1 and in this version. In 0.16.0, delete these folders in Finder yourself (Preferences, Privacy, "Show the data folder").
 - Before going back to 0.16.0, choose an MLX model that DENBOX AI downloaded. 0.16.0 knows neither GGUF models nor Ollama and LM Studio: a chosen GGUF model is shown as in use, but its answers fail, or your own oMLX answers if it is installed. A scheduled task also fails, or runs with oMLX.
-- Answers from Knowledge written with 0.16.0 in between are marked as private when this version starts again. Spoken words written with 0.16.0 cannot be recognized: do not use such a chat with a cloud model.
+- Answers from Knowledge written with 0.16.0 in between are marked as private when this version starts again. Spoken words and chats that left a legal case cannot be recognized by their text, but no message of 0.16.0 or 0.16.1 goes to a cloud model or another program unless 0.16.1 noted that a cloud model was asked it.
+- That rule leaves out harmless messages too: a cloud model does not know what was said earlier in an old chat, and an old message cannot be asked again there. Start a new chat, or write what it needs to know. A chat imported from a file of an older version counts as old.
+- Not caught in an old chat: private text in its instructions, if all its messages were deleted before a cloud model is asked. You see the instructions in the question before sending; Ollama and LM Studio on this Mac get them without a question.
+- What this version asks a cloud model stays on the Mac when you go back to 0.16.1: it sends again only what it marked itself. 0.16.0 has no such rule and sends the last messages of any chat, so do not use a cloud model there.
 - While a model gets its first test (text and pictures, before it shows Ready), answers from another model wait. The later tests for answers as data and tools end when you ask a question and run again after the answer; then the model is loaded once more. A scheduled task waits for them.
+
+## 2026-12-23 · adding a model from a folder (card M25)
+
+- The check compares sizes and structure, not checksums: a folder has none to compare with. A file with changed numbers but the right size passes, and only the test answer can show it.
+- A file that is changed after the model was added is not noticed until the next test or answer. A request for program code put in later is refused then; the model shows Ready until that moment.
+- A folder in which files are links to another disk or folder is refused, also when you made the links yourself. Choose the folder with the real files.
+- Version 0.16.0 (corrected in 0.16.1 and in this version) runs the file that `model_file` names in a folder with a picture model. Tried with its source and mlx-vlm 0.8.1, which it pins too, not with the released app itself.
+- Tested with made-up folders. In the window test the check of the files is real and the test answer of the model is a stand-in.
 
 ## 2026-12-23 · memory before an answer (card memory-rule)
 - **0.16.0: no answer from a model on this Mac with 8, 16 or 24 GB of memory, and hardly ever with 32 GB.** It wants 25 GB of free memory for every model. Fixed in 0.16.1.
@@ -145,7 +188,27 @@ Limitations:
 ## 2026-12-23 · ended by force, full disk, too little memory (card M56)
 - macOS does not say why it ended a program. When an engine is ended by a signal DENBOX did not send, DENBOX says that this happens when memory runs out. It may have been something else.
 - Never tried with memory that is really short: engines were ended with the signal macOS uses, and readings were made up. A full disk was a disk image of 6 MB with the format HFS+, not APFS and not the start disk.
-- If the guard and the app are ended by force at the same moment, what the app had started can go on, as before 0.16.1. A program that has moved to a process group of its own is not found either.
-- A file dropped into a chat is copied to `imports` while it is read. If the app is ended by force then, the copy stays until Preferences → Diagnostics → Repair moves it away (after a day). The picture made from it can stay in `artifacts`. Neither is shown in a chat.
+- If the guard and the app are ended by force at the same moment, what the app had started can go on, as in 0.16.1. A program that has moved to a process group of its own is not found either.
+- A file dropped into a chat is copied to `imports` while it is read. If the app is ended by force then, the copy stays until Preferences → Diagnostics → Repair Recoverable Issues moves it away (after a day). The picture made from it can stay in `artifacts`. Neither is shown in a chat.
 - A backup that was cut short leaves `….zip.partial` where you wanted to save it. The next start names it; you have to delete it yourself.
 - An answer the full disk did not take is kept in memory and saved as soon as there is room. If the app is ended by force before that, the part saved while it was written is left, or nothing.
+
+## 2026-12-23 · MLX models in the built-in engine (card M36)
+- Pictures with MLX were not tried with a real model in this version, only with a tiny one of random numbers: the picture reaches the model, but whether it is understood is not shown. docs/MODEL_COMPATIBILITY.md has the one command that closes this gap, with a public model of 1.8 GB.
+- None of the three recommended models was run with this version. MLX text was run for real with the weights of one small GGUF model, packed for MLX.
+- Models that mark their thinking in another way than `<think>` (Gemma 4, gpt-oss) were not tried. With Deep their answer may be replaced by “The reasoning budget was reached”.
+- The files of a downloaded model are compared with the published checksums when they arrive, not before each use. If something changes them later, the old test result is still shown. For a model from your own folder a change is noticed.
+- "Check a model folder…" can pass a folder with two sets of weights, which is then refused when it is added.
+- A very small model (Qwen3-0.6B) is not fit for legal cases: it took two of four plain questions for a request to analyse or to draft.
+- Families other than Qwen3 were never run for real with this version, neither with MLX nor with llama.cpp.
+- An MLX text model reads the whole conversation again at every step of a task. docs/RUNTIMES.md has a proposal.
+
+## 2026-12-23 · the lists of Python packages (for 0.17.0)
+- The lists in `package/*.lock` were checked against what PyPI publishes about each file. No runtime was built from them yet, and the changed `runtime.command`, `build.command` and `check.yml` were not run with the real packages. The real pip was run with made-up packages only.
+- pillow 13.0.0 has a public security notice without a corrected version (docs/DEPENDENCIES.md). DENBOX AI does not use the part it is about.
+
+## 2026-12-23 · 0.16.1 and this version
+- Open in 0.16.0 and 0.16.1, corrected in this version: no check of free memory before the test answer of a model; Quit does not end a model test; of two apps with the same name a task can take the open one instead of the usual one; a model deleted during its test shows up again; a second click on "Check again" starts a second test; a model test during voice chat loads a second model; a file of a scheduled task stays when its chat was deleted for good meanwhile; the line above an answer says "Loading Qwen4" for every model.
+- An answer cannot take on the look of the app's own questions (0.16.1 and this version), but it can still say in plain words that DENBOX asks for something.
+- After going back to 0.16.0, the problems corrected in 0.16.1 are there again.
+- "Remove data from this Mac" does not remove passwords of connections or your Hugging Face token from the Keychain. Remove the connections and the token in Preferences first, or delete them in the app Keychain Access ("DENBOX AI connection").

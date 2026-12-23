@@ -85,6 +85,8 @@ pathlib.Path('denbox-runtime/llama').mkdir(); pathlib.Path('denbox-runtime/llama
 def answer(entry, total, free, past=(), **env):
     pathlib.Path('active-model.json').write_text(json.dumps(entry))
     pathlib.Path('resources.py').write_text((here / 'resources.py').read_text() + '\ntime.sleep=lambda s:None\n_asked=admit\ndef admit(label,amount):\n open("asked","w").write(str(amount));_asked(label,amount)\ndef sample(label):return dict(pressure=1,free_inactive_bytes=%r*1024**3,available_disk=1024**4,total=%r*1024**3)\n' % (free, total))
+    for f, own in (('llamacpp.py', "os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE')"), ('models.py', "os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES')")):   # the made-up Mac, not the one that runs this test
+        text = (here / f).read_text(); assert text.count(own) == 1; pathlib.Path(f).write_text(text.replace(own, str(total * GB)))
     env = {k: v for k, v in os.environ.items() if not k.startswith('HARBOR_')} | env
     r = subprocess.run([sys.executable, '-I', 'coordinator.py'], input=json.dumps([1, 'Why is the sea salt?', list(past)]) + '\n', capture_output=True, text=True, env=env, timeout=60)
     said = [json.loads(l) for l in r.stdout.splitlines()]; assert said and 'answer' in said[-1], r.stderr[-800:]; return said[-1]['answer'], float(pathlib.Path('asked').read_text())
@@ -121,6 +123,7 @@ for f in sorted(here.glob('*.py')):
 for f in ('worker4.py', 'talkworker.py', 'agentworker.py', 'legalworker.py', 'visual.py'): assert 'load4()' in (here / f).read_text(), f
 for f in ('coordinator.py', 'talkworker.py', 'agentworker.py', 'legalflow.py', 'visual.py'): assert re.search(r"\['admit'\]\(\*", (here / f).read_text()), f
 assert {p.name for p in here.glob('*.py') if re.search(r'mlx_(lm|vlm)\.load\(', p.read_text())} == {'mlxengine.py'}               # one place loads a language model, and it sets MLX's limit
-assert not {p.name for p in here.glob('*.py') if re.search(r'load4\(\)', p.read_text())} - {'worker4.py', 'talkworker.py', 'agentworker.py', 'legalworker.py', 'visual.py', 'qwen.py'}
+assert not {p.name for p in here.glob('*.py') if re.search(r'load4\(\)', p.read_text())} - {'worker4.py', 'talkworker.py', 'agentworker.py', 'legalworker.py', 'visual.py', 'qwen.py',
+    'modelcheck.py'}   # the test of the model in the owner's oMLX; probe() in studio.py asks first, tests/test_ownomlx.py checks that nothing starts without room
 studio = (here / 'studio.py').read_text(); assert studio.count("admit(*hub.ENGINE['need']") == 1 and studio.count('stop=stop,admit=admit') == 1   # a model test, and each load of a comparison
 start.cleanup(); print('PASS memory rule: five sizes of Mac, three models, idle and busy; one figure for page and check; unknown counts as large; pressure, disk and the part of macOS still refuse')

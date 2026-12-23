@@ -7,6 +7,9 @@ for name, kind, gb in (('Alpha-8B', 'text', 5), ('Beta-4B', 'text', 3), ('Vista-
     reg[key] = dict(repo='org/' + name, commit='1' * 40, state='READY', size=gb * 2**30, runtime='bundled', kind=kind, path=str(d))
 P('models/registry.json').write_text(json.dumps(reg)); first = next(iter(reg)); P('active-model.json').write_text(json.dumps(dict(key=first, **{k: reg[first][k] for k in ('runtime', 'path', 'kind', 'repo', 'commit')})))
 P('coordinator.py').unlink(); P('coordinator.py').write_text("import json,os,time\ntime.sleep(1);input();m=os.environ.get('HARBOR_MODEL');print(json.dumps(dict(answer='Asked '+(json.loads(m)['repo'] if m else 'the usual model')+'.')),flush=True)\n")
+# Vista passed the tool test, which a coding task asks for; of the others nothing is known
+s = P('stageapp.py').read_text(); n = "downloads={};download_gate="; assert s.count(n) == 1
+P('stageapp.py').unlink(); P('stageapp.py').write_text(s.replace(n, "_look=hub.TESTED['look'];hub.TESTED['look']=lambda k,e:(lambda v:dict(v,can=dict(v['can'],tools=True)) if 'Vista' in str(k) else v)(_look(k,e))\n" + n))
 p = subprocess.run([sys.executable, '-IB', 'stageapp.py', 'routewin.html', 'run'], capture_output=True, text=True, timeout=110); bad = 0
 for l in p.stdout.splitlines():
     if not l.startswith(('[[', 'snapshot')): print('PAGE', l[:300])

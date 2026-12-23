@@ -19,6 +19,7 @@ def reopen(note):
  # Opens the app again once this process has ended (gives up after a minute, e.g. if quitting is cancelled).
  outlive(subprocess.Popen(['/bin/sh','-c','i=0; while kill -0 "$1" 2>/dev/null; do i=$((i+1)); [ $i -gt 300 ] && exit 0; sleep 0.2; done; exec /usr/bin/open "$2"','reopen',str(os.getpid()),str(bundle)],start_new_session=True,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL))
  app.terminate_(None)
+fixes=runpy.run_path('repairs.py');mended=fixes['recover']()   # a repair that was cut off is put back before anything reads the folder
 removed=backup.apply_removal(startup_trash)   # data the owner chose to remove, moved before any database is opened
 restored=backup.apply_pending()   # a restore the owner confirmed, put in place before any database is opened
 halfbackup=backup.unfinished()
@@ -112,7 +113,7 @@ def record():
 for run_,turn_ in store.runs().items():
  # The app closed during a task from a chat: the message gets the task's own account of where it stopped.
  told_=agent.one(run_)
- if told_ and told_['state']=='interrupted':db.execute("update turns set response=?,stats=? where id=? and response like 'Interrupted.%'",(told_['answer'],json.dumps(dict(run=run_,mode=told_['mode'],state='interrupted',steps=len(told_['steps']))),turn_));db.commit()
+ if told_ and told_['state']=='interrupted':db.execute("update turns set response=?,stats=? where id=? and response like 'Interrupted.%'",(told_['answer'],json.dumps(dict(run=run_,mode=told_['mode'],state='interrupted',steps=len(told_['steps']),noted=told_['noted'])),turn_));db.commit()
 def hands(x):
  """The Computer use page: what macOS allows the helper to do. Only the owner can change that, in System Settings."""
  op,a=x.get('op'),x.get('args') or {}
@@ -144,15 +145,15 @@ def hands(x):
   except Exception as e:emit({'dev':{'id':x.get('id'),'error':str(e) or 'That did not work.'}})
  threading.Thread(target=work,daemon=True).start()
 def diagnose(x):
- """Diagnostics & System Health. Every button does what it says; slow work runs off the main thread."""
+ """Diagnostics & System Health. Every button does what it says; slow work runs off the main thread. A repair is shown first (plan), then made (do)."""
  op=x.get('op');rid=x.get('id')
  def reply(v):AppHelper.callAfter(send,{'dev':{'id':rid,'ok':v}})
  def fail(e):AppHelper.callAfter(send,{'dev':{'id':rid,'error':str(e) or 'That did not work.'}})
- def state():return dict(version=VERSION,engine=breaker.state,safe=boot['safe'],nextsafe=pathlib.Path('safe-mode').exists(),events=health.events(40),mic=store.prefs.get('perm.microphone','not asked'),busy=bool(job))
+ def state():return dict(version=VERSION,engine=breaker.state,safe=boot['safe'],nextsafe=pathlib.Path('safe-mode').exists(),events=health.events(40),mic=store.prefs.get('perm.microphone','not asked'),busy=bool(job),undo=repairs.last(),waiting=dict(restore=backup.pending() is not None,removal=backup.REMOVE.exists()))
  def work():
   try:
    if op in ('run','status'):
-    checks=health.check(VERSION) if op=='run' else []
+    checks=health.check(VERSION,*planned()) if op=='run' else []
     if op=='run':
      onmain(lambda:store.setting('health.last',str(time.time())));health.record('diagnostics','%d checks, %d not OK'%(len(checks),sum(c['status']!='OK' for c in checks)))
     reply(dict(state(),checks=checks,last=float(store.prefs.get('health.last',0))))
@@ -170,23 +171,21 @@ def diagnose(x):
     do=x.get('do')
     if do in ('connect','disconnect'):onmain(lambda:(store.setting('perflimiter','1' if do=='connect' else '0'),link.switch(do=='connect')))   # together, so that a quick second click cannot come between
     link.refresh(0 if do in ('connect','read') else 5);reply(linked())
-   elif op=='help':mic=onmain(lambda:store.prefs.get('perm.microphone',''));reply(dict(version=VERSION,rows=guide['look'](guide['facts'](VERSION,health,hub,backup,link,breaker.state,boot['safe'],mic,servertoken))))
-   elif op=='reload':done=onmain(reheat);reply(dict(linked(),done=done))
+   elif op=='help':mic,plan=onmain(lambda:(store.prefs.get('perm.microphone',''),store.prefs.get('hub.context')));reply(guide['page'](VERSION,guide['facts'](VERSION,health,hub,backup,link,breaker.state,boot['safe'],mic,servertoken,perf,plan)))
    elif op=='models':
     t=[0]
     def prog(done,total):
      if time.time()-t[0]>.5:t[0]=time.time();AppHelper.callAfter(send,{'healthProgress':round(100*done/total)})
     reply(dict(state(),checks=[health.verify_models(prog)]))
    elif op=='integrity':reply(dict(state(),checks=[health.integrity()]))
-   elif op=='repair':
-    files=onmain(lambda:[json.loads(c)['file'] for (c,) in db.execute('select card from staged')])
-    reply(dict(state(),done=health.repair(files)))
-   elif op=='restart':
-    def go():
-     endmeasure();stop();cool();endtest();breaker.restarting()
-    onmain(go);reply(dict(state(),done=['Model processes started by DENBOX AI were stopped. The next message starts the model fresh.']))
+   elif op=='plan':reply(dict(plan=repairs.plan(x.get('what'))))   # what a repair would change; nothing is changed yet
+   elif op=='do':v=repairs.do(x.get('what'),x.get('token'));reply(dict(state(),**v))
+   elif op=='mic':
+    got={'allowed':'granted','denied':'denied','restricted':'restricted','notasked':'not asked'}.get(speech['permission']())
+    if got:onmain(lambda:store.setting('perm.microphone',got))
+    reply(dict(mic=got))
    elif op=='export':
-    text=health.report(VERSION,health.check(VERSION),breaker.state)
+    text=health.report(VERSION,health.check(VERSION,*planned()),breaker.state)
     def save():
      panel=A.NSSavePanel.savePanel();panel.setNameFieldStringValue_('DENBOX diagnostic report.txt')
      if panel.runModal()==A.NSModalResponseOK:store.save_export(panel.URL().path(),text);return True
@@ -202,9 +201,6 @@ def diagnose(x):
     page=x.get('page')
     if page not in ('Privacy_Microphone','Privacy_Accessibility','Privacy_ScreenCapture'):return fail('Unknown settings page')
     onmain(lambda:A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.URLWithString_('x-apple.systempreferences:com.apple.preference.security?'+page)));reply(state())
-   elif op=='clear':health.clear_events();reply(dict(state(),done=['Diagnostic history cleared.']))
-   elif op=='safe':
-    health.set_safe(bool(x.get('on')));reply(dict(state(),done=['Safe mode starts the next time you open DENBOX AI. Quit and reopen it now to use it.' if x.get('on') else 'Safe mode ends the next time you open DENBOX AI.']))
    else:fail('Unknown request')
   except Exception as e:fail(e)
  threading.Thread(target=work,daemon=True).start()
@@ -279,7 +275,8 @@ def probe(key,e,tests):
     try:admit(*hub.ENGINE['need'](hub._record(key,e),4096,'picture' in left))   # the same limit as before an answer; the tests are short
     except RuntimeError as err:got[first]=dict(ok=False,short=True,error=str(err));break
     say(first)
-    p=mine[0]=subprocess.Popen([RUNTIME,'-I','modelcheck.py','probe',','.join(left),e['path'],*([json.dumps(hub._record(key,e))] if e['runtime']=='llama' else [])],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
+    own=e['runtime']=='omlx';given=json.dumps(hub._record(key,e))   # the owner's oMLX runs in a process of its own, as for an answer
+    p=mine[0]=subprocess.Popen([*(['./q4run'] if own else [RUNTIME,'-I']),'modelcheck.py','probe',','.join(left),e['path'],*([given] if own or e['runtime']=='llama' else [])],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True,env={**os.environ,'HARBOR_MODEL':given} if own else None)
     if quitting.is_set() or mine[1]=='gave way':p.kill()
     stop=lambda:(late.append(1),p.kill());clock=threading.Timer(900,stop);clock.start()
     try:
@@ -301,14 +298,30 @@ def probe(key,e,tests):
   except Trouble as err:error=str(err)   # the window did not answer
   except OSError as err:error='The built-in runtime could not start (%s). Download DENBOX AI again.'%(err.strerror or err)
   except ValueError:pass
-  if left and mine[1]=='gave way':continue
+  if left and mine[1]=='gave way':
+   if e['runtime']=='omlx':break   # only a press of the button starts this one
+   continue
   if left and left[0]==first:   # nothing came for it
    got[left.pop(0)]=dict(ok=False,error='The test took longer than 15 minutes. This Mac may not have enough memory for this model.' if late else error or (health.gone(code) if code<0 and p not in stopped else 'The model check stopped unexpectedly.'))
   if 'text' in got and not got['text'].get('ok'):break
  return got
 def abilities(key):
  """The tests of a model that can be used already. A question goes first: see giveway()."""
- if e:=hub.installed().get(key):checking[key][1]='later';probe(key,dict(e,key=key),('structured','tools'))
+ if e:=hub.installed().get(key):checking[key][1]='later';probe(key,dict(e,key=key),('structured','tools','controls'))
+def controltest(key):
+ """The button "Test it now": the four questions about controls for the model in the owner's oMLX. Returns what to say. Nothing else calls it."""
+ e=hub.installed().get(key)
+ if not e or e.get('runtime')!='omlx':return 'That model is tested in Preferences, Models.'
+ if job or talk or agent.busy():return 'Wait until the current answer or task has finished.'
+ if not hub.TESTED['identity'](key,e)['version']:return 'The version of your oMLX cannot be read, so a result could not be kept. Nothing was tested.'
+ mine=[None,'later']
+ if checking.setdefault(key,mine) is not mine:return 'This test is already running.'
+ try:got=probe(key,dict(e,key=key),('controls',)).get('controls')
+ finally:
+  gone=mine[1]=='gave way';checking.pop(key,None);AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='READY')})
+ if got is None:return 'The test ended without a result'+(', because you asked something meanwhile.' if gone else '.')+' Press the button again to test it.'
+ if 'why' not in got:return 'Not tested. '+(got.get('error') or 'The test ended without a result.')
+ return 'Passed. This model can work with controls.' if got.get('ok') else 'Failed: '+got['why']+' It can no longer start tasks in Mac apps or on the web. Chats still work.'
 checking={}   # models being tested: key → [the process that tests it now, 'later' if a question goes before it, 'gave way' once one did]
 def giveway():
  """Somebody asked a question. Tests that can wait end now, without a result, and run again after the answer."""
@@ -426,7 +439,11 @@ def modelhub(x):
     def begin():
      if measuring:raise bench.BenchError(MEASURES)
      if job or talk or agent.busy() or downloads or checking:raise bench.BenchError('Wait until the answer, voice chat, agent task, download or model test has finished.')
-     stop=threading.Event();t=threading.Thread(target=pair,args=(keys,x.get('quick') is True,stop),daemon=True);measuring.update(stop=stop,text='Getting ready',thread=t);t.start()
+     stop=threading.Event();t=threading.Thread(target=pair,args=(keys,x.get('quick') is True,stop),daemon=True)
+     try:
+      with repairs.alone():measuring.update(stop=stop,text='Getting ready',thread=t)
+     except fixes['Trouble'] as e:raise bench.BenchError(str(e))
+     t.start()
     onmain(begin);reply({})
    elif op=='measureStop':
     if measuring:measuring['stop'].set()
@@ -483,6 +500,7 @@ def modelhub(x):
     if not (e.get('repo') and e.get('commit')):return fail('This download did not start, so there is nothing to resume. Discard it and download the model again.')
     x.update(repo=e['repo'],commit=e['commit'],variant=e.get('variant'));op='download';return work()   # the same revision and files, never newer ones
    elif op=='check':smoke(str(x.get('key')));reply(listing())
+   elif op=='controls':says=controltest(str(x.get('key')));reply(dict(listing(),notice=says))
    elif op=='use':
     if job:return fail('Wait until the current answer has finished.')
     hub.set_active(str(x.get('key')));onmain(cool);reply(listing())
@@ -498,23 +516,26 @@ def modelhub(x):
     def pick():
      panel=A.NSOpenPanel.openPanel();panel.setCanChooseFiles_(True);panel.setAllowedFileTypes_(['gguf']);panel.setCanChooseDirectories_(True);panel.setMessage_('Choose an MLX model folder, a GGUF file, or a folder with all parts of a GGUF model.')
      return str(panel.URL().path()) if panel.runModal()==A.NSModalResponseOK else None  # model folder or file
-    folder=testpick() if TEST_FOLDERS else onmain(pick)
+    folder=doctorlast[1] if x.get('again') else testpick() if TEST_FOLDERS else onmain(pick)   # again: the folder of the report, not one the page names
     if not folder:return reply(listing())
+    doctorlast[1]=folder
     try:key=hub.import_folder(folder,supported())
     except hub.DoctorBlocked as e:
-     doctorlast[0]=e.report;return reply(dict(listing(),doctor=e.report))
+     doctorlast[0]=e.report;return reply(dict(listing(),doctor=dict(e.report,adding=True)))
+    except OSError as e:return fail('The model could not be added: %s Nothing in its folder was changed.'%('this Mac has no free space left. Free some, then try again.' if store.diskfull(e) else (e.strerror or 'its record could not be written')+'.'))
     if x.get('first') is True and not hub.active():
      if (was:=begun()) and was['key']!=key:hub.update(was['key'],first=None)
      hub.update(key,first=True)
-    smoke(key);reply(listing())
+    doctorlast[0]=None;smoke(key);e=hub.installed().get(key) or {}
+    reply(dict(listing(),doctor=False,notice='The model was added and answered its test on this Mac.' if e.get('state')=='READY' else 'The files are complete, but the test on this Mac failed. The reason is in the list. The model is not used.'))
    elif op=='doctor':
     # Checks a folder without importing it: read only, nothing from the folder runs, nothing leaves the Mac.
     def pick():
      panel=A.NSOpenPanel.openPanel();panel.setCanChooseFiles_(True);panel.setAllowedFileTypes_(['gguf']);panel.setCanChooseDirectories_(True);panel.setPrompt_('Check')
      return str(panel.URL().path()) if panel.runModal()==A.NSModalResponseOK else None
-    folder=testpick() if TEST_FOLDERS else onmain(pick)
+    folder=doctorlast[1] if x.get('again') else testpick() if TEST_FOLDERS else onmain(pick)
     if not folder:return reply({})
-    doctorlast[0]=hub.doctor()['inspect'](folder,supported(),hub.memory_gb());reply(dict(doctor=doctorlast[0]))
+    doctorlast[1]=folder;doctorlast[0]=hub.doctor()['inspect'](folder,supported(),hub.memory_gb(),shutil.disk_usage('.').free);reply(dict(doctor=doctorlast[0]))
    elif op=='doctorSave':
     if not doctorlast[0]:return fail('Check a model folder first.')
     text=hub.doctor()['markdown'](doctorlast[0])
@@ -572,7 +593,7 @@ def modelhub(x):
   except OSError as e:fail(store.FULL if store.diskfull(e) else '%s: %s'%(type(e).__name__,str(e)[:200]))
   except Exception as e:fail('%s: %s'%(type(e).__name__,str(e)[:200]))
  threading.Thread(target=work,daemon=True).start()
-doctorlast=[None]   # the last compatibility report shown, for Save report
+doctorlast=[None,None]   # the last compatibility report shown, for Save report, and its folder, for Check again
 TEST_FOLDERS=False   # tests/stage.py turns this on: folders and save places come from the test instead of file panels
 def testpick():
  p=pathlib.Path('test-pick.txt')   # only read when TEST_FOLDERS is on, i.e. never in the app
@@ -681,7 +702,7 @@ def knowledge(x):
    A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.fileURLWithPath_(str(f.resolve())));return True
   if op=='search':
    kdb=know.connect()
-   try:return [dict(name=r['name'],where=know.where(r),text=r['text'][:600],words=r['words'],close=r['close'],doc=r['doc']) for r in know.search(kdb,str(a.get('text',''))[:500])]
+   try:return [dict(name=r['name'],where=know.place(r),text=r['text'][:600],words=r['words'],close=r['close'],doc=r['doc']) for r in know.search(kdb,str(a.get('text',''))[:500])]
    finally:kdb.close()
   raise Problem('Unknown request')
  except know.Refused as e:raise Problem(str(e))
@@ -704,7 +725,7 @@ def agentdone(run,answer,state,again=False):
   if not again and not run.get('turn'):send({'notice':'The report of this task is not saved yet. '+(store.FULL if store.diskfull(e) else 'The chat database cannot be written.')})
  finally:
   if run.get('turn') and not again:
-   if db.execute('select 1 from turns where id=? and response is null',(run['turn'],)).fetchone():keepanswer(run['turn'],answer or 'The task ended without a report.',None,json.dumps(dict(run=run['id'],mode=run['mode'],state=state,steps=len(run['steps']))))
+   if db.execute('select 1 from turns where id=? and response is null',(run['turn'],)).fetchone():keepanswer(run['turn'],answer or 'The task ended without a report.',None,json.dumps(dict(run=run['id'],mode=run['mode'],state=state,steps=len(run['steps']),noted=agents['noted'](run['mode'],state,run['steps'],run['saved']))))
    history()
 def chatting():
  """True while a task that was started in a chat is running. The chat then counts as busy, as it does during an answer."""
@@ -731,9 +752,9 @@ def agentask(x):
   route=routes.decide(a.get('room'),'coding',m,scope=None if a.get('room') is not None else '' if a.get('mode') in far else folderscope());m=route['model'] or {}
   if route['fit']:routes.tried.add(route['key']);raise Problem(route['why']+' Start the task again to try it anyway, or choose another model in Preferences, Models.')
   if route['why']:raise Problem(route['why'])
-  if not(m.get('runtime')=='omlx' or (m.get('runtime')=='bundled' and m.get('kind')=='vision')):
-   raise Problem('The coding agent needs a model on this Mac that reads text and pictures (for example the recommended compact model). Choose one in Preferences, Models.' if m else hub.trouble() or 'Choose an AI model first: Preferences, Models.')
-  if hub.TESTED['look'](m.get('key',''),m)['can'].get('tools') is False:raise Problem('This model failed the tool test on this Mac, so it cannot do tasks that need tools. Chats still work. Choose another model, or test it again, in Preferences, Models.')
+  if not m:raise Problem(hub.trouble() or 'Choose an AI model first: Preferences, Models.')
+  bad=agents['fit'](m,hub.TESTED['look'](m.get('key',''),m)['can'],a.get('mode'))
+  if bad:raise Problem(bad)
   if a.get('shown') and a['shown']!=route['key']:raise Problem('The model for this task changed after it was shown: “%s” would do it now. Nothing was started. Start it again to use that one.'%route['name'])
   agent.model=m;agent.env={**os.environ,**routes.env(route)}
   go=lambda:agent.start(a.get('task',''),a.get('mode'),dev.unsaved,a.get('think',False),a.get('resume'))
@@ -777,8 +798,9 @@ def perform(task,early=False):
   was=db.execute('select project from rooms where id=?',(room,)).fetchone()   # a new chat stays in the project of the one in the trash, so its model stays too
   room=db.execute('insert into rooms(title,updated,project) values(?,?,?)',(title,__import__('time').time(),was[0] if was else '')).lastrowid
  plans.started(n,room,early=early)
- past=db.execute("select question,response,files from turns where room=? and active=1 order by slot desc limit 2",(room,)).fetchall()[::-1]
- route=routes.decide(room,'chat',hub.active(),anyway=True);i=store.insert(prompt,room=room)
+ route=routes.decide(room,'chat',hub.active(),anyway=True);away=outgoing.program(route['model'] or {})
+ past,kept=store.past_away(limit=2,room=room) if away else (db.execute("select question,response,files from turns where room=? and active=1 order by slot desc limit 2",(room,)).fetchall()[::-1],0);i=store.insert(prompt,room=room)
+ if away:stayed[i]=outgoing.stays(kept)
  if route['why']:   # nobody is asked here, and no other model steps in: the chat says it instead of an answer
   db.execute('update turns set response=? where id=?',('This scheduled task was not done. '+route['why'],i));db.commit()
   history();return send({'schedules':routes.planned(plans.view(),hub.active()),'notice':'“%s” was not done. %s'%(title,route['why'])})
@@ -889,6 +911,7 @@ def talkstart():
  session['live']=speech['Voice'](tell,talkready);talk=session;talkstate('starting');heat()
 # Only with a pause after the first word, which Whisper writes as punctuation, so that "Computer science is ..." stays a question.
 TASK=__import__('re').compile(r'\W*(?:(?:hey|ok|okay)[\s,]+)?(computer|agent|browser|web)\s*[,.:;!\u2026-]+\s*(\S.{4,})',2|16)
+heard=[]   # spoken words that were put into the message box: they stay on this Mac in every chat
 def talkheard(session,v):
  if talk is not session:return
  if 'ended' in v:return talkstop(v['ended'])
@@ -899,7 +922,7 @@ def talkheard(session,v):
    # An explicit call ("Computer, ...") is a task for the agent. Voice ends first: both need the model. Every step is still asked on screen.
    auto=store.prefs.get('talksend')!='Let me check first';talkstop('task')
    return send({'talk':{'task':{'mode':'Browse' if spoken[1].lower() in ('browser','web') else 'Computer','text':spoken[2].strip(),'send':auto}}})
-  if store.prefs.get('talksend')=='Let me check first':store.keep_local('voice');send({'talk':{'draft':text}});return talkstate('listening')
+  if store.prefs.get('talksend')=='Let me check first':store.keep_local('voice');heard.append(text.strip());send({'talk':{'draft':text}});return talkstate('listening')
   talk['hold']=True;talkstate('thinking');delegate.act({'action':'ask','q':text,'style':'Spoken'})
   if job:talk['turn']=store.prefs.get('lastturn')
   else:talk['hold']=False;talkstate('listening')
@@ -976,6 +999,18 @@ def appversion():
 VERSION=appversion()
 health=__import__('types').SimpleNamespace(**runpy.run_path('health.py'))
 boot=health.begin(VERSION);breaker=health.Breaker();said_boot=False
+if mended:health.record('repair',mended)
+def planned():
+ """The length of conversation the owner plans for, and the memory limit, for the check of the memory."""
+ return store.prefs.get('hub.context'),link.mb()
+def restarted():
+ endmeasure();stop();cool();endtest();breaker.restarting()
+def reloaded():
+ endmeasure();return reheat()
+def boxed():
+ """Names of the files that wait in a message box. A repair leaves them alone."""
+ return onmain(lambda:[json.loads(c)['file'] for (c,) in db.execute('select card from staged')])
+repairs=fixes['Repairs'](backup,health,boxed,dict(restart=(lambda:onmain(restarted),lambda:breaker.state),reload=(lambda:onmain(reloaded),lambda:[o for o in link.view()['older'] if o[0]=='voice'])),boot['safe'],lambda:MEASURES if measuring else '')
 if boot['safe']:
  # Safe mode: optional parts that could be the cause are off. Chats, files and the model still work.
  _skills=extend.skills;extend.offer=lambda *a,**k:{};extend.skills=lambda *a,**k:type(_skills(*a,**k))()
@@ -1002,7 +1037,7 @@ def about():
  a=hub.active() or {}
  packs=[('image','Pictures'),('flux','Picture editing'),('video','Video'),('ltx','Video'),('gemma','Video prompts'),('speech','Speech'),('whisper','Transcription')]
  emit({'about':dict(version=VERSION,folder=str(pathlib.Path('.').resolve()),model=dict(id=a.get('repo') or a.get('model') or 'No model chosen',revision=str(a.get('commit') or '')[:12],bytes=a.get('size') or 0 if a.get('runtime')=='llama' else size(a['path']) if a.get('path') else 0,where='Cloud · '+a.get('provider','') if a.get('runtime')=='cloud' else hub.ENGINE['ENGINES'][a['runtime']]['name']+' at '+a['address'].split('://')[1] if a.get('address') else 'On this Mac'),packs=[[n,u,size(n)] for n,u in packs if pathlib.Path(n).exists()],
-  stored=[[label,size(p)] for label,p in (('Chats, notes and settings','history.db'),('Files made in chats','artifacts'),('Legal cases','cases'),('Knowledge (your documents)','knowledge'),('Dropped files','imports'),('Agent undo copies','checkpoints'),('Copy from an earlier upgrade','history.before-v2.db'))])})
+  stored=[[label,size(p)] for label,p in (('Chats, notes and settings','history.db'),('Files made in chats','artifacts'),('Legal cases','cases'),('Knowledge (your documents)','knowledge'),('Dropped files','imports'),('Agent undo copies','checkpoints'),('Set aside by repairs','repair-holding'),('Copy from an earlier upgrade','history.before-v2.db'))])})
 unsaved={}   # turn → (answer, files, statistics) that the disk had no room for. Shown all the same, and tried again until it is saved
 def putanswer(i,row):
  there=db.execute('update turns set partial=null,response=?,files=coalesce(?,files),stats=? where id=?',(*row,i)).rowcount;db.commit();return there
@@ -1025,6 +1060,7 @@ def keepanswers(again=True):
   return history()
  send({'notice':'There is room again. The answer is saved now.','stay':'answer'});history()
 answered_by={}   # turn → the model asked for it, recorded with its answer
+stayed={}   # turn → what a cloud model or another program was not given, said below its answer
 def finish(p,i,result):
  global job,background
  if job!=p:return
@@ -1044,6 +1080,10 @@ def finish(p,i,result):
  by=answered_by.pop(i,'')
  if by and isinstance(result.get('stats'),dict):result['stats']['model']=by   # which model wrote it, for versions and side by side
  elif by and not result.get('stats'):result['stats']=dict(model=by)
+ left=stayed.pop(i,None)
+ if left is not None:
+  result['stats']=dict(result.get('stats') or {},away=1)   # see Store.outside
+  if left:result['answer']+=store.KEPT+left+'*'
  if not keepanswer(i,result['answer'],json.dumps(kept+[f for f in result.get('files',[]) if f not in kept]),json.dumps(result['stats']) if result.get('stats') else ''):   # deleted for good while a scheduled task wrote it: what was made for it goes as well
   for f in result.get('files',[]):
    if pathlib.Path(f).name==f and f.startswith('Harbor-%d.'%i):(pathlib.Path('artifacts')/f).unlink(missing_ok=True)
@@ -1484,8 +1524,9 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    away=not hub.ENGINE['own'](model['runtime']);asks=outgoing.asks(model)   # a cloud model or another program answers; the owner is asked each time
    if x.get('_yes') and not asks:return retry('The model that answers changed after you were asked, so nothing was sent. Send the message again.')
    if away and not cloud and (useknow or caseenv().get('HARBOR_CASE')):return retry(hub.SERVER['PRIVATE'],needModel=1)
-   why=outgoing.blocked(db,store.current,chosen,spoken=bool(talk) or x.get('style')=='Spoken',other=outgoing.program(model)) if away else ''
+   why=outgoing.blocked(db,store.current,chosen,spoken=bool(talk) or x.get('style')=='Spoken' or any(h and (h==q or len(h)>11 and h in q) for h in heard),other=outgoing.program(model)) if away else ''
    if why:return retry(why)
+   if away and x.get('replace') and store.older(int(x['replace'])):return retry('This message was not sent. An older version of DENBOX AI wrote it, so it could hold private text. To ask this model, write a new message, or choose a model on this Mac in Preferences, Models.')
    if cloud and (store.prefs.get('cloud.consent')!='1' or not hubvault.get('huggingface')):return retry('Cloud answers are not set up. Open Preferences, Models.',needModel=1)
    skill=''
    if x.get('skill'):
@@ -1499,9 +1540,10 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     if not original:return retry('That message changed. Open the version you want and try again.')
     if not chosen:reused=[a for a in store.records(original[0]) if isinstance(a,dict)]
    if not q and not chosen and not reused:return
+   kept=0   # earlier messages that stay here, because the chat holds some of an older version
    def guide():
     """The instructions for the model, and what the companion shows."""
-    instructions=db.execute('select instructions from rooms where id=?',(store.current,)).fetchone()[0]
+    instructions=db.execute('select instructions from rooms where id=?',(store.current,)).fetchone()[0] if not kept else ''   # written for a chat that was not meant for another model
     if helper:instructions=('You are the owner\'s assistant named "%s". Its instructions, written by the owner:\n%s'%(helper['name'],helper['instructions'] or '(none)'))+('\nFor this chat also: '+instructions if instructions else '')
     who=store.character() if not helper and not caseenv().get('HARBOR_CASE') else ''
     if not who:return instructions,None
@@ -1510,10 +1552,11 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    grant=given(model) if away and not asks else None
    if asks:
     # Nothing is stored or started before the owner has seen the text and said yes to it.
-    told=dict(instructions=guide()[0],notes=store.notes(),style=STYLES.get(x.get('style'),''),skill=skill)
-    earlier=store.past(original[2]);yes=x.get('_yes');files=chosen or reused;origin_=dict(x)
+    earlier,kept=store.past_away(original[2]);told=dict(instructions=guide()[0],notes=store.notes(),style=STYLES.get(x.get('style'),''),skill=skill)
+    yes=x.get('_yes');files=chosen or reused;origin_=dict(x)
     def show(block):
      v=outgoing.preview(model,q,earlier,block,files,**told);origin_.pop('_yes',None)
+     if kept:v['left'].insert(0,'These stay on this Mac: '+outgoing.stays(kept))
      asked[0]=dict(mark=v['mark'],room=origin,x=origin_,block=block)
      send(dict(cloudAsk=v,skill=x.get('skill'),**(dict(keep=x.get('q',''),retryRoom=x.get('room'),retryEdit=x.get('replace'),retryModel=x.get('model')) if not x.get('replace') or x.get('edit') else {})))
     if yes:
@@ -1538,12 +1581,14 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
       AppHelper.callAfter(ready)
      threading.Thread(target=reading,daemon=True).start();return
    slot=store.replacing(x['replace']) if x.get('replace') else None
-   past=earlier if asks else store.past(slot)
+   if not asks:earlier,kept=store.past_away(slot) if away else (store.past(slot),0)
+   past=earlier
    instructions,companion=guide()
    if companion:send({'companion':dict(room=store.current,**companion)})
    env=caseenv({**tuned(),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**routes.env(route)})
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin,typed=not x.get('replace') or bool(x.get('edit')))
    answered_by[i]=route['name']
+   if away:stayed[i]=outgoing.stays(kept)
    if route['source']=='once':db.execute('update turns set pick=? where id=?',(route['key'],i));db.commit()   # the choice belongs to this message, so retrying it asks the same model
    x['_stored']=i
    if useknow or x.get('style')=='Spoken':store.keep_local('knowledge' if useknow else 'voice')   # later answers here can repeat it, so this chat never goes to a cloud model or another program

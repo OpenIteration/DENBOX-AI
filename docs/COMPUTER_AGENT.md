@@ -79,7 +79,13 @@ The directive's aim is 95% under 250 ms.
 
 - A chat with a running task cannot be left until the task ends or is stopped, as during an answer.
 - With the real model, after Terminal was refused by the rules the model asked to use Finder for the same request. The owner is asked and can decline; nothing opens without a yes.
-- "Confirmed" for a press means that the window looks different from when it was last read. Another change at the same moment would count too.
+- "Done" stands only beside a result that was seen: the text in the field, the box ticked, the slider moved, its window or dialog closed, another page
+  opened. Everything else is "Sent, result not seen", also when the window looks different, because a clock or a message changes a window too. So
+  many ordinary presses that worked are not called done.
+- A page that goes to another address by itself in the same second as a press of a button there is taken for its result. For a link the address must
+  be the one the link names.
+- "The same place" means the same neighbours in the list of controls, not the same spot on the screen. A dialog that was already in front when you
+  are asked is named in the question; one that comes up later stops the step.
 - A step that is already being carried out when Stop comes can still take effect. The helper refuses every later one.
 - A press by place brings the app to the front, because macOS ignores such clicks in an app behind others.
 - The second look at the result uses the same model. It found a missing note in the real-model test, but it is not a proof.

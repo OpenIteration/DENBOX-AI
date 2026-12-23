@@ -19,12 +19,15 @@ PY
 "$P" -I tests/test_documents.py
 "$P" -I tests/test_health.py
 "$P" -I tests/test_help.py
+"$P" -I tests/test_readings.py
 "$P" -I tests/test_models.py
 "$P" -I tests/test_runtimes.py
 "$P" -I tests/test_gguf.py
+"$P" -I tests/test_lying.py
 "$P" -I tests/test_servers.py
 "$P" -I tests/test_tested.py
 "$P" -I tests/test_adapters.py
+"$P" -I tests/qualify_mlx.py --quick
 "$P" -I tests/test_probes.py
 "$P" -I tests/test_bench.py
 "$P" -I tests/test_catalog.py
@@ -34,10 +37,14 @@ PY
 "$P" -I tests/test_donate.py
 "$P" -I tests/test_backup.py
 "$P" -I tests/test_restore.py
+"$P" -I tests/test_repairs.py
 "$P" -I tests/test_erase.py
 "$P" -I tests/test_doctor.py
+"$P" -I tests/test_folder_check.py
+"$P" -I tests/test_own_code.py
 "$P" -I tests/test_redact.py
 "$P" -I tests/test_scan_release.py
+"$P" -I tests/test_lock.py
 "$P" -I tests/test_workflows.py
 "$P" -I tests/test_cases.py
 "$P" -I tests/test_knowledge.py
@@ -46,7 +53,11 @@ PY
 "$P" -I tests/test_compare.py
 "$P" -I tests/test_devspace.py
 "$P" -I tests/test_agent.py
+"$P" -I tests/test_textagent.py
+"$P" -I tests/test_record.py
 "$P" -I tests/test_gate.py
+"$P" -I tests/test_controls.py
+"$P" -I tests/test_ownomlx.py
 "$P" -I tests/test_goal.py
 "$P" -I tests/test_video.py
 "$P" -I tests/test_perf.py
@@ -64,6 +75,7 @@ PY
 "$P" -I tests/test_upgrade.py
 "$P" -I tests/test_extend.py
 "$P" -I tests/test_cloud.py
+"$P" -I tests/test_older.py
 "$P" -I tests/test_routing.py
 "$P" -I tests/test_datapaths.py
 "$P" -I tests/test_compat.py
@@ -73,6 +85,7 @@ PY
 "$P" -I tests/test_samples.py
 "$P" -I tests/test_browse.py
 "$P" -I tests/test_control.py
+"$P" -I tests/test_targets.py
 "$P" -I shared/fixtures/check.py
 "$P" -I shared/fixtures/test.py
 "$P" -I shared/records/check.py
@@ -91,5 +104,6 @@ PY
 "$P" -I .engineering/tests/stream/test_faults.py
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc terminal.js tests/test_terminal.js
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc outgoing.js tests/test_outgoing.js
+/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc tests/test_answer_style.js
 "$P" -I bundle.py
 echo 'Built the development copy only.'

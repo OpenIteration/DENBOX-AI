@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory() as t:
 
     # FLEX-02-R01: a valid bounded GGUF is read, named and passes; without the engine in this copy that is said, and only that
     numbers = {'llama.block_count': 2, 'llama.embedding_length': 64, 'llama.attention.head_count': 8, 'llama.attention.head_count_kv': [2, 4], 'llama.context_length': 4096}
-    gguf(gg / 'm.gguf', tensors=3, more={**numbers, 'general.file_type': 15, 'general.license': 'mit'})
+    gguf(gg / 'm.gguf', tensors=3, kind=2, dims=(32,), more={**numbers, 'general.file_type': 15, 'general.license': 'mit'})   # weights in 4 bit, as the label says
     r = D['inspect'](gg, SUP, 64)
     assert r['verdict'] == 'passed' and not r['findings'] and r['facts']['architecture'] == 'llama' and r['facts']['format'] == 'GGUF', r
     assert r['facts']['quantization'] == dict(bits=4, mode='Q4_K_M') and r['facts']['license'] == 'mit' and r['facts']['file'] == 'm.gguf'
@@ -199,6 +199,12 @@ with tempfile.TemporaryDirectory() as t:
     assert txt.count('model-00002-of-00003.safetensors') == 1                       # named once, not again by the index check
     assert 'INTEGRITY_FAILED' in codes(r) and 'zz' in txt               # the index names a tensor its file does not hold
     ok('FLEX-02-R02 a missing shard is named, and an index naming a tensor its file lacks is caught')
+    # The index of mlx-community/Qwen3-VL-4B-Instruct-4bit is that of the larger model it was packed from: no file it names was ever there, and the whole model is in model.safetensors
+    s = good(T / 'oldindex'); (s / 'model.safetensors.index.json').write_text(json.dumps(dict(weight_map={'x': 'model-00001-of-00002.safetensors', 'y': 'model-00002-of-00002.safetensors'}))); r = D['inspect'](s, SUP, 64)
+    assert 'INDEX_IGNORED' in codes(r, 'note') and 'COMPANION_MISSING' not in codes(r) and r['verdict'] == 'passed', r['findings']
+    st(s / 'model-00001-of-00002.safetensors', {'x': ('F16', [4])}); assert 'COMPANION_MISSING' in codes(D['inspect'](s, SUP, 64), 'blocker')   # one of them is there: then the other one is missing
+    (s / 'model-00001-of-00002.safetensors').unlink(); (s / 'model.safetensors').rename(s / 'other.safetensors'); assert 'COMPANION_MISSING' in codes(D['inspect'](s, SUP, 64), 'blocker')
+    ok('an index left over from another packing does not make a whole model incomplete')
 
     # FLEX-02-R03: offsets beyond the file, 64-bit overflow, overlap, truncated, padded
     bad = good(T / 'offsets')
@@ -279,7 +285,7 @@ with tempfile.TemporaryDirectory() as t:
 
     # Import goes through the doctor: a blocked folder is refused with the whole report; a good one is used (linked, not copied)
     os.chdir(T)
-    M = runpy.run_path(str(here / 'models.py'))
+    M = runpy.run_path(str(here / 'models.py')); M['estimate'].__globals__['memory_gb'] = lambda: 48   # the same Mac everywhere: the result must not depend on the one that runs this test
     try: M['import_folder'](T / 'shards', SUP); raise SystemExit('blocked folder imported')
     except M['DoctorBlocked'] as e:
         assert e.report['verdict'] == 'blocked' and codes(e.report, 'blocker') == ['COMPANION_MISSING', 'INTEGRITY_FAILED'] and isinstance(e, M['HubError'])

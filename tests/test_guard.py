@@ -1,5 +1,5 @@
 """When DENBOX AI is ended by force, nothing it started goes on (guard.py). A stand-in for the app starts harmless programs of every kind and is killed."""
-import json, os, pathlib, runpy, shutil, signal, subprocess, sys, tempfile, time
+import json, os, pathlib, re, runpy, shutil, signal, subprocess, sys, tempfile, time
 here = pathlib.Path.cwd(); P = pathlib.Path; bad = []; sys.dont_write_bytecode = True
 def check(name, ok, detail=''):
     if not ok: bad.append(name)
@@ -41,6 +41,8 @@ with tempfile.TemporaryDirectory() as t:
             if alive(v): os.kill(v, 9)
 G = runpy.run_path('guard.py'); s = subprocess.Popen(['/bin/sleep', '20'], start_new_session=True); start = G['born'](s.pid)
 G['finish']([(s.pid, (start[0] - 100, start[1]), True)], .2); check('a number that belongs to another program by now is left alone', s.poll() is None and start)
+G['finish']([(s.pid, None, True)], .2); check('also when ours had ended before its start could be read', s.poll() is None)
 G['finish']([(s.pid, start, True)], .2); check('and with the right start it is ended', s.wait(2) == -signal.SIGTERM); check('nobody there: nothing happens', G['born'](s.pid) is None and G['finish']([(s.pid, start, True)], .1) is None)
 app = P('studio.py').read_text(); check('the app calls it before it starts anything', app.index("run_path('guard.py')['begin']()") < app.index("run_path('store.py')") and app.count('outlive(') == 1 and app.index("'reopen',str(os.getpid())") > app.index('outlive('))
+other = [f.name for f in here.glob('*.py') if re.search(r'from subprocess import|import subprocess as|os\.(fork|posix_spawn|spawn|system|popen)|pty\.(fork|spawn)|NSTask|multiprocessing', f.read_text())]; check('every part of the app starts programs in the one way the guard sees', not other, other)
 print('PASS nothing goes on without the app' if not bad else '%d FAILED' % len(bad)); sys.exit(bool(bad))

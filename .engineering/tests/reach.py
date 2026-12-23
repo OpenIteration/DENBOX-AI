@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as t:
             for f in ('.move', '.home'): P(log + f).unlink(missing_ok=True)
             P(log + ('.move' if i % 2 else '.home')).touch(); time.sleep(.5)
             r = act(c, 'read_picture'); m = n_(r, 'spot "Harvest"'); had = len(lines()); x = act(c, 'press', number=m); check('round %d: drawn text is found and pressed, window at %s' % (i + 1, 'left' if i % 2 else 'right'), lines()[had:] == ['drawn Harvest'] and asked[-1]['picture'].startswith('data:image/png') , (lines()[had:], r[:500], c.gate.receipt))
-            if not i: check('the changed picture is the proof', c.gate.receipt['state'] == 'verified' and 'picture' in c.gate.receipt['evidence'], c.gate.receipt)
+            if not i: check('a changed picture is noticed and is no proof', c.gate.receipt['state'] == 'unknown' and c.gate.receipt['moved'], c.gate.receipt)
             r = act(c, 'read_picture'); act(c, 'press', number=n_(r, 'spot "Water"'))
         # a place without any text, and a window that moves between the question and the press
         r = act(c, 'read_picture'); at = re.search(r'"Harvest"\] at (\d+)% across, (\d+)% down', r); sx, sy = int(at[1]) + 21, int(at[2])

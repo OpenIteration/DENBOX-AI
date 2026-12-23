@@ -14,7 +14,7 @@ function routeSend(v,row,fresh){   // fresh: a new message that goes on with the
  let pick=fresh&&route?.picks[row[0]],r=fresh?pick||route?.[route.plain]:routeNow(row)
  return{...v,...(r?.key?{shown:r.key}:{}),...(pick?{model:pick.key}:!row&&routeOnce?{model:routeOnce==='-'?'':routeOnce}:{})}
 }
-function routeTake(v){route=v;if(v.room===current)routeShow()}
+function routeTake(v){route=v;if(v.room===current)routeShow();if(!$('agentpane').hidden)agentBar()}
 function routeWords(r){return r?.source&&r.source!=='app'?r.name+(r.why?' · cannot answer now':'')+' · '+r.about:''}
 function routeShow(){
  let chip=$('modelChip');if(!chip||!route)return;let r=routeNow();chip.hidden=!r

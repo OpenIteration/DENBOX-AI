@@ -52,7 +52,7 @@ def engine():
     check('also when it had just finished planning a file, which is then not made', lambda: (lambda v: v[-1] == {'died': -9} or v)(coordinate('print(json.dumps(dict(plan=[["txt"],{}])),flush=True);os.kill(os.getpid(),9)\n')))
     check('and does not after an answer', lambda: (lambda v: v[-1] == {'answer': 'x'} or v)(coordinate('print(json.dumps(dict(answer="x")),flush=True);os.kill(os.getpid(),9)\n')))
     # a picture is read: the engine that describes it is killed
-    (d / 'artifacts').mkdir(); (d / 'ocr.py').write_text('def read(p):return "WORDS IN IT"\n'); from PIL import Image; Image.new('RGB', (40, 40)).save(d / 'a.png')
+    (d / 'artifacts').mkdir(); (d / 'ocr.py').write_text('def reading(p):return "WORDS IN IT",False\n'); from PIL import Image; Image.new('RGB', (40, 40)).save(d / 'a.png')
     (d / 'q4run').write_text('#!/bin/sh\nkill -9 $$\n')
     def picture():
         r = subprocess.run([sys.executable, '-I', 'importfile.py'], input=json.dumps([3, 'a.png', 'a.png']) + '\n', capture_output=True, text=True, timeout=30, env=clean()); v = json.loads(r.stdout.splitlines()[-1])

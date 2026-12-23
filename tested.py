@@ -1,14 +1,14 @@
 """What was really tested. A result belongs to one exact combination: the revision of the model, the engine, the version of the engine,
-the settings and the test. Text, pictures, answers as data and tools are tested and kept each by itself (probes.py). If any of them is different now, the old result does not count and the model is shown as “not tested”.
+the settings and the test. Text, pictures, answers as data, tools and controls are tested and kept each by itself (probes.py). If any of them is different now, the old result does not count and the model is shown as “not tested”.
 Results from this Mac are in models/tested.json; the ones that come with DENBOX AI, from the Mac named in them, in tested.json beside
 this file. A listing, a finished download or an estimate is never a result. `python3 tested.py` prints the table for the documentation."""
-import datetime, hashlib, importlib.metadata, json, os, pathlib, platform, re, runpy, subprocess, threading
+import datetime, hashlib, importlib.metadata, json, os, pathlib, platform, plistlib, re, runpy, subprocess, threading
 
 HERE = pathlib.Path(__file__).resolve().parent
 SHIPPED, FILE = HERE / 'tested.json', pathlib.Path('models/tested.json')
-PROBE = dict(text='text-2', picture='picture-2', structured='structured-1', tools='tools-1')   # probes.py. Raise the number when a test changes.
-ASKED = dict(text=1, picture=3, structured=1, tools=1)   # questions behind one result. So few that a model can pass or fail by chance, which the page says
-SAY = dict(text='text', picture='pictures', structured='answers as data (JSON)', tools='tools')
+PROBE = dict(text='text-2', picture='picture-2', structured='structured-1', tools='tools-1', controls='controls-1')   # probes.py. Raise the number when a test changes.
+ASKED = dict(text=1, picture=3, structured=1, tools=1, controls=4)   # questions behind one result. So few that a model can pass or fail by chance, which the page says
+SAY = dict(text='text', picture='pictures', structured='answers as data (JSON)', tools='tools', controls='controls by number in apps and web pages')
 SITE = 'denbox-runtime/lib/python3.12/site-packages'
 PARTS = ('revision', 'runtime', 'version', 'config', 'probe')
 _lock = threading.Lock(); _llama = {}
@@ -46,7 +46,10 @@ def version(entry):
     if entry.get('runtime') == 'llama':
         try: return pathlib.Path('denbox-runtime/llama/VERSION').read_text().strip()[:300] or None
         except (OSError, ValueError): return None
-    if entry.get('runtime') != 'bundled': return None   # the owner's oMLX, a cloud provider or a connected program: not ours to know
+    if entry.get('runtime') == 'omlx':   # the owner's own installation: its version as the app itself states it. Only this one file is read
+        try: v = plistlib.loads(pathlib.Path('oMLX.app/Contents/Info.plist').read_bytes()); return 'oMLX %s (%s)' % (v['CFBundleShortVersionString'], v['CFBundleVersion'])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, plistlib.InvalidFileException): return None
+    if entry.get('runtime') != 'bundled': return None   # a cloud provider or a connected program: not ours to know
     out = []
     for n in ('mlx', 'mlx-vlm' if sees(entry) else 'mlx-lm', 'transformers'):
         d = next(iter(importlib.metadata.distributions(name=n, path=[SITE])), None)
@@ -135,6 +138,9 @@ def _look(key, entry):
     a test here would help, can: True, False or None (not tested) for each ability by itself)."""
     can = {w: None for w in PROBE if w != 'picture' or sees(entry)}; runtime = entry.get('runtime')
     say = lambda state, text, again=False: dict(state=state, text=text, again=again, can=can)
+    if runtime == 'omlx':   # only the controls test exists for it, and only when the owner presses the button
+        now = identity(key, entry, what='controls'); r = next((r for r in _read(FILE)['rows'][::-1] if all(now.values()) and all(r[k] == now[k] for k in PARTS)), None); can = dict(controls=r and r['ok'])
+        return say('untested', 'Runs with your own oMLX. ' + ('Not tested by DENBOX AI for working with controls.' if not r else 'Tested for working with controls on this Mac on %s with %s: %s Number of questions: %d. Nothing else was tested.' % (r.get('date'), r['version'], 'passed.' if r['ok'] else 'failed (%s).' % str(r.get('why')).rstrip('.'), ASKED['controls'])))
     if runtime not in ('bundled', 'llama'): return say('untested', 'Not tested: DENBOX AI cannot see the exact version of the engine that runs it.')
     now = identity(key, entry); here = _read(FILE)['rows'][::-1]
     if not now['version']: return say('untested', 'Not tested: the version of the built-in engine is unknown.')
@@ -146,10 +152,17 @@ def _look(key, entry):
             for head, state in (('Passed', True), ('Failed', False), ('Not tested', None)):
                 found = [SAY[w] + (' (%s)' % str(got[w]['why']).rstrip('.') if state is False and got[w].get('why') else '') for w in can if can[w] is state]
                 if found: parts.append('%s: %s.' % (head, ', '.join(found)))
-            return say('passed' if r['ok'] else 'failed', 'Tested %s on %s with %s. %s' % (where or 'by DENBOX AI on another Mac (%s)' % r.get('mac'), r.get('date'), r['version'].split(', llama-')[0], ' '.join(parts) + ' Number of questions: %s. With so few, a model, above all a small one, can pass or fail by chance.' % ', '.join('%s %d' % (SAY[w], ASKED[w]) for w in can if can[w] is not None)), not where or not all(can.values()))
+            return dict(say('passed' if r['ok'] else 'failed', 'Tested %s on %s with %s. %s' % (where or 'by DENBOX AI on another Mac (%s)' % r.get('mac'), r.get('date'), r['version'].split(', llama-')[0], ' '.join(parts) + ' Number of questions: %s. With so few, a model, above all a small one, can pass or fail by chance.' % ', '.join('%s %d' % (SAY[w], ASKED[w]) for w in can if can[w] is not None)), not where or not all(can.values())), date=r.get('date'), here=bool(where))
     old = next((r for r in here if r.get('key') == key and _ability(r) == 'text'), None)
     if old: return say('untested', 'Not tested as it is now: %s. The result of %s no longer counts.' % ('its files are different now' if old['revision'] != now['revision'] else next(t for k, t in CHANGED if old[k] != now[k]), old.get('date')), True)
     return say('untested', 'Not tested in this form. An earlier test answer did not record the engine version.' if entry.get('check') else 'Not tested.', True)
+
+
+def coded(entry):
+    """Whether this model completed a coding task in our tests (tested.json, "coding"). A passed tool test is not that. Asked each time
+    the page is drawn, so a missing or damaged file means no, and never an error."""
+    try: rows = json.loads(SHIPPED.read_text())['coding']; return any((entry.get('runtime'), str(entry.get('repo')).split('/')[-1]) == (r['runtime'], r['name']) for r in rows)
+    except (OSError, ValueError, KeyError, TypeError, RecursionError): return False
 
 
 def table():

@@ -33,14 +33,15 @@ if __name__=='__main__':
    try:im.save(target)
    except OSError:target.unlink(missing_ok=True);raise   # no half picture stays
    files.append(target.name)
-   try:written=runpy.run_path('ocr.py')['read'](target)
-   except Exception:written=''
+   try:written,missing=runpy.run_path('ocr.py')['reading'](target)
+   except Exception:written,missing='',True
    fcntl.flock(gate,fcntl.LOCK_UN)
    print(json.dumps(dict(status='Reading image')),flush=True)
    try:s=subprocess.check_output(['./q4run','visual.py',str(target)],timeout=180,text=True).strip()
    except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:   # the engine is gone or stuck: what was read without it is kept
     s='[Not described: %s]'%runpy.run_path('health.py')['gone'](-signal.SIGALRM if isinstance(e,subprocess.TimeoutExpired) else e.returncode)
    if written:s+='\n\nRecognized text\n'+written
+   if missing:s+='\n\n[Parts of this picture could not be read as text.]'
   else:
    try:s=extract(p)
    except Exception:

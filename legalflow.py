@@ -10,16 +10,18 @@ QUOTED = re.compile(r'[“"]([^”"\n]{25,600})[”"]')
 
 
 def warning(case):
-    """A paragraph naming the originals of the case that are missing or were changed; '' when all are intact."""
+    """Paragraphs naming the originals of the case that are missing or were changed, and scans that could not be read completely; '' when there are none."""
     db = cs.connect()
     try:
         cid = cs.case_id(db, case, create=False)
-        gone = cs.lost(db, cid) if cid else {}
+        gone, part = (cs.lost(db, cid), cs.partly(db, cid)) if cid else ({}, [])
     finally:
         db.close()
-    return ('⚠️ **Originals that can no longer be checked.** What is cited from them rests only on the text stored earlier. '
+    return (('⚠️ **Originals that can no longer be checked.** What is cited from them rests only on the text stored earlier. '
             'Import the same file again to put it back.\n\n' +
-            '\n'.join(f'- {label} ({name}): its original is {what}' for label, name, what in gone.values()) + '\n\n') if gone else ''
+            '\n'.join(f'- {label} ({name}): its original is {what}' for label, name, what in gone.values()) + '\n\n') if gone else '') + (
+            '⚠️ **Scans that could not be read completely.** Something may be missing in what is said about them. Look at the pages themselves.\n\n' +
+            '\n'.join('- ' + line for line in part) + '\n\n' if part else '')
 
 
 def verify_quotes(case, question, past):

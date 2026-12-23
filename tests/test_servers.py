@@ -80,7 +80,7 @@ try:
     run = lambda *a, **env: subprocess.run([sys.executable, '-I', *a], capture_output=True, text=True, timeout=60, env={**os.environ, **env}, input=json.dumps([1, 'What is in my files?', []]) + '\n')
     before = len(f.seen); out = run('coordinator.py', HARBOR_KNOWLEDGE='1').stdout; assert 'Knowledge answers stay on this Mac' in out and len(f.seen) == before, out
     H = runpy.run_path('health.py'); h = H['model_quick'](); assert h['status'] == 'OK' and f.at in h['detail']
-    src = (here / 'studio.py').read_text(); assert "hub.SERVER['PRIVATE']" in src and 'not given to another program' in src and "m.get('runtime')=='bundled'" in src
+    src = (here / 'studio.py').read_text(); assert "hub.SERVER['PRIVATE']" in src and 'not given to another program' in src and "bad=agents['fit'](m," in src; fit = runpy.run_path(str(here / 'agent.py'))['fit']; assert all('runs itself' in fit(dict(runtime=r, kind='vision'), dict(tools=True), mode) for r in ('ollama', 'lmstudio', 'cloud') for mode in ('Ask', 'Agent', 'Browse', 'Computer'))
     print('ok   redirects reach nobody; legal cases, Knowledge and voice are refused before the program is contacted')
 
     # ---- through the real worker and coordinator, started as the app does; another engine is never used instead
