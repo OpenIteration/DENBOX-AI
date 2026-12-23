@@ -5,7 +5,7 @@
 | Rule | Result |
 |---|---|
 | Repository is gated | `GATED`: "needs approval on huggingface.co"; the app never bypasses it |
-| `auto_map` in config, or any `.py` file in the repository | Unsupported: the model would need program code from the internet. `trust_remote_code` is always `False` |
+| `auto_map` or `model_file` in config, or any `.py` file in the repository | Unsupported: the model would need program code from the internet. `trust_remote_code` is always `False` |
 | No `.safetensors` weights (only `.bin`/`.pt`/`.pkl`) | Unsupported: pickle files can run code when loaded |
 | `model_type` not in the bundled `mlx_lm` (136 types) or `mlx_vlm` (266 types) | Unsupported, naming the type |
 | Estimated memory > 80 % of installed memory | Unsupported, with both numbers |
@@ -22,7 +22,32 @@ merges/vocab. Names with `..`, absolute paths or other characters are refused.
 The owner's Qwen4 checkpoint (`qwen4_moe`, needs repository code and oMLX kernels) is deliberately not loadable in the
 bundled runtime. It runs only through an existing oMLX installation.
 
-Imported folders get the same rules (no `.py`, safetensors only, supported type) and are linked in place, never copied.
+Imported folders get the same rules, except that a `.py` file nothing asks for is only mentioned. They are linked in place, never copied.
+
+## Adding a model from a folder
+
+"Use a model folder already on this Mac" checks first and adds only what passes. A refused folder shows each problem with what to do, and
+**Check again** looks at the same folder once more, so it is not chosen again. Nothing in the folder is changed or run.
+
+| Found | Shown as | Next step |
+|---|---|---|
+| A shard is missing | COMPANION_MISSING, with the names | put it there, Check again |
+| A file is cut, too long, empty, a placeholder of Git (LFS) or a saved web page | INTEGRITY_FAILED, with the name | download that file again |
+| The list of the shards expects more bytes than the files hold | SIZE_DIFFERS (a warning) | the test on this Mac decides |
+| A download is still running (`.part`, `.crdownload`, `.incomplete` …) | DOWNLOAD_UNFINISHED (a note) | let it finish |
+| `auto_map` or `model_file` in a settings file | CUSTOM_CODE | choose another model |
+| Only `.bin`, `.pt`, `.pkl` | UNSAFE_FORMAT | look for a safetensors version |
+| A link that leads out of the folder | LINK_OUTSIDE | choose the folder with the real files, or copy them |
+| A link to nothing; a pipe or device | LINK_BROKEN, FILE_ODD | as the report says |
+| A file changed during the check | CHANGED | wait for the download or copy, Check again |
+| Less than 500 MB free for DENBOX's own records | NO_SPACE | free some space, Check again |
+
+Nothing behind a link that leads outside is opened. One place outside is allowed: the `blobs` folder of the same model in the download cache of
+Hugging Face, where every file is such a link. "Changed" compares size, time and place on the disk of each file before and after the check and
+once more just before the model is added. For one GGUF file only its own parts and picture parts count, not other downloads beside it.
+
+**`model_file`.** mlx-vlm 0.8.1 runs the Python file that `config.json` names there, also with `trust_remote_code=False`. mlx-lm 0.32.2 asks first.
+So the doctor refuses such a folder, and `mlxengine.load` refuses it again before the library sees it, also for models added earlier.
 
 ## GGUF files
 

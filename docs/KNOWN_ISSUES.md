@@ -80,7 +80,7 @@ Limitations:
 - MCP 2026-07-28 works for tools, but was tested only against a made-up server. Signing in through a browser is not supported, so many public services cannot be used. The full table is in docs/MCP_COMPATIBILITY.md.
 - Connections made before this version stay usable in every project until you change it under Preferences → Tools. Version 0.16.0 does not know the choice of projects: after going back to it, a connection that is on works in every project again.
 - A project is known by its folder. After moving or renaming the folder, allow its connections again.
-- A plugin has no signature. A folder with the same name is shown as an update, with what differs; its connections get the passwords and permissions of the earlier ones only if they are set up in the same way, and only after you connect again.
+- A plugin has no signature. A folder with the same name is shown as an update, with what differs and with both places if it comes from another one than last time (a new download often does, so this is a hint and no proof; for plugins added before this version the earlier place is not known); its connections get the passwords and permissions of the earlier ones only if they are set up in the same way, and only after you connect again.
 - After an update of a plugin, version 0.16.0 of the app shows the plugin as blocked. If the app is killed during an update, a copy can stay in `plugins` until the plugin is removed.
 - The sample for a repository reads only plain git folders with SHA-1 and an index of version 2 or 3; others, and additional worktrees, are refused with a message. Its history is the local record, so a fresh copy shows one entry.
 - If the app itself is ended by force during a call, a connected program that ignores the end of its input can go on running.
@@ -97,3 +97,11 @@ Limitations:
 - A project is only a name. If you move a chat to another project, the choice of that project applies from the next message; the message box shows it.
 - The model for everything is not checked for its size before a message, as before; its answer then says that memory is short. Models chosen for a project, task or message are.
 - Tested with stand-ins for the models. Changing between two real models inside one project was not measured.
+
+## 2026-12-23 · adding a model from a folder (card M25)
+
+- The check compares sizes and structure, not checksums: a folder has none to compare with. A file with changed numbers but the right size passes, and only the test answer can show it.
+- A file that is changed after the model was added is not noticed until the next test or answer.
+- A folder in which files are links to another disk or folder is refused, also when you made the links yourself. Choose the folder with the real files.
+- Version 0.16.0 runs the file that `model_file` names in a folder with a picture model. Tried with its source and mlx-vlm 0.8.1, which it pins too, not with the released app itself.
+- Tested with made-up folders. In the window test the check of the files is real and the test answer of the model is a stand-in.

@@ -1,0 +1,24 @@
+<script>
+const log=[],wait=ms=>new Promise(r=>setTimeout(r,ms))
+const until=async(f,what,ms=15000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what);await wait(60)}await wait(150)}
+const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,500)])
+const press=(root,t)=>{let b=[...root.querySelectorAll('button')].find(b=>b.title===t||b.textContent.trim()===t);if(!b)throw Error('no control: '+t+' in '+root.textContent.slice(0,300));b.click()}
+const snap=async f=>{await wait(300);post('snapshot',{file:f});await wait(900)},says=t=>modal.open&&modal.textContent.includes(t)
+const report=()=>modal.querySelector('#doctor'),said=()=>report()?.textContent||''
+const inside=(box,root)=>[...root.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>box.getBoundingClientRect().right+1).map(e=>e.textContent.slice(0,40))
+async function choose(name,button){post('harness',{pick:'ROOT/'+name});await wait(400);press(modal,button)}
+async function run(){
+ await until(()=>document.readyState==='complete'&&rows,'load');await wait(1200);modal.open&&modal.close();settings('Model');await until(()=>says('Use a model folder already on this Mac'),'page')
+ const add='Use a model folder already on this Mac',look='Check a model folder…'
+ await choose('Garden-4B',add);await until(()=>report(),'report');check('a missing shard: said, with the next step',said().includes('1 of 2 weight shards missing: model-00002-of-00002.safetensors')&&said().includes('What to do: Download the missing file(s)'),said())
+ check('the report is inside its box',!inside(report(),report()).length,inside(report(),report()))
+ check('nothing was added',!modal.querySelector('[data-model^="import:"]')&&said().includes('Cannot be used yet'));await snap('missing')
+ press(report(),'Check again');await until(()=>modal.querySelectorAll('#doctor').length===1&&said().includes('missing'),'again');check('checked again without the shard: the same answer',said().includes('1 of 2'))
+ post('harness',{late:'ROOT/Garden-4B/model-00002-of-00002.safetensors'});await wait(400);press(report(),'Check again');await until(()=>modal.querySelector('[data-model^="import:"]'),'added');await wait(500)
+ check('the shard put back, Check again: added and tested',modal.querySelector('[data-model^="import:"]').textContent.includes('Garden-4B')&&!report()&&document.body.textContent.includes('The model was added and answered its test'),modal.querySelector('[data-model^="import:"]').textContent);await snap('added')
+ await choose('Own-Code',add);await until(()=>report(),'code');check('a model that asks for its own code: refused',said().includes('own Python code (own.py)')&&modal.querySelectorAll('[data-model^="import:"]').length===1,said())
+ await choose('Linked',look);await until(()=>said().includes('Linked'),'links');check('a link out of the folder: named',said().includes('links to files outside of it: README.md'),said());check('after a check only, there is no button to use a blocked model',![...report().querySelectorAll('button')].some(b=>b.textContent.includes('Use this model')));await snap('links')
+ await choose('Garden-4B',look);await until(()=>said().includes('Garden-4B'),'good');check('a good folder that was only checked can be used from there',[...report().querySelectorAll('button')].some(b=>b.textContent.includes('Use this model')),said())
+}
+setTimeout(async()=>{try{await run()}catch(e){check('RUN',false,e.message+' '+(modal.open?modal.textContent.slice(0,400):''))}post('test',{result:JSON.stringify(log)})},700)
+</script>

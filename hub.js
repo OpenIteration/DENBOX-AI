@@ -14,7 +14,7 @@ function drawDoctor(parent,r,act){
  let list=el(box,'ul','','doctorfind');if(!r.findings.length)el(list,'li','No problems found.')
  for(let x of r.findings){let li=el(list,'li','','doctor-'+x.level);el(li,'b',(x.level==='blocker'?'Problem: ':x.level==='warning'?'Warning: ':'Note: ')+x.text);el(li,'small',' '+x.code);el(li,'p','What to do: '+x.action,'muted')}
  el(box,'p','Checked '+String(r.checked).replace('T',' ').slice(0,16)+' for the '+(r.scope||'built-in runtime')+', by reading the files only. No code from the folder was run and nothing was sent anywhere.','muted')
- let b=el(box,'div','','row');btn(b,'save','Save report…',()=>act('doctorSave',{}));btn(b,'x','Close report',()=>{doctorReport=null;box.remove()})
+ let b=el(box,'div','','row'),bad=r.verdict==='blocked';if(!bad&&!r.adding)btn(b,'check','Use this model',()=>act('import',{again:1})).className='primary';if(bad)btn(b,'refresh-cw','Check again',()=>act(r.adding?'import':'doctor',{again:1})).className='primary';btn(b,'save','Save report…',()=>act('doctorSave',{}));btn(b,'x','Close report',()=>{doctorReport=null;box.remove()})
  icons()
 }
 function doctorShown(){let h=$('doctorhead');if(!h)return;h.scrollIntoView({block:'start'});h.focus();announceText('Compatibility report: '+(DOCTOR_VERDICT[doctorReport?.verdict]||['',''])[1]+'. '+doctorReport.findings.filter(x=>x.level==='blocker').length+' problem(s).')}
@@ -97,7 +97,7 @@ PAGES['Model']=async()=>{
   btn(b,'x','Cancel',()=>act('cancel',{key:d.key}))
  }
  let err=el(pane,'p','','toolerror');err.hidden=true;err.setAttribute('role','alert')
- const act=async(op,args)=>{err.hidden=true;try{let v=await hubAsk(op,args);if(v?.doctor)doctorReport=v.doctor;await PAGES.Model();if(v?.notice)message(v.notice);if(v?.doctor)doctorShown();hubRefresh()}catch(e){err.textContent=e.message;err.hidden=false}}
+ const act=async(op,args)=>{err.hidden=true;try{let v=await hubAsk(op,args);if(v?.doctor!==undefined)doctorReport=v.doctor||null;await PAGES.Model();if(v?.notice)message(v.notice);if(v?.doctor)doctorShown();hubRefresh()}catch(e){err.textContent=e.message;err.hidden=false}}
  if(!hubOpen){el(pane,'h3','Browse Hugging Face');el(pane,'p','Find MLX and GGUF models, and see which are recommended for this Mac. DENBOX AI asks huggingface.co only after you open this. It sends the words you type and nothing about you; like any website, huggingface.co sees your internet address.','muted');btn(el(pane,'div','','row'),'search','Open the catalogue',()=>{hubOpen=true;PAGES.Model().then(()=>pane.querySelector('[aria-label="Search models"]')?.focus())})}
  else browseHub(v,err,act)
  let imp=el(pane,'div','','row');btn(imp,'folder-input','Use a model folder already on this Mac',()=>act('import',{}));btn(imp,'stethoscope','Check a model folder…',()=>act('doctor',{}));el(pane,'p','A folder with an MLX model, or a GGUF file (Meta Llama, Qwen, Gemma and others) from this Mac. It stays where it is.','muted')
