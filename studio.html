@@ -82,7 +82,7 @@ function showPrompts(v){
  prompts=v
  const box=$('promptlist')
  if(!box)return
- const key=s=>s.normalize('NFC').toLowerCase(),term=key($('promptSearch').value.trim())
+ const key=likeSearch,term=key($('promptSearch').value.trim())
  box.replaceChildren()
  for(const p of v){
   const [id,title,text]=p
@@ -207,8 +207,8 @@ const shownRows=new Map()
 function sidebar(){
  closeMenu();let scroll=rooms.scrollTop;rooms.replaceChildren();viewName.textContent={chats:prefs.filter&&prefs.filter!=='All chats'?prefs.filter:'Chats',archive:'Archived',trash:'Trash'}[view]
  archived.classList.toggle('selected',view==='archive');trashed.classList.toggle('selected',view==='trash');picker.classList.toggle('selected',!!picking)
- const groups=new Map(),term=searchTerm().normalize('NFC').toLowerCase(),sort=prefs.sort||'Recent activity',filter=prefs.filter||'All chats'
- let chosen=all.filter(r=>(view==='trash'?r[8]:!r[8]&&!!r[4]===(view==='archive'))&&(view!=='chats'||filter==='All chats'||filter==='Today'&&r[9]*1000>=new Date().setHours(0,0,0,0)||filter==='Last 7 days'&&r[9]*1000>Date.now()-6048e5||filter==='Favorites'&&r[6]||filter==='With files'&&r[11]||filter==='Legal cases'&&r[2].startsWith('Case: ')||r[0]===current&&r[7])&&(!term||(r[1]+' '+r[2]).normalize('NFC').toLowerCase().includes(term)||hits?.has(r[0])))
+ const groups=new Map(),term=likeSearch(searchTerm()),sort=prefs.sort||'Recent activity',filter=prefs.filter||'All chats'
+ let chosen=all.filter(r=>(view==='trash'?r[8]:!r[8]&&!!r[4]===(view==='archive'))&&(view!=='chats'||filter==='All chats'||filter==='Today'&&r[9]*1000>=new Date().setHours(0,0,0,0)||filter==='Last 7 days'&&r[9]*1000>Date.now()-6048e5||filter==='Favorites'&&r[6]||filter==='With files'&&r[11]||filter==='Legal cases'&&r[2].startsWith('Case: ')||r[0]===current&&r[7])&&(!term||likeSearch(r[1]+' '+r[2]).includes(term)||hits?.has(r[0])))
  chosen.sort(sort==='Title'?(a,b)=>a[1].localeCompare(b[1],undefined,{numeric:true}):sort==='Newest first'?(a,b)=>b[0]-a[0]:(a,b)=>(view==='trash'?b[8]-a[8]:b[9]-a[9])||b[0]-a[0])
  const order=['Temporary','Pinned'];for(let r of chosen){let n=view==='trash'?'Deleted chats':r[7]?'Temporary':r[3]?'Pinned':r[2]||(sort==='Recent activity'?dateGroup(r[9]):'Chats'),k=(r[2]&&!r[3]&&!r[7]&&view!=='trash'?'project:':'')+n;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
  let names=[...groups.keys()].sort((a,b)=>{let w=k=>order.includes(k)?order.indexOf(k):k.startsWith('project:')?2:3;return w(a)-w(b)})
@@ -263,6 +263,7 @@ function searchChats(){if(dev.on&&codepane.contains(document.activeElement)&&dev
 function saveDraft(){clearTimeout(draftTimer);if(draftSave){draftSave();draftSave=null}}
 function setEditing(id,text){editing=id;editBar.hidden=!id;editBar.replaceChildren();if(id){icon(editBar,'pencil');el(editBar,'span',id===rows.at(-1)?.[0]?'Editing. Your earlier version is kept.':'Editing an earlier message. This continues in a new branch.');el(editBar,'div','','grow');btn(editBar,null,'Cancel',()=>{setEditing(0);fill('')});fill(text);icons()}}
 let searchRequest=0,searchTimer
+const likeSearch=s=>s.normalize('NFC').toLowerCase().replace(/ß/g,'ss').replace(/[“”„‟«»″]/g,'"').replace(/[‘’‚‛‹›′]/g,"'").replace(/\s+/g,' ')   // as find() in store.py compares
 const searchTerm=()=>Array.from(find.value).slice(0,100).join('').trim()
 find.oninput=()=>{
  clearTimeout(searchTimer)

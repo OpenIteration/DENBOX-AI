@@ -3,6 +3,10 @@
 
 - **A new first start.** Say what you want to do (everyday questions, documents, coding, or use a model you have) and DENBOX suggests a model that suits the memory of your Mac, with the reason and two alternatives. Nothing is asked or downloaded before you press a button; until now this screen asked huggingface.co by itself. Without internet you can choose a model folder from a disk. A line above the message box shows download, check and test answer. You can type meanwhile, and the model is used as soon as its test answer has passed.
 - **What you typed is not lost.** It stays when a model cannot be loaded, after a restart, and on a full disk, where DENBOX now asks before it closes. **Fixed:** after Regenerate, saving a file or reading evidence, text waiting in the message box was gone when DENBOX was closed and opened again.
+- **Search finds words in quotation marks**, of whatever kind (macOS changes "these" to “these” while you type, so nothing was found), and words across the end of a line.
+- **Fixed:** Undo after Move to Trash, and Restore, bring a pinned chat back pinned. A new chat in a project whose name is longer than 50 characters is made in that project, not in a second one with a shorter name.
+- **Fixed:** if the first start after the update from 0.16.0 was ended by force at a certain moment, skills of plugins you already had were no longer used until you allowed them again.
+- Data of 0.16.0 was opened with this version and compared field by field; see docs/TEST_MATRIX.md.
 - After a download the model shows Ready while DENBOX still tests answers as data and tools. A question no longer waits for these tests: they end, and run again after the answer.
 - A model download stops before it takes the last free space, which your chats need.
 - **Fixed:** now and then a task in a Mac app ended with "That app is no longer running" although the app was open. DENBOX now asks again before it says so.

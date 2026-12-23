@@ -114,3 +114,11 @@ Limitations:
 - Before going back to 0.16.0, choose an MLX model that DENBOX AI downloaded. 0.16.0 knows neither GGUF models nor Ollama and LM Studio: a chosen GGUF model is shown as in use, but its answers fail, or your own oMLX answers if it is installed. A scheduled task also fails, or runs with oMLX.
 - Answers from Knowledge written with 0.16.0 in between are marked as private when this version starts again. Spoken words written with 0.16.0 cannot be recognized: do not use such a chat with a cloud model.
 - While a model gets its first test (text and pictures, before it shows Ready), answers from another model wait. The later tests for answers as data and tools end when you ask a question and run again after the answer; then the model is loaded once more. A scheduled task waits for them.
+
+## 2026-12-23 · from 0.16.0 and back (card M54)
+- 0.16.0 opens the data of this version and shows every chat, version, branch, file, prompt and assistant. It does not know the model chosen for a project or a message: the model chosen for everything answers there, also when that is a cloud model. These choices are still set when you come back, but not in branches and copies made with 0.16.0.
+- A chat that must stay on this Mac loses that mark when you **duplicate** it with 0.16.0, unless its text shows why. A branch keeps it, also one made with 0.16.0, once this version has opened the data.
+- With 0.16.0, a chat of a character is answered without the character, the Lighthouse appearance looks like Light, and a pinned chat is no longer pinned after Undo.
+- Skills of a plugin that was added with 0.16.0 in between wait for your permission in this version (Preferences, Tools).
+- The first start removes the temporary chat that was open when the app was ended by force, and marks an unfinished answer as stopped. 0.16.0 does the same.
+- 0.16.0 recorded only the name of the model that wrote an answer. Trying such an answer again asks the model chosen now; its name is shown beside the button.
