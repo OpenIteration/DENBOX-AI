@@ -123,6 +123,7 @@ window to the text on the page, with the model loaded anew for every answer, as 
 
 - It works on a copy of the app with marks in it, so the missing times below are not needed. All times come from the one clock of macOS that every process shares.
 - Stop is pressed 0.6 seconds after the first text of a long answer. Three times are written down: until the chat is free, until the engine has ended, and until everything started for the answer has ended.
+- The summary of the answers always holds a middle value, because the form asks for it. If the verdict beside it is not `valid`, do not quote it; the script does not print it then.
 - Start of the window and Stop follow the same rules for other load, memory, heat and power. A middle value is given only for five good runs that lie within 20 %.
 - A first answer is called `cold` only if the Mac started less than 15 minutes ago and macOS says (`mincore`) that no page of the model file is in memory. The start of the window is never called cold, because the script runs with the same Python. The script restarts and empties nothing.
 - The number of prompt tokens includes the app's own instructions. The window is not in front.
