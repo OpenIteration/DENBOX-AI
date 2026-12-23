@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory() as t:
 
     # FLEX-02-R01: a valid bounded GGUF is read, named and passes; without the engine in this copy that is said, and only that
     numbers = {'llama.block_count': 2, 'llama.embedding_length': 64, 'llama.attention.head_count': 8, 'llama.attention.head_count_kv': [2, 4], 'llama.context_length': 4096}
-    gguf(gg / 'm.gguf', tensors=3, more={**numbers, 'general.file_type': 15, 'general.license': 'mit'})
+    gguf(gg / 'm.gguf', tensors=3, kind=2, dims=(32,), more={**numbers, 'general.file_type': 15, 'general.license': 'mit'})   # weights in 4 bit, as the label says
     r = D['inspect'](gg, SUP, 64)
     assert r['verdict'] == 'passed' and not r['findings'] and r['facts']['architecture'] == 'llama' and r['facts']['format'] == 'GGUF', r
     assert r['facts']['quantization'] == dict(bits=4, mode='Q4_K_M') and r['facts']['license'] == 'mit' and r['facts']['file'] == 'm.gguf'

@@ -155,6 +155,17 @@ Not tried: "Check now" for the microphone with the real helper and the real answ
 | `tests/qualify_mlx.py --text Qwen3-0.6B-Q8_0.gguf --rounds 20` | 7 of 7 lines; text 20, long conversation 20, data 20 and tools 19 of 20 | real libraries, real small model packed for MLX from a GGUF file |
 | `tests/qualify_mlx.py --pictures …` | not run: no picture model on this Mac, and none was to be downloaded | open |
 
+2026-12-23, review of what is said about MLX and GGUF (card P20):
+
+| What | Result | How real |
+|---|---|---|
+| `tests/test_lying.py` | PASS. Before the corrections it failed at 8 places, one after the other | made-up files; real MLX for the number formats, real llama.cpp for 20 files |
+| 600 GGUF files damaged at random in the header | engine refuses 526; the check refuses 450 of them and none that runs | made-up tiny model, real llama.cpp |
+| 60 MLX folders that say something untrue, through import and test | two broke the check off before the correction, none after it; no file is changed. One with an endless chat template was ended by the review after 60 s (the app waits 15 minutes). That none passed the test proves nothing: these models of random numbers cannot pass it, lying or not | made-up tiny models, real MLX on the processor |
+| `tests/qualify_mlx.py --text Qwen3-0.6B-Q8_0.gguf --rounds 14` | 7 of 7 lines, 14 of 14 rounds each | real libraries, real small model packed for MLX |
+| Text, data and tools with the GGUF file, 20 rounds each | 20, 19 and 20 of 20 | real |
+| The same file in the workers for voice chat, an attached text and a legal case | voice 2 of 2, text 1 of 1, legal: 1 of 4 questions answered properly; an analysis ran to its end and found no incident | real model, made-up texts; Knowledge not run |
+
 2026-12-23, the lists of Python packages (runtime lock):
 
 | What | Result | How real |

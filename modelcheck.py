@@ -27,7 +27,7 @@ def probes(tests, folder, entry=None):
         peak = lambda: M['footprint'](m.pid) + entry['size']
     else:
         import mlx.core as mx
-        vision = 'vision_config' in json.loads((pathlib.Path(folder) / 'config.json').read_text()); m = runpy.run_path(str(HERE / 'mlxengine.py'))['load'](folder, vision); peak = mx.get_peak_memory
+        vision = isinstance(json.loads((pathlib.Path(folder) / 'config.json').read_text()).get('vision_config'), dict); m = runpy.run_path(str(HERE / 'mlxengine.py'))['load'](folder, vision); peak = mx.get_peak_memory
     load = time.time() - t
     try:
         for what in tests:

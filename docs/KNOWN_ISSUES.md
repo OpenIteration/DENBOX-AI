@@ -146,6 +146,10 @@ Limitations:
 - Pictures with MLX were not tried with a real model in this version, only with a tiny one of random numbers: the picture reaches the model, but whether it is understood is not shown. docs/MODEL_COMPATIBILITY.md has the one command that closes this gap, with a public model of 1.8 GB.
 - None of the three recommended models was run with this version. MLX text was run for real with the weights of one small GGUF model, packed for MLX.
 - Models that mark their thinking in another way than `<think>` (Gemma 4, gpt-oss) were not tried. With Deep their answer may be replaced by “The reasoning budget was reached”.
+- The files of a downloaded model are compared with the published checksums when they arrive, not before each use. If something changes them later, the old test result is still shown. For a model from your own folder a change is noticed.
+- "Check a model folder…" can pass a folder with two sets of weights, which is then refused when it is added.
+- A very small model (Qwen3-0.6B) is not fit for legal cases: it took two of four plain questions for a request to analyse or to draft.
+- Families other than Qwen3 were never run for real with this version, neither with MLX nor with llama.cpp.
 - An MLX text model reads the whole conversation again at every step of a task. docs/RUNTIMES.md has a proposal.
 
 ## 2026-12-23 · the lists of Python packages (for 0.17.0)

@@ -251,7 +251,7 @@ def catalog(text='', kind='', sort='downloads', page=0, form='mlx', ceiling=None
 def _known(rows, ceiling=None):
     """Adds to rows of the catalogue what this Mac knows: tested (passed, failed or untested: of exactly this commit, with the engine as it is
     now), fits (within, over or unknown) and blocked (why it cannot run here, or ''). What is not known is said to be unknown."""
-    have = {e.get('commit'): (k, e) for k, e in installed().items() if e.get('commit')}; known = {r['revision'] for f in (TESTED['FILE'], TESTED['SHIPPED']) for r in TESTED['_read'](f)['rows']}; out = []
+    have = {e.get('commit'): (k, e) for k, e in installed().items() if e.get('commit') and e.get('runtime') != 'llama'}; known = {r['revision'] for f in (TESTED['FILE'], TESTED['SHIPPED']) for r in TESTED['_read'](f)['rows']}; out = []
     for r in rows:
         k, e = have.get(r['commit']) or (r['repo'], dict(runtime='bundled', repo=r['repo'], commit=r['commit'], kind='vision' if r['pipeline'] == 'image-text-to-text' else 'text'))
         look = TESTED['look'](k, e) if r['commit'] and r['format'] != 'GGUF' and 'commit ' + r['commit'] in known else dict(state='untested', text='')
@@ -542,7 +542,7 @@ def compatibility(info, supported, config=None, ceiling=None):
     if info.get('gated'): reasons.append('Needs access approval from its publisher on Hugging Face.')
     if info.get('custom_code') or cfg.get('auto_map'): reasons.append('Needs program code from the model repository, which DENBOX AI does not run.')
     mt = cfg.get('model_type') or info.get('model_type')
-    vision = 'vision_config' in cfg
+    vision = isinstance(cfg.get('vision_config'), dict)   # as in doctor.py and modelcheck.py; some text models carry an empty note
     kind = 'vision' if vision else 'text'
     # The runtime reads weights from the top of the model folder only: model*.safetensors for text, any .safetensors for pictures
     top = [f for f in info.get('download', info['files']) if f['name'].endswith('.safetensors') and '/' not in f['name'] and (vision or f['name'].startswith('model'))]

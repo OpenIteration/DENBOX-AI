@@ -20,6 +20,7 @@ GGUF_MAX_HEADER = 512 * 2**20     # bytes of GGUF metadata walked before giving 
 
 ST_DTYPES = {'BOOL': 1, 'U8': 1, 'I8': 1, 'F8_E4M3': 1, 'F8_E5M2': 1, 'F8_E8M0': 1, 'U16': 2, 'I16': 2, 'F16': 2, 'BF16': 2,
              'U32': 4, 'I32': 4, 'F32': 4, 'U64': 8, 'I64': 8, 'F64': 8}
+MLX_UNREAD = {'F8_E5M2', 'F64'}   # known to safetensors, but not read by the pinned MLX (tests/test_lying.py asks it)
 TOKENIZERS = ('tokenizer.json', 'tokenizer.model', 'tiktoken.model', 'spiece.model', 'vocab.txt')
 PROCESSORS = ('preprocessor_config.json', 'processor_config.json', 'image_processor_config.json')
 TEMPLATES = ('chat_template.jinja', 'chat_template.json')
@@ -73,6 +74,8 @@ ACTIONS = {
     'ARCH_UNRECOGNIZED': 'This architecture is not in the built-in engine. A later DENBOX AI with a newer runtime may add it; until then choose a model of a supported family.',
     'CUSTOM_CODE': 'Choose a version that works without the publisher\'s own Python code. DENBOX AI never runs code that comes with a model.',
     'INTEGRITY_FAILED': 'Download the damaged file again. If it keeps failing, the files on Hugging Face may be incomplete.',
+    'NUMBERS_UNREAD': 'Look for an MLX version of the same model in Preferences, Models (search its name).',
+    'FOLDER_NAME': 'Rename that folder in Finder, or move the model to another one, then choose it again.',
     'COMPANION_MISSING': 'Download the missing file(s) from the same model page and put them in this folder.',
     'TOKENIZER_MISMATCH': 'Check that the tokenizer files belong to this exact model; answers may not stop where they should.',
     'TEMPLATE_MISSING': 'Answers may be badly formatted. Prefer a version whose tokenizer_config.json has a chat_template.',
@@ -215,13 +218,15 @@ def gguf_header(p):
             # every tensor entry takes at least 8+1+4+8+4+8 bytes and every key at least 8+1+4+1
             if tensors > GGUF_MAX_TENSORS or tensors * 33 > size: return None, 'claims %d tensors, more than a %d-byte file can hold' % (tensors, size)
             if kvs > GGUF_MAX_KV or kvs * 14 > size: return None, 'claims %d metadata entries, more than the file can hold' % kvs
-            meta = {}
+            meta, told = {}, set()
             for _ in range(kvs):
                 k = rd.string(); t = rd.u32()
                 keep = k in _GGUF_KEEP or k.endswith(tuple(_GGUF_NUMBERS.values()))
                 v = _gguf_value(rd, t, keep and k != 'tokenizer.chat_template')
+                if k in told: return None, 'gives the setting %s twice' % _safe(k)
+                told.add(k)
                 if keep: meta[k] = t == 8 if k == 'tokenizer.chat_template' else v
-            align = meta.get('general.alignment') or 32
+            align = meta.get('general.alignment', 32)
             if not isinstance(align, int) or align <= 0 or align & (align - 1): return None, 'declares an invalid alignment'
             names, types, places, expected = set(), {}, [], 0
             for _ in range(tensors):
@@ -261,7 +266,7 @@ def gguf_header(p):
     return dict(version=version, tensors=tensors, names=names, architecture=arch, type=text('general.type'), name=text('general.name'),
                 projector=dict(kind=text('clip.vision.projector_type') or text('clip.projector_type'), sees=meta.get('clip.has_vision_encoder') is True, width=meta['clip.vision.projection_dim'] if type(meta.get('clip.vision.projection_dim')) is int else None),
                 license=text('general.license'), tokenizer=text('tokenizer.ggml.model'), template=bool(meta.get('tokenizer.chat_template')),
-                quantization=GGUF_FILES.get(meta.get('general.file_type')) if isinstance(meta.get('general.file_type'), int) else None, stored=main, numbers=n,
+                held={d for t in types for d in re.findall(r'\d+', t)[:1]}, quantization=GGUF_FILES.get(meta.get('general.file_type')) if isinstance(meta.get('general.file_type'), int) else None, stored=main, numbers=n,
                 split=tuple(meta.get(k) if type(meta.get(k)) is int else None for k in ('split.no', 'split.count', 'split.tensors.count'))), None
 
 
@@ -346,7 +351,8 @@ def _gguf_model(folder, names, facts, caps, add, beside=()):
     stored = {}
     for x in good.values():
         if x['stored']: stored[x['stored']] = stored.get(x['stored'], 0) + len(x['names'])
-    label = g['quantization'] or (max(stored, key=stored.get) if stored else None)
+    label = g['quantization']; held = set().union(*(x['held'] for x in good.values()))   # the label is only a claim: it counts if any weights are stored in so many bits
+    if stored and (not label or re.search(r'\d+', label)[0] not in held): label = max(stored, key=stored.get)
     bits = label and re.search(r'\d+', label)
     if label: facts['quantization'] = dict(bits=int(bits[0]), mode=label)
     facts['gguf'] = dict(g['numbers'], parts=len(parts), tensors=len(seen), template=g['template'], tokenizer=_safe(g['tokenizer'], 40) if g['tokenizer'] else None)
@@ -463,6 +469,8 @@ def inspect(folder, supported=None, memory_gb=None):
         caps['text'] = dict(status='unsupported', why='No readable weights.')
         return finish()
     facts['format'] = 'safetensors'
+    if re.search(r'[\[*?]', str(folder.resolve())):   # MLX looks for the weights with a pattern: it would find none, or those of another folder
+        findings.append(_f('FOLDER_NAME', 'blocker', 'The name of this folder, or of one it is in, holds one of the signs [ * ?, with which MLX does not find the weights.'))
     if pk: findings.append(_f('PICKLE_IGNORED', 'note', 'Pickle files are present as well (%s) and will not be opened.' % ', '.join(pk[:3])))
 
     # ---- config.json: the architecture key and what the model says about itself ----
@@ -504,7 +512,8 @@ def inspect(folder, supported=None, memory_gb=None):
     for n in st:
         t, data, bad = safetensors_header(folder / n)
         if bad: findings.append(_f('INTEGRITY_FAILED', 'blocker', '%s %s.' % (n, bad), file=n)); continue
-        headers[n] = t; facts['weights_bytes'] += data
+        headers[n] = t; facts['weights_bytes'] += data; odd = sorted({x[0] for x in t.values()} & MLX_UNREAD)
+        if odd: findings.append(_f('NUMBERS_UNREAD', 'blocker', '%s stores numbers as %s, which the built-in MLX engine does not read.' % (n, ' and '.join(odd)), file=n))
     sets = {}
     for n in st:
         m = SHARD.match(pathlib.Path(n).name)
@@ -547,7 +556,7 @@ def inspect(folder, supported=None, memory_gb=None):
         if not isinstance(tj, dict): findings.append(_f('INTEGRITY_FAILED', 'blocker', 'tokenizer.json %s.' % (bad or 'is not a tokenizer'), file='tokenizer.json'))
         else:
             eos = tcfg.get('eos_token'); eos = eos.get('content') if isinstance(eos, dict) else eos
-            added = {a.get('content'): a.get('id') for a in tj.get('added_tokens') or [] if isinstance(a, dict)}
+            added = {a.get('content'): a.get('id') for a in (tj['added_tokens'] if isinstance(tj.get('added_tokens'), list) else []) if isinstance(a, dict) and isinstance(a.get('content'), str) and type(a.get('id')) is int}
             gen, _ = _read_json(folder / 'generation_config.json') if 'generation_config.json' in top else (None, None)
             ids = _eos_ids(cfg, gen if isinstance(gen, dict) else {})
             if isinstance(eos, str) and eos in added and ids and added[eos] not in ids:
