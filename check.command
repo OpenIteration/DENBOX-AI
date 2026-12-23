@@ -32,6 +32,7 @@ PY
 "$P" -I tests/test_doctor.py
 "$P" -I tests/test_redact.py
 "$P" -I tests/test_scan_release.py
+"$P" -I tests/test_workflows.py
 "$P" -I tests/test_cases.py
 "$P" -I tests/test_knowledge.py
 "$P" -I tests/test_assistants.py
@@ -59,6 +60,7 @@ PY
 "$P" -I shared/records/check.py
 "$P" -I shared/perf/check.py
 "$P" -I shared/perf/test.py
+"$P" -I shared/visual/test.py
 "$P" -I tests/test_shared.py
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc terminal.js tests/test_terminal.js
 "$P" -I bundle.py
