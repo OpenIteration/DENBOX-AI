@@ -1,5 +1,5 @@
 # Changelog
-## 0.16.3 (developer preview: ad hoc signed, not notarized, pre-release) — unreleased, DATE GOES HERE
+## 0.16.3 (developer preview: ad hoc signed, not notarized, pre-release) — 2026-12-23
 A correction of what the app contains and of its licence notes. Nothing new. It has all security corrections of 0.16.2. Data of 0.16.0, 0.16.1 and 0.16.2 is used as it is.
 - **0.16.0, 0.16.1 and 0.16.2 contained video libraries under the GPL, and our notes named the wrong licence.** They came inside OpenCV (`opencv-python`), a picture library that one of the libraries for models asks for. Our notes said LGPL-2.1. The eight FFmpeg libraries themselves say "GPL version 3 or later", and they were built with x264, x265, vid.stab and Rubber Band, which were inside as well. This version does not contain OpenCV or any of them.
 - **They also contained fonts we found no permission for.** 16 fonts inside the package that makes PDFs (`reportlab`) are marked "Adobe Systems … All Rights Reserved", and the package says nothing about using them. One more font there was under the GPL. All of them are gone; documents use the fonts of macOS.
