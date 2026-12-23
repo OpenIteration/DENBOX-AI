@@ -39,7 +39,8 @@ with tempfile.TemporaryDirectory() as t:
     row('V2 accepts these versions', lambda: list(M['KNOWN']), ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'])
     row('V3 program that answers 2025-11-25', lambda: program('latest', names), ['stock', 'order'])
     row('V4 program with an unknown version', lambda: program('old', names), 'does not know')
-    row('V5 program that only speaks 2026-07-28', lambda: program('modern', names), 'only speaks newer versions of MCP (2026-07-28)')
+    row('V5 program that only speaks 2026-07-28', lambda: program('modern', names), ['stock', 'order'])
+    row('V6 program that only speaks a later version', lambda: program('modern-later', names), 'It only speaks versions of MCP this app does not know (2027-01-01).')
     # programs (stdio)
     row('T1 stdio: list in pages, call', lambda: program('good', lambda c: [names(c), stock(c)[0].split('.')[0]]), [['stock', 'order'], 'fern: 14 in stock on shelf None'])
     row('T2 stdio: lines that are not JSON are skipped, sampling is answered with -32601', lambda: program('good', lambda c: (c.tools(), 'went on')[1]), 'went on')
@@ -51,7 +52,7 @@ with tempfile.TemporaryDirectory() as t:
     (a, good), (b, new) = serve('good'), serve('modern'); key = dict(values=dict(TOKEN='sesame-123'))
     try:
         row('H1 Streamable HTTP with a session, JSON and an event stream', lambda: use(link('web', good + '/mcp', **key), lambda c: [names(c), stock(c)[0].split(' on')[0], c.way.version, c.way.session]), [['stock', 'order'], 'fern: 14 in stock', '2025-06-18', 's1'])
-        row('H2 web server that only speaks 2026-07-28', lambda: use(link('web', new + '/mcp', **key), names), 'only speaks newer versions of MCP (2026-07-28)')
+        row('H2 web server that only speaks 2026-07-28', lambda: use(link('web', new + '/mcp', **key), lambda c: [names(c), stock(c)[0].split(' on')[0], c.way.version, c.way.session]), [['stock', 'order'], 'fern: 14 in stock', '2026-07-28', None])
         row('H3 old HTTP+SSE address', lambda: use(link('web', good + '/sse', **key), names), 'error 405')
         row('H4 WebSocket address', lambda: link('web', 'ws://127.0.0.1:9/mcp'), 'Use an https address')
         row('H5 redirect', lambda: use(link('web', good + '/move', **key), names), 'redirects')
@@ -80,7 +81,7 @@ with tempfile.TemporaryDirectory() as t:
     row('S5 commands/*.md become prompts', lambda: plugin({C: me, 'commands/plan.md': '---\ndescription: d\n---\nPlan $ARGUMENTS'})['prompts'], [['plan', 'd', 'Plan']])
     servers = lambda **s: plugin({C: me, '.mcp.json': dict(mcpServers=s)})['links']
     row('J1 .mcp.json: a program and its password', lambda: servers(a=dict(command='node', args=['${CLAUDE_PLUGIN_ROOT}/s.js'], env=dict(KEY='${BED_KEY}'))), [dict(name='a', kind='program', target=['node', '${CLAUDE_PLUGIN_ROOT}/s.js'], env=dict(KEY='${BED_KEY}'), secrets=['BED_KEY'])])
-    row('J2 .mcp.json: a web address; any header becomes one access token', lambda: servers(a=dict(type='http', url='https://example.com/mcp', headers={'X-Key': '${K}'})), [dict(name='a', kind='web', target='https://example.com/mcp', env={}, secrets=['TOKEN'])])
+    row('J2 .mcp.json: a web address; the header keeps its name, the password is asked for as TOKEN', lambda: servers(a=dict(type='http', url='https://example.com/mcp', headers={'X-Key': '${K}'})), [dict(name='a', kind='web', target='https://example.com/mcp', env={'X-Key': '${TOKEN}'}, secrets=['TOKEN'])])
     row('J3 .mcp.json: ${NAME:-default} is not understood', lambda: servers(a=dict(command='node', env=dict(LEVEL='${LEVEL:-info}')))[0]['secrets'], [])
     row('J4 .mcp.json without the outer mcpServers', lambda: [l['name'] for l in plugin({C: me, '.mcp.json': dict(a=dict(command='node'))})['links']], ['a'])
     db.close(); os.chdir(here)
