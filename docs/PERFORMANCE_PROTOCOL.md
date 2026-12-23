@@ -1,0 +1,109 @@
+# How speed is measured
+
+The same rules for the Mac and the Windows app, so that two numbers can be compared or are plainly not comparable. One measurement is one
+JSON record: one computer, one build, one model, one prompt, one set of settings, and every run that was made.
+`shared/perf/schema.json` holds the fields, `shared/perf/check.py` the rules below, `shared/perf/example.json` made-up numbers that show
+the form. No number from this protocol has been published yet. The tables in `docs/BENCHMARKS.md` are older and do not follow it.
+
+## What is written down
+
+| | Why | Mac | Windows (planned, not tried) |
+|---|---|---|---|
+| Computer, processor, cores, memory | Speed depends on them | `sysctl` | `Win32_ComputerSystem`, `Win32_Processor`, `GlobalMemoryStatusEx` |
+| Graphics, its own memory, driver | Own and shared memory are different things. `null`: it shares the main memory | `system_profiler` | DXGI adapter, driver version |
+| System, version and build | Drivers and Metal change with it | `sw_vers` | `RtlGetVersion` |
+| App version, commit, packaged or development | A build with changes outside the commit does not count | build record | build record |
+| Model: repository, revision, each file with size and SHA-256 | The same name can hold other weights | model registry; the hash has to be worked out for own files | the same |
+| Runtime, version, backend, layers on the graphics processor | What it reported, not what was asked for. A silent move to the processor shows here | `bundled` or `llama` | llama.cpp with CUDA, Vulkan or none |
+| Context, answer limit, temperature 0, reasoning | A larger context reserves more memory | settings of the worker | the same |
+| Power: mains or battery, saving mode, mode of the app | A saving mode slows everything | `pmset -g batt`, `pmset -g` | `GetSystemPowerStatus`, power plan |
+
+No serial number, computer name, user name or path. What cannot be read is `null`, never a guess.
+
+## Three kinds of run
+
+| Kind | The model file | The process | What it stands for |
+|---|---|---|---|
+| `cold` | not read since the computer started | new | the first answer of the day |
+| `warm` | read before, so the system may still hold it in memory | new | the usual answer on the Mac, where every answer starts its own process |
+| `kept` | loaded | still running | an app that keeps the model loaded, like live voice |
+
+Only the same kinds are compared. `warm` on one system against `kept` on the other says nothing about the systems.
+
+A cold run needs a restart of the computer for each run, five minutes of quiet after signing in, and no look at the model before: no
+hash, no test answer. Emptying the system's file memory with special rights is not used. It is a change to the system, and works differently on each.
+
+## Steps
+
+1. Mains power, no saving mode, app mode Balanced, normal temperature, screen on. Close what is not needed. Nobody uses the computer.
+2. Work out the hashes, then restart if cold runs are wanted.
+3. Take one of the two prompts in `shared/perf/prompts.json`. `short` is for writing speed. `document` has 8,000 characters in front of the question and is for reading speed.
+4. Before each run wait until the computer is quiet, at most five minutes, and take the sample `before`. Then ask in a new, empty chat without notes, documents or instructions.
+5. Take the sample `after` five seconds after the end. Wait 30 seconds before the next run.
+6. At least 3 cold, 5 warm and 5 kept runs, for each kind that is in the record. Write down every run, also failed and bad ones.
+
+One measurement at a time on one computer, and no other work on the graphics processor. On the Mac `gpu.lock` keeps the app's own workers apart, not other programs.
+
+## The numbers
+
+All times come from one clock that never goes back, in whole milliseconds from the moment Send is pressed.
+
+- **load** — how long loading the model took. 0 for a kept model.
+- **first_token** — the first token of any kind, reasoning too.
+- **first text** — the first letter of the answer that a person can see. A status line, an empty line or reasoning is not text.
+- **total** — the last letter is visible.
+- **write**, tokens per second — (all new tokens − 1) ÷ (total − first_token), reasoning included. Loading and reading are not in it.
+  The speed that the runtime reports may be stored if it is within 10% of that. Tokens are counted by the model's own tokenizer, so
+  tokens per second of two models are not the same amount of text.
+- **read**, tokens per second — as the runtime reports it, only for prompts of 512 tokens or more, and only without a reused prompt. Else `null`.
+- **Memory** — always with its unit and how it was measured. **GB is 1,000,000,000 bytes, GiB is 1,073,741,824 bytes.** The size of the
+  computer's memory is in GiB, files are in bytes. `footprint` (Mac, does not count the mapped model file), `resident` (counts it, on both),
+  `private` (Windows, committed), `gpu_own` and `gpu_shared` are different measures and are never compared with each other.
+
+The summary gives the middle value (median), lowest and highest of the good runs. No average, and no best run alone.
+
+## Other load
+
+Both samples hold processor and graphics use in percent, memory pressure, swap in use, heat, and mains power. The app is not working at
+those moments, so any use is that of others. A load that comes and goes between the two samples is not seen. It shows as a spread between
+runs, which is the last net.
+
+On Windows "normal" memory pressure means that more than 10% of the memory is available. There is no dependable general reading of
+heat there, so it may be `null`. The record then names it under `not_measured`.
+
+## When a run does not count
+
+| Word | Rule |
+|---|---|
+| `failed` | an error, or a time or the writing speed is missing |
+| `unmeasured` | processor, memory pressure, swap or power could not be read |
+| `other_load` | processor or graphics over 10% before or after |
+| `memory` | pressure not normal, or swap grew by more than 64 MB |
+| `heat` | anything but normal, before or after |
+| `power` | plugged in or out during the run |
+| `short` | fewer than 128 new tokens, too few for a speed |
+| `kind` | the times or the state of the file do not fit cold, warm or kept |
+| `numbers` | the times are out of order, or the speed does not follow from them |
+
+## When the whole record is invalid
+
+| Word | Rule |
+|---|---|
+| `incomplete` | commit, system build, power, runtime version, revision of a published model, or a file's hash is missing |
+| `changed_app` | the build had changes outside its commit |
+| `saving_power` | battery or a saving mode |
+| `too_few` | fewer good runs than asked for, for a kind in the record |
+| `unsteady` | first text or writing speed of the good runs of one kind lie more than 20% of the median apart |
+
+An invalid record is kept and says why. Its numbers are not quoted and not compared. The limits above are chosen, not derived from
+measurements. If they turn out too strict or too loose, they change here and in `check.py` for both apps at once.
+
+## Before the Mac app can write such a record
+
+- `worker4.py` gives `tokens`, `speed`, `read` (tokens of the prompt, not a speed), `load` in tenths of a second and `cut`. Times of the
+  first token, the first text and the end are missing.
+- Its text goes to the page every 12 steps. After reasoning, the first text can be up to 11 steps late. That is part of the measurement, because the person waits for it too.
+- `perf.measure()` reads processor, graphics, pressure, swap, heat and power. It does not read Low Power Mode, and its swap figure is in the unit of `sysctl`, 1,048,576 bytes.
+- "GB" means 10⁹ bytes in `modelcheck.py`, `health.py` and the page, but 2³⁰ bytes in `models.py`, `doctor.py`,
+  `llamacpp.py` and `resources.py`.
+- For models from an own folder the registry holds no SHA-256.

@@ -44,6 +44,8 @@ PY
 "$P" -I shared/fixtures/check.py
 "$P" -I shared/fixtures/test.py
 "$P" -I shared/records/check.py
+"$P" -I shared/perf/check.py
+"$P" -I shared/perf/test.py
 "$P" -I tests/test_shared.py
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc terminal.js tests/test_terminal.js
 "$P" -I bundle.py
