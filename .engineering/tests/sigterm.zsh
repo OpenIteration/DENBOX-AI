@@ -33,7 +33,7 @@ p.write_text(s.replace(needle,"""def prevent_network(event,args):
   pathlib.Path('network-attempt').touch()
   raise AssertionError('Unexpected network request')
 sys.addaudithook(prevent_network)
-"""+needle).replace('   model=hub.active()', "   model=dict(runtime='local',key='fixture')"))
+"""+needle).replace('   model=hub.active()', "   model=dict(runtime='bundled',key='fixture')"))
 bad=0
 def check(name,ok,detail=''):
  global bad;print(('PASS ' if ok else 'FAIL ')+name+('' if ok else ' | '+str(detail)[:400]));bad+=not ok

@@ -13,7 +13,7 @@ Status: on branch `claude/sup-01`, not installed. Each claim below is marked **[
 
 ## 2. Contracts
 - `ask {q, replace, model}`: `model` must be a key from Preferences, Models whose state is READY and whose runtime is on this Mac. Otherwise: "That model is no longer ready on this Mac, so nothing was asked." Nothing is stored. Only together with `replace` (a new version of an answer). **[spec, observed]**
-- `HARBOR_MODEL` holds key, runtime, path, kind, repo and commit. If it can't be read, `q4run` uses the owner's oMLX checkpoint, never a cloud service. **[spec, observed in tests/test_compare.py]**
+- `HARBOR_MODEL` holds key, runtime, path, kind, repo and commit. If it can't be read, nothing is loaded and the answer says so; there is no other model in its place (docs/RUNTIMES.md). **[spec, observed in tests/test_compare.py]**
 - `versions {id}` → `{versions: {id, answers: [[turn, text, stats], …]}}`, oldest first, finished answers only. **[spec, observed]**
 - `version {id, target}`: shows `target` if it is a version of the same message as `id` in the open chat; otherwise nothing changes. **[spec, observed]**
 

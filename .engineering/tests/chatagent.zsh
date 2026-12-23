@@ -39,7 +39,7 @@ P('q4run').write_text('#!/bin/zsh\nexec ./denbox-runtime/bin/python3 -IB "$@"\n'
 s=P('stageapp.py').read_text()
 line=" m=hub.active() or {}\n";a="  m=hub.active() or {}\n";assert s.count(a)==1
 b='   model=hub.active()\n';assert s.count(b)==1
-P('stageapp-model.py').write_text(s.replace(a,"  m=dict(runtime='omlx')\n").replace(b,"   model=dict(runtime='omlx')\n"))
+P('stageapp-model.py').write_text(s.replace(a,"  m=dict(runtime='omlx',key='fixture')\n").replace(b,"   model=dict(runtime='omlx')\n"))
 P('coordinator.py').write_text('import json,pathlib,time\ni,q,past=json.loads(input())\npathlib.Path("seen.jsonl").open("a").write(json.dumps([q,past])+chr(10));time.sleep(1.5 if "SLOW" in q else 0)\nprint(json.dumps(dict(answer="A normal answer.")),flush=True)\n')
 bad=0
 def check(name,ok,detail=''):

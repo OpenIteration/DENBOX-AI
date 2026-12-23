@@ -18,7 +18,7 @@ cp *.py q4run q4.json tested.json built.html Harbor.icns tests/* "$D/"
 R="$PWD/build/runtime"; [[ -x "$R/bin/python3" ]] || { echo "Build the runtime first: package/runtime.command"; exit 1 }
 ln -s "$R" "$D/denbox-runtime"
 "$R/bin/python3" -I tests/make_tram_fixture.py "$D/fixtures/Harbor-31.pdf"
-if [[ "${1:-}" == (fresh|newcomer|servers) ]]; then
+if [[ "${1:-}" == (fresh|newcomer|servers|firstrun) ]]; then
   # A new customer: no Harbor runtime, no oMLX, no model, no optional engines. Only the app and its own runtime.
   rm -f "$D/q4.json"; : >"$D/gpu.lock"
 else
@@ -42,6 +42,8 @@ case "${1:-preview}" in
         exec "$PY" -I verify_fresh.py ;;
  newcomer) "$PY" -I stage.py
         exec "$PY" -I verify_fresh.py newcomer ;;
+ firstrun) "$PY" -I stage.py
+        exec "$PY" -I verify_firstrun.py ;;
  servers) "$PY" -I stage.py
         exec "$PY" -I verify_servers.py ;;
  attach) "$PY" -I stage.py
@@ -78,5 +80,5 @@ case "${1:-preview}" in
  smoke) "$PY" -I stage.py
         "$PY" -I stageapp.py keyboard.html x | tee smoke.log
         grep -Fxq '[true,true,true,true,true]' smoke.log ;;
- *) echo 'Use preview, newcomer (offline, downloads nothing), fresh (downloads a 3 GB model), smoke, verify, backup, chats, code, agent, more, voice, tools, away, knowledge, assistants, compare, servers or legal'; exit 2 ;;
+ *) echo 'Use preview, newcomer (offline, downloads nothing), firstrun (the first start with stand-ins, downloads nothing), fresh (downloads a 3 GB model), smoke, verify, backup, chats, code, agent, more, voice, tools, away, knowledge, assistants, compare, servers or legal'; exit 2 ;;
 esac

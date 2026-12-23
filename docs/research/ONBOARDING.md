@@ -40,6 +40,9 @@ date within weeks. What lasts is a statement about a certain model that was trie
 
 ## Three improvements for DENBOX AI
 
+“Today” is the state on the day of reading. The first one was built the same day: two presses, measured in the same way (docs/ONBOARDING.md). The
+second is open: 0 of 3, which the first screen now says. The third is open too.
+
 `python tests/onboarding_facts.py` prints the numbers under "Today" again.
 
 ### 1. From the finished download straight to the question

@@ -31,7 +31,7 @@ def main():
  if not own(engine):
   mark=outgoing.mark(entry,q,past,attached_text,**told);check=lambda:outgoing.gate(entry,grant,i,mark);check()
   import cloud,servers;cloud.allow(grant,mark,check) if engine=='cloud' else servers.allow(grant,check)
- emit(status='Loading Qwen4 · Metal' if own(engine) else 'Waiting for '+ENGINES[engine]['name'])
+ emit(status='Loading '+(str(entry.get('repo') or '').split('/')[-1] or 'the model') if own(engine) else 'Waiting for '+ENGINES[engine]['name'])
  import mlx.core as mx
  from qwen import load4,predict,predict_images
  images=json.loads(os.environ.get('HARBOR_IMAGES') or '[]');room=16384 if os.environ.get('HARBOR_THINK')=='16384' else 8192;import time;began=time.monotonic()

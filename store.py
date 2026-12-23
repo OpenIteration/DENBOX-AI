@@ -88,7 +88,7 @@ class Store:
                 db.backup(backup)
             db.execute('alter table turns add column room integer default 1')
         db.execute("create table if not exists rooms(id integer primary key,title text,project text default '',pin integer default 0,archive integer default 0,instructions text default '')")
-        for table, columns in (('turns', (('slot', 'integer'), ('active', 'integer default 1'), ('kind', "text default ''"), ('stats', "text default ''"), ('attached', "text default '[]'"), ('extract', "text default ''"), ('partial', 'text'))),
+        for table, columns in (('turns', (('slot', 'integer'), ('active', 'integer default 1'), ('kind', "text default ''"), ('stats', "text default ''"), ('attached', "text default '[]'"), ('extract', "text default ''"), ('partial', 'text'), ('pick', "text default ''"))),
                                ('rooms', (('fav', 'integer default 0'), ('temp', 'integer default 0'), ('trashed', 'real default 0'),
                                           ('updated', 'real default 0'), ('draft', "text default ''"), ('parent', 'integer'), ('assistant', 'integer'), ('character', "text default ''"), ('local', "text default ''")))):
             for name, kind in columns:
@@ -117,9 +117,12 @@ class Store:
         update turns set response=partial || char(10) || char(10) || '*Stopped before this answer was finished.*',
                          partial=null where response is null and length(partial)>0;
         update turns set response='Interrupted. Send the request again to retry.' where response is null;""")
-        if unmarked: self.mark_local()
         self.limit = 36
         self.prefs = dict(db.execute('select k,v from settings'))
+        # Messages since the last start are looked at again: 0.16.0 can have written them, and it knows no marks.
+        seen = 0 if unmarked else whole(self.prefs.get('local.seen'), 0)
+        self.mark_local(None if not seen else [r for r, in db.execute('select distinct room from turns where id>?', (seen,))])
+        self.setting('local.seen', db.execute('select coalesce(max(id),0) from turns').fetchone()[0])
         self.current = whole(self.prefs.get('current'), 1)   # a damaged setting must not stop the app from opening
         self.drop_temporary()
         self.ensure_current()
@@ -317,7 +320,7 @@ class Store:
         self.db.commit()
 
     def mark_local(self, rooms=None):
-        """Marks chats that carry no mark yet by what is in them: all, when the history is from before the mark, or imported ones."""
+        """Marks chats that carry no mark yet by what is in them: all, or the given ones (imported, or written to since the last start)."""
         turn = 'exists(select 1 from turns t where t.room=rooms.id and (%s))'
         for why, test in (('case', "project like 'Case: %' or " + turn % "t.response like 'Added to case “%' or t.response like 'Already in case “%'"),
                           ('knowledge', turn % "t.extract like '%Numbered passages from the owner''s own documents%' or t.response like '%**Sources**%- [%' or t.response like '%*This answer cites no passage.%'"),
@@ -335,8 +338,9 @@ class Store:
         self.prefs['lastturn'] = str(top)
         return top
 
-    def insert(self, q, slot=None, kind='', room=None, *, commit=True):
-        """Add a message, or with `slot` a new active version of an existing one. Returns its id."""
+    def insert(self, q, slot=None, kind='', room=None, *, commit=True, typed=True):
+        """Add a message, or with `slot` a new active version of an existing one. Returns its id. typed: it was the text in the
+        message box, which is empty now. Otherwise what is typed there is another message, and stays saved."""
         db, room = self.db, room or self.current
         if not db.execute('select 1 from turns where room=?', (room,)).fetchone():
             db.execute("update rooms set title=? where id=? and title in ('New chat','First conversation')", (' '.join(q.split())[:58], room))
@@ -345,19 +349,19 @@ class Store:
             db.execute('update turns set active=0 where room=? and slot=?', (room, slot))
         db.execute("insert into turns(id,question,files,room,slot,active,kind) values(?,?,'[]',?,?,1,?)",
                    (i, q, room, i if slot is None else slot, kind))
-        db.execute("update rooms set updated=?,draft='' where id=?", (time.time(), room))
+        db.execute("update rooms set updated=?%s where id=?" % (",draft=''" if typed else ''), (time.time(), room))
         if commit:
             db.commit()
         return i
 
-    def submit(self, text, slot, chosen, reused, drafts, *, staged_room=None):
+    def submit(self, text, slot, chosen, reused, drafts, *, staged_room=None, typed=True):
         """Commit message and card ownership together. Originals survive a failed copy."""
         import shutil
         copies, sources = [], []
         attached = list(reused)
         try:
             title = text or 'Attached: ' + ', '.join(c['name'] for c in chosen)
-            turn = self.insert(title, slot, commit=False)
+            turn = self.insert(title, slot, commit=False, typed=typed)
             for card in chosen:
                 source = drafts / pathlib.Path(card['file']).name
                 name = 'Harbor-%d%s' % (self.next_turn(), card['ext'])
@@ -416,10 +420,10 @@ class Store:
         new = db.execute('insert into rooms(title,project,instructions,updated,temp,parent,assistant,character,local) values(?,?,?,?,?,?,?,?,?)',
                          ((prefix + title)[:64], old_project if project is None else project, instructions, time.time(), temporary,
                           source if before is not None and not temporary else None, helper, who, local)).lastrowid
-        for q, r, f, kind, attached, extract, stats in db.execute('select question,response,files,kind,attached,extract,stats from turns where room=? and active=1 and slot<? order by slot',
+        for q, r, f, kind, attached, extract, stats, pick in db.execute('select question,response,files,kind,attached,extract,stats,pick from turns where room=? and active=1 and slot<? order by slot',
                                         (source, before if before is not None else 1 << 62)).fetchall():
             i = self.next_turn()
-            db.execute('insert into turns(id,question,response,files,room,slot,active,kind,attached,extract,stats) values(?,?,?,?,?,?,1,?,?,?,?)', (i, q, r, f, new, i, kind, attached, extract, stats))
+            db.execute('insert into turns(id,question,response,files,room,slot,active,kind,attached,extract,stats,pick) values(?,?,?,?,?,?,1,?,?,?,?,?)', (i, q, r, f, new, i, kind, attached, extract, stats, pick))
         if carry and temporary:  # leaving the temporary parent purges it
             db.execute('update staged set room=? where room=?', (new, source))
         self.go(new)

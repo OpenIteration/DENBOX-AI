@@ -224,7 +224,10 @@ def main(base):
             def __getattr__(self, name):
                 return getattr(real, name)
         a.backend.ns['db'] = Failing()
-        a.backend.ns['app'].terminate_(None)                          # must not raise
+        a.backend.ns['app'].terminate_(None)                          # must not raise; asks, because the text would be lost
+        assert a.backend.alerts == 1 and not a.backend.terminated and a.composer()['text'] == TEXT, 'Cancel keeps the app and the text'
+        a.backend.alert_answer = 1001                                 # Quit Anyway
+        a.backend.ns['app'].terminate_(None)
         assert a.backend.terminated, 'the app did not finish quitting'
         assert all(isinstance(e, sqlite3.OperationalError) for e in a.backend.errors), a.backend.errors
         a.page.close()
@@ -278,7 +281,7 @@ def main(base):
     case('P7 editing a sent message, quit: the saved draft returns, the edit is not stored as a draft', keep_edit_not_a_draft)
     case('P8 quit and close answered Cancel: the app keeps running, text intact, the timer still saves', keep_cancelled_quit)
     case('P10 a waiting message is sent when the answer ends, then quit: it is not back in the composer', keep_queue_sent)
-    case('P11 the save at quit itself fails: the app still quits and the earlier saved draft is intact', keep_quit_when_save_fails)
+    case('P11 the save at quit itself fails: the app asks once, still quits and the earlier saved draft is intact', keep_quit_when_save_fails)
     case('L1 limit, stated as a test: after an abrupt stop only the text saved by the timer returns', crash_is_not_covered)
     case('P9 quit with nothing pending: saved drafts unchanged', keep_quit_untouched)
 

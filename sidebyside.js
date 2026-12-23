@@ -6,9 +6,9 @@ async function answerWith(id,q,now){
  let others=(v.installed||[]).filter(m=>m.state==='READY'&&m.runtime!=='cloud'&&modelName(m)!==now)
  if(!others.length)return message('No other model on this Mac is ready to answer. Add one in Preferences, Models: download one, or use a model folder already on this Mac.','Open Models',()=>settings('Model'))
  modalStart('Answer again with')
- el(modal,'p','A new version of this answer, written by the model you pick. The model chosen in Preferences stays as it is. You can see the versions side by side afterwards.','muted')
+ el(modal,'p','A new version of this answer, written by the model you pick. The model chosen in Preferences stays as it is; trying this version again asks the same model. You can see the versions side by side afterwards.','muted')
  for(let m of others){
-  let b=command(m.kind==='vision'?'image':'cpu',modelName(m),free(()=>post('ask',{q,replace:id,model:m.key})))
+  let b=command(m.kind==='vision'?'image':'cpu',modelName(m),free(()=>post('ask',{q,replace:id,model:m.key,shown:m.key})))
   el(b,'small',[gb(m.size),m.runtime==='omlx'?'your installed checkpoint':m.imported?'a folder on this Mac':'downloaded'].join(' · '))
  }
  command('x','Cancel',()=>{});icons()

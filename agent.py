@@ -109,6 +109,7 @@ class Agent:
         self.run, self.proc, self.lock = None, None, threading.Lock()
         self.stopping, self.answer = threading.Event(), threading.Condition()
         self.reply = None
+        self.model, self.env = None, None   # which model does the next task, and how its process is told (routing.py)
 
     # ---- main thread
     def born(self, p):
@@ -152,7 +153,7 @@ class Agent:
             if left:
                 run['steps'].append(dict(n=1, name='tools', target='%d tools' % len(left), said='', state='failed', detail='Too many tools are switched on for the model’s memory. Left out: ' + ', '.join(left)[:3000]))
             job.update(skills=[[s['name'], s['about']] for s in run['skills']], tools=[[n, '%s (%s). %s' % (t['label'], t['where'], t['about'][:700]), self.module['brief'](t['schema'])] for n, t in run['tools'].items()])
-        self.proc = subprocess.Popen(list(self.command), stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+        self.proc = subprocess.Popen(list(self.command), stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, text=True, start_new_session=True, env=self.env)
         self.born(self.proc)
         threading.Thread(target=self.work, args=(self.run, self.proc, job), daemon=True).start()
         return self.view()

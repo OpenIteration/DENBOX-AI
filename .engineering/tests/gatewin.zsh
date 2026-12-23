@@ -38,7 +38,7 @@ print(json.dumps(dict(answer='Finished.')),flush=True)
 P('q4run').write_text('#!/bin/zsh\nexec ./denbox-runtime/bin/python3 -IB "$@"\n');os.chmod('q4run',0o755)
 s=P('stageapp.py').read_text()
 line=" m=hub.active() or {}\n";a="  m=hub.active() or {}\n";assert s.count(a)==1
-P('stageapp-model.py').write_text(s.replace(a,"  m=dict(runtime='omlx')\n"))
+P('stageapp-model.py').write_text(s.replace(a,"  m=dict(runtime='omlx',key='fixture')\n"))
 for f in ('stageapp.py','stageapp-model.py'):
  t=P(f).read_text();old="     panel=A.NSSavePanel.savePanel();panel.setNameFieldStringValue_('DENBOX actions.json')\n     if panel.runModal()==A.NSModalResponseOK:store.save_export(panel.URL().path(),text);return True\n"
  assert t.count(old)==1;P(f).write_text(t.replace(old,"     store.save_export('record.json',text);return True\n"))

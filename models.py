@@ -671,8 +671,10 @@ def recover():
             if v.get('state') in ('DOWNLOADING', 'VERIFYING'): v['state'] = 'PAUSED'; changed = True
             elif v.get('state') in ('LOADING', 'SMOKE TEST'): v['state'] = 'INSTALLED'; changed = True
         if changed: _save(reg)
-    try: _adopt()
-    except OSError: pass
+    try:
+        _adopt(); a = active()
+        if a and a['runtime'] == 'llama' and json.loads(ACTIVE.read_text()) != _record(a['key'], a): _write_active(_record(a['key'], a))   # chosen in 0.16.0, which notes less than the engine needs
+    except (OSError, ValueError): pass
 
 
 KEY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*@[0-9a-f]{12}$')   # what _key() makes: one folder name, never a path
@@ -833,7 +835,7 @@ class Download:
 
     def _progress(self):
         if time.time() - getattr(self, '_shown', 0.0) < 0.4: return
-        if shutil.disk_usage(ROOT).free < 2**30: raise HubError(FULL)   # leaves macOS some room
+        if shutil.disk_usage(ROOT).free < 2**30: raise HubError(FULL)   # leaves macOS some room, and the chats and typed text that are saved on the same disk
         self._shown = time.time(); took = max(0.1, time.time() - self.started); speed = (self.done - self.base) / took
         self.emit(dict(key=self.key, state='DOWNLOADING', done=self.done, total=self.total, speed=speed,
                        eta=(self.total - self.done) / speed if speed > 0 else None))

@@ -31,3 +31,19 @@ body.code #notice{top:auto;bottom:22px;z-index:12}
 #agentfor{display:flex;align-items:center;gap:9px;font-size:13px;padding:2px 5px 8px}#agentfor[hidden]{display:none}#agentfor>span{flex:1;min-width:0}#agentfor svg{color:var(--accent)}#agentfor button{padding:4px 9px}#agentuse[aria-pressed=true]{color:var(--accent)}#agentchat .approval{max-width:520px}
 .approval img.aimed{display:block;max-width:100%;width:320px;border-radius:9px;margin:8px 0;border:1px solid var(--line)}
 .cloudpart summary{cursor:pointer}.cloudpart pre{max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;padding:8px 10px;border:1px solid var(--line);border-radius:9px}
+#setupBar{display:flex;align-items:center;gap:8px;font-size:12px;padding:0 5px 7px;flex-wrap:wrap}
+#setupBar[hidden]{display:none}
+#setupBar>div:not(.row){flex:1 1 260px;min-width:0}
+#setupBar span{overflow-wrap:anywhere}
+#setupBar progress{display:block;width:100%;margin-top:4px}
+#setupBar .row{gap:6px}
+#setupBar button{padding:3px 8px;width:auto}
+dialog:has(.firststart){width:min(680px,90vw);max-height:90vh}
+.firststart{display:flex;flex-direction:column;gap:7px}.firststart .linkcard{gap:4px}
+.firststart>p{margin:0}
+.purposes{display:flex;flex-wrap:wrap;gap:6px}
+.purposes button{width:auto;padding:6px 11px;border:1px solid var(--line);border-radius:999px;font-size:13px}
+.purposes button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.firstother{display:flex;align-items:center;gap:10px}
+.firstother>div{flex:1;min-width:0}
+.firstend button{width:auto;padding:6px 10px;font-size:13px}
