@@ -19,6 +19,7 @@ FRESH = 60                                                         # seconds a r
 RETRY = 30                                                         # seconds before a page that is open asks again after a failure
 clock = lambda: time.clock_gettime(time.CLOCK_MONOTONIC)           # goes on while the Mac sleeps, unlike time.monotonic()
 _known = {}
+_open, _over = set(), threading.Event()                            # questions that are being asked now; DENBOX quits
 
 
 def total_mb():
@@ -78,9 +79,11 @@ def number(raw, total):
 
 def _run(path, wait):
     """(exit code, answer). Raises TimeoutError when it takes too long; nothing it started is left behind then."""
-    p = subprocess.Popen([str(path), *ASK], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=ENV, cwd='/', start_new_session=True)
+    if _over.is_set(): raise OSError
+    p = subprocess.Popen([str(path), *ASK], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=ENV, cwd='/', start_new_session=True); _open.add(p)
     end, raw, done = clock() + wait, b'', False
     try:
+        if _over.is_set(): raise OSError
         while len(raw) <= MOST:
             if not select.select([p.stdout], [], [], max(0, end - clock()))[0]: raise TimeoutError
             part = os.read(p.stdout.fileno(), 4096)
@@ -95,7 +98,7 @@ def _run(path, wait):
             except (ProcessLookupError, PermissionError): pass
             try: p.wait(1)
             except subprocess.TimeoutExpired: pass
-        p.stdout.close()
+        p.stdout.close(); _open.discard(p)
 
 
 def read(places=PLACES, top='/', wait=5, total=None):
@@ -134,6 +137,13 @@ class Link:
 
     def switch(self, on):
         with self._lock: self.on, self.last, self.good, self._turn = bool(on), None, None, self._turn + 1
+
+    def close(self):
+        """DENBOX quits: nothing more is asked, and a question still open is ended with everything it started."""
+        self.switch(False); _over.set()
+        for p in list(_open):
+            try: os.killpg(p.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError): pass
 
     def refresh(self, age=0):
         """Asks PerfLimiter unless the last answer is younger than `age` seconds. Never on the main thread. An answer that arrives

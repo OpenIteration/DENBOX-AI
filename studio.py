@@ -35,10 +35,21 @@ def send(data):
   data['votes']=store.feedback(data['current'])
  view.evaluateJavaScript_completionHandler_('receive('+json.dumps(data)+')',None)
 def powermode():
- """The performance mode that applies now, and why if it is not the chosen one. Two quick readings, no measuring of load."""
+ """The performance mode that applies now, and why if it is not the chosen one. Quick readings, no measuring of load."""
+ if policy.on:
+  chosen=store.prefs.get('power')
+  if policy.live:policy.see(perf.sense(),chosen)
+  return policy.effect(chosen)[0],policy.why()
  return perf.effective(store.prefs.get('power'),perf.heat(),**perf.power())
+def announce():
+ """Tells every change the policy made, and lets go of an idle voice model when it begins to save power. An answer is never touched."""
+ for t in policy.news():send({'notice':t})
+ if policy.live and policy.active and not job:cool()
+def modenow():
+ mode,why=powermode();announce();return dict(mode=mode,why=why,adapt=policy.view())
 def tuned():
  mode,why=powermode()
+ if policy.on:announce();why=''
  if why and not toldpower[0]:send({'notice':why})
  toldpower[0]=bool(why)
  return dict(perf.settings(mode,store.prefs.get('depth','Auto'),store.prefs.get('video','Balanced')),HARBOR_POWER=mode)
@@ -83,6 +94,7 @@ def onmain(f):
  return out[0][0]
 perf=__import__('types').SimpleNamespace(**runpy.run_path('perf.py'));gate=runpy.run_path('gate.py');browse=runpy.run_path('browse.py');control=runpy.run_path('control.py')
 companion_perf=runpy.run_path('companion_perf.py');link=companion_perf['Link'](store.prefs.get('perflimiter')=='1')   # PerfLimiter, only if the owner connected it
+policy=perf.Policy(store.prefs.get('adaptive')=='1',store.prefs.get('adaptive.hold')=='1')   # DENBOX adapts to this Mac; off until the owner turns it on
 def outsidenews(e):
  if e=='stop':agent.stopping.set();AppHelper.callAfter(agent.stop)   # refused from this moment, even if the window is busy
 webwin=browse['Window'](outsidenews);appwin=control['Window'](outsidenews)
@@ -140,7 +152,15 @@ def diagnose(x):
      onmain(lambda:store.setting('health.last',str(time.time())));health.record('diagnostics','%d checks, %d not OK'%(len(checks),sum(c['status']!='OK' for c in checks)))
     reply(dict(state(),checks=checks,last=float(store.prefs.get('health.last',0))))
    elif op=='load':
-    mode,why=onmain(powermode);reply(dict(perf.measure(),mode=mode,why=why,speeds=perf.speeds()[-20:]))
+    now=onmain(modenow);reply(dict(perf.measure(),**now,speeds=perf.speeds()[-20:]))
+   elif op=='adapt':
+    # on, off, and hold (the owner's own mode stays) or resume. It changes DENBOX only.
+    def turn():
+     do=x.get('do')
+     if do in('on','off'):policy.switch(do=='on')
+     elif do in('hold','resume') and policy.on:policy.hold(do=='hold')
+     store.setting('adaptive',int(policy.on));store.setting('adaptive.hold',int(policy.held));return modenow()
+    reply(onmain(turn))
    elif op=='companion':
     do=x.get('do')
     if do in ('connect','disconnect'):onmain(lambda:store.setting('perflimiter','1' if do=='connect' else '0'));link.switch(do=='connect')
@@ -582,8 +602,19 @@ def perform(task,early=False):
  launch('coordinator.py',i,[i,prompt,past],env);history();send({'schedules':plans.view(),'notice':'“%s” started in its own chat'%title})
 def tick():
  AppHelper.callLater(20,tick)
+ if policy.live:threading.Thread(target=lambda:AppHelper.callAfter(due,perf.sense()),daemon=True).start()
+ else:due()
+held=None   # the scheduled task that waits, told once
+def due(now=None):
+ """Starts the scheduled task whose time has come, unless the policy lets it wait."""
+ global held
+ if now:policy.see(now,store.prefs.get('power'));announce()
  if job or talk or agent.busy() or boot['safe']:return
  task=plans.due()
+ if task and policy.waits():
+  if held!=task[0] and policy.why():held=task[0];send({'notice':'“%s” waits. %s Run it now in Preferences, Schedule.'%(task[1],policy.why())})
+  return
+ held=None
  if task:perform(task)
 speech=runpy.run_path('voice.py')
 cast=__import__('types').SimpleNamespace(**runpy.run_path('characters.py'))
@@ -1231,6 +1262,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if action=='promptSave' and x.get('id') and not db.execute('select 1 from prompts where id=?',(x['id'],)).fetchone():
     return send({'promptResult':x.get('request'),'promptError':'This prompt was removed. Save again to make a new copy.','missingPrompt':True})
    result=store.manage(x)
+   if action=='pref' and x.get('key')=='power' and policy.on:policy.hold(True);store.setting('adaptive.hold','1')   # a mode chosen by hand stays
    if action=='characterReset' or action=='pref' and str(x.get('key')).partition('.')[0] in cast.CHARACTERS:onscreen()
    if action not in ('pref','find','draft','library','feedback'):agent.sweep(store.runs())
    if action=='feedback':result['feedbackRoom']=store.current
@@ -1253,7 +1285,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     db.commit();typed.clear()
    except Exception:
     traceback.print_exc();db.rollback()
-  health.end();quitting.set();talkstop();agent.stop();webwin.close();appwin.close();stop();knowstop();cool();dev.shut()
+  link.close();health.end();quitting.set();talkstop();agent.stop();webwin.close();appwin.close();stop();knowstop();cool();dev.shut()
   if voice and voice.poll() is None:voice.terminate()
   store.current=-1;store.drop_temporary();db.commit();db.close()
  def windowWillClose_(self,n):stop();app.terminate_(None)
