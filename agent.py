@@ -204,7 +204,8 @@ def noted(mode, state, steps, saved):
         if not any(c for _, c in came): add('No action was recorded')
     if slips := sum(bool(s.get('unused')) for s in steps): add(many(slips, 'step of the AI model could not be used, and nothing was done with it', 'steps of the AI model could not be used, and nothing was done with them'))
     for what, text in (('failed', ('step failed', 'steps failed')), ('declined', ('step was declined', 'steps were declined')), ('skipped', ('step was not run', 'steps were not run')), ('working', ('step was under way at the end. It is not known whether it happened', 'steps were under way at the end. It is not known whether they happened'))):
-        hit = [s for s in steps if s['state'] == what and not s.get('unused')]
+        # An action that was sent stands above, once. That its step was cut short afterwards does not make it another one.
+        hit = [s for s in steps if s['state'] == what and not s.get('unused') and (mode in MODES or (s.get('receipt') or {}).get('state') not in ('verified', 'unknown'))]
         if hit: add(many(len(hit), *text), [(title(s), '') for s in hit])
     return out
 

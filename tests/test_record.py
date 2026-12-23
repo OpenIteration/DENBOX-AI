@@ -41,6 +41,20 @@ f = noted('Agent', 'interrupted', None, [s()]); assert texts(f) == ['Stopped bef
 # ---- apps and the web: what the window confirmed
 f = noted('Computer', 'stopped', [dict(n=i, name='press', title='Press', target='', state=a, receipt=dict(state=b)) for i, (a, b) in enumerate((('done', 'verified'), ('done', 'unknown'), ('declined', 'declined'), ('failed', 'failed')))] + [dict(n=9, name='read_app', target='', state='done')], [])
 assert texts(f) == ['Stopped before the end', '1 action done, seen in the window', '1 action sent, result not seen', '1 step failed', '1 step was declined'], f
+# one step is counted once, also when Stop came after it was sent
+act = lambda state, receipt=None, **k: dict(n=1, name='adjust', title='Move', target='', state=state, **({'receipt': dict(state=receipt)} if receipt else {}), **k); SENT, SEEN, FAILED = '1 action sent, result not seen', '1 action done, seen in the window', '1 step failed'
+for mode in ('Computer', 'Browse'):
+    for steps, want in (([act('failed', 'unknown')], [SENT]),                      # sent, then stopped
+                        ([act('failed', 'verified')], [SEEN]),                     # seen, then stopped
+                        ([act('working', 'unknown')], [SENT]),                     # sent, then DENBOX was closed
+                        ([act('failed', 'failed')], [FAILED]),                     # sent, and seen that it did not work
+                        ([act('failed', 'canceled')], [FAILED]), ([act('failed')], ['No action was recorded', FAILED]),   # never sent
+                        ([act('done', 'verified')], [SEEN]), ([act('done', 'unknown')], [SENT]),
+                        ([act('done', 'verified'), act('failed', 'unknown')], [SEEN, SENT]),
+                        ([act('done', 'unknown'), act('failed', 'unknown'), act('failed', 'canceled')], ['2 actions sent, results not seen', FAILED]),
+                        ([act('done', 'verified'), act('failed', 'failed'), act('failed', 'unknown'), act('declined', 'declined'), act('skipped')], [SEEN, SENT, FAILED, '1 step was declined', '1 step was not run'])):
+        f = noted(mode, 'stopped', steps, []); assert texts(f) == ['Stopped before the end', *want], (mode, steps, f); assert sum(len(x['names']) for x in f) == len(steps), f
+assert '1 step failed' in texts(noted('Agent', 'stopped', [dict(edit[0], state='failed')], []))
 print('ok   exit codes, tests seen or not, files, early ends, a missing record, apps and the web')
 
 # ---- the model cannot write it. What it chose (commands, file names) is kept apart from the words of DENBOX, on one line and in quotes

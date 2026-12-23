@@ -12,6 +12,7 @@
 - **Fixed:** "Use a model folder already on this Mac" called the recommended Qwen3-VL-4B-Instruct incomplete, because of a list in it that belongs to another packing of the model.
 - **Fixed:** a very narrow picture (a strip of more than 200 to 1) ended with an error of the picture library, and a conversation that is too long is now refused with a picture too.
 - **Fixed:** in tasks in Mac apps, the step under way went on for up to about a second after the Stop button, such as the small moves of a slider. Now it ends at once. A click or a key that has begun is finished. Help and Preferences → Computer use now say so; before, they promised that you can stop at any time.
+- **Fixed:** when you stopped a task in the middle of an action in an app or on a page, the record under the report counted that one action twice, as sent and as failed. Now it is only “sent, result not seen”.
 - All corrections of 0.16.2 (below) are in this version too. The next lines describe those that both share.
 - **Fixed:** a command you allowed an agent, or a connected program with access to the project, could prepare the project's Git folder so that Git later ran something outside the sandbox, or could read a `.env` or key file under another name. Both are refused now. An agent can therefore no longer commit inside a submodule or a linked worktree; do that yourself in Code.
 - **Fixed:** the window keeps its own page. A web page file dropped on a preview at the wrong moment could take its place.
