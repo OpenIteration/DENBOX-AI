@@ -42,6 +42,11 @@ Every way data can leave the app, with its question and its refusal: [DATA_PATHS
 ## Computer agent, voice start and video (0.11.0)
 | Threat | Control |
 |---|---|
+| An allowed command or connected program prepares something that DENBOX itself then runs outside the sandbox | The sandbox refuses changes to what Git runs (settings, hooks, a moved or second Git folder); DENBOX's own Git ignores a repository that lies as plain files inside a folder |
+| A command reads a private file under another name | Files named like `.env`, keys and certificates can be neither read, renamed nor linked in the sandbox. A folder can be renamed, the names in it stay refused |
+| Text leaves in an address on a site that is already allowed | Asked about, unless the address is in the task or on a page read in it. A page can still offer addresses of its own, and the agent may follow those |
+| What the owner reads is not what is sent | Commands with invisible or direction-changing characters are refused; in inputs and file changes they are written out |
+| Something in the window takes the place of the app's page and gets its rights | Only the page the app started with is loaded in the window; frames cannot call the app |
 | Text in a page, app or picture tells the agent what to do | Marked as data for the model; every step that does something still needs the gate's permission; tested with planted instructions and the real model |
 | The agent presses the wrong place in a picture | Asked every time, with the place ringed; the helper checks the window and the surroundings again just before the press and gives up if they changed |
 | The agent repeats a press whose result was not seen | At most twice per task, by whatever way, if nothing changed at all. If something else changed, each further question says that an earlier try may have worked |

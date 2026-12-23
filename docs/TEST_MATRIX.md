@@ -190,3 +190,10 @@ The same parts after the merge with 0.16.1, the repairs and the checks for tasks
 | `package/lock.py renew`, kept versions and `--newest` | the same 87 and 3 packages as the development runtime | real descriptions from PyPI; no package downloaded |
 | `package/runtime.command`, `package/build.command`, `check.yml` with the lists | not run | open |
 - 2026-12-23: `tests/test_ocr.py` in `check.command` is the short form (smaller pages, each region of a picture asked once). `.engineering/tests/ocrlong.zsh` runs every case on pages of 4400 x 5400 pixels; run it after a change to `ocr.py`.
+
+## 2026-12-23 · privacy and action boundaries (P22)
+Each boundary was taken out of a copy of the code once, to see whether a test notices. Made-up data, listeners on this Mac only.
+
+| Test | Result | What is real |
+|---|---|---|
+| `tests/test_boundaries.py` (in check.command) | PASS; it fails without each of the boundaries it names | the real sandbox, Git and WebKit; no window is shown; the agent's questions, sites and apps are made up |

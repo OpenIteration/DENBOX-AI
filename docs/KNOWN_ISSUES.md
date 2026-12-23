@@ -212,3 +212,10 @@ Limitations:
 - An answer cannot take on the look of the app's own questions (0.16.1 and this version), but it can still say in plain words that DENBOX asks for something.
 - After going back to 0.16.0, the problems corrected in 0.16.1 are there again.
 - "Remove data from this Mac" does not remove passwords of connections or your Hugging Face token from the Keychain. Remove the connections and the token in Preferences first, or delete them in the app Keychain Access ("DENBOX AI connection").
+
+## 2026-12-23 · privacy and action boundaries (card P22)
+- In the sandbox of agent commands these can be read: files named `credentials`, `secrets.*` and `*.key` in the open project (the agent's own file tools refuse them), and files outside your home folder that every program may read, such as those in `/private/tmp`. A command has no internet; its output goes to the model on this Mac. A connected program that you gave the internet and the project could send them out.
+- When you commit in Code, Git runs the hooks and filters that are already set up in the project, outside the sandbox. That is what "Trust this folder" means. If hooks live in ordinary files of the project (husky, for example), an agent task can change them like any other file: look at the changes before you commit.
+- The browser window of the agent checks that an address you allow is public. What a page loads by itself is checked by its written address only, not by where the name leads.
+- The decoder for video and sound is not in a sandbox (known since 0.11.0).
+- If macOS ever removes the switch for browser calls, pages made in a chat are shown without their script.
