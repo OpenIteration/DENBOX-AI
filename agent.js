@@ -7,11 +7,12 @@ function showChat(){if(agentUI.on){agentUI.on=false;dev.chat=true}else dev.chat=
 async function agentMode(on=!agentUI.on){if(!dev.on)await codeMode(true);agentUI.on=on;layout();if(on){await agentLoad();$('agenttask').focus()}}
 function agentModes(e){menu(e,AGENT_MODES.map(([m,n,l,about])=>[m===agentUI.mode?'check':n,l,()=>{agentUI.mode=m;agentBar()}]));for(let [i,a] of [...document.querySelectorAll('#menu button')].entries()){el(a,'small',AGENT_MODES[i][3]);a.title=AGENT_MODES[i][3]}$('menu').classList.add('modes')}
 async function agentLoad(){let v=await agentTry('view');if(v)agentTake(v)}
-function agentTake(v){agentUI.runs=v.runs.filter(r=>r.state!=='running');agentUI.live=v.live;agentUI.repeats=v.repeats||[];agentUI.keep=v.keep;drawAgent();chatLive();chatKeep()}
+function agentTake(v){if(v.route)routeTake(v.route);agentUI.runs=v.runs.filter(r=>r.state!=='running');agentUI.live=v.live;agentUI.repeats=v.repeats||[];agentUI.keep=v.keep;drawAgent();chatLive();chatKeep()}
+const agentRoute=()=>AWAY.includes(agentUI.mode)?route?.away:route?.folder
 function agentBar(){
- let m=AGENT_MODES.find(m=>m[0]===agentUI.mode),b=$('agentmode'),g=$('agentgo'),on=!!agentUI.live;b.replaceChildren();icon(b,m[1]);el(b,'span',m[2]);b.title=m[3];b.disabled=on;g.replaceChildren();icon(g,on?'square':'arrow-up');g.title=on?'Stop task':'Start task';g.setAttribute('aria-label',g.title)
+ let m=AGENT_MODES.find(m=>m[0]===agentUI.mode),b=$('agentmode'),g=$('agentgo'),on=!!agentUI.live,r=agentRoute();b.replaceChildren();icon(b,m[1]);el(b,'span',m[2]);b.title=m[3];b.disabled=on;g.replaceChildren();icon(g,on?'square':'arrow-up');g.title=on?'Stop task':'Start task';g.setAttribute('aria-label',g.title)
  $('agenttask').placeholder=agentUI.mode==='Browse'?'What should it do on the web?':agentUI.mode==='Computer'?'What should it do in an app?':'Describe a task for this project…'
- $('agenthint').textContent=on?(agentUI.live.paused?'Paused':agentUI.live.status):m[3];agentGuard();icons()
+ $('agenthint').textContent=on?(agentUI.live.paused?'Paused':agentUI.live.status):m[3]+(r?.name?' · '+(r.why?r.name+' cannot do this now: '+r.why:'Model: '+r.name+(r.about?', '+r.about:'')):'');agentGuard();icons()
 }
 const STEP={list_files:['folder-open','Looked in','Looking in'],read_file:['file-text','Read','Reading'],search:['text-search','Searched for','Searching for'],use_skill:['graduation-cap','Read the skill','Reading the skill'],tools:['plug','Left out','Left out'],edit_file:['file-pen-line','Edited','Editing'],create_file:['file-plus','Created','Creating'],run_command:['square-terminal','Ran','Running'],open_page:['globe','Opened','Opening'],read_page:['file-text','Read the page','Reading the page'],click:['mouse-pointer-click','Pressed a control','Looking at a control'],press:['mouse-pointer-click','Pressed a control','Looking at a control'],type_text:['text-cursor-input','Typed','Typing'],press_enter:['corner-down-left','Sent a form','Sending a form'],go_back:['arrow-left','Went back','Going back'],look:['eye','Looked at the screen:','Looking at the screen:'],list_apps:['app-window','Listed open apps','Listing open apps'],use_app:['app-window','Opened','Opening'],read_app:['file-text','Read the window','Reading the window'],read_menu:['menu','Read the menu','Reading the menu'],choose_menu:['menu','Chose a menu item','Looking at the menu'],press_key:['keyboard','Pressed a key','Pressing a key']}
 const RECEIPT={verified:['badge-check','Confirmed'],unknown:['circle-help','Not confirmed'],failed:['circle-x','Did not work'],canceled:['ban','Not done'],declined:['ban','Declined']}
@@ -67,13 +68,13 @@ let agentFor=''
 const AGENT_FOR={Computer:['app-window','Task for the agent in Mac apps','What should it do in an app?','It asks before each app, press and text.'],Browse:['globe','Task for the agent on the web','What should it do on the web?','It uses its own browser window and asks before each new site, typing and buttons.']},CHAT_HINT=$('q').placeholder
 function pickAgent(mode){
  if(mode&&busy)return message('Finish or stop the current task first');if(mode&&editing)return message('Finish or cancel the edit first')
- if(mode)pickSkill('');agentFor=mode;let a=$('agentfor');a.hidden=!mode;a.replaceChildren();$('q').placeholder=mode?AGENT_FOR[mode][2]:CHAT_HINT;$('agentuse').setAttribute('aria-pressed',!!mode);if(!mode)return
+ if(mode)pickSkill('');agentFor=mode;routeShow();let a=$('agentfor');a.hidden=!mode;a.replaceChildren();$('q').placeholder=mode?AGENT_FOR[mode][2]:CHAT_HINT;$('agentuse').setAttribute('aria-pressed',!!mode);if(!mode)return
  icon(a,AGENT_FOR[mode][0]);let t=el(a,'span');el(t,'b',AGENT_FOR[mode][1]+'. ');t.append(AGENT_FOR[mode][3]);btn(a,'x','Remove',()=>{pickAgent('');$('q').focus()});icons();$('q').focus()
 }
 function agentMenu(e){menu(e,[['message-square','Normal message',()=>{pickAgent('');$('q').focus()}],['app-window','Task in Mac apps',()=>pickAgent('Computer')],['globe','Task on the web',()=>pickAgent('Browse')],...(agentUI.repeats.length?['-',...agentUI.repeats.map(r=>['play','Repeat “'+r.name+'”, no AI model needed',()=>agentStart('repeat',{kept:r.id})])]:[])])}
 async function agentStart(op,args){
  if(busy||submitting)return message('Finish or stop the current task first');submitting=true;composer();let room=current
- try{agentTake(await askAgent(op,{...args,room}));return true}catch(e){failure(e);return false}finally{submitting=false;composer()}
+ try{agentTake(await askAgent(op,{...args,...(op==='start'&&route?.coding.key?{shown:route.coding.key}:{}),room}));return true}catch(e){failure(e);hubRefresh().catch(()=>{});return false}finally{submitting=false;composer()}
 }
 async function agentSend(){
  if(staged.length)return message('The agent cannot use attached files. Remove them, or send this as a normal message.')
@@ -91,7 +92,7 @@ function agentData(v){
  if(v.done){agentUI.live=null;agentGuard();agentLoad();if(v.changed||dev.on){recheck();refreshAll()}return}
  if(!v.live)return;let fresh=!agentUI.live;v.live.task=agentUI.live?.task||agentUI.task;let steps=agentUI.live?.steps.length;agentUI.live=v.live;if(fresh)drawAgent();else drawLive();if(steps!==v.live.steps.length&&v.live.saved.length)recheck()
 }
-$('agentgo').onclick=async()=>{if(agentUI.live)return agentTry('stop');let box=$('agenttask'),task=box.value.trim();if(!task)return;if(!dev.folder&&!AWAY.includes(agentUI.mode))return message('Open a folder first');if(['Edit','Agent'].includes(agentUI.mode)&&!dev.folder.trusted)return trustBox(()=>$('agentgo').click());agentUI.task=task;let v=await agentTry('start',{task,mode:agentUI.mode,think:prefs.depth==='Deep'});if(v){box.value='';agentTake(v);if(agentUI.live)agentUI.live.task=task;drawAgent()}}
+$('agentgo').onclick=async()=>{if(agentUI.live)return agentTry('stop');let box=$('agenttask'),task=box.value.trim();if(!task)return;if(!dev.folder&&!AWAY.includes(agentUI.mode))return message('Open a folder first');if(['Edit','Agent'].includes(agentUI.mode)&&!dev.folder.trusted)return trustBox(()=>$('agentgo').click());agentUI.task=task;let v=await agentTry('start',{task,mode:agentUI.mode,shown:agentRoute()?.key||'',think:prefs.depth==='Deep'});if(v){box.value='';agentTake(v);if(agentUI.live)agentUI.live.task=task;drawAgent()}}
 $('agenttask').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&(e.metaKey||prefs.send!=='Command Enter')){e.preventDefault();if(!agentUI.live)$('agentgo').click()}}
 post('load')
 askAgent('view').then(agentTake,()=>{})

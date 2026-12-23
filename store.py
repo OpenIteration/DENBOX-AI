@@ -88,7 +88,7 @@ class Store:
                 db.backup(backup)
             db.execute('alter table turns add column room integer default 1')
         db.execute("create table if not exists rooms(id integer primary key,title text,project text default '',pin integer default 0,archive integer default 0,instructions text default '')")
-        for table, columns in (('turns', (('slot', 'integer'), ('active', 'integer default 1'), ('kind', "text default ''"), ('stats', "text default ''"), ('attached', "text default '[]'"), ('extract', "text default ''"), ('partial', 'text'))),
+        for table, columns in (('turns', (('slot', 'integer'), ('active', 'integer default 1'), ('kind', "text default ''"), ('stats', "text default ''"), ('attached', "text default '[]'"), ('extract', "text default ''"), ('partial', 'text'), ('pick', "text default ''"))),
                                ('rooms', (('fav', 'integer default 0'), ('temp', 'integer default 0'), ('trashed', 'real default 0'),
                                           ('updated', 'real default 0'), ('draft', "text default ''"), ('parent', 'integer'), ('assistant', 'integer'), ('character', "text default ''"), ('local', "text default ''")))):
             for name, kind in columns:
@@ -416,10 +416,10 @@ class Store:
         new = db.execute('insert into rooms(title,project,instructions,updated,temp,parent,assistant,character,local) values(?,?,?,?,?,?,?,?,?)',
                          ((prefix + title)[:64], old_project if project is None else project, instructions, time.time(), temporary,
                           source if before is not None and not temporary else None, helper, who, local)).lastrowid
-        for q, r, f, kind, attached, extract, stats in db.execute('select question,response,files,kind,attached,extract,stats from turns where room=? and active=1 and slot<? order by slot',
+        for q, r, f, kind, attached, extract, stats, pick in db.execute('select question,response,files,kind,attached,extract,stats,pick from turns where room=? and active=1 and slot<? order by slot',
                                         (source, before if before is not None else 1 << 62)).fetchall():
             i = self.next_turn()
-            db.execute('insert into turns(id,question,response,files,room,slot,active,kind,attached,extract,stats) values(?,?,?,?,?,?,1,?,?,?,?)', (i, q, r, f, new, i, kind, attached, extract, stats))
+            db.execute('insert into turns(id,question,response,files,room,slot,active,kind,attached,extract,stats,pick) values(?,?,?,?,?,?,1,?,?,?,?,?)', (i, q, r, f, new, i, kind, attached, extract, stats, pick))
         if carry and temporary:  # leaving the temporary parent purges it
             db.execute('update staged set room=? where room=?', (new, source))
         self.go(new)

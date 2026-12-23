@@ -58,6 +58,7 @@ PY
 "$P" -I tests/test_interrupted.py
 "$P" -I tests/test_extend.py
 "$P" -I tests/test_cloud.py
+"$P" -I tests/test_routing.py
 "$P" -I tests/test_datapaths.py
 "$P" -I tests/test_compat.py
 "$P" -I tests/test_connect.py

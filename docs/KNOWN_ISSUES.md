@@ -98,3 +98,10 @@ Limitations:
 - Voice chat gives up when the microphone sends nothing for 15 seconds, or when Whisper needs more than 4 minutes for one turn. Both limits were chosen, not measured. The message for the first is the one for a microphone helper that stopped.
 - If DENBOX AI itself is ended by force, an answer being read aloud goes on to its end, and an engine that is working can go on until it is done.
 - A folder that an interrupted answer of 0.16.0 or earlier left in `artifacts` (its name starts with `tmp`) is not removed.
+
+## 2026-12-23 · which model answers (card M26)
+
+- A cloud model, Ollama or LM Studio cannot be chosen for one project only. This is on purpose for now: a choice made once should not send a project away later.
+- A project is only a name. If you move a chat to another project, the choice of that project applies from the next message; the message box shows it.
+- The model for everything is not checked for its size before a message, as before; its answer then says that memory is short. Models chosen for a project, task or message are.
+- Tested with stand-ins for the models. Changing between two real models inside one project was not measured.
