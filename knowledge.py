@@ -157,31 +157,6 @@ def centre(db):
 
 
 # ------------------------------------------------------------------ adding
-def read(path, reader):
-    """Pages of paragraphs and a note. Spreadsheets are read row by row, so that a value stays next to its label."""
-    if path.suffix.lower() != '.xlsx':
-        return reader.read_pages(path)
-    from openpyxl import load_workbook
-    book = load_workbook(path, read_only=True, data_only=True)
-    pages, rows = [], 0
-    try:
-        for sheet in book.worksheets:
-            lines = []
-            for row in sheet.iter_rows(values_only=True):
-                cells = [str(c).strip() for c in row if c is not None and str(c).strip()]
-                if cells:
-                    lines.append(' | '.join(cells))
-                    rows += 1
-                if rows >= 20000:
-                    break
-            pages.append(lines)
-            if rows >= 20000:
-                break
-    finally:
-        book.close()
-    return pages, 'each sheet is a page' + ('; only the first 20,000 rows were read' if rows >= 20000 else '')
-
-
 def passages(pages):
     """Join each page's paragraphs into passages of about CHUNK characters. Returns [(page, n, text)]."""
     out = []
@@ -207,6 +182,24 @@ def sha256(path):
     return h.hexdigest()
 
 
+def state(row, full=True):
+    """'' when the kept copy of a document is the file that was added, else 'missing' or 'changed'. Without `full` only its size is compared."""
+    copy = ROOT / 'originals' / row['stored']
+    if copy.is_symlink() or not copy.is_file():
+        return 'missing'
+    return '' if copy.stat().st_size == row['bytes'] and (not full or sha256(copy) == row['sha256']) else 'changed'
+
+
+def original(db, doc):
+    """The kept copy of a document, for opening it. Refused when it is missing or no longer the file that was added."""
+    row = db.execute('select * from docs where id=?', (int(doc),)).fetchone()
+    if not row:
+        raise Refused('That document is no longer in Knowledge.')
+    if what := state(row):
+        raise Refused('The copy of %s in DENBOX is %s. Add the file again.' % (row['name'], what))
+    return ROOT / 'originals' / row['stored']
+
+
 def add(db, source, name=None, reader=None, step=lambda s: None):
     """Add one file. Returns (row, new). Raises Refused with a reason for the owner."""
     source = Path(source)
@@ -223,21 +216,22 @@ def add(db, source, name=None, reader=None, step=lambda s: None):
         raise Refused('%s is empty.' % name)
     digest = sha256(source)
     old = db.execute('select * from docs where sha256=?', (digest,)).fetchone()
-    if old:
+    if old and not state(old):
         return old, False
-    stored = ROOT / 'originals' / (digest[:24] + ext)
-    if stored.exists():
-        os.chmod(stored, 0o600)
+    stored = ROOT / 'originals' / (old['stored'] if old else digest[:24] + ext)
+    if os.path.lexists(stored):
         stored.unlink()
     shutil.copyfile(source, stored)
     os.chmod(stored, 0o400)
     try:
         if sha256(stored) != digest:
             raise Refused('%s changed while it was being copied. Try again.' % name)
+        if old:   # its copy was missing or changed: put back, the passages are still right
+            return old, False
         step('Reading %s' % name)
         reader = reader or types.SimpleNamespace(**runpy.run_path('caseingest.py'))
         try:
-            pages, note = read(stored, reader)
+            pages, note = reader.read_pages(stored)
         except Refused:
             raise
         except Exception:
@@ -295,7 +289,11 @@ def tidy(db, age=120):
 
 
 def listing(db):
-    docs = [dict(r) for r in db.execute('select id,name,bytes,ext,pages,passages,added,note,meaning from docs order by added desc')]
+    docs = [dict(r) for r in db.execute('select id,name,bytes,ext,pages,passages,added,note,meaning,stored from docs order by added desc')]
+    for d in docs:
+        if what := state(d, full=False):
+            d['note'] = 'Not used for answers: its copy in DENBOX is %s. Add the file again.' % what + (' ' + d['note'] if d['note'] else '')
+        del d['stored']
     return dict(docs=docs, passages=sum(d['passages'] for d in docs), bytes=sum(d['bytes'] for d in docs))
 
 
@@ -304,12 +302,14 @@ def words(query):
     return [w for w in dict.fromkeys(re.findall(r'\w+', query.lower())) if w not in STOP and (len(w) > 2 or w.isdigit())][:32]
 
 
-def search(db, query, limit=SHOWN, docs=None):
+def search(db, query, limit=SHOWN, docs=None, lost=None):
     """Best passages for `query`, best first: [dict(id, doc, name, ext, page, n, text, words, close)].
     Words (FTS5, BM25) and meaning (nearest sentence) are ranked separately and the ranks combined. Nothing here
     decides whether a passage really answers the question: that is left to the model, which must say so, and to the owner.
     `words`: how many of the searched words the passage has. `close`: meaning similarity of its nearest sentence.
-    `docs`: document numbers to search in (an assistant's documents); None searches all."""
+    `docs`: document numbers to search in (an assistant's documents); None searches all.
+    A document whose kept copy is missing or changed is left out, because what it says can no longer be checked;
+    `lost`, a dict, receives its name and 'missing' or 'changed'."""
     only, keep = '', ()
     if docs is not None:
         keep = tuple(int(d) for d in docs)[:500]
@@ -353,10 +353,16 @@ def search(db, query, limit=SHOWN, docs=None):
                     break
         for k, cid in enumerate(near):
             score[cid] = score.get(cid, 0) + 1.2 / (8 + k)
-    out = []
-    for cid in sorted(score, key=lambda c: -score[c])[:limit]:
+    out, states = [], {}
+    for cid in sorted(score, key=lambda c: -score[c]):
+        if len(out) >= limit:
+            break
         row = db.execute('select c.id,c.page,c.n,c.text,d.name,d.id as doc,d.ext from chunks c join docs d on d.id=c.doc where c.id=?', (cid,)).fetchone()
-        if row:
+        if row and row['doc'] not in states:
+            states[row['doc']] = state(db.execute('select * from docs where id=?', (row['doc'],)).fetchone())
+            if states[row['doc']] and lost is not None:
+                lost[row['name']] = states[row['doc']]
+        if row and not states[row['doc']]:
             out.append(dict(row, words=covered.get(cid, 0), close=round(near.get(cid, -1.0), 3)))
     return out
 
@@ -378,6 +384,33 @@ RULE = ('Answer only from the numbered passages from the owner\'s documents, giv
         'general knowledge. Never invent a passage number.')
 
 
+def absent(lost):
+    """One line for the owner about documents that were left out, see search()."""
+    return '\n\n*Not used: %s. Add the file again in Preferences, Knowledge.*' % '; '.join('“%s”, because its copy in DENBOX is %s' % v for v in lost.items()) if lost else ''
+
+
+def plain(text):
+    """For comparing quotations: one kind of quote mark and dash, single spaces, small letters."""
+    return ' '.join(text.translate({0x2018: "'", 0x2019: "'", 0x201c: '"', 0x201d: '"', 0x2013: '-', 0x2014: '-', 0xa0: ' ', 0xad: None}).lower().split())
+
+
+def misplaced(answer, found, good):
+    """(quotations no given passage has, [(quotation, passages that have it, passages cited beside it)]). The citation
+    beside a quotation is the next one in its line, or the one before it."""
+    nowhere, wrong, texts = [], [], [plain(p['text']) for p in found]
+    for m in re.finditer(r'["“]([^"”]{12,200})["”]', answer):
+        words = plain(re.sub(r'\[\d{1,2}\]', ' ', m[1])).rstrip('.,;:!?')
+        has = [n for n, t in enumerate(texts, 1) if words in t]
+        runs = [[int(n) for n in re.findall(r'\d+', r)] for r in re.findall(r'\[\d{1,2}\](?:[\s,]*\[\d{1,2}\])*', answer[m.end():].split('\n')[0])[:1]
+                + re.findall(r'\[\d{1,2}\](?:[\s,]*\[\d{1,2}\])*', answer[:m.start()].split('\n')[-1])[-1:]]
+        beside = [n for r in runs for n in r if n in good] or good
+        if not has:
+            nowhere.append(m[1])
+        elif not set(has) & set(beside):
+            wrong.append((m[1], has, beside))
+    return nowhere, wrong
+
+
 def checked(answer, found):
     """Lines to add below an answer: the sources it cited, and anything in it that the cited passages do not back.
     Checks numbers and quotations only; whether a sentence means what its passage says is for the owner to judge."""
@@ -393,9 +426,10 @@ def checked(answer, found):
         have = set(re.findall(r'\d+(?:[.,]\d+)*', source))
         body = re.sub(r'\[\d{1,2}\]', ' ', answer)
         extra = [t for t in dict.fromkeys(re.findall(r'\d+(?:[.,]\d+)*', body)) if t not in have and t.rstrip('.,') not in have]
-        quotes = [q for q in re.findall(r'["“]([^"”]{12,200})["”]', body) if ' '.join(q.lower().split()) not in ' '.join(source.split())]
+        quotes, moved = misplaced(answer, found, good)
         if extra or quotes:
             lines.append('*Not found in the cited passages: %s. Check these before relying on them.*' % ', '.join(extra + ['“%s”' % q[:60] for q in quotes]))
+        lines += ['*“%s” is in %s, not in %s.*' % (q[:60], ' and '.join('[%d] %s' % (n, where(found[n - 1])) for n in has[:3]), ', '.join('[%d]' % n for n in beside)) for q, has, beside in moved]
     else:
         lines.append('*This answer cites no passage. Passages looked at: %s.*' % '; '.join(dict.fromkeys(where(p) for p in found)))
     if wrong:
@@ -403,7 +437,7 @@ def checked(answer, found):
     return '\n\n' + '\n'.join(lines).strip()
 
 
-OWN = re.compile(r'\n*(?:\*\*Sources\*\*|\*This answer cites no passage|\*Not found in the cited passages|\*\[\d{1,2}\](?:, \[\d{1,2}\])* do(?:es)? not refer to a passage)[\s\S]*$')
+OWN = re.compile(r'\n*(?:\*\*Sources\*\*|\*This answer cites no passage|\*Not found in the cited passages|\*Not used: “|\*\[\d{1,2}\](?:, \[\d{1,2}\])* do(?:es)? not refer to a passage)[\s\S]*$')
 
 
 def finished(answer, found):

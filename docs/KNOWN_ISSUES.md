@@ -61,3 +61,9 @@ Limitations:
 - After the engine dies in the middle of an answer the partial answer says "Stopped before this answer was finished", the same words as after pressing Stop.
 - Fixed 2026-12-15 on claude/sup-01 (tests only): test windows opened at the size the last test window was left at. At 960 points the sidebar is hidden by design, and two search suites failed. Test copies now always open at the standard size.
 - Browse mode cannot be tested with the network blocked by `sandbox-exec`: WebKit does not run inside it. It needs a person to switch the network off.
+
+## 2026-12-23 · documents (card M51)
+- Presentations and spreadsheets added to Knowledge or a case before this version keep their old numbering. Remove and add them again (Knowledge) to get the right slide or sheet numbers; a case keeps its passages.
+- Excel cells with a formula and no saved result, speaker notes, footnotes, headers and text inside pictures of Office files are not read.
+- Arabic text recognition was tried only with a picture drawn without joined letters; its order and quality are not verified. Chinese and Japanese text recognition is tested, searching such text in Knowledge finds whole phrases only.
+- The check of a quotation compares words. A citation that is right for the words but wrong for the meaning is not noticed.

@@ -1,31 +1,14 @@
 from pathlib import Path
-import subprocess,sys,os,json,zipfile,fcntl,signal
+import subprocess,sys,os,json,fcntl,signal
 signal.alarm(420)
 gate=open('gpu.lock','w');fcntl.flock(gate,fcntl.LOCK_EX)
 def extract(p):
  if not p.is_file() or p.is_symlink() or p.stat().st_size>50000000:raise ValueError()
  ext=p.suffix.lower()
- if ext in ['.txt','.md','.csv']:return p.read_text()[:18000]
- if ext=='.pdf':
-  from pypdf import PdfReader
-  texts=[];doc=None
-  for j,page in enumerate(PdfReader(p).pages[:20]):
-   text=page.extract_text()
-   if not text.strip() and j<6:
-    import Quartz as Q, AppKit as A,tempfile,runpy
-    if doc is None:doc=Q.PDFDocument.alloc().initWithURL_(A.NSURL.fileURLWithPath_(str(p.absolute())))
-    image=doc.pageAtIndex_(j).thumbnailOfSize_forBox_((1400,1900),0)
-    rep=A.NSBitmapImageRep.imageRepWithData_(image.TIFFRepresentation())
-    with tempfile.NamedTemporaryFile(suffix='.png') as tmp:
-     tmp.write(bytes(rep.representationUsingType_properties_(A.NSBitmapImageFileTypePNG,{})));tmp.flush()
-     text=runpy.run_path('ocr.py')['read'](Path(tmp.name))
-   if text.strip():texts.append(f'Page {j+1}: '+text)
-  return '\n'.join(texts)[:18000]
- if ext in ['.docx','.pptx','.xlsx']:
-  from defusedxml.ElementTree import fromstring
-  with zipfile.ZipFile(p) as z:
-   if sum(i.file_size for i in z.infolist())>60000000:raise ValueError()
-   return ' '.join(t.text for n in z.namelist() if n.endswith('.xml') and n.startswith(('word/document','ppt/slides/slide','xl/sharedStrings','xl/worksheets/')) for t in fromstring(z.read(n)).iter() if t.text)[:18000]
+ if ext in ['.txt','.md','.csv','.pdf','.docx','.pptx','.xlsx']:
+  import runpy
+  text,cut=runpy.run_path('attachments.py')['extracted'](p)
+  return text+('\n\n['+cut+']' if cut and text.strip() else '')
  if ext in ['.wav','.m4a','.mp3','.aiff','.mp4','.mov']:
   import imageio_ffmpeg
   audio=subprocess.check_output([imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-protocol_whitelist','file','-i',str(p.absolute()),'-t','600','-ar','16000','-ac','1','-f','f32le','-'],timeout=60)

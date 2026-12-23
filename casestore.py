@@ -100,6 +100,30 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+def state(doc):
+    """'' when the kept original is the file that was imported, else 'missing' or 'changed'."""
+    path = Path(doc['stored'])
+    if path.is_symlink() or not path.is_file():
+        return 'missing'
+    return '' if path.stat().st_size == doc['bytes'] and sha256_file(path) == doc['sha256'] else 'changed'
+
+
+def lost(db, cid):
+    """{document id: (label, file name, 'missing' or 'changed')} for originals that can no longer back a citation."""
+    return {d['id']: (d['label'], d['filename'], s) for d in documents(db, cid) if (s := state(d))}
+
+
+def keep(source, stored, digest):
+    """Copy an original into the case, read-only, and check the copy."""
+    stored.parent.mkdir(parents=True, exist_ok=True)
+    if os.path.lexists(stored):
+        stored.unlink()   # never through a link
+    shutil.copyfile(source, stored)
+    os.chmod(stored, 0o400)
+    if sha256_file(stored) != digest:
+        raise IOError('Stored copy does not match the original')
+
+
 def add_document(db, cid, source, filename, pages, note='', category=None):
     """Copy `source` into the case as an immutable original and index its text.
 
@@ -110,16 +134,15 @@ def add_document(db, cid, source, filename, pages, note='', category=None):
     digest = sha256_file(source)
     existing = db.execute('select * from documents where case_id=? and sha256=?', (cid, digest)).fetchone()
     if existing:
+        if state(existing):   # the kept original was lost or altered: this identical file takes its place
+            keep(source, Path(existing['stored']), digest)
+            log(db, cid, 'original put back', existing['label'])
+            db.commit()
         return existing, False
     number = db.execute('select count(*) from documents where case_id=?', (cid,)).fetchone()[0] + 1
     label = f'D{number}'
-    folder = ROOT / str(cid) / 'originals'
-    folder.mkdir(parents=True, exist_ok=True)
-    stored = folder / f'{label}-{digest[:12]}{source.suffix.lower()}'
-    shutil.copyfile(source, stored)
-    os.chmod(stored, 0o400)
-    if sha256_file(stored) != digest:
-        raise IOError('Stored copy does not match the original')
+    stored = ROOT / str(cid) / 'originals' / f'{label}-{digest[:12]}{source.suffix.lower()}'
+    keep(source, stored, digest)
     text = '\n'.join(p for page in pages for p in page)
     filename = Path(filename).name[:160]
     doc_id = db.execute(

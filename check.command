@@ -14,6 +14,8 @@ PY
 "$P" -I tests/test_names.py
 "$P" -I tests/test_store.py
 "$P" -I tests/test_attachments.py
+"$P" -I tests/test_ocr.py
+"$P" -I tests/test_documents.py
 "$P" -I tests/test_health.py
 "$P" -I tests/test_models.py
 "$P" -I tests/test_chats.py

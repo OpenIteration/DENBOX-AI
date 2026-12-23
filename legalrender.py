@@ -168,10 +168,13 @@ def cite(ids, by_id):
 
 def document_blocks(docs):
     rows = [[d['label'], d['filename'], d['category'], str(d['pages']), d['sha256'][:16] + '…'] for d in docs]
+    gone = [f"{d['label']} ({d['filename']}): its original is {s}" for d in docs if (s := cs.state(d))]
     return [('h', 'Documents reviewed'),
             ('table', ['ID', 'File', 'Category (suggested)', 'Pages', 'SHA-256'], rows, [.08, .37, .25, .08, .22]),
             ('note', 'Categories are suggestions from file names and wording. Originals are stored read-only and '
-                     'identified by their SHA-256 fingerprint.')]
+                     'identified by their SHA-256 fingerprint.')] + ([
+            ('note', 'These originals can no longer be checked, so statements that cite them rest only on the text stored '
+                     'earlier: ' + '; '.join(gone) + '.')] if gone else [])
 
 
 MONTHS = {m: i for i, m in enumerate('january february march april may june july august september october november december'.split(), 1)}
@@ -490,7 +493,7 @@ def write_matrix(path, case, docs, facts, by_id, nexus, contra):
           [14, 44, 14, 50, 14, 50, 30, 44])
     sheet('Documents', ['ID', 'File', 'Category (suggested)', 'Pages', 'SHA-256', 'Imported', 'Notes'],
           [[d['label'], d['filename'], d['category'], d['pages'], d['sha256'],
-            datetime.datetime.fromtimestamp(d['added']).strftime('%Y-%m-%d %H:%M'), d['note']] for d in docs],
+            datetime.datetime.fromtimestamp(d['added']).strftime('%Y-%m-%d %H:%M'), (f'ORIGINAL {s.upper()}. ' if (s := cs.state(d)) else '') + d['note']] for d in docs],
           [8, 40, 26, 8, 68, 18, 60])
     sheet('Read me', ['About this workbook'],
           [[DISCLAIMER], ['Dates are shown as written in the documents. The sort key is a best-effort reading; '

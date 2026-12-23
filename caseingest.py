@@ -7,9 +7,10 @@ stored page by page so later analysis can retrieve any part of it.
 import re, runpy, types, zipfile
 from pathlib import Path
 
-cs = types.SimpleNamespace(**runpy.run_path('casestore.py'))
+cs = types.SimpleNamespace(**runpy.run_path(str(Path(__file__).with_name('casestore.py'))))
 MAX_PAGES = 600
 MAX_OCR_PAGES = 60
+MAX_UNPACKED = 150_000_000
 
 
 def paragraphs(text, limit=1400):
@@ -32,16 +33,126 @@ def paragraphs(text, limit=1400):
     return result
 
 
-def _ocr_pdf_page(doc_holder, path, index):
+def _ocr_pdf_page(path, index):
     import AppKit as A, Quartz as Q, tempfile
-    if doc_holder[0] is None:
-        doc_holder[0] = Q.PDFDocument.alloc().initWithURL_(A.NSURL.fileURLWithPath_(str(path.absolute())))
-    image = doc_holder[0].pageAtIndex_(index).thumbnailOfSize_forBox_((1400, 1900), 0)
+    doc = Q.PDFDocument.alloc().initWithURL_(A.NSURL.fileURLWithPath_(str(path.absolute())))
+    image = doc.pageAtIndex_(index).thumbnailOfSize_forBox_((1400, 1900), 0)
     rep = A.NSBitmapImageRep.imageRepWithData_(image.TIFFRepresentation())
     with tempfile.NamedTemporaryFile(suffix='.png') as tmp:
         tmp.write(bytes(rep.representationUsingType_properties_(A.NSBitmapImageFileTypePNG, {})))
         tmp.flush()
         return runpy.run_path('ocr.py')['read'](Path(tmp.name))
+
+
+def scanned(page, text):
+    """A page to read from its picture: no text, or only a line such as a stamped number beside a picture."""
+    if not text.strip():
+        return True
+    try:
+        return len(text.strip()) < 60 and len(page.images) > 0
+    except Exception:
+        return False
+
+
+def pdf_text(path, index, page, look=True):
+    """(text of one page, how). `how` is '' for the page's own text, 'ocr' when recognised in its picture, and 'left'
+    when that would have been needed but `look` is off."""
+    text = page.extract_text() or ''
+    if not scanned(page, text):
+        return text, ''
+    if not look:
+        return text, 'left'
+    try:
+        seen = _ocr_pdf_page(Path(path), index)
+    except Exception:
+        seen = ''
+    return (seen, 'ocr') if len(seen.strip()) > len(text.strip()) else (text, '')
+
+
+# ---- Word, PowerPoint and Excel. The parts are read in memory and nothing in them is run.
+GONE = {'del', 'moveFrom', 'Fallback', 'delText', 'instrText'}   # deleted text, second copies and field codes: not what a reader sees
+
+
+def _tag(node):
+    return node.tag.rsplit('}', 1)[-1] if isinstance(node.tag, str) else ''
+
+
+def _run(node):
+    """The text of one paragraph. Its pieces are joined as they stand: a word in two styles is one word."""
+    kind = _tag(node)
+    if kind in GONE:
+        return ''
+    if kind == 't':
+        return node.text or ''
+    return {'tab': '\t', 'br': '\n', 'cr': '\n'}.get(kind, '') + ''.join(map(_run, node)) + ('\n' if kind == 'p' else '')
+
+
+def lines(node):
+    """Paragraphs and table rows below `node`, in reading order. The cells of a row stay together."""
+    out = []
+    for child in node:
+        kind = _tag(child)
+        if kind == 'p':
+            out += [t for t in _run(child).split('\n') if t.strip()]
+        elif kind == 'tr':
+            cells = [' '.join(' '.join(lines(c)).split()) for c in child if _tag(c) == 'tc']
+            out += [' | '.join(c for c in cells if c)] if any(cells) else []
+        elif kind not in GONE:
+            out += lines(child)
+    return out
+
+
+def _parts(path):
+    z = zipfile.ZipFile(path)
+    if sum(i.file_size for i in z.infolist()) > MAX_UNPACKED:
+        z.close()
+        raise ValueError('archive too large')
+    return z
+
+
+def word(path):
+    """The paragraphs and table rows of a Word file."""
+    from defusedxml.ElementTree import fromstring
+    with _parts(path) as z:
+        return lines(fromstring(z.read('word/document.xml')))
+
+
+def slides(path):
+    """The text lines of each slide, in the order the slides are shown. A slide without text is an empty list, so
+    that the number of a slide is the one PowerPoint shows."""
+    from defusedxml.ElementTree import fromstring
+    with _parts(path) as z:
+        names = [n for n in z.namelist() if re.fullmatch(r'ppt/slides/slide\d+\.xml', n)]
+        try:
+            where = {r.get('Id'): 'ppt/' + r.get('Target').removeprefix('/ppt/') for r in fromstring(z.read('ppt/_rels/presentation.xml.rels'))}
+            order = [where[next(v for k, v in s.items() if k.endswith('}id'))] for s in fromstring(z.read('ppt/presentation.xml')).iter() if _tag(s) == 'sldId']
+        except (KeyError, StopIteration, AttributeError):
+            order = []
+        if not order or not set(order) <= set(names):
+            order = sorted(names, key=lambda n: int(re.sub(r'\D', '', n)))
+        return [lines(fromstring(z.read(n))) for n in order]
+
+
+def sheets(path, limit=20000):
+    """([(sheet name, rows as text)], whether rows were left out). A value stays in one line with its label."""
+    from openpyxl import load_workbook
+    _parts(path).close()
+    book, out, count = load_workbook(path, read_only=True, data_only=True), [], 0
+    try:
+        for sheet in book.worksheets:
+            rows = []
+            out.append((sheet.title, rows))
+            sheet.reset_dimensions()   # some programs write a wrong size of the sheet; then rows would be left out silently
+            for row in sheet.iter_rows(values_only=True):
+                cells = [str(c).removesuffix(' 00:00:00').strip() for c in row if c is not None and str(c).strip()]
+                if cells and count >= limit:
+                    return out, True
+                if cells:
+                    rows.append(' | '.join(cells))
+                    count += 1
+    finally:
+        book.close()
+    return out, False
 
 
 def read_pages(path):
@@ -55,40 +166,32 @@ def read_pages(path):
         total = len(reader.pages)
         if total > MAX_PAGES:
             notes.append(f'only the first {MAX_PAGES} of {total} pages were indexed')
-        pages, holder, ocr_pages, blank = [], [None], 0, 0
+        pages, looked, used, left, blank = [], 0, 0, 0, 0
         for index, page in enumerate(reader.pages[:MAX_PAGES]):
-            text = page.extract_text() or ''
-            if not text.strip() and ocr_pages < MAX_OCR_PAGES:
-                try:
-                    text = _ocr_pdf_page(holder, path, index)
-                    ocr_pages += 1
-                except Exception:
-                    text = ''
-            if not text.strip():
-                blank += 1
+            text, how = pdf_text(path, index, page, looked < MAX_OCR_PAGES)
+            looked += how == 'ocr' or not text.strip()
+            used += how == 'ocr'
+            left += how == 'left'
+            blank += how != 'left' and not text.strip()
             pages.append(paragraphs(text))
-        if ocr_pages:
-            notes.append(f'text recognition (OCR) was used on {ocr_pages} page(s); recognised text can contain errors')
+        if used:
+            notes.append(f'text recognition (OCR) was used on {used} page(s); recognised text can contain errors')
+        if left:
+            notes.append(f'{left} page(s) that are pictures were not read, because text recognition stops after {MAX_OCR_PAGES} pages')
         if blank:
             notes.append(f'{blank} page(s) have no readable text')
         return pages, '; '.join(notes)
     if ext == '.docx':
-        from docx import Document
-        doc = Document(path)
-        items = [p.text for p in doc.paragraphs if p.text.strip()]
-        for table in doc.tables:
-            for row in table.rows:
-                cells = [c.text.strip() for c in row.cells if c.text.strip()]
-                if cells:
-                    items.append(' | '.join(dict.fromkeys(cells)))
-        return [[q for item in items for q in paragraphs(item)]], 'Word files have no fixed pages; all text is page 1'
+        return [[q for item in word(path) for q in paragraphs(item)]], 'Word files have no fixed pages; all text is page 1'
     if ext in ('.txt', '.md', '.csv'):
         raw = path.read_bytes()
         try:
-            text = raw.decode('utf-8')
+            text = raw.decode('utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig')
         except UnicodeDecodeError:
             text = raw.decode('latin-1')
             notes.append('file was not UTF-8; read as Latin-1')
+        if ext == '.csv':   # one passage per row, so that a value stays in one line with its label
+            return [[q for row in text.splitlines() if row.strip() for q in paragraphs(row)]], '; '.join(notes)
         return [paragraphs(text)], '; '.join(notes)
     if ext in ('.png', '.jpg', '.jpeg', '.webp'):
         try:
@@ -96,15 +199,13 @@ def read_pages(path):
         except Exception:
             text = ''
         return [paragraphs(text)], 'image; only text recognised by OCR is searchable' if text.strip() else 'image with no recognisable text'
-    if ext in ('.pptx', '.xlsx'):
-        from defusedxml.ElementTree import fromstring
-        with zipfile.ZipFile(path) as z:
-            if sum(i.file_size for i in z.infolist()) > 60000000:
-                raise ValueError('archive too large')
-            parts = [' '.join(t.text for t in fromstring(z.read(n)).iter() if t.text)
-                     for n in sorted(z.namelist())
-                     if n.endswith('.xml') and n.startswith(('ppt/slides/slide', 'xl/sharedStrings', 'xl/worksheets/'))]
-        return [paragraphs(p) for p in parts if p.strip()], 'structure of slides or sheets is flattened to text'
+    if ext == '.pptx':
+        pages = [[q for item in slide for q in paragraphs(item)] for slide in slides(path)]
+        empty = sum(not p for p in pages)
+        return pages, 'each slide is a page' + (f'; {empty} slide(s) have no text' if empty else '')
+    if ext == '.xlsx':
+        found, cut = sheets(path)
+        return [rows for _, rows in found], 'each sheet is a page' + ('; only the first 20,000 rows were read' if cut else '')
     return [[]], 'stored as an original only; this file type is not text-indexed yet'
 
 
@@ -115,10 +216,14 @@ def ingest(case_name, path, display_name):
     db = cs.connect()
     try:
         cid = cs.case_id(db, case_name)
+        old = db.execute('select * from documents where case_id=? and sha256=?', (cid, cs.sha256_file(path))).fetchone()
+        gone = cs.state(old) if old else ''
         row, new = cs.add_document(db, cid, path, display_name or path.name, pages, note)
         count = db.execute('select count(*) from passages where doc_id=?', (row['id'],)).fetchone()[0]
     finally:
         db.close()
+    if gone:
+        return f'The original of {row["label"]} in case “{case_name}” was {gone}. It has been put back from this identical file.'
     if not new:
         return f'Already in case “{case_name}” as {row["label"]} (identical file, SHA-256 {row["sha256"][:16]}…). Nothing was added.'
     line = (f'Added to case “{case_name}” as {row["label"]} · {row["pages"]} page(s), {count} passage(s) · '
