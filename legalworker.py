@@ -132,7 +132,15 @@ def fact_line(f):
     for key in ('date', 'place', 'actor'):
         if f[key]:
             parts.append(f'{key}: {f[key]}')
+    if cs.marked(f):
+        parts.append(cs.marked(f))
     return ' | '.join(parts) + ' | ' + f['summary']
+
+
+def doubt(facts):
+    """Said below a list of assertions when some of them were read from a picture."""
+    return ('\n\nSingle letters or digits in text read from a picture can be wrong or missing. Do not treat such a number, name or date as certain; '
+            'a difference of a letter or digit may come from that.') if any(map(cs.marked, facts)) else ''
 
 
 def valid_ids(values, known):
@@ -172,7 +180,7 @@ def contradictions(db, cid):
     if len(labels) >= 2:
         batches = [facts[i:i + 90] for i in range(0, len(facts), 90)] if len(facts) > 110 else [facts]
         for number, batch in enumerate(batches, 1):
-            found = ask_json(CONTRA, '\n'.join(fact_line(f) for f in batch), 2600, list,
+            found = ask_json(CONTRA, '\n'.join(fact_line(f) for f in batch) + doubt(batch), 2600, list,
                              f'Cross-checking documents · part {number} of {len(batches)}')
             if found is None:
                 failed += 1
@@ -250,7 +258,7 @@ def nexus(db, cid):
         shown.update({i: by_id[i] for i in incident['facts']})
         body = ('Incident: ' + incident['label'] + '\nAssertions about this incident:\n' +
                 '\n'.join(fact_line(by_id[i]) + ' | quote: "' + by_id[i]['quote'] + '"' for i in incident['facts']) +
-                '\n\nBackground assertions about the applicant:\n' + ('\n'.join(fact_line(f) for f in context) or 'None indexed.'))
+                '\n\nBackground assertions about the applicant:\n' + ('\n'.join(fact_line(f) for f in context) or 'None indexed.') + doubt(shown.values()))
         raw = ask_json(NEXUS, body, 2200, dict, f'Analysing nexus · incident {number} of {len(incidents)}')
         if raw is None:
             failed += 1
@@ -307,7 +315,7 @@ def adversarial(db, cid):
     body = ('Indexed assertions:\n' + '\n'.join(fact_line(f) for f in facts[:140]) +
             '\n\nDiscrepancies between documents:\n' + ('\n'.join(f'- F{c["a"]} vs F{c["b"]}: {c["difference"]}' for c in contra['items']) or 'None identified.') +
             '\n\nIncident notes:\n' + ('\n'.join(f'- {i["label"]}: ground {", ".join(i["analysis"]["grounds"])} ({i["analysis"]["inference_level"]}); unproven: {"; ".join(i["analysis"]["unproven"][:4])}'
-                                                   for i in nex['incidents'] if i.get('analysis')) or 'None.'))
+                                                   for i in nex['incidents'] if i.get('analysis')) or 'None.') + doubt(facts[:140]))
     views, failed, removed = [], 0, 0
     for number, (who, focus) in enumerate(PERSPECTIVES, 1):
         raw = ask_json(ADVERSARIAL.format(who=who, focus=focus), body, 1500, dict, f'Adversarial review · {number} of {len(PERSPECTIVES)} · {who}')
@@ -436,7 +444,9 @@ def question(db, cid, q, past):
                 'I searched the imported documents and found no passage matching this question. Try naming the person, place, date or document involved.')
     hits = sorted(hits, key=lambda r: (r['label'], r['page'], r['para']))
     allowed = {cs.ref(r) for r in hits}
-    context = '\n\n'.join(f'[{cs.ref(r)}] ({r["filename"]}; {r["category"]})\n{r["text"]}' for r in hits)
+    context = '\n\n'.join(f'[{cs.ref(r)}] ({r["filename"]}; {r["category"]}{"; " * bool(cs.marked(r)) + cs.marked(r)})\n{r["text"]}' for r in hits)
+    if any(map(cs.marked, hits)):
+        context += '\n\n' + cs.TOLD
     recent = ''.join(f'\nEarlier question: {a[:300]}\nEarlier answer: {b[:600]}' for a, b, _ in past[-2:] if not a.startswith('Read '))
     part = cs.partly(db, cid)
     if part:

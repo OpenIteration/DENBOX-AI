@@ -182,18 +182,19 @@ def read_pages(path):
         total = len(reader.pages)
         if total > MAX_PAGES:
             notes.append(f'only the first {MAX_PAGES} of {total} pages were indexed')
-        pages, looked, used, left, blank, part = [], 0, 0, 0, 0, []
+        pages, looked, used, left, blank, part = [], 0, [], 0, 0, []
         for index, page in enumerate(reader.pages[:MAX_PAGES]):
             text, how = pdf_text(path, index, page, looked < MAX_OCR_PAGES)
             looked += 'ocr' in how or not text.strip()
-            used += 'ocr' in how
+            if 'ocr' in how:
+                used.append(index + 1)
             if 'part' in how:
                 part.append(index + 1)
             left += how == 'left'
             blank += how != 'left' and not text.strip()
             pages.append(paragraphs(text))
         if used:
-            notes.append(f'text recognition (OCR) was used on {used} page(s); recognised text can contain errors')
+            notes.append('text recognition (OCR) was used on ' + cs.spans(used))   # casestore.py finds the pages in it again (`pictured`)
         if left:
             notes.append(f'{left} page(s) that are pictures were not read, because text recognition stops after {MAX_OCR_PAGES} pages')
         if part:
@@ -249,5 +250,5 @@ def ingest(case_name, path, display_name):
     line = (f'Added to case “{case_name}” as {row["label"]} · {row["pages"]} page(s), {count} passage(s) · '
             f'suggested category: {row["category"]} · SHA-256 {row["sha256"][:16]}… · original kept read-only.')
     if row['note']:
-        line += ' Note: ' + row['note'] + '.'
+        line += ' Note: ' + row['note'] + '.' + (' ' + cs.CAREFUL if cs.pictured(row['note'], row['pages']) else '')
     return line + ' Importing a document does not authenticate it.'

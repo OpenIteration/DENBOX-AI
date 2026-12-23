@@ -33,15 +33,23 @@ def _requests(regions, guess=True):
 
 
 faults = []         # what Vision answered in place of a reading, for the reader of the log and for reading()
+PAUSES = .3, 1, 3, 6, 12   # seconds before Vision is asked again after an error. macOS keeps its reading model ready for all apps in one place; when it is missing there, every
+# request fails until it is built again. On 23 Dec 2026 that happened 25 times on one Mac, for 1 to 22 seconds, two times for about 75.
+patience = [sum(PAUSES)]   # seconds of waiting left for this picture
+given_up = []       # questions that stayed without an answer
 
 
 def _ask(handler, regions, guess=True):
-    """The finished requests, one for each region. An error of Vision is written down and asked again once; [] when it stays."""
-    for _ in 0, 1:
+    """The finished requests, one for each region. An error of Vision is written down and asked again after a pause, at least once; [] when it stays."""
+    import time
+    for n in range(len(PAUSES) + 1):
         reqs = _requests(regions, guess); ok, why = handler.performRequests_error_(reqs, None)
         if ok and all(q.results() is not None for q in reqs): return reqs
         faults.append('%s %s: %s' % (why.domain(), why.code(), why.localizedDescription()) if why else 'no error and no result'); print('Text recognition:', faults[-1], file=sys.stderr, flush=True)
-    return []
+        broken = bool(why) and (str(why.domain()), int(why.code())) == ('com.apple.Vision', 13)   # no picture: waiting does not help
+        if n and (broken or patience[0] <= 0) or n == len(PAUSES): break
+        if not broken and patience[0] > 0: nap = min(PAUSES[n], patience[0]); patience[0] -= nap; time.sleep(nap)
+    given_up.append(len(regions)); return []
 
 
 def _lines(req, r=(0, 0, 1, 1)):
@@ -221,14 +229,23 @@ def _rows(grey, box, n, light):
 
 class _Page:
     """Where the page has print, and which of it is in no line that was read."""
-    def __init__(self, grey): self.grey, self.shape, self.letters, self.every = grey, grey.shape, _letters(grey), None
+    def __init__(self, grey):
+        import numpy as np
+        self.grey, self.shape, self.letters, self.every, self.known = grey, grey.shape, _letters(grey), None, {}; box = np.concatenate([b for b, _ in self.letters]).astype(int); ink = np.repeat((0, 1), [len(b) for b, _ in self.letters])
+        order = np.argsort(box[:, 1] + box[:, 3]); box = box[order]; self.points = np.concatenate([n for _, n in self.letters])[order]; self.shapes = box, ink[order], (box[:, 0] + box[:, 2]) / 2, (box[:, 1] + box[:, 3]) / 2
 
-    def over(self, l, x, y):
+    def over(self, l, x, y, end=2):
         """Which of these points of the small picture, counted from the top, lie on the line. A slanting line is no upright box: that would also cover its neighbours."""
         h, w = self.shape; cx, cy, wide, high = (l[1] + l[3] / 2) * w, (1 - l[2] - l[4] / 2) * h, l[3] * w, l[4] * h; dx, dy = l[5][0] * w, -l[5][1] * h; tall = (dx * dx + dy * dy) ** .5
-        if not tall: return (abs(x - cx) <= wide / 2 + 2) & (abs(y - cy) <= high / 2 + 2)
-        dx, dy = dx / tall, dy / tall; tall = min(tall, max(wide, high)); long = (wide - tall * abs(dx)) / abs(dy) if abs(dy) > abs(dx) else (high - tall * abs(dy)) / abs(dx)
-        return (abs((x - cx) * dy - (y - cy) * dx) <= long / 2 + 2) & (abs((x - cx) * dx + (y - cy) * dy) <= tall / 2 + 2)
+        if not tall: return (abs(x - cx) <= wide / 2 + end) & (abs(y - cy) <= high / 2 + 2)
+        dx, dy = dx / tall, dy / tall; tall = min(tall, max(wide, high)); long = 2 * self.half(l)
+        return (abs((x - cx) * dy - (y - cy) * dx) <= long / 2 + end) & (abs((x - cx) * dx + (y - cy) * dy) <= tall / 2 + 2)
+
+    def half(self, l):
+        """Half the length of a line, along its letters."""
+        h, w = self.shape; dx, dy = l[5][0] * w, -l[5][1] * h; tall = (dx * dx + dy * dy) ** .5; wide, high = l[3] * w, l[4] * h
+        if not tall: return wide / 2
+        dx, dy = abs(dx / tall), abs(dy / tall); tall = min(tall, max(wide, high)); return ((wide - tall * dx) / dy if dy > dx else (high - tall * dy) / dx) / 2
 
     def judged(self, lines):
         """(lines that are nonsense, lines that are less than the print under them). Nonsense: an unsure line over several rows, as when a column of short cells is
@@ -250,6 +267,83 @@ class _Page:
             if most > 2 and l[6] < SURE: nonsense.append(l)
             elif most > 1 or beside > (2 * chars + 3 if _signs(l) else 1.5 * chars + 2): less.append(l)
         return nonsense, less
+
+    def seen(self, lines):
+        """(the shapes on each line, for each line its letters and how it stands, the shapes that are on no line and in no row of print)"""
+        import numpy as np
+        box, ink, x, y, h, w = *self.shapes, *self.shape; on = np.zeros((len(lines), len(x)), bool); rows = []
+        for k, l in enumerate(lines): a, b = np.searchsorted(y, ((1 - l[2] - l[4]) * h - 3, (1 - l[2]) * h + 3)); on[k, a:b] = self.over(l, x[a:b], y[a:b], 0)
+        if self.every is None: self.every = self.rows()
+        stray = ~on.any(0)
+        for side, found in enumerate(self.every):
+            for q in found: stray &= ~((x >= q[side]) & (x <= q[2 + side]) & (y >= q[1 - side]) & (y <= q[3 - side]))
+        way = [complex(l[5][0] * w, -l[5][1] * h) for l in lines]; way = [d / abs(d) if d else 1j for d in way]
+        for k, l in enumerate(lines):
+            d = sorted((d for d in way if (d / way[k]).real > .99), key=lambda d: (d / way[k]).imag); d = d[len(d) // 2]; dx, dy = d.real, d.imag; side = abs(dx) > abs(dy)   # the page says better than one short line how it lies
+            wide, tall = box[:, 2] - box[:, 0], box[:, 3] - box[:, 1]
+            if side: wide, tall = tall, wide
+            part = self.grey[max(0, int((1 - l[2] - l[4]) * h)):int((1 - l[2]) * h) + 1, max(0, int(l[1] * w)):int((l[1] + l[3]) * w) + 1]
+            if not on[k].any() or not part.size: rows.append(None); continue
+            deep, half, bright = np.percentile(part, (3, 50, 97)); mine = on[k] & (ink == (bright - half > half - deep))   # light letters or dark ones
+            if mine.any(): mine = mine & (tall >= .45 * np.percentile(tall[mine], 90)); size = np.median(tall[mine]); mine &= (tall >= .5 * size) & (tall <= 1.9 * size)   # not the specks
+            if not mine.any(): rows.append(None); continue
+            deep, at = x * dx + y * dy, x * dy - y * dx; head, foot = deep - tall / 2, deep + tall / 2   # in the direction of this line: its height, and along it
+            light = bool(ink[mine][0]); some = np.flatnonzero(mine); some = some[::max(1, len(some) // 12)]; x0, y0, x1, y1 = *box[some][:, :2].min(0), *box[some][:, 2:].max(0)
+            ground = np.median(self.grey[y0:y1, x0:x1]) * (1 if light else -1); full = np.median([self.strong(i) for i in some]) - ground
+            rows.append((mine, size, head, foot, at - wide / 2, at + wide / 2, wide, tall, np.median(foot[mine]), np.percentile(head[mine], 10), lambda i, ground=ground, full=full: self.strong(i) - ground >= .6 * full, side, (dx, dy)))
+        return on, rows, stray
+
+    def strong(self, i): box, ink = self.shapes[:2]; x0, y0, x1, y1 = box[i]; part = self.grey[y0:y1, x0:x1]; return float(part.max()) if ink[i] else -float(part.min())
+
+    def cut(self, lines):
+        """_cut(), worked out once for the same lines"""
+        key = tuple(lines)
+        if key not in self.known: self.known[key] = self._cut(lines)
+        return self.known[key]
+
+    def _cut(self, lines):
+        """([(line, the row it stands in, up or down)], [(row, up or down)]). First the lines beside which the print of their row goes on, read by no other line: "107" of
+        "Berth 107", "8 euros" of "118 euros"; or under which more separate letters stand than were read, for the box of a line reaches a little further than its letters;
+        or whose end runs through a letter. Lines that lie over each other do not vouch for each other. Then print that stands alone in the row of a line, like a short
+        number in a table: as strong, as high and on the same foot. One square shape is a bullet, a box to tick or a symbol."""
+        import numpy as np
+        if not lines or not len(self.shapes[0]): return [], []
+        box, ink = self.shapes[:2]; h, w = self.shape; on, rows, stray = self.seen(lines); out, alone = [], np.zeros(len(box), bool); groups, points = [], self.points
+        def row(k, side, size): b = box[k][:, [1, 0, 3, 2]] if side else box[k]; return *b[:, :2].min(0), *b[:, 2:].max(0), float(size), len(k)
+        for r in rows:
+            if r is None: continue
+            mine, size, head, foot, near, far, wide, tall, base, cap, strong, side, _ = r; high = tall / (base - cap); here = stray & ~alone & (ink == ink[mine][0]) & (abs(foot - base) <= .1 * (base - cap) + 1)
+            here &= (abs(high - .72) < .08) | (abs(high - 1) < .12) | (abs(high - 1.39) < .12); k = [i for i in np.flatnonzero(here) if strong(i)]; k.sort(key=lambda i: near[i]); group = []
+            for i in k + [None]:
+                if group and (i is None or near[i] - max(far[g] for g in group) > 1.3 * size + 1):
+                    boxes = all(wide[g] >= .85 * tall[g] for g in group) and (len(group) == 1 or np.ptp(points[group]) <= .07 * points[group].mean())   # empty boxes of a form are all alike
+                    if not boxes: groups.append((row(group, side, size), side)); alone[group] = True
+                    group = []
+                if i is not None: group.append(i)
+        loose = (stray & ~alone).sum()
+        if loose > 200 + .25 * on.any(0).sum(): groups = [g for g in groups if g[0][5] > 1]   # so many loose shapes are grain, dirt or a drawing, and so may be a single one in the row
+        speckled = loose > 50 + .25 * on.any(0).sum()   # paper with grain or dirt: a speck or two beside a line say nothing there
+        for k, l in enumerate(lines):
+            if rows[k] is None or not any(map(str.isalnum, l[0])): continue   # a dot among blocks is no word
+            mine, size, head, foot, near, far, wide, tall, base, cap, strong, side, (dx, dy) = rows[k]; others = [j for j, o in enumerate(lines) if j != k and not _meet(o, l)]; top, low = head[mine].min(), foot[mine].max(); more = []
+            free = (tall >= .5 * size) & (tall <= 1.9 * size) & ~on[k] & (ink == ink[mine][0]) & ~on[others].any(0) & (near < far[mine].max() + 12 * size) & (far > near[mine].min() - 12 * size)
+            free &= np.minimum(foot, low) - np.maximum(head, top) >= .6 * np.minimum(tall, low - top)   # letters like p reach below the row
+            level = np.minimum.reduce([abs(foot - base), *(abs(head - v) for v in (np.median(head[mine]), cap, base - .72 * (base - cap)))])   # on the foot of the line, or as high as a tall or a small letter
+            free &= level <= .15 * size + 1; free[free] = [strong(i) for i in np.flatnonzero(free)]
+            for start_, end_ in ((near, far), (-far, -near)):
+                end = end_[mine].max(); first = None; found, chars = [], 0
+                for i in sorted(np.flatnonzero(free & (end_ > end)), key=lambda i: start_[i]):
+                    gap = start_[i] - end
+                    if gap > 1.3 * size + 1: break
+                    if first is None: first = gap
+                    chars += gap >= 0 or not found; found.append(i); end = max(end, end_[i])
+                if found and (chars > 3 if speckled else chars > 1 or first < .4 * size or wide[found[0]] < .85 * tall[found[0]]): more += found
+            order = np.argsort(near[mine]); letters = 1 + int((near[mine][order][1:] >= np.maximum.accumulate(far[mine][order])[:-1]).sum()); read = sum(2 if c in _TWO else 1 for c in l[0] if not c.isspace())
+            middle = (l[1] + l[3] / 2) * w * dy - (1 - l[2] - l[4] / 2) * h * dx; half = self.half(l); torn = max(far[mine].max() - middle, middle - near[mine].min()) - half > .15 * size + 1 + .02 * half
+            k = np.r_[np.flatnonzero(mine), np.array(more, int)]
+            if len(k) > 2 and (wide[k] >= .85 * tall[k]).all() and np.ptp(points[k]) <= .07 * points[k].mean(): continue   # a row of boxes read as letters
+            if more or torn or not _signs(l) and letters > 1.04 * read: out.append((l, row(k, side, size), side))
+        return out, groups
 
     def rows(self, lines=()):
         """The rows of print that are on none of the lines, for print that runs across and for print that runs up or down."""
@@ -273,8 +367,14 @@ class _Page:
         return found[side], side
 
     def fields(self, rows, side, many):
-        """Regions around these rows, for Vision: rows of one column that follow each other, at most so many together."""
-        groups = []
+        """Regions around these rows, for Vision: rows of one column that follow each other, at most so many together. A row is taken as long as it is in the picture:
+        a region that ends within it makes "Berth 10" of "Berth 107"."""
+        groups, whole = [], []; every = self.every[side] if self.every else []
+        for r in rows:
+            same = [q for q in every if min(q[3], r[3]) - max(q[1], r[1]) > .6 * min(q[3] - q[1], r[3] - r[1]) and min(q[2], r[2]) > max(q[0], r[0])] + [r]
+            r = (min(q[0] for q in same), min(q[1] for q in same), max(q[2] for q in same), max(q[3] for q in same), r[4], r[5])
+            if r not in whole: whole.append(r)
+        rows = whole
         for r in sorted(rows, key=lambda r: r[1]):
             for g in groups:
                 e = g[-1]
@@ -287,6 +387,11 @@ class _Page:
 
 
 def _on(l, x, y): return l[1] - .001 <= x <= l[1] + l[3] + .001 and l[2] - .001 <= y <= l[2] + l[4] + .001
+
+
+def _meet(a, b):
+    """Whether two lines stand on the same print. Their middles need not: a column taken for one line is narrower than its cells."""
+    return all(min(a[i] + a[i + 2], b[i] + b[i + 2]) - max(a[i], b[i]) > .3 * min(a[i + 2], b[i + 2]) for i in (1, 2))
 
 
 def _whole_in(l, r):
@@ -306,6 +411,7 @@ def _placed(lines, new, side, back):
     return _columns(lines, side)
 
 
+_TWO = '"“”„«»ыЫ'     # characters of two parts that stand beside each other
 def _signs(l): return any('\u3040' <= c <= '\u9fff' or '\uac00' <= c <= '\ud7af' for c in l[0])   # Chinese, Japanese, Korean: a character has several parts
 
 
@@ -329,23 +435,32 @@ def _again(handler, p, lines, began, wait):
     page = _Page(grey); until = time.monotonic() + min(wait, WAIT[1], max(WAIT[0], 2 * (time.monotonic() - began))); rows, side = page.left(lines)
     if not lines and wait > 0 and any(len(box) > 3 for box, _ in page.letters):   # nothing read, but shapes like letters: Vision is asked once more from the start, for it has happened without a reason
         handler = _handler(p); lines = [] if max(_size(p)) >= LARGE else _whole(handler, True) or _whole(handler, False)   # a large page is asked in fields, below
-    odd, less = page.judged(lines); lines = [l for l in lines if l not in odd]; turned = _against(lines, lines); less = less + turned; weak = lambda l: l[6] < SURE or l in less   # read again, and replaced by a sure and full reading
-    rows, side = page.left([l for l in lines if not weak(l)], lines)
+    odd, less = page.judged(lines); lines = [l for l in lines if l not in odd]; turned = _against(lines, lines); cut = page.cut(lines)[0]; fewer = less; less = less + turned + [c[0] for c in cut]
+    weak = lambda l: l[6] < SURE or l in less   # read again, and replaced by a sure and full reading
+    def places():
+        rows, side = page.left([l for l in lines if not weak(l)], lines); more = [r for l, r, s in cut if s == side and l in lines] + [r for r, s in page.cut(lines)[1] if s == side]; return rows + [r for r in more if not any(_inside(r, q) for q in rows)], side
+    rows, side = places(); stubs = []
     for turn, many in enumerate(AGAIN):
-        new = []; meets = lambda a, b: _on(a, b[1] + b[3] / 2, b[2] + b[4] / 2) or _on(b, a[1] + a[3] / 2, a[2] + a[4] / 2)
+        new = []
         for r in list(page.fields(rows, side, many))[:FIELDS]:
             if time.monotonic() > until: break
-            got = [l for q in _ask(handler, [r]) for l in _lines(q, r)]; got = [l for l in got if l[6] >= SURE and _whole_in(l, r)]; got = [l for l in got if l not in page.judged(got)[1] + _against(got, lines)]
-            firm = [o for o in lines + new if not weak(o)]; got = [l for l in got if not any(meets(o, l) for o in firm)]
+            got = [l for q in _ask(handler, [r]) for l in _lines(q, r)]; got = [l for l in got if l[6] >= SURE and _whole_in(l, r)]; short = [c[0] for c in page.cut(got)[0]]
+            stubs += [l for l in got if l in short]; got = [l for l in got if l not in page.judged(got)[1] + _against(got, lines) + short]
+            firm = [o for o in lines + new if not weak(o)]; got = [l for l in got if not any(_meet(o, l) for o in firm)]
             for o in [o for o in lines if weak(o)]:
-                mine = [l for l in got if meets(o, l)]
-                if sum(len(l[0]) for l in mine) >= (len(o[0]) + 1 if o in less and o not in turned else .7 * len(o[0])): lines.remove(o)
+                mine = [l for l in got if _meet(o, l)]
+                if sum(len(l[0]) for l in mine) >= (len(o[0]) + 1 if o in fewer else len(o[0]) if o in less and o not in turned else .7 * len(o[0])): lines.remove(o)
                 else: got = [l for l in got if l not in mine]
             new += got
-        if new: lines = _placed(lines, new, *_lie(lines + new)); rows, side = page.left([l for l in lines if not weak(l)], lines)
+        if new: lines = _placed(lines, new, *_lie(lines + new)); rows, side = places()
         if not rows or turn and not new or time.monotonic() > until: break   # the first division may be the unlucky one, so a second one is always tried
-    rows, side = page.left([l for l in lines if l[6] >= (POOR if _signs(l) else SURE) and l not in less], lines)   # what was read poorly stays in the text, and it is said
-    return lines, _doubt(rows, lines) or bool(odd and rows)
+    for l in stubs:   # a part of a line is better than nothing, but only where nothing else stands, and it is said
+        if not any(_meet(o, l) for o in lines): lines = _placed(lines, [l], *_lie(lines + [l]))
+    cut, alone = page.cut(lines); rows, side = page.left([l for l in lines if l[6] >= (POOR if _signs(l) else SURE) and l not in less], lines)   # what was read poorly stays in the text, and it is said
+    return lines, _doubt(rows, lines) or bool(odd and rows) or bool(alone) or any(c[0][6] >= SURE for c in cut)
+
+
+def _inside(r, q): return q[0] - 3 <= r[0] and q[1] - 3 <= r[1] and r[2] <= q[2] + 3 and r[3] <= q[3] + 3
 
 
 def _handler(p): return V.VNImageRequestHandler.alloc().initWithURL_options_(F.NSURL.fileURLWithPath_(str(p.absolute())), F.NSDictionary.dictionary())
@@ -355,14 +470,14 @@ def reading(p, wait=WAIT[1]):
     """(the text, whether parts with probable text could not be read). Whoever uses the text says so to the reader and to the model.
     wait: seconds for looking again, for a caller with many pages."""
     import time
-    began = time.monotonic(); handler = _handler(p); faults.clear()
+    began = time.monotonic(); handler = _handler(p); faults.clear(); given_up.clear(); patience[0] = min(sum(PAUSES), max(1, wait))
     lines = _read(handler, p, True)
     if not _sure(lines) or not lines and max(_size(p)) >= LARGE:
         plain = _read(handler, p, False)
         if _weight(plain) > _weight(lines): lines = plain
     try: lines, missing = _again(handler, p, lines, began, wait)
     except Exception: missing = True   # not known, so it is said; what Vision read is kept
-    return '\n'.join(l[0] for l in lines), missing or bool(faults and not lines)
+    return '\n'.join(l[0] for l in lines), missing or bool(given_up)
 
 
 def read(p): return reading(p)[0]

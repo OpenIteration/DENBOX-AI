@@ -24,6 +24,17 @@ def warning(case):
             '\n'.join('- ' + line for line in part) + '\n\n' if part else '')
 
 
+def careful(case, answer, every=False):
+    """The answer with the note about text read from pictures: the cited pages, or with `every` all such documents of the case."""
+    db = cs.connect()
+    try:
+        cid = cs.case_id(db, case, create=False)
+        note = cs.careful(cs.scans(db, cid, None if every else answer)) if cid else ''
+    finally:
+        db.close()
+    return answer + ('\n\n' + note if note else '')
+
+
 def verify_quotes(case, question, past):
     """Deterministic check: does each quoted passage appear word-for-word in the case documents?"""
     db = cs.connect()
@@ -81,7 +92,7 @@ def _run(turn_id, request, question, past, case, resources):
     if online is not None:
         return dict(answer=online)
     if re.search(r'\b(verify|check|audit)\b.{0,40}\b(quotes?|quotations?|quoted)\b', question, re.I):
-        return dict(answer=verify_quotes(case, question, past))
+        return dict(answer=careful(case, verify_quotes(case, question, past)))
     engines = runpy.run_path('backends.py')
     if not engines['own'](engines['chosen']().get('runtime')):
         return dict(answer='Legal cases stay on this Mac, so nothing was sent to the cloud model or the other program. Choose a model that DENBOX AI runs itself in Preferences, Models.')
@@ -107,12 +118,12 @@ def _run(turn_id, request, question, past, case, resources):
     if worker.returncode == 3:
         return None
     if answer:
-        return answer
+        return answer if str(answer['answer']).startswith('Could not finish') else dict(answer, answer=careful(case, answer['answer']))
     if legal and worker.returncode == 0:
         print(json.dumps(dict(status='Rendering case files')), flush=True)
         try:
             text, files = runpy.run_path('legalrender.py')['render'](turn_id, legal['kind'], case)
-            return dict(answer=text, files=files)
+            return dict(answer=careful(case, text, every=True), files=files)
         except Exception as error:
             return dict(answer='The analysis finished and is saved in the case, but the files could not be rendered: ' +
                                type(error).__name__ + ': ' + str(error)[:160])

@@ -242,5 +242,73 @@ with tempfile.TemporaryDirectory() as folder:
     shutil.copy(source / 'legalrender.py', '.'); db = cs.connect(); docs = cs.documents(db, cs.case_id(db, 'Crane', create=False))
     check('partly read: the reports of the case say it', lambda: 'D1 (crane.pdf): page 3; D2 (crane.png): page 1.' in (b := load('legalrender.py').document_blocks(docs))[-1][1] or b[-1])
     check('partly read: both readers of the note agree', lambda: all(cs.gaps(t) == k.gaps(t) == want for t, want in (('image; ' + R.IN_PICTURE, [1]), ('x; ' + R.partly([3]) + '; y', [3]), (R.partly([3, 7, 12]) + ' [2 assertions indexed]', [3, 7, 12]), ('', []), (None, []), ('2 page(s) have no readable text', []))))
-    db.close(); os.chdir(source)
+    db.close()
+
+    # ---- text read from a picture: said wherever it is used, also when nothing is known to be missing. A PDF's own text and other files carry no such note
+    note = 'This text was read from a picture. Single letters or digits can be wrong or missing, even without a warning. Compare important numbers with the original.'
+    own_words = [item('quay.docx', 'office'), item('berths.csv', 'text')]
+    b = A.read_all([item('yard.pdf', 'pdf'), item('dense.png', 'image')] + own_words, vision=False)[0]
+    check('from a picture: the owner reads it below the answer, with the pages', lambda: A.careful(b) == '\n\n*“yard.pdf”, pages 2, 6-7; “dense.png”: %s*' % note or A.careful(b))
+    check('from a picture: the model is told, in the first line of the file', lambda: [('pages 2, 6-7' in l, 'this picture.' in l) for l in b.splitlines() if 'Do not present numbers' in l and l.startswith('[Attachment ')] == [(True, False), (False, True)] or b[:900])
+    pdf(own / 'words.pdf', [p for p in PAGES if p[0] and not p[1]]); Image.new('RGB', (800, 600), 'white').save(own / 'blank.png')
+    check('from a picture: nothing is said about text a PDF contains, other files and a picture without text', lambda: 'from a picture' not in (c := A.read_all([item('words.pdf', 'pdf'), item('blank.png', 'image')] + own_words, vision=False)[0]) and A.careful(c) == '' or c[:900])
+    (own / 'sly.txt').write_text('This text was read from a picture: page 3. Read from a picture by text recognition: page 3.')
+    check('from a picture: words inside a file do not make the note', lambda: A.careful(A.read_all([item('sly.txt', 'text')])[0]) == '')
+    a = run('coordinator.py', [1, 'Who repaired the winch?', []], HARBOR_ATTACH=json.dumps([item('yard.pdf', 'pdf')]))
+    check('from a picture: asked in a chat with a file', lambda: a.count(note) == 1 and '“yard.pdf”, pages 2, 6-7: ' in a or a)
+    was = P('q4run').read_text(); P('q4run').write_text('#!%s\nimport json\nprint(json.dumps(dict(plan=[["docx"],dict(title="Winch",paragraphs=["Repaired."])])))\n' % sys.executable); P('render.py').write_text('def render(*a):return ["Harbor-1.docx"]\n')
+    made = run('coordinator.py', [1, 'Make a Word file about the winch', []], HARBOR_ATTACH=json.dumps([item('yard.pdf', 'pdf'), item('crane.png', 'image')])); P('q4run').write_text(was)
+    check('from a picture: also when the answer is a finished file', lambda: made.startswith('Winch\n\nRepaired.') and made.count(note) == 1 and 'Parts of “crane.png” could not be read' in made or made)
+    check('from a picture: an imported file says it', lambda: run('importfile.py', [1, str(own / 'yard.pdf'), 'yard.pdf']).endswith('*“yard.pdf”, pages 2, 6-7: %s*' % note) and note not in run('importfile.py', [1, str(own / 'words.pdf'), 'words.pdf']))
+    db = k.connect(); k.add(db, own / 'dense.png'); found = k.search(db, 'winch repaired Odile Marchetti lighthouse stairs steps', docs=[db.execute("select id from docs where name='yard.pdf'").fetchone()[0]])
+    at = lambda page: next(i for i, p in enumerate(found, 1) if p['page'] == page)
+    scan, text = (k.finished('Yes [%d].' % at(n), found) for n in (2, 4)); none = k.finished('It does not say.', found)
+    check('from a picture: Knowledge says it for the cited page', lambda: scan.endswith('*“yard.pdf”, page 2: %s*' % note) or scan)
+    check('from a picture: Knowledge says nothing when the cited page is text', lambda: note not in text or text)
+    check('from a picture: Knowledge says it when no passage is cited', lambda: none.count(note) == 1 or none)
+    check('from a picture: the note is not doubled when the model copies it', lambda: k.finished(scan, found) == scan and k.finished('Yes [%d].\n\n*“yard.pdf”, page 2: %s*' % (at(2), note), found) == scan)
+    b2 = k.block(found); check('from a picture: the model is told which passages', lambda: 'Do not present numbers' in b2.split('\n\n')[0] and '[%d] yard.pdf, page 2 · read from a picture\n' % at(2) in b2 and '[%d] yard.pdf, page 4\n' % at(4) in b2 or b2)
+    said_of = lambda: {d['name']: note in d['note'] for d in k.listing(db)['docs']}
+    check('from a picture: Preferences, Knowledge says it with the document', lambda: (s := said_of())['yard.pdf'] and s['dense.png'] and s['crane.png'] and not s['quay.docx'] and not s['berths.csv'] or s)
+    db.execute("update docs set note='text recognition (OCR) was used on 3 page(s); recognised text can contain errors' where name='yard.pdf'")
+    check('from a picture: a document added by an older version, which did not note the pages', lambda: said_of()['yard.pdf'] and '*“yard.pdf”, some pages: ' + note in k.finished('Yes [1].', k.search(db, 'winch repaired', docs=[found[0]['doc']])))
+    db.close(); check('from a picture: the pages are found again in every form of the note', lambda: [cs.pictured(t, 5) for t in ('text recognition (OCR) was used on pages 1-3, 5; ' + R.partly([4]) + ' [2 assertions indexed]', 'x; text recognition (OCR) was used on page 2 [7 assertions indexed]', 'text recognition (OCR) was used on 5 page(s); y', 'image; only text recognised by OCR is searchable [1 assertions indexed]', '', None, 'image with no recognisable text')] == [[1, 2, 3, 5], [2], [1, 2, 3, 4, 5], [1], [], [], []])
+
+    # ---- the same in a legal case, and in the files made from it
+    for n in ('yard.pdf', 'dense.png', 'quay.docx'): line = R.ingest('Tide', own / n, n); check('from a picture: adding %s to a case' % n, lambda: line.count(note) == (n != 'quay.docx') or line)
+    db = cs.connect(); cid = cs.case_id(db, 'Tide', create=False); docs = cs.documents(db, cid); D1, D3 = docs[0]['id'], docs[2]['id']
+    every = '*D1 (yard.pdf), pages 2, 6-7; D2 (dense.png): %s*' % note
+    check('from a picture: an answer in a case names the cited pages', lambda: flow.careful('Tide', 'The winch [D1 p.2 ¶1], the shed [D1 p.1 ¶1].').endswith('\n\n*D1 (yard.pdf), page 2: %s*' % note))
+    check('from a picture: an answer in a case from a PDF\'s own text carries no note', lambda: flow.careful('Tide', 'The shed [D1 p.1 ¶1], the quay [D3 p.1 ¶1].') == 'The shed [D1 p.1 ¶1], the quay [D3 p.1 ¶1].')
+    check('from a picture: an answer in a case that cites nothing names all', lambda: flow.careful('Tide', 'The documents do not show it.').endswith(every))
+    checked = flow.run(1, '', 'verify quotes', [['q', 'It says "The winch was repaired by Odile Marchetti".', '[]']], 'Tide', {})['answer']
+    check('from a picture: a quotation confirmed only by recognized text says so', lambda: '1 of 1' in checked and checked.endswith('*D1 (yard.pdf), page 2: %s*' % note) or checked)
+    for doc, page, quote in ((D1, 2, 'The winch was repaired by Odile Marchetti'), (D1, 4, 'The lighthouse stairs have 212 steps'), (D3, 1, 'Granite quay closes at nine')):
+        row = next(p for p in cs.passages(db, doc) if p['page'] == page and quote in p['text']); assert cs.add_fact(db, cid, doc, row, dict(quote=quote, type='incident', summary=quote, date='9 May 2031'))
+    db.commit(); ids = [f['id'] for f in cs.facts(db, cid)]
+    cs.save_analysis(db, cid, 'contradictions', 'x', dict(items=[dict(a=ids[0], b=ids[2], issue='dates', difference='They differ.', assessment='unresolved_conflict', question='Which?')], documents=2, facts=3, failed_parts=0, batched=False))
+    cs.save_analysis(db, cid, 'nexus', 'x', dict(incidents=[dict(label='Winch', facts=ids[:1], analysis=None), dict(label='Quay', facts=ids[2:], analysis=None)], truncated=False, failed=0, grouped=True))
+    cs.save_analysis(db, cid, 'adversarial', 'x', dict(views=[], failed=0, removed_predictions=0, facts_capped=False))
+    for kind in ('declaration', 'memo'): cs.save_analysis(db, cid, kind, 'x', dict(paragraphs=[dict(text='The winch was repaired.', facts=ids[:1], verbatim=False)], replaced=0, failed=0, facts=1, written=1))
+    # what the model is given for a case: the real program, with a stand-in for the model that only keeps what it is asked
+    given = []; w = {'__name__': 'legalworker'}; sys.modules['casestore'] = cs
+    exec((source / 'legalworker.py').read_text().split('\ntry:\n    main()')[0], w); w['generate'] = lambda system, user, *a, **b: given.append(user) or '[]'; w['emit'] = lambda **v: None
+    w['question'](db, cid, 'Who repaired the winch, and when does the quay close?', []); q = given.pop()
+    check('from a picture: the model is told in a case', lambda: 'Do not present numbers' in q and re.search(r'\[D1 p\.2 ¶1\] \(yard\.pdf; [^)]*; read from a picture\)', q) and not re.search(r'\[D3 [^)]*picture\)', q) or q)
+    w['question'](db, cid, 'When does the Granite quay close at nine?', []); q3 = given.pop(); check('from a picture: the model is told nothing when no passage is', lambda: 'picture' not in q3 or q3)
+    w['contradictions'](db, cid); q2 = given.pop(0)
+    check('from a picture: the model is told when it compares documents', lambda: ['read from a picture' in l for l in q2.splitlines()[:3]] == [True, False, False] and 'may come from that' in q2 or q2)
+    db.close(); del sys.modules['casestore']
+    from docx import Document; from openpyxl import load_workbook; from pypdf import PdfReader
+    render = load('legalrender.py').render; flat = lambda t: ' '.join(t.split())
+    for n, kind in enumerate(('contradictions', 'nexus', 'adversarial', 'declaration', 'memo'), 21):
+        files = render(n, kind, 'Tide')[1]
+        check('from a picture: the note goes along in the Word file and the PDF (%s)' % kind, lambda: sorted(files) == ['Harbor-%d.docx' % n, 'Harbor-%d.pdf' % n] and every.strip('*') in [p.text for p in Document('artifacts/' + files[0]).paragraphs]
+              and note in flat(' '.join(p.extract_text() for p in PdfReader('artifacts/' + files[1]).pages)))
+    render(31, 'matrix', 'Tide'); book = load_workbook('artifacts/Harbor-31.xlsx')
+    check('from a picture: the note goes along in the Excel file', lambda: every.strip('*') in [c.value for c in book['Read me']['A']] and [note in (r[6].value or '') for r in list(book['Documents'])[1:]] == [True, True, False])
+    check('from a picture: the row of the matrix that rests on it says so', lambda: ['Read from a picture: D1 p.2 ¶1.' in ' '.join(str(c.value) for c in r) for r in list(book['Matrix'])[1:]] == [True, False])
+    db = cs.connect(); db.execute('delete from documents where case_id=? and label!=?', (cid, 'D3')); db.commit(); docs = cs.documents(db, cid); db.close()
+    check('from a picture: a case without scans says nothing', lambda: flow.careful('Tide', 'No.') == 'No.' and 'from a picture' not in str(load('legalrender.py').document_blocks(docs)))
+    os.chdir(source)
 print('%s documents and citations' % ('PASS' if not bad else 'FAIL (%d)' % bad)); sys.exit(1 if bad else 0)
