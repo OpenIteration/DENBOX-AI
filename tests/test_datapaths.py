@@ -247,7 +247,7 @@ def control():
 
 @way('D10')
 def command():
-    import http.server
+    import http.server; http.server.socket.getfqdn = str   # no name lookup when it starts: GitHub's Macs take 35 s for it
     got = []; web = http.server.HTTPServer(('127.0.0.1', 0), type('H', (http.server.BaseHTTPRequestHandler,), dict(do_GET=lambda s: (got.append(s.path), s.send_response(200), s.end_headers()), log_message=lambda *a: None))); threading.Thread(target=web.serve_forever, daemon=True).start()
     g = load('agent.py'); d = P(tempfile.mkdtemp()).resolve(); ask = 'curl -s --max-time 3 http://127.0.0.1:%d/x' % web.server_port
     import subprocess; subprocess.run(ask.split(), timeout=9); assert got.pop() == '/x' and g['sandboxed'](ask, d, threading.Event())[0] != 0 and not got, 'the sandbox let a request out'; web.shutdown()

@@ -14,6 +14,7 @@ class Cloud(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         cloud.append((json.loads(self.rfile.read(int(self.headers['Content-Length']))), self.headers.get('Authorization'))); self.send_response(200); self.end_headers()
         self.wfile.write(b'data: ' + json.dumps(dict(choices=[dict(delta=dict(content='A made-up cloud answer.'))])).encode() + b'\n\ndata: [DONE]\n\n')
+http.server.socket.getfqdn = str   # no name lookup when it starts: GitHub's Macs take 35 s for it
 web = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Cloud); threading.Thread(target=web.serve_forever, daemon=True).start()
 swap('servers.py', 'http.client.HTTPConnection(u.hostname, u.port,', "http.client.HTTPConnection('127.0.0.1' if u.hostname == '192.0.2.7' else u.hostname, u.port,")
 swap('cloud.py', "'https://router.huggingface.co/v1/chat/completions'\n", "'http://127.0.0.1:%d/v1/chat/completions'\n" % web.server_port)

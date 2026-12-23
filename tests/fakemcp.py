@@ -66,6 +66,7 @@ def answer(m):
     return dict(jsonrpc='2.0', id=m['id'], result=r)
 if '--http' in args:
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    socket.getfqdn = str   # no name lookup when it starts: GitHub's Macs take 35 s for it
     class H(BaseHTTPRequestHandler):
         def do_DELETE(self): told(verb='DELETE', session=self.headers.get('Mcp-Session-Id'), auth=self.headers.get('Authorization')); self.send_response(200); self.send_header('Content-Length', '0'); self.end_headers()
         def do_POST(self):
