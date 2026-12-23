@@ -1,6 +1,6 @@
 """The line DENBOX AI puts under the report of an agent task (agent.py noted()). It comes from the record of the steps and never from what the
 model says. The first cases are six real tasks of a small model, none of them done; three reports claim something that did not happen."""
-import json, os, pathlib, queue, re, runpy, shutil, sqlite3, sys, tempfile, time
+import json, os, pathlib, queue, re, runpy, shutil, sqlite3, sys, tempfile, threading, time
 here = pathlib.Path.cwd(); P = pathlib.Path; M = runpy.run_path('agent.py'); noted, plain, spoken, FAR = M['noted'], M['plain'], M['spoken'], ('Browse', 'Computer')
 texts = lambda facts: [f['text'] for f in facts]; names = lambda facts: [n for f in facts for n, _ in f['names']]
 JUDGES = r'(?i)\b(success|passed|correct|fixed|solved|works|good|bad|wrong|better|quality|complete[d]?|all done)\b'
@@ -96,6 +96,7 @@ print(json.dumps(dict(answer=open('claim.txt').read())),flush=True)
 '''
 with tempfile.TemporaryDirectory() as t:
     t = P(t).resolve(); os.chdir(t); D = runpy.run_path(str(here / 'devspace.py')); out = queue.Queue(); db = sqlite3.connect('h.db', check_same_thread=False); root = t / 'shop'; root.mkdir(); (t / 'worker.py').write_text(SCRIPT); (t / 'claim.txt').write_text(fake)
+    shutil.copy(here / 'health.py', t); died = []; threading.excepthook = lambda a: died.append('%s: %s' % (a.exc_type.__name__, a.exc_value))   # a thread that ends with an error is a failure, not only words in the log
     dev = D['Dev'](db, out.put, lambda p: p.unlink()); dev.open(str(root)); dev.trust(); new = lambda: M['Agent'](db, dev, out.put, D['Problem'], command=(sys.executable, '-I', 'worker.py')); agent = new()
     EDIT, CHECK = ['edit_file', dict(path='a.py', old='1', new='2')], ['run_command', dict(command='/usr/bin/python3 check.py')]
     def go(plan, until=None, yes=True):
@@ -116,6 +117,7 @@ with tempfile.TemporaryDirectory() as t:
     # the app itself is gone in the middle: a new start finds the steps, or says that they are missing
     def crash(break_=None):
         go([EDIT, CHECK, 'hang'], until=lambda v: [x['state'] for x in (v.get('live') or {}).get('steps') or []] == ['done', 'failed'] and v['live']['status'] == 'Thinking'); f = P('checkpoints') / str(agent.run['id']) / 'steps.json'
+        agent.emit = lambda v: None   # an app that is gone says nothing more; here its thread goes on in the same process
         os.killpg(agent.proc.pid, 9) if agent.proc else None; time.sleep(.2)
         while not out.empty(): out.get()
         if break_: break_(f)
@@ -129,7 +131,7 @@ with tempfile.TemporaryDirectory() as t:
     for state in ('interrupted', 'done'): old.execute("insert into agent_runs(folder,task,mode,state,started,answer,steps,saved) values(?,'t','Agent',?,1,'x','[]','[]')", (str(root), state))
     old.commit(); was = old.execute('select * from agent_runs').fetchall(); seen = M['Agent'](old, dev, out.put, D['Problem']).view()['runs']; assert ['missing' in ''.join(texts(x['noted'])) for x in seen] == [True, False], seen; assert [x[:len(was[0])] for x in old.execute('select * from agent_runs')] == was; old.close()
     db.execute("update agent_runs set state='done',steps='{\"x',saved='[' where id=?", (r['id'],)); assert 'missing' in ''.join(texts(agent.view()['runs'][-1]['noted']))   # one damaged row does not hide the others
-    os.chdir(here)
+    assert not died, died; os.chdir(here)
 print('ok   kept while a task runs: an ended model, Stop, a crash of the app; a missing record is said')
 # ---- before the start: one sentence for a model that has not completed a coding task in our tests. It never stops the task
 T = runpy.run_path('tested.py'); R = runpy.run_path('routing.py'); done = json.loads(P('tested.json').read_text())['coding']; assert len(done) == 1 and done[0]['test']
