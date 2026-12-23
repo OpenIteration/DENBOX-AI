@@ -22,7 +22,7 @@ class Able:
     word = staticmethod(lambda w: 'Let me think. </think>' + w.capitalize() + '.<|im_end|>')
     picture = staticmethod(lambda c, s: 'A %s %s.' % (c, s))
     data = staticmethod(json.dumps)
-    def call(self, messages, tools, limit):
+    def call(self, messages, tools, limit, think=False):
         if messages[0]['role'] == 'system':   # a step in an app or on a web page
             q, seen = messages[1]['content'], messages[-1]['content']; self.asked.append(q + seen); at = lambda name: re.search(r'\[(\d+) [a-z ]+ "%s"\]' % name, seen)[1]; names = re.findall('“(.+?)”', q)
             return self.step(*(('finish', dict(summary=re.search(r'costs (\d+)', seen)[1])) if 'cost' in q else ('type_text', dict(number=at(names[1]), text=names[0])) if 'type “' in q else ('press', dict(number=at(names[0])))))
