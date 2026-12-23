@@ -79,3 +79,11 @@ Limitations:
 
 ## 2026-12-23 · connections and plugins (card M46)
 - The current MCP version, 2026-07-28, is not supported: it works without the greeting that DENBOX AI starts with. Servers that also accept older versions work. The full table and the open points for cards M47 to M49 are in docs/MCP_COMPATIBILITY.md.
+
+## 2026-12-23 · measuring two models (card M27)
+- Really run only with one small GGUF model (Qwen3 0.6B) under two names, and once beside a tiny MLX model of random numbers. One after the other was really run with a limit set too low on purpose. Two different real models were not measured.
+- The full measurement of 6 rounds ran on a Mac that other work kept busy: 14 of 24 runs were marked and no middle values were shown. A comparison with middle values was seen with stand-ins only.
+- One question, short enough that no reading speed is given. No cold runs (they need a restart). The times leave out the way to the window.
+- Another program that works only in the middle of a run is not noticed, because the load is read before and after it.
+- A result cannot be published as a record of docs/PERFORMANCE_PROTOCOL.md, because the app does not know the commit it was built from.
+- Tests of models ask one question for each ability (three for pictures). The page gives the number. Repeated tests with a rate would need more questions.

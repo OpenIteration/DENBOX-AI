@@ -98,7 +98,25 @@ heat there, so it may be `null`. The record then names it under `not_measured`.
 An invalid record is kept and says why. Its numbers are not quoted and not compared. The limits above are chosen, not derived from
 measurements. If they turn out too strict or too loose, they change here and in `check.py` for both apps at once.
 
-## Before the Mac app can write such a record
+## What the Mac app writes: two models measured in turn
+
+Preferences → Models → **Measure two models…** (`bench.py`) writes one record of this form for each model and keeps the pair in
+`models/measured.json` on this Mac (the last 20). Nothing is sent.
+
+- Prompt `short`, 1,024 tokens of answer, temperature 0, no reasoning, and one context for both: 8,192 or the smaller limit of the two models.
+  The engine process returns the SHA-256 of the message and the context it used. If they differ from the plan, the measurement ends without a result.
+- 6 rounds. In each round every model gives one `warm` and one `kept` answer. The model that begins changes with every round. A quick look has 2 rounds and always says `too_few`.
+- Warm-up: before round 1 each model is loaded and asked once, both beside each other if the rounds are like that. This is no run and not in the record. The pair keeps its times (`warmup`) and the page shows them. With llama.cpp the first load after its cache was emptied, or the first one beside another engine, took 4.8 to 5.2 s here, the next ones mostly 0.3 s. The cause was not looked into.
+- `cold` is not offered, because it needs a restart. The files are read for their checksums before the first run, so every first answer is `warm`.
+- llama.cpp gets `cache_prompt: false`, so a following answer reads the question again. If it reports a cached prompt, the measurement ends.
+- `layers_on_gpu` comes from llama-server's own line "offloaded n/m layers to GPU". For MLX it is the default device MLX reports.
+- Both models stay loaded if the upper end of both memory estimates fits the limit and the memory that is free now. Otherwise one is unloaded before the other is loaded. The result says which and why.
+- The times are those of the engine process. The way through the app to the window is not in them.
+- `app.commit` is null, because the app does not know its commit. Such a record is `incomplete` for anybody else; the two of one pair can still be compared with each other.
+- The load of the Mac is read before and after a run. A short disturbance in the middle of a run is not seen.
+- `peak_memory` is the footprint of the engine process. It holds the weights of an MLX model but not the file llama.cpp maps, so the page adds the size of that file.
+
+## Before an answer in a chat can become such a record
 
 - `worker4.py` gives `tokens`, `speed`, `read` (tokens of the prompt, not a speed), `load` in tenths of a second and `cut`. Times of the
   first token, the first text and the end are missing.

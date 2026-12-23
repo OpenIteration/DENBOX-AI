@@ -209,6 +209,30 @@ hub=__import__('types').SimpleNamespace(**runpy.run_path('models.py'))
 machine_info={}
 downloads={};download_gate=threading.Lock();hubvault=extends['Vault']();hub.recover()
 RUNTIME='denbox-runtime/bin/python3'
+bench=__import__('types').SimpleNamespace(**runpy.run_path('bench.py'))
+measuring={}   # while two models are measured: stop (an event), text (what it does now), thread
+MEASURES='Two models are being measured. Wait until that has finished, or stop it in Preferences, Models.'
+def pair(keys,quick,stop):
+ """Measures two models (bench.py). The engine is taken for the whole time, so nothing else answers in between."""
+ def tell(t):measuring['text']=t;AppHelper.callAfter(send,{'bench':dict(text=t)})
+ awake=None
+ try:
+  with open('gpu.lock','a') as gate:
+   try:fcntl.flock(gate,fcntl.LOCK_EX|fcntl.LOCK_NB)
+   except OSError:raise bench.BenchError('The engine is in use. Try again when nothing is running.')
+   tell('Getting ready');awake=perf.awake(os.getpid());onmain(cool);have=hub.installed();mb=link.mb();need=hub.fits(bench.CONTEXT,mb);T=hub.TESTED
+   def one(k):
+    e=have.get(k) or {};mine=e.get('state')=='READY' and e.get('runtime') in ('bundled','llama')
+    return bench.chosen(k,e,need.get(k),T['version'](e),T['_files'](e) if mine else [],hub.config_of(e) if mine else {},hub.llama()['window'](e) if mine and e['runtime']=='llama' else None)
+   models=[one(k) for k in keys];now=perf.measure()
+   if None in (now['total'],now['memory']):raise bench.BenchError('The free memory of this Mac could not be read, so nothing was loaded.')
+   v=bench.measure(models,bench.machine(VERSION,modenow()['mode']),bench.QUICK if quick else bench.FULL,hub.room(mb),now['total']-now['memory'],perf.measure,tell,RUNTIME,stop=stop,**(dict(pause=2,patience=20) if quick else {}))
+  bench.keep(v);end=dict(done=True)
+ except Exception as e:end=dict(error=str(e) if isinstance(e,bench.BenchError) else 'The measurement ended early (%s). Nothing was kept.'%type(e).__name__)
+ finally:
+  if awake:awake.terminate();awake.wait()
+ def over():measuring.clear();send({'bench':end})
+ AppHelper.callAfter(over)
 _supported={}
 def supported():
  """Model types the bundled runtime can load, asked from the runtime itself once."""
@@ -323,7 +347,20 @@ def modelhub(x):
  def work():
   nonlocal op
   try:
-   if op=='list':reply(listing())
+   if measuring and op in ('download','resume','check','import','remove','measure'):fail(MEASURES)
+   elif op=='list':reply(listing())
+   elif op=='measured':reply(dict(rows=[bench.view(v) for v in bench.results()],running=measuring.get('text')))
+   elif op=='measure':
+    keys=[str(k) for k in x.get('keys') or []]
+    if len(keys)!=2 or keys[0]==keys[1]:return fail('Choose two different models.')
+    def begin():
+     if measuring:raise bench.BenchError(MEASURES)
+     if job or talk or agent.busy() or downloads:raise bench.BenchError('Wait until the answer, voice chat, agent task or download has finished.')
+     stop=threading.Event();t=threading.Thread(target=pair,args=(keys,x.get('quick') is True,stop),daemon=True);measuring.update(stop=stop,text='Getting ready',thread=t);t.start()
+    onmain(begin);reply({})
+   elif op=='measureStop':
+    if measuring:measuring['stop'].set()
+    reply({})
    elif op=='recommend':
     out=[]
     available=shutil.disk_usage(hub.ROOT if hub.ROOT.exists() else '.').free
@@ -452,7 +489,7 @@ def modelhub(x):
     onmain(lambda:A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.URLWithString_(i['source'])));reply({})
    elif op=='consent':onmain(lambda:store.setting('cloud.consent','1' if x.get('on') else '0'));reply(listing())
    else:fail('Unknown request')
-  except (hub.HubError,hub.SERVER['ServerError']) as e:fail(e)
+  except (hub.HubError,hub.SERVER['ServerError'],bench.BenchError) as e:fail(e)
   except Exception as e:fail('%s: %s'%(type(e).__name__,str(e)[:200]))
  threading.Thread(target=work,daemon=True).start()
 doctorlast=[None]   # the last compatibility report shown, for Save report
@@ -604,6 +641,7 @@ def agentask(x):
  if op=='start':
   if job:raise Problem('Wait for the chat answer to finish first. Both use the same model.')
   if talk:raise Problem('End voice chat first. Both use the same model.')
+  if measuring:raise Problem(MEASURES)
   m=hub.active() or {}
   if not(m.get('runtime')=='omlx' or (m.get('runtime')=='bundled' and m.get('kind')=='vision')):
    raise Problem('The coding agent needs a model on this Mac that reads text and pictures (for example the recommended compact model). Choose one in Preferences, Models.' if m else hub.trouble() or 'Choose an AI model first: Preferences, Models.')
@@ -621,7 +659,7 @@ def agentask(x):
  if op=='keep':return agent.keep(int(a['run']),a.get('name',''))
  if op=='drop':return agent.drop(int(a['kept']))
  if op=='repeat':
-  if job or talk:raise Problem('Wait for the chat answer to finish first.' if job else 'End voice chat first.')
+  if job or talk or measuring:raise Problem('Wait for the chat answer to finish first.' if job else 'End voice chat first.' if talk else MEASURES)
   if a.get('room') is None:return agent.repeat(int(a['kept']))
   agentchat(a['room'],lambda:agent.repeat(int(a['kept'])));return agent.view()
  return agent.view()
@@ -653,7 +691,7 @@ def due(now=None):
  """Starts the scheduled task whose time has come, unless the policy lets it wait."""
  global held
  if now:policy.see(now,store.prefs.get('power'));announce()
- if job or talk or agent.busy() or boot['safe']:return
+ if job or talk or measuring or agent.busy() or boot['safe']:return
  task=plans.due()
  if task and policy.waits():
   if held!=task[0] and policy.why():held=task[0];send({'notice':'“%s” waits. %s Run it now in Preferences, Schedule.'%(task[1],policy.why())})
@@ -715,6 +753,7 @@ def talkstart():
  global talk
  if talk:return
  if job:return send({'notice':'Wait for the answer to finish first.'})
+ if measuring:return send({'notice':MEASURES})
  if agent.busy():return send({'notice':'The agent is using the model. Stop it or wait for it to finish.'})
  if not(pathlib.Path('speech/bin/python').exists() and pathlib.Path('whisper').exists()):return send({'notice':'Live voice needs the optional speech engine (Whisper on this Mac), which is not installed in this copy of DENBOX AI. Typing works as usual.'})
  if (hub.active() or {}).get('runtime')=='cloud':return send({'notice':'Live voice works only with a model on this Mac. Your spoken words are not sent to the cloud.'})
@@ -1131,7 +1170,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     elif x['op']=='switch':plans.switch(int(x['id']),x['on'])
     elif x['op']=='remove':plans.remove(int(x['id']))
     elif x['op']=='run':
-     if job or agent.busy():return send({'notice':'The model is busy. Try again when it has finished.'})
+     if job or measuring or agent.busy():return send({'notice':'The model is busy. Try again when it has finished.'})
      perform(plans.get(int(x['id'])),True)
    except ValueError as e:send({'notice':str(e)})
    send({'schedules':plans.view()})
@@ -1158,7 +1197,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    fence='`'*max(3,1+max([len(m) for m in __import__('re').findall('`+',body)] or [0]))
    db.execute('update turns set response=?,files=? where id=?',('Saved as a new version. '+x['name']+' is unchanged.\n\n'+fence+'\n'+body[:2500]+('\n…' if len(body)>2500 else '')+'\n'+fence,json.dumps([name]),i));db.commit();send({'savedEdit':name});history()
   elif action=='web':
-   if job:return send({'notice':'The model is busy. Try again when it has finished.'})
+   if job or measuring:return send({'notice':'The model is busy. Try again when it has finished.'})
    if caseenv().get('HARBOR_CASE'):return send({'notice':'Web pages are not read inside a legal case, to keep the case private. Use a normal chat.'})
    pages_=runpy.run_path('webpage.py')
    try:url=pages_['address'](x['url'])[0]
@@ -1242,6 +1281,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     send(dict(notice=message,**(dict(keep=x.get('q',''),retryRoom=x.get('room'),retryEdit=x.get('replace')) if typed_ else {}),**extra))
    if job:return retry('“%s” is using the model. Open its chat to stop it, or wait.'%background[1]) if background else None
    if agent.busy():return retry('The agent is using the model. Stop it or wait for it to finish.')
+   if measuring:return retry(MEASURES)
    q=str(x.get('q','')).strip()[:12000];wanted=[str(v) for v in x.get('files') or []]
    if x.get('room') is not None and x['room']!=store.current:return retry('That message belonged to another chat, so it was not sent.')
    cards={c['id']:c for c in store.staged()};chosen=[cards[v] for v in wanted if v in cards]
@@ -1329,6 +1369,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     db.commit();typed.clear()
    except Exception:
     traceback.print_exc();db.rollback()
+  if measuring:measuring['stop'].set();measuring['thread'].join(3)   # its engines end with it
   link.close();health.end();quitting.set();talkstop();agent.stop();webwin.close();appwin.close();stop();knowstop();cool();dev.shut()
   if voice and voice.poll() is None:voice.terminate()
   store.current=-1;store.drop_temporary();db.commit();db.close()
