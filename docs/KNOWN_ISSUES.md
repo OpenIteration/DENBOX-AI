@@ -90,3 +90,4 @@ Limitations:
 - After the engine dies in the middle of an answer the partial answer says "Stopped before this answer was finished", the same words as after pressing Stop.
 - Fixed 2026-12-15 on claude/sup-01 (tests only): test windows opened at the size the last test window was left at. At 960 points the sidebar is hidden by design, and two search suites failed. Test copies now always open at the standard size.
 - Browse mode cannot be tested with the network blocked by `sandbox-exec`: WebKit does not run inside it. It needs a person to switch the network off.
+- A click in the picture of a window that has already begun when you press the Stop button can still go out.

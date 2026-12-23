@@ -33,6 +33,7 @@ PY
 "$P" -I tests/test_devspace.py
 "$P" -I tests/test_agent.py
 "$P" -I tests/test_gate.py
+"$P" -I tests/test_stop.py
 "$P" -I tests/test_goal.py
 "$P" -I tests/test_video.py
 "$P" -I tests/test_perf.py
