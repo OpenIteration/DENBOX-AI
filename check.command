@@ -40,6 +40,7 @@ PY
 "$P" -I tests/test_pages.py
 "$P" -I tests/test_voice.py
 "$P" -I tests/test_extend.py
+"$P" -I tests/test_compat.py
 "$P" -I tests/test_browse.py
 "$P" -I tests/test_control.py
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc terminal.js tests/test_terminal.js

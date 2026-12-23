@@ -72,3 +72,6 @@ Limitations:
 - A backup does not hold plugins, the private folders of connections (`tooldata`), agent undo copies, downloaded models or passwords. After a restore on another Mac, plugins show as blocked until they are added again.
 - Going back to 0.16.0 with data of this version was tested: it opens and writes the history, and characters are still set afterwards. The history file has no version number, so a later version that changes it in another way could not be refused by an older app.
 - The interrupted restore was tested by killing the process at every step, not by cutting the power: files are not forced to the disk one by one.
+
+## 2026-12-23 · connections and plugins (card M46)
+- The current MCP version, 2026-07-28, is not supported: it works without the greeting that DENBOX AI starts with. Servers that also accept older versions work. The full table and the open points for cards M47 to M49 are in docs/MCP_COMPATIBILITY.md.
