@@ -183,7 +183,7 @@ with tempfile.TemporaryDirectory() as t:
 
     # Import goes through the doctor: a blocked folder is refused with the whole report; a good one is used (linked, not copied)
     os.chdir(T)
-    M = runpy.run_path(str(here / 'models.py'))
+    M = runpy.run_path(str(here / 'models.py')); M['estimate'].__globals__['memory_gb'] = lambda: 48   # the same Mac everywhere: the result must not depend on the one that runs this test
     try: M['import_folder'](T / 'shards', SUP); raise SystemExit('blocked folder imported')
     except M['DoctorBlocked'] as e:
         assert e.report['verdict'] == 'blocked' and codes(e.report, 'blocker') == ['COMPANION_MISSING', 'INTEGRITY_FAILED'] and isinstance(e, M['HubError'])
