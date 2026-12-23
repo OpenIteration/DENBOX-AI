@@ -1,6 +1,6 @@
 # Help
 
-Preferences → Help, ⌘?, Commands → Help, and "Help me choose" in Get started (docs/ONBOARDING.md). It needs no AI model and no network.
+Preferences → Help, ⌘?, Commands → Help, and "Help me choose" behind "More choices" on the first screen (docs/ONBOARDING.md). It needs no AI model and no network.
 
 - **Articles** are in `help.json`: fixed texts that people write and review. `bundle.py` puts them into the page. No model writes, picks or changes them, and the page says so together with the version they belong to.
 - **Search** (`help.js`) runs in the page and sends nothing. It knows other words for the same thing (`words` in each article) and allows small typing mistakes. It reads the first 300 letters and 30 words. It is English only and does not understand a sentence, it compares words.

@@ -5,12 +5,13 @@
  const until=async(test,label)=>{for(let i=0;i<150;i++){if(test())return;await wait(40)}throw Error(label+' :: '+modal.innerText.slice(0,200))}
  const shot=async name=>{await wait(300);document.getAnimations().forEach(a=>{try{a.finish()}catch(e){}});await wait(80);post('snapshot',{file:'shot-'+name});await wait(450)}
  try{
-  await until(()=>modal.open&&modal.innerText.includes('Get started'),'welcome')
-  await until(()=>modal.innerText.includes('Download and set up'),'recommendation')
+  await until(()=>$('easypage')?.querySelector('.easyget'),'start page')
   let n=0
+  for(const theme of ['Light','Dark']){setPref('theme',theme);await shot(theme.toLowerCase()+'-onboarding-start');n++}
+  getStarted();await until(()=>modal.innerText.includes('Download and set up'),'recommendation')
   for(const theme of ['Light','Dark']){setPref('theme',theme);await shot(theme.toLowerCase()+'-onboarding-welcome');n++}
   const text=modal.innerText
-  post('test',{result:'PASS onboarding screens '+n+' captured; shows: '+['Download and set up','Browse','Set up cloud','Skip for now','GB'].filter(t=>text.includes(t)).join(', ')})
+  post('test',{result:'PASS onboarding screens '+n+' captured; shows: '+['Download and set up','Browse','Set up cloud','More choices','GB'].filter(t=>text.includes(t)).join(', ')})
  }catch(e){post('test',{result:'FAIL '+e.message})}
 })()
 </script>

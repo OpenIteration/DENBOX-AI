@@ -342,7 +342,7 @@ def _(d, far):
     d.store.manage(dict(action='new')); i = d.turn('Hello', '')
     for bad in (dict(g, address='http://127.0.0.1:9'), dict(g, model='other'), dict(g, runtime='cloud'), None): out = worker(d, i, 'Hello', *([bad] if bad else [])); assert not d.got() and 'Nothing was sent' in out, (bad, out)
     out = worker(d, 99999, 'Hello', g); assert not d.got() and 'nothing was sent' in out.lower(), out   # a message that is in no chat cannot be checked
-    out = worker(d, i, 'Hello', g); assert bool(d.got()) is not far and ('Nothing was sent' if far else 'Hello there.') in out, out   # and the open way is open: on this Mac
+    out = worker(d, i, 'Hello', g); assert bool(d.got()) is not far and ('Nothing was sent' if far else 'Made-up test answer.') in out, out   # and the open way is open: on this Mac
 
 
 @programs('no other worker reaches the program')
@@ -356,11 +356,11 @@ def _(d, far):
 for kind in ('ollama', 'lmstudio'):
     @case(kind + ' on this Mac answers without another question')
     def _(d):
-        d.connect(kind); c = d.attach('plan.txt', 'The boat leaves at nine.'); assert d.ask(files=[c['id']]) is None and d.last() == 'Hello there.' and len(d.got()) == 1 and 'The boat leaves at nine.' in d.got()[0], (d.answers, d.told())
+        d.connect(kind); c = d.attach('plan.txt', 'The boat leaves at nine.'); assert d.ask(files=[c['id']]) is None and d.last() == 'Made-up test answer.' and len(d.got()) == 1 and 'The boat leaves at nine.' in d.got()[0], (d.answers, d.told())
         d.g.update(plans=types.SimpleNamespace(started=lambda *a, **k: None, view=lambda: []), background=None); d.answers.clear(); room = d.store.current; tree = ast.parse((here / 'release.py').read_text())
         for n in tree.body:
             if isinstance(n, ast.FunctionDef) and n.name in ('launch', 'perform'): exec(compile(ast.Module(body=[n], type_ignores=[]), 'release.py', 'exec'), d.g)
-        d.g['perform']((1, 'Each morning', 'What is a tide?', room)); d.work(); assert d.last() == 'Hello there.' and len(d.got()) == 2, d.answers   # a scheduled task
+        d.g['perform']((1, 'Each morning', 'What is a tide?', room)); d.work(); assert d.last() == 'Made-up test answer.' and len(d.got()) == 2, d.answers   # a scheduled task
         d.connect(kind, True); d.answers.clear(); d.g['perform']((1, 'Each morning', 'What is a tide?', room)); d.work(); assert not d.got() and 'Nothing was sent' in d.last(), d.answers   # nobody is there to say yes
 
     @case(kind + ' on another computer: the exact text is shown and needs a yes each time')
@@ -368,13 +368,13 @@ for kind in ('ollama', 'lmstudio'):
         d.connect(kind, True); d.turn('An earlier question', 'An earlier answer'); view = d.ask(); assert view and not d.fake.seen and not d.envs, 'sent without a question'
         shown = '\n'.join(p['text'] for p in view['parts']); assert all(t in shown for t in ('What is a tide?', 'An earlier question', 'An earlier answer')) and view['model'] == d.active['model'] and d.active['address'].split('//')[1] in view['provider'] and 'Hugging' not in json.dumps(view), view
         assert any('not encrypted' in t for t in view['left']), view['left']
-        assert d.yes(view) is None and len(d.got()) == 1 and d.last() == 'Hello there.', d.answers
+        assert d.yes(view) is None and len(d.got()) == 1 and d.last() == 'Made-up test answer.', d.answers
         view = d.ask('And the next?'); assert view and len(d.got()) == 1; d.b.handle(dict(action='cloudNo', mark=view['mark'])); d.yes(view); assert len(d.got()) == 1, 'sent after a no'
         view = d.ask('And the next?'); d.connect(kind, False); d.yes(view); assert not d.got(), 'a yes for one address was used for another'
         d.connect(kind, True); word = 'made-up-pass-7'; view = d.ask('password: ' + word); assert view['secrets'] and word not in json.dumps(view['secrets']); d.yes(view); assert not d.got(), 'an undecided secret was sent'
         d.store.manage(dict(action='new')); i = d.turn('x', ''); d.fake.seen.clear(); g = dict(runtime=kind, address=d.active['address'], model=d.active['model'], token='', mark=d.g['outgoing'].mark(d.active, 'password: ' + word, []), block='')
         out = worker(d, i, 'password: ' + word, dict(g, secrets=[])); assert not d.got() and 'you have not decided' in out, out   # the worker looks again
-        out = worker(d, i, 'password: ' + word, dict(g, secrets=[s['id'] for s in view['secrets']])); assert len(d.got()) == 1 and 'Hello there.' in out, out; d.fake.seen.clear(); d.store.manage(dict(action='new'))
+        out = worker(d, i, 'password: ' + word, dict(g, secrets=[s['id'] for s in view['secrets']])); assert len(d.got()) == 1 and 'Made-up test answer.' in out, out; d.fake.seen.clear(); d.store.manage(dict(action='new'))
         c = d.attach('plan.txt', 'The boat leaves at nine.'); view = d.ask(files=[c['id']]); assert view and any('leaves at nine' in p['text'] for p in view['parts']) and not d.got(); d.yes(view); assert len(d.got()) == 1, d.answers
 
 
@@ -398,7 +398,7 @@ def _(d):
 def _(d):
     key = 'lm-' + 'MadeUpKey0123456789'
     for far in (False, True):
-        d.connect('lmstudio', far, key); view = d.ask(); d.yes(view) if view else None; assert d.last() == 'Hello there.' and all(h.get('Authorization') == 'Bearer ' + key for *_, h in d.fake.seen), d.answers
+        d.connect('lmstudio', far, key); view = d.ask(); d.yes(view) if view else None; assert d.last() == 'Made-up test answer.' and all(h.get('Authorization') == 'Bearer ' + key for *_, h in d.fake.seen), d.answers
     assert all(key not in json.dumps(e) for e in d.envs) and key not in P('started.log').read_text(), 'the key is in the environment or arguments of a program'
     left = [str(f) for f in d.d.rglob('*') if f.is_file() and key.encode() in f.read_bytes()]; assert not left, left
 

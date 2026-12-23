@@ -46,7 +46,7 @@ swap("   if x.get('fsmonitor')","""   if x.get('fake'):
 swap("   elif op=='recommend':","   elif op=='recommend':reply(dict(listing(),recommended=[]))\n   elif op=='search':reply(dict(rows=[]))\n   elif False:")
 swap("   job=subprocess.Popen([sys.executable,'-I','coordinator.py'],env=env,stdin=-1,stdout=-1,text=True,start_new_session=True)\n","   pathlib.Path('started.log').open('a').write(env['HARBOR_POWER']+'\\n')\n   job=subprocess.Popen([sys.executable,'-I','coordinator.py'],env=env,stdin=-1,stdout=-1,text=True,start_new_session=True)\n")
 swap("   model=hub.active()\n","   model=dict(runtime='omlx')\n");p.write_text(s)
-P('coordinator.py').write_text("import json,sys,time,os\nopen('engine.pid','w').write(str(os.getpid()))\nif 'Slow' in sys.stdin.readline():time.sleep(60)\nprint(json.dumps(dict(answer='Made-up answer.',stats=dict(tokens=40,speed=61.5,read=10,load=2.5))))\n")
+P('coordinator.py').write_text("import json,sys,time,os\nopen('engine.pid','w').write(str(os.getpid()))\nif 'Slow' in sys.stdin.readline():time.sleep(60)\nprint(json.dumps(dict(answer='Made-up test answer.',stats=dict(tokens=40,speed=61.5,read=10,load=2.5))))\n")
 bad=0
 def check(name,ok,detail=''):
  global bad;print(('PASS ' if ok else 'FAIL ')+name+('' if ok else ' | '+str(detail)[:900]));bad+=not ok

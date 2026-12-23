@@ -103,7 +103,8 @@ class Store:
                                          ('known', 'integer default 0'))),   # 1: written by this version. 0.16 does not know the column and leaves 0
                               
                                ('rooms', (('fav', 'integer default 0'), ('temp', 'integer default 0'), ('trashed', 'real default 0'),
-                                          ('updated', 'real default 0'), ('draft', "text default ''"), ('parent', 'integer'), ('assistant', 'integer'), ('character', "text default ''"), ('local', "text default ''")))):
+                                          ('updated', 'real default 0'), ('draft', "text default ''"), ('parent', 'integer'), ('assistant', 'integer'), ('character', "text default ''"), ('local', "text default ''"),
+                                          ('waiting', "text default ''")))):
             for name, kind in columns:
                 if name not in have(table):
                     db.execute(f'alter table {table} add column {name} {kind}')
@@ -165,7 +166,7 @@ class Store:
         count = db.execute('select count(*) from turns where room=? and active=1', (self.current,)).fetchone()[0]
         parent = db.execute('select p.id from rooms c join rooms p on c.parent=p.id where c.id=? and p.trashed=0', (self.current,)).fetchone()
         branches = [r[0] for r in db.execute('select id from rooms where parent=? and trashed=0 order by id desc', (self.current,))]
-        return dict(parent=parent[0] if parent else None, branches=branches, rows=self.rows(), rooms=rooms, current=self.current, prefs=self.prefs, more=count > self.limit, saved=self.prompts(), staged=self.staged(), assistants=self.assistants())
+        return dict(parent=parent[0] if parent else None, branches=branches, rows=self.rows(), rooms=rooms, current=self.current, prefs=self.prefs, more=count > self.limit, saved=self.prompts(), staged=self.staged(), waits=self.waits(), assistants=self.assistants())
 
     def assistants(self):
         """[[id, name, instructions, [knowledge document ids], damaged]], by name. `damaged`: its stored document list
@@ -228,12 +229,13 @@ class Store:
         return [list(r) for r in self.db.execute('select f.turn,f.vote from feedback f join turns t on t.id=f.turn where t.room=? order by f.turn', (room or self.current,))]
 
     # ------------------------------------------------------------ attachments waiting in the message box
-    def staged(self, room=None):
-        cards = []
+    def staged(self, room=None, held=False):
+        """The attachments in the message box. held: also those of a question that waits for a model."""
+        cards, taken = [], () if held else (self.waits(room) or {}).get('files', ())
         for (c,) in self.db.execute('select card from staged where room=? order by created', (room or self.current,)):
             try: cards.append(json.loads(c))
             except (ValueError, TypeError): pass   # one unreadable card must not hide the chat
-        return [c for c in cards if isinstance(c, dict) and all(isinstance(c.get(k), str) for k in ('id', 'name', 'file'))]
+        return [c for c in cards if isinstance(c, dict) and all(isinstance(c.get(k), str) for k in ('id', 'name', 'file')) and c['id'] not in taken]
 
     def stage(self, room, card):
         if self.db.execute('select count(*) from staged where room=?', (room,)).fetchone()[0] >= 10:
@@ -364,6 +366,32 @@ class Store:
             out.append(text)
         return out
 
+    # ------------------------------------------------------------ a question that waits for a model
+    def waits(self, room=None):
+        """The question of a chat that was sent before a model could answer: dict(q, files, skill, why), or None. It stays in the
+        database until it is answered or taken back, so it survives a restart. why: what kept it from being answered."""
+        row = self.db.execute('select waiting from rooms where id=?', (room or self.current,)).fetchone()
+        v = json.loads(row[0]) if row and shaped(row[0], dict) else {}
+        if not isinstance(v.get('q'), str) or not isinstance(v.get('files'), list): return None
+        return dict(q=v['q'], files=[f for f in v['files'] if isinstance(f, str)], skill=str(v.get('skill') or ''), why=str(v.get('why') or ''))
+
+    def wait(self, q, files, skill='', room=None, why=''):
+        room = room or self.current
+        if not self.db.execute('select 1 from turns where room=?', (room,)).fetchone():
+            self.db.execute("update rooms set title=? where id=? and title in ('New chat','First conversation')", (' '.join(q.split())[:58] or 'Attached files', room))
+        self.db.execute("update rooms set waiting=?,updated=? where id=?", (json.dumps(dict(q=q, files=files, skill=skill, why=why)), time.time(), room))
+        self.db.commit()
+
+    def unwait(self, room=None):
+        """Takes a waiting question back. Its attachments are in the message box again."""
+        room = room or self.current; v = self.waits(room); self.db.execute("update rooms set waiting='' where id=?", (room,))
+        if v and not self.db.execute('select 1 from turns where room=?', (room,)).fetchone(): self.db.execute("update rooms set title='New chat' where id=? and title=?", (room, ' '.join(v['q'].split())[:58] or 'Attached files'))   # it was named after this question only
+        self.db.commit(); return v
+
+    def waiting(self):
+        """The chats in which a question waits, the one asked first comes first."""
+        return [r for r in self.db.execute("select id,title from rooms where waiting<>'' and trashed=0 order by updated,id").fetchall() if self.waits(r[0])]
+
     # ------------------------------------------------------------ writing
     def keep_local(self, why):
         """Marks the open chat: from now on nothing in it goes to a cloud model (outgoing.py). The mark is never taken away."""
@@ -405,14 +433,16 @@ class Store:
             db.commit()
         return i
 
-    def submit(self, text, slot, chosen, reused, drafts, *, staged_room=None, typed=True):
-        """Commit message and card ownership together. Originals survive a failed copy."""
+    def submit(self, text, slot, chosen, reused, drafts, *, staged_room=None, typed=True, waited=False):
+        """Commit message and card ownership together. Originals survive a failed copy. waited: it is the question that waited for
+        a model; it stops waiting in the same step, so it is asked once, whatever happens."""
         import shutil
         copies, sources = [], []
         attached = list(reused)
         try:
             title = text or 'Attached: ' + ', '.join(c['name'] for c in chosen)
             turn = self.insert(title, slot, commit=False, typed=typed)
+            if waited: self.db.execute("update rooms set waiting='' where id=?", (self.current,))
             for card in chosen:
                 source = drafts / pathlib.Path(card['file']).name
                 name = 'Harbor-%d%s' % (self.next_turn(), card['ext'])

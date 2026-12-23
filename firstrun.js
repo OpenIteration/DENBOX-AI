@@ -1,43 +1,102 @@
-// The first start: "Get started", and the line above the message box that leads from the press to the first answer.
+// The first start: one button that gets a model, the line above the message box that leads to the first answer, and "More choices".
 // What is suggested, and why, comes from firstrun.py. Nobody is asked and nothing is downloaded before a button is pressed.
 let firstKey=null,firstReady=null,firstLook='',firstPick=false
 const firstNow=()=>{let f=hubState?.first;return f?{...f,...hubProgress[f.key]}:null}
-// 1 download, 2 check of the files, 3 test answer; then the model answers. Paused, failed and interrupted keep the text in the message box and offer the way on.
+const sentence=s=>s.trim().replace(/^[a-z](?=[a-z]* )/,c=>c.toUpperCase()).replace(/[^.!?]$/,'$&.')
+// The way from one press to the first answer, in words for everybody. Paused, failed and interrupted keep what was written and offer the way on.
 function setupLook(v){
- let name=modelName(v),here=v.installed||v.imported,why=(v.message||v.error||'').replace(/[^.!?]$/,'$&.')
- if(v.state==='DOWNLOADING')return{id:'load',icon:'download',text:`${name}, step 1 of 3: `+progressText(v)+'. You can write your question now.',bar:v,pause:true}
- if(v.state==='VERIFYING')return{id:'check',icon:'loader',text:`${name}, step 2 of 3: checking that the files are complete and unchanged.`}
- if(v.state==='LOADING'||v.state==='SMOKE TEST'||v.state==='READY'||v.state==='INSTALLED'&&hubProgress[v.key])return{id:'test',icon:'loader',text:`${name}, step 3 of 3: loading it and trying a test answer on this Mac.`}
- if(v.state==='INSTALLED')return{id:'cut',icon:'pause',text:`${name} is on this Mac. Its test answer was interrupted.`,go:['check','Test now']}
- if(v.state==='PAUSED')return{id:'pause',icon:'pause',text:`${name}: the download is paused. What was received is kept.`,go:['resume','Go on']}
- if(v.state==='FAILED')return here?{id:'bad',icon:'triangle-alert',text:`${name} did not pass its test on this Mac. ${why} Your text stays here. Close other apps and try again, or choose a smaller model.`,go:['check','Try again']}
-  :{id:'fail',icon:'triangle-alert',text:`${name} is not here yet. ${why}`,go:['resume','Try again']}
+ let here=v.installed||v.imported,why=sentence((v.message||v.error||'').replace(/^\w+Error: /,'')),far=v.total>0&&Number.isFinite(v.done)?Math.floor(100*v.done/v.total)+'% of '+gb(v.total):'',then=waits?' Your question is answered as soon as it is ready.':' You can write your question now.'
+ if(v.state==='DOWNLOADING'&&v.lost)return{id:'lost',icon:'wifi-off',text:'No connection at the moment. The download goes on by itself as soon as there is one.'+(far?' '+far+' is here.':''),bar:v,pause:true}
+ if(v.state==='DOWNLOADING')return{id:'load',icon:'download',text:'Downloading your AI model'+(far?': '+far:'')+(v.eta?', about '+(v.eta<90?'a minute':Math.ceil(v.eta/60)+' minutes')+' left.':'.')+then,bar:v,pause:true}
+ if(v.state==='VERIFYING')return{id:'check',icon:'loader',text:'Checking that the download is complete and unchanged.'+then}
+ if(v.state==='LOADING'||v.state==='SMOKE TEST'||v.state==='READY'||v.state==='INSTALLED'&&hubProgress[v.key])return{id:'test',icon:'loader',text:'Almost ready: the model is trying a test answer on this Mac.'+then}
+ if((v.state==='PAUSED'||v.state==='INSTALLED')&&v.goes&&!hubProgress[v.key])return{id:'soon',icon:'loader',text:'Getting your AI model ready goes on in a moment.'+then}
+ if(v.state==='INSTALLED')return{id:'cut',icon:'pause',text:'The AI model is on this Mac. Its test answer was interrupted.',go:['check','Go on']}
+ if(v.state==='PAUSED')return{id:'pause',icon:'pause',text:'The download is paused'+(far?' at '+far:'')+'. What was received is kept.',go:['resume','Go on']}
+ if(v.state==='FAILED'&&here){let o=hubState.easy;return{id:'bad',icon:'triangle-alert',text:'This AI model did not pass its test on this Mac. '+why+(o&&!o.short?' A smaller one may work here.':' Close other apps and try again.'),go:['check','Try again'],easy:o&&!o.short?o:null}}
+ if(v.state==='FAILED')return{id:'fail',icon:'triangle-alert',text:'The AI model is not here yet. '+why,go:['resume','Go on']}
  return null
+}
+// No model can answer here: one sentence and one button. The model is picked by firstrun.py from the memory and the disk of this Mac.
+let easySaid='',easySkip=[],easyBig=null,easyAsks=false   // easyBig: the button names the real size, because it is more than was expected
+function easyNow(){
+ if(!hubState||hubState.active||hubState.first||busy)return null
+ let r=routeNow();if(r?.key&&!r.why)return null   // a model chosen for this project or message answers
+ let why=hubState.trouble?hubState.trouble.replace(/ Open Preferences, Models and choose a model\.$/,''):'',have=hubState.installed.find(m=>m.state==='READY'&&m.runtime!=='omlx')||hubState.installed.find(m=>m.state==='READY'),o=hubState.easy
+ if(have)return{id:'use',text:sentence(why||'No AI model is chosen')+' '+modelName(have)+' is ready on this Mac.',use:have}
+ if(hubState.downloads.length)return{id:'coming',text:'An AI model is being downloaded. Choose it in Preferences, Models when it is ready.'}
+ let ask='To chat, DENBOX needs an AI model on this Mac. It is free, and works without internet afterwards.'
+ if(!o)return{id:'none',text:[why,easySaid||'None of the suggested models works on this Mac.'].filter(Boolean).join(' ')}
+ if(o.short)return{id:'full',text:[why,ask,o.doubt].filter(Boolean).join(' ')}
+ return{id:'need',text:[why,easySaid,ask,o.doubt].filter(Boolean).join(' '),get:o}
+}
+async function easyGo(o,about=o.about){
+ if(easyAsks)return;easyAsks=true;setPref('setup.done','1');setupBar()
+ try{let r=await hubAsk('download',{repo:o.repo,about,first:true,skip:easySkip})
+  if(r.larger){easyBig={repo:o.repo,size:r.larger};easySaid='The download is '+gb(r.larger)+', more than the '+gb(about)+' expected. Nothing was downloaded yet.'}
+  else if(r.refused){easySkip.push(o.repo);easySaid=o.say+' cannot be used on this Mac. '+sentence(r.refused)+(r.easy?' This is the next smaller one.':'');hubState.easy=r.easy}
+  else{easySaid='';easyBig=null;hubProgress[r.key]={key:r.key,state:'DOWNLOADING',done:0,total:r.size};await hubRefresh()}
+ }catch(e){easySaid=sentence(e.message)+' Nothing was downloaded.'}
+ easyAsks=false;setupBar();q.focus()
+}
+// The button with its size, and the quiet way to everything else. The same on the start page and above the message box.
+function easyButtons(r,o,first=true){
+ let size=easyBig?.repo===o.repo?easyBig.size:o.about,b=btn(r,easyAsks?'loader':'download',easyAsks?'Asking huggingface.co…':(first?'Download and start chatting':'Download the smaller one')+', '+gb(size),()=>easyGo(o,size));b.className='primary easyget';b.disabled=easyAsks;return b
+}
+const easySource=o=>'The button asks huggingface.co for '+o.say+' (licence: '+o.licence+'). That site sees your internet address, not what you write.'
+function easyPage(){
+ let s=easyNow(),old=$('easypage'),show=s&&s.id!=='coming'&&!rows.length&&!waits&&!caseOf(current)
+ if(!show){if(old){old.removeAttribute('id');if(!rows.length&&!waits)draw()}return false}
+ let page=old||thread.querySelector('.empty');if(!page)return false
+ let look=JSON.stringify([s,easyAsks]);page.id='easypage';if(page.dataset.look===look)return true
+ let had=page.contains(document.activeElement);page.dataset.look=look;page.replaceChildren();if(!charStart(page)){page.append(logo.cloneNode());page.firstChild.removeAttribute('id')}
+ el(page,'h1',hubState.bare&&all.length<2?'Welcome to DENBOX AI':'An AI model is needed');el(page,'p',s.text);easyActs(el(page,'div','','easyacts'),s)
+ if(s.get)el(page,'small',easySource(s.get),'muted');icons();chat.scrollTop=0;if(had)(page.querySelector('.primary:enabled')||q).focus();return true
+}
+function easyActs(r,s){
+ if(s.get)easyButtons(r,s.get)
+ if(s.use)btn(r,'check','Use it',async()=>{try{await hubAsk('use',{key:s.use.key});await hubRefresh()}catch(e){message(e.message)}q.focus()}).className='primary'
+ if(s.id==='full')btn(r,'refresh-cw','Check the disk again',()=>hubRefresh()).className='primary'
+ btn(r,'',s.id==='coming'?'Open Preferences, Models':'More choices',()=>s.id==='coming'||s.use?settings('Model'):getStarted()).className='quiet'
 }
 function setupBar(){
  let b=$('setupBar'),v=firstNow(),here=routeNow();if(!b)return
+ waitPaint();let page=easyPage()
  if(v)firstKey=v.key
- else if(firstKey){if(hubState?.active?.key===firstKey)firstReady=modelName(hubState.active);firstKey=null}
- let s=v?setupLook(v):firstReady?{id:'ready',icon:'circle-check',text:firstReady+' is ready. It passed its test answer on this Mac and works without internet. '+(here&&here.source!=='app'?'In this chat '+here.name+' answers, '+here.about+'.':q.value.trim()?'Your question is in the message box: press Send.':'Write your first question.')}:null
+ else if(firstKey){if(hubState?.active?.key===firstKey&&!waits&&!busy)firstReady=modelName(hubState.active);firstKey=null}
+ let need=page?null:easyNow(),s=v?setupLook(v):firstReady?{id:'ready',icon:'circle-check',text:'Ready. The AI model passed its test answer on this Mac and works without internet. '+(here&&here.source!=='app'?'In this chat '+here.name+' answers, '+here.about+'.':q.value.trim()?'Your question is in the message box: press Send.':'Write your first question.')}:need?{...need,icon:'cpu'}:null
  b.hidden=!s;if(!s){b.replaceChildren();firstLook='';return}
- let look=s.id+(v?.key||'');if(look!==firstLook){   // drawn anew only when something else is shown, so that a focused button stays
+ let look=[s.id,v?.key,s.easy?.repo,s.get?.repo,s.use?.key,easyAsks,easyBig?.size].join();if(look!==firstLook){   // drawn anew only when something else is shown, so that a focused button stays
   let had=b.contains(document.activeElement);firstLook=look;b.replaceChildren();b.dataset.step=s.id;icon(b,s.icon);let t=el(b,'div');el(t,'span');if(s.bar)el(t,'progress').setAttribute('aria-label','Download progress')
-  let r=el(b,'div','','row'),run=(op,first)=>{hubProgress[v.key]={key:v.key,state:first,done:0,total:v.size};setupBar();hubAsk(op,{key:v.key}).catch(e=>{hubProgress[v.key]={key:v.key,state:'FAILED',message:e.message}}).then(()=>hubRefresh())}
-  if(s.go)btn(r,'refresh-cw',s.go[1],()=>run(s.go[0],s.go[0]==='check'?'LOADING':'DOWNLOADING')).className='primary'
+  if(s.get||s.easy)el(t,'small',easySource(s.get||s.easy),'muted')
+  let r=el(b,'div','','row'),run=(op,first)=>{hubProgress[v.key]={key:v.key,state:first,done:0,total:0};setupBar();hubAsk(op,{key:v.key}).catch(e=>{hubProgress[v.key]={key:v.key,state:'FAILED',message:e.message}}).then(()=>hubRefresh())}
+  if(need)easyActs(r,s)
+  if(s.easy)easyButtons(r,s.easy,false)
+  if(s.go)btn(r,'refresh-cw',s.go[1],()=>run(s.go[0],s.go[0]==='check'?'LOADING':'DOWNLOADING')).className=s.easy?'':'primary'
   if(s.pause){btn(r,'pause','Pause',()=>hubAsk('pause',{key:v.key}));btn(r,'x','Cancel',()=>hubAsk('cancel',{key:v.key}))}
-  if(['pause','bad','fail','cut'].includes(s.id))btn(r,'list','Choose another',()=>getStarted())
+  if(['pause','bad','fail','cut'].includes(s.id))btn(r,'','More choices',()=>getStarted()).className='quiet'
   if(s.id==='ready')btn(r,'x','',()=>{firstReady=null;setupBar();q.focus()},'Close')
-  icons();announceText(s.text);if(!modal.open&&(had||s.id==='ready'))(r.querySelector('.primary')||q).focus()
+  icons();announceText(s.text);if(!modal.open&&(had||s.id==='ready'))(r.querySelector('.primary:enabled')||q).focus()
  }
  b.querySelector('span').textContent=s.text;if(s.bar)updateTransferBar(b.querySelector('progress'),s.bar)
+ if(followLatest&&!page)chat.scrollTop=chat.scrollHeight   // the line takes room from the chat: its end stays in view
 }
 go.addEventListener('click',()=>{if(firstReady&&!q.value){firstReady=null;setupBar()}})   // the first question is on its way
-// Progress that comes in while "Get started" waits for a folder: the files are fine, the rest is shown above the message box.
+// A question that was sent before a model could answer stands in its chat (store.py, waits). It is asked once, by itself, when there is a model on this Mac.
+const waitText=()=>waits.why?'Not answered yet. '+waits.why:hubState?.active?'Will be answered in a moment.':firstNow()?setupLook(firstNow())?.go?'Waits: the AI model is not ready yet. The line below says why, and how to go on.':'Will be answered as soon as the model is ready.':'Will be answered as soon as there is an AI model. The line below shows the way to one.'
+function waitDraw(parent){
+ let s=el(parent,'section','','waits');el(s,'div',waits.q||'Attached files','bubble');let l=el(s,'div','','waitline');icon(l,'clock');el(l,'span').id='waittext';if(waits.files.length)el(l,'span','· '+waits.files.length+(waits.files.length===1?' file':' files'))
+ let r=el(s,'div','','row');if(waits.why)btn(r,'arrow-up','Send now',()=>post('ask',{waited:1,room:current})).className='primary'
+ btn(r,'pencil','Edit',()=>post('unwait',{room:current,edit:true}),'Edit the waiting question');btn(r,'undo-2','Take back',()=>post('unwait',{room:current}),'Take back the waiting question');waitPaint()
+}
+function waitPaint(){let n=$('waittext');if(n&&waits){let t=waitText();if(n.textContent!==t){n.textContent=t;announceText('Your question: '+t)}}}
+function waitBack(w){let put=()=>{q.value=[w.q,q.value.trim()].filter(Boolean).join('\n\n');q.oninput();q.focus()};w.edit||!w.q?put():message('Taken back','Put it into the message box',put)}
+// Progress that comes in while "More choices" waits for a folder: the files are fine, the rest is shown above the message box.
 function firstProgress(v){if(firstPick&&v.state==='LOADING'){firstPick=false;setPref('setup.done','1');if(modal.open)modal.close();hubRefresh()}else setupBar()}
-// A question was sent and no model can answer: help to get one, or the list if there are some.
-function noModel(){hubState&&!hubState.active&&!hubState.trouble&&!hubState.installed.length?getStarted():settings('Model')}
+// Something was asked that needs a model, and none can answer: the line above the message box offers one. With a cloud model or another program, its page.
+function noModel(){hubState&&!hubState.active&&!hubState.installed.length?setupBar():settings('Model')}
 function getStarted(){
- modalStart('Get started with DENBOX AI');firstPick=false
+ modalStart('More choices');firstPick=false
  el(modal,'p','DENBOX AI answers with an AI model that runs on this Mac. What do you want to use it for first?','muted')
  let mine=el(modal,'div','','firststart'),about=el(mine,'p','Looking at this Mac…','muted'),tabs=el(mine,'div','','purposes'),card=el(mine,'section','','linkcard perm'),own=el(mine,'section','','linkcard perm'),v=null,purpose='everyday',picked=null,tried=false
  tabs.setAttribute('role','group');tabs.setAttribute('aria-label','What for');card.setAttribute('aria-live','polite');card.id='firstcard'
@@ -67,7 +126,7 @@ function getStarted(){
    el(card,'small','Do you use Ollama or LM Studio? Connect it in Preferences, Models, and one of its models can answer.');btn(el(card,'div','','row'),'plug','Open Preferences, Models',()=>{setPref('setup.done','1');settings('Model')})
   }else{
    own.hidden=false;let o=picked||p.options[0]
-   el(card,'small',(o===p.options[0]?'Suggested for: ':'Your choice for: ')+p.label);el(card,'b',o.name);el(card,'span',o.why);el(card,'small',o.memory+' Download about '+gb(o.about)+'; '+gb(v.available)+' are free.');el(card,'small',o.tested)
+   el(card,'small',(o===p.options[0]?'Suggested for: ':'Your choice for: ')+p.label);el(card,'b',o.name);el(card,'span',o.why);el(card,'small',o.memory+' Download about '+gb(o.about)+'; '+gb(v.available)+' are free.');el(card,'small',o.tested+' Licence: '+o.licence+'.')
    if(o.doubt)problem(card,o.doubt)
    let line=el(card,'div','','row')
    if(o.short)btn(line,'refresh-cw','Check the disk again',()=>load(true));else btn(line,'download','Download and set up',()=>start(o,o.about,line)).className='primary'
@@ -86,5 +145,5 @@ function getStarted(){
  btn(end,'cloud','Set up cloud',()=>{setPref('setup.done','1');settings('Model')},'Use a cloud model, no download')
  btn(end,'circle-help','Help me choose',()=>helpOpen('no-model'))
  el(mine,'small','Browse asks huggingface.co. A cloud model gets your messages, each time only after your yes, and can cost money.','muted')
- command('x','Skip for now',()=>setPref('setup.done','1')).dataset.first=1;icons();modal.querySelector('[data-first]').focus();load()
+ command('x','Close',()=>{}).dataset.first=1;icons();modal.querySelector('[data-first]').focus();load()
 }

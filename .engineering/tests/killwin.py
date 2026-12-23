@@ -10,7 +10,7 @@ def swap(f, a, b):
     s = P(f).read_text(); assert s.count(a) == 1, (f, a); P(f).unlink(); P(f).write_text(s.replace(a, b))
 STUBBORN = "import json,os,signal,subprocess,sys,time\nsignal.signal(signal.SIGTERM,signal.SIG_IGN)\n"
 CHILD = "subprocess.Popen([sys.executable,'-I','-c','import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(90)'],stdout=subprocess.DEVNULL)\n"
-P('coordinator.py').unlink(); P('coordinator.py').write_text(STUBBORN + "v=json.loads(input())\nif 'SLOW' in v[1]:\n " + CHILD.replace('\n', '\n ') + "print(json.dumps(dict(stream='The first half of')),flush=True);time.sleep(90)\nprint(json.dumps(dict(answer='A normal answer.')),flush=True)\n")
+P('coordinator.py').unlink(); P('coordinator.py').write_text(STUBBORN + "v=json.loads(input())\nif 'SLOW' in v[1]:\n " + CHILD.replace('\n', '\n ') + "print(json.dumps(dict(stream='The first half of')),flush=True);time.sleep(90)\nprint(json.dumps(dict(answer='Made-up test answer.')),flush=True)\n")
 P('q4run').unlink(); P('q4run').write_text('#!%s -I\n%s%stime.sleep(90)\n' % (here / 'denbox-runtime/bin/python3', STUBBORN, CHILD)); P('q4run').chmod(0o755)   # describes the picture
 swap('knowledge.py', "        step('Reading %s' % name)\n", "        step('Reading %s' % name); 'slow' in name and time.sleep(90)\n")
 swap('backup.py', "                files.append(dict(name=name, size=n, sha256=h.hexdigest()))\n", "                files.append(dict(name=name, size=n, sha256=h.hexdigest())); os.path.exists('slow') and (print('INFO KILL', flush=True), time.sleep(90))\n"); swap('backup.py', 'import datetime', 'import time, datetime')

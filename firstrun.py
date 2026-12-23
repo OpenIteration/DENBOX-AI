@@ -1,21 +1,21 @@
 """The first start: which model to suggest for a purpose on this Mac, and which model of the first start is still on its way.
 
 Everything here is known without asking anyone: the memory and the disk of this Mac, the facts below and the results in tested.json.
-huggingface.co is asked only after “Download and set up” was pressed. The real size and the real files are checked then."""
-GB = 2 ** 30
+huggingface.co is asked only after a button with the word Download was pressed. The real size and the real files are checked then."""
+GB = 2 ** 30    # memory. Sizes of files and disks are written as macOS writes them, in units of 1e9 bytes
 RESERVE = 2 * GB   # what a download leaves free (models.py, download_space)
 # about: bytes of the download, rounded (docs/BENCHMARKS.md, docs/MODEL_HUB.md). need: GB while answering, by models.py estimate() from the
 # published config, for 8,192 tokens and one picture: the figure of the check before an answer. why: the reason for each purpose, or what speaks against it.
 FACTS = {
-    'mlx-community/Qwen3-VL-4B-Instruct-4bit': dict(about=3.1e9, need=7.2, kind='vision', why=dict(
+    'mlx-community/Qwen3-VL-4B-Instruct-4bit': dict(about=3.1e9, need=7.2, kind='vision', say='Qwen3-VL 4B', licence='Apache 2.0', why=dict(
         everyday='Answers questions, and reads pictures too.',
         documents='Reads your text, and also the pictures and charts in it.',
         coding='The only one of the three that also reads pictures, which helps the agent in Mac apps and on the web. For such tasks it has to pass a test on this Mac first.')),
-    'mlx-community/Qwen3-8B-4bit': dict(about=4.6e9, need=7.5, kind='text', why=dict(
+    'mlx-community/Qwen3-8B-4bit': dict(about=4.6e9, need=7.5, kind='text', say='Qwen3 8B', licence='Apache 2.0', why=dict(
         everyday='A larger model for writing and reasoning. Text only.',
         documents='The largest of the three, for writing and reasoning about long text. Text only; DENBOX AI reads the text in scans itself.',
         coding='Explains and writes code in the chat. The coding agent can use it only if it passes the tool test on this Mac, and it has not done a coding task in our tests.')),
-    'mlx-community/Qwen3-1.7B-4bit': dict(about=1.0e9, need=3.6, kind='text', why=dict(
+    'mlx-community/Qwen3-1.7B-4bit': dict(about=1.0e9, need=3.6, kind='text', say='Qwen3 1.7B', licence='Apache 2.0', why=dict(
         everyday='The smallest download. Quick, but it knows less and makes more mistakes.',
         documents='For short texts. It misses more in long ones.',
         coding='For short pieces of code in the chat. The coding agent can use it only if it passes the tool test on this Mac, and it has not done a coding task in our tests.')),
@@ -43,13 +43,32 @@ def choices(models, memory, room, free, proof):
         options = []
         for m in sorted((m for m in models if m['tier'] in order), key=lambda m: order.index(m['tier'])):
             f = FACTS[m['repo']]; name = m['repo'].split('/')[-1]; short = max(0, f['about'] + RESERVE - free)
-            doubt = ('It does not fit on the disk: the download needs %.1f GB free, with 2 GB in reserve, and %.1f GB are free.' % ((f['about'] + RESERVE) / GB, free / GB) if short else
+            doubt = ('It does not fit on the disk: the download needs %.1f GB free, with 2 GB in reserve, and %.1f GB are free.' % ((f['about'] + RESERVE) / 1e9, free / 1e9) if short else
                      'Meant for Macs with %d GB of memory or more.' % m['min_gb'] if memory < m['min_gb'] else 'May not fit: DENBOX AI plans with %.1f GB for a model now.' % (room / GB) if f['need'] * GB > room else '')
-            options.append(dict(repo=m['repo'], name=name, tier=m['tier'], about=f['about'], need=f['need'], kind=f['kind'], short=short, doubt=doubt, why=f['why'][i], tested=_tested(proof(name, f['kind'])),
+            options.append(dict(repo=m['repo'], name=name, tier=m['tier'], about=f['about'], need=f['need'], kind=f['kind'], licence=f['licence'], short=short, doubt=doubt, why=f['why'][i], tested=_tested(proof(name, f['kind'])),
                                 memory='Your Mac has %d GB of memory. This model needs about %.1f GB of it while answering (estimate).' % (round(memory), f['need'])))
         if all(o['doubt'] for o in options): options.sort(key=lambda o: o['need'])
         out.append(dict(id=i, label=label, options=sorted(options, key=lambda o: bool(o['doubt']))))
     return out
+
+
+def easy(models, memory, room, free, registry, skip=()):
+    """The one model behind the big button, or None. The first suggestion for everyday questions without a doubt. After a model failed its
+    test on this Mac only smaller ones are offered. skip: repositories that turned out not to fit when they were looked up."""
+    bad = set(skip) | {v.get('repo') for v in registry.values() if isinstance(v, dict) and v.get('state') == 'FAILED' and v.get('installed')}
+    most = min((FACTS[r]['need'] for r in bad if r in FACTS), default=1e9)
+    for o in choices(models, memory, room, free, lambda *a: None)[0]['options']:
+        if o['repo'] not in bad and o['need'] < most:
+            f = FACTS[o['repo']]
+            return dict(repo=o['repo'], say=f['say'], licence=f['licence'], about=o['about'], doubt=o['doubt'], short=o['short'], smaller=bool(bad))
+    return None
+
+
+def goes_on(first):
+    """What a start of the app does with the setup somebody began: 'resume', 'check' or ''. Pressing Pause keeps it still, and so does
+    a test answer during which the app ended twice: perhaps the load was what ended it."""
+    if not first or first.get('held') or first.get('state') == 'INSTALLED' and (first.get('cut') or 0) > 1: return ''
+    return {'PAUSED': 'resume', 'INSTALLED': 'check'}.get(first.get('state'), '')
 
 
 def waiting(registry):

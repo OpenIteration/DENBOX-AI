@@ -68,11 +68,17 @@ def main(base):
 
     def quit_after_failed_send(a):
         a.type(TEXT)
-        a.backend.model = None                                        # no model chosen: the send is refused, the text handed back
+        a.backend.ns['agent'].busy = lambda: True                      # the agent uses the model: the send is refused, the text handed back
         a.send()
-        assert a.notices() == ['Choose an AI model first: Preferences, Models.'] and a.composer()['text'] == TEXT
+        assert a.notices() == ['The agent is using the model. Stop it or wait for it to finish.'] and a.composer()['text'] == TEXT
+        a.backend.ns['agent'].busy = lambda: False
         a.quit()
         text_is(a, TEXT)
+        a.backend.model = None                                        # no model chosen: the question waits, also after quitting
+        a.send()
+        a.quit()
+        text_is(a, '')
+        assert a.js('waits.q') == TEXT
 
     def quit_after_clear(a):
         one = a.js('current')

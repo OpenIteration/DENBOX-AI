@@ -5,8 +5,12 @@
  const click=text=>{const b=[...modal.querySelectorAll('button')].find(b=>b.innerText.includes(text));b.focus();b.click()}
  const focused=text=>{if(document.activeElement?.getAttribute('aria-label')!==text)throw Error('focus missing on '+text)}
  try{
-  for(const t of ['GB memory','free storage','Browse','Skip for now','Set up cloud','Choose a model folder'])await see(t)
-  await see('It does not fit on the disk');await see('2.5 GB are free')
+  const page=async text=>{for(let i=0;i<100;i++){if($('easypage')?.innerText.includes(text))return;await wait(50)}throw Error('start page misses '+text)},on=text=>[...$('easypage').querySelectorAll('button')].find(b=>b.innerText.includes(text))
+  await page('does not fit on the disk');if(on('Download'))throw Error('low disk download');if(modal.open)throw Error('a form opened by itself')
+  post('snapshot',{file:'low-space-start'});await wait(450)
+  on('More choices').click()
+  for(const t of ['GB memory','free storage','Browse','Set up cloud','Choose a model folder'])await see(t)
+  await see('It does not fit on the disk');await see('2.7 GB are free')
   focused('Everyday questions')
   if(modal.innerText.includes('Download and set up'))throw Error('low disk download')
   post('snapshot',{file:'low-space'})
@@ -14,7 +18,7 @@
   click('Check the disk again')
   await see('Download and set up')
   focused('Download and set up')
-  for(const [nav,label] of [['back','I have a model already'],['back','Coding'],['back','My documents'],['back','Everyday questions'],['back','Skip for now'],['back','Help me choose'],['back','Use a cloud model, no download'],['tab','Help me choose'],['tab','Skip for now'],['tab','Everyday questions'],['tab','My documents']]){
+  for(const [nav,label] of [['back','I have a model already'],['back','Coding'],['back','My documents'],['back','Everyday questions'],['back','Close'],['back','Help me choose'],['back','Use a cloud model, no download'],['tab','Help me choose'],['tab','Close'],['tab','Everyday questions'],['tab','My documents']]){
    post('harness',{nav});await wait(170);focused(label)
   }
   post('harness',{nav:'escape'})
@@ -29,7 +33,8 @@
   choose('Qwen3-8B-4bit');await see('Your choice for: Everyday questions\nQwen3-8B');focused('Download and set up')
   choose('Qwen3-1.7B-4bit');await see('Your choice for: Everyday questions\nQwen3-1.7B')
   click('Download and set up');await see('stopped by the test: mlx-community/Qwen3-1.7B-4bit 1000000000 True')
-  click('Skip for now');await wait(200)   // so that the next start opens without this screen
+  click('Close');await wait(200);await hubRefresh();await page('Download and start chatting, 3.1 GB')
+  on('Download and start').click();await page('stopped by the test: mlx-community/Qwen3-VL-4B-Instruct-4bit 3100000000 True');await page('Nothing was downloaded')
   post('test',{result:'PASS offline recovery'})
  }catch(e){post('test',{result:'FAIL '+e.message})}
 })()

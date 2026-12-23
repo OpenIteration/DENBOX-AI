@@ -34,6 +34,17 @@ for repo, layers in (('mlx-community/Qwen3-VL-4B-Instruct-4bit', 36), ('mlx-comm
     f = F['FACTS'][repo]; assert abs(M['estimate'](dict(size=f['about']), dict(num_hidden_layers=layers, num_key_value_heads=8, head_dim=128, torch_dtype='bfloat16', **(dict(vision_config=eyes) if f['kind'] == 'vision' else {}))) - f['need']) <= .1, repo
 print('ok   for each purpose: a model that suits the memory and the disk of this Mac, the reason, and an alternative')
 
+# ---------- the one button ----------
+def one(memory, free=500, reg={}, skip=(), room=None): return F['easy'](M['RECOMMENDED'], memory, (room or memory * .8) * GB, free * GB, reg, skip)
+VL, BIG, SMALL = 'mlx-community/Qwen3-VL-4B-Instruct-4bit', 'mlx-community/Qwen3-8B-4bit', 'mlx-community/Qwen3-1.7B-4bit'; bad = lambda *repos: {r: dict(repo=r, state='FAILED', installed=1.0) for r in repos}
+assert [one(m)['repo'] for m in (8, 16, 24, 48, 128)] == [SMALL, VL, VL, VL, VL] and one(48, room=4)['repo'] == SMALL and one(48, free=4)['repo'] == SMALL
+for m in (8, 16, 48): o = one(m); assert not o['doubt'] and not o['short'] and not o['smaller'] and o['licence'] == 'Apache 2.0' and not re.search(r'mlx|gguf|bit|repo', o['say'], re.I), o
+assert one(48, reg=bad(VL))['repo'] == SMALL and one(48, reg=bad(VL))['smaller'] and one(48, reg=bad(SMALL)) is None and one(48, reg=bad(VL, SMALL)) is None and one(48, reg=bad(BIG))['repo'] == VL   # only ever a smaller one than what failed
+assert one(48, reg={'x': dict(repo=VL, state='FAILED')})['repo'] == VL                    # a download that broke off says nothing about the model
+assert one(48, skip=[VL])['repo'] == SMALL and one(48, free=1)['short'] and 'does not fit on the disk' in one(48, free=1)['doubt']
+assert [F['goes_on'](v) for v in (None, dict(state='PAUSED'), dict(state='PAUSED', held=True), dict(state='INSTALLED'), dict(state='INSTALLED', cut=1), dict(state='INSTALLED', cut=2), dict(state='FAILED'), dict(state='DOWNLOADING'))] == ['', 'resume', '', 'check', 'check', '', '', '']
+print('ok   the one button: a model for the memory and disk of this Mac, a smaller one after a failed test, and what goes on by itself')
+
 # ---------- what is said about tests ----------
 row = lambda **k: dict(dict(revision='commit x', runtime='bundled', version='mlx 1', config=dict(kind='vision'), probe='text-2', ok=True, name='Qwen3-VL-4B-Instruct-4bit', mac='Apple M9, 16 GB, macOS 30.1', date='2026-12-01'), **k)
 say = lambda *rows, version='mlx 1': F['proof'](list(rows), 'Qwen3-VL-4B-Instruct-4bit', version, 'text-2')
@@ -58,24 +69,24 @@ for what in sys.argv[2].split(','):
     with open('tests-run', 'a') as f: f.write(what + '\\n')
     print(json.dumps(dict(what=what, ok=True, load_s=1, tokens_per_s=9.0, peak_gb=1.0, kind='text')), flush=True)'''
 src = (here / 'studio.py').read_text(); tree = ast.parse(src)
-code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('supported', 'probe', 'trial', 'smoke', 'abilities', 'modelhub', 'begun')], []), 'studio.py', 'exec')
+code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('supported', 'probe', 'trial', 'smoke', 'abilities', 'modelhub', 'begun', 'offered', 'goon', 'lost')], []), 'studio.py', 'exec')
 
 
 class App:
     """The Models part of the app on a data folder of its own. Threads run at once; every request to Hugging Face is written down."""
     def __init__(self, at):
         os.chdir(at); s = importlib.util.spec_from_file_location('m', 'models.py'); self.hub = hub = importlib.util.module_from_spec(s); s.loader.exec_module(hub); hub._get = self.get; hub.recover()
-        self.asked, self.sent, self.down, self.size = [], [], False, None
+        self.asked, self.sent, self.down, self.size, self.waited, self.later = [], [], False, None, [], []
         class Thread:
             def __init__(s, target=None, args=(), daemon=None): s.start = lambda: target(*args)
         ns = types.SimpleNamespace; self.prefs = {}
         self.g = dict(hub=hub, admit=lambda *a: None, firstrun=ns(**F), RUNTIME=sys.executable, json=json, subprocess=subprocess, fcntl=__import__('fcntl'), shutil=shutil, pathlib=pathlib, os=os, re=re, time=__import__('time'), threading=ns(Thread=Thread, Timer=threading.Timer), shownroute=lambda: None, checking={}, measuring={}, bench=ns(BenchError=type('BenchError', (ValueError,), {})), warm=None, Trouble=RuntimeError, machine_info={}, downloads={}, download_gate=threading.Lock(), suggested=[], _supported={}, doctorlast=[None, None],
-                      TEST_FOLDERS=True, testpick=lambda: self.pick, job=None, quitting=threading.Event(), hubvault=ns(get=lambda n: None), servertoken=lambda k: '', send=self.sent.append, AppHelper=ns(callAfter=lambda f, *a: f(*a)), onmain=lambda f: f(), cool=lambda: None,
+                      TEST_FOLDERS=True, testpick=lambda: self.pick, job=None, boot=dict(safe=False), answerwaiting=lambda: self.waited.append(self.hub.active() and self.hub.active()['key']), quitting=threading.Event(), hubvault=ns(get=lambda n: None), servertoken=lambda k: '', send=self.sent.append, AppHelper=ns(callAfter=lambda f, *a: f(*a), callLater=lambda s, f, *a: self.later.append((s, f, a))), onmain=lambda f: f(), cool=lambda: None,
                       health=ns(record=lambda *a: None, sysctl=lambda n: 'made-up chip'), link=ns(mb=lambda: None), store=ns(prefs=self.prefs, diskfull=M_store['diskfull'], FULL=M_store['Store'].FULL)); self.pick = None; exec(code, self.g)
     def get(self, url, token=None, timeout=20, headers=None):
         self.asked.append(url)
-        if self.down: raise self.hub.HubError('No connection to Hugging Face. Check your internet connection and try again.')
-        if '/api/models/' in url: body = json.dumps(dict(id=REPO, sha=SHA, siblings=[dict(rfilename=n, size=self.size if self.size and n.startswith('model') else len(b), lfs=dict(sha256=hashlib.sha256(b).hexdigest())) for n, b in FILES.items()], cardData=dict(license='mit'), config=dict(model_type='made_up'))).encode()
+        if self.down: raise self.hub.HubError('No connection to Hugging Face. Check your internet connection and try again.', retry=True)
+        if '/api/models/' in url: body = json.dumps(dict(id=url.split('/api/models/')[1].split('/revision')[0].split('?')[0], sha=SHA, siblings=[dict(rfilename=n, size=self.size if self.size and n.startswith('model') else len(b), lfs=dict(sha256=hashlib.sha256(b).hexdigest())) for n, b in FILES.items()], cardData=dict(license='mit'), config=dict(model_type='made_up'))).encode()
         else: body = FILES[url.split('/resolve/%s/' % SHA)[1]]
         r = io.BytesIO(body); r.status = 200; r.headers = {}; return r
     def do(self, op, **args):
@@ -118,6 +129,37 @@ with folder() as t:   # stopped half way, quit, opened again
     a = App(t); Download = a.hub.Download; real = Download._verify; Download._verify = lambda s, f: s.pause(); a.do('download', repo=REPO, about=1e9, first=True); f = a.do('list')['first']; assert f['state'] == 'PAUSED' and a.hub.active() is None, f
     a = App(t); f = a.do('list')['first']; assert f['state'] == 'PAUSED' and f['size'] and not a.asked; a.do('resume', key=KEY); assert a.hub.active()['key'] == KEY
     a.hub.update(KEY, first=True); a.hub.recover()
+with folder() as t:   # ended in the middle, without Pause: it goes on by itself, also when there is no connection at first
+    a = App(t); Download = a.hub.Download; verify = Download._verify; ended = []
+    def cut(s, f): ended.append(1); raise SystemExit
+    Download._verify = cut
+    try: a.do('download', repo=REPO, about=1e9, first=True)
+    except SystemExit: pass
+    assert ended and a.hub.registry()[KEY]['state'] == 'DOWNLOADING'
+    a = App(t); a.down = True; a.sent.clear(); a.g['goon'](); assert a.asked and not a.hub.active() and a.later == [(5, a.g['goon'], (10,))], a.later
+    v = [v['modelProgress'] for v in a.sent if 'modelProgress' in v][-1]; assert v['lost'] and v['state'] == 'DOWNLOADING' and v['done'] == v['total'] == sum(map(len, FILES.values())), v
+    a.later.clear(); a.g['goon'](60); assert a.later == [(60, a.g['goon'], (60,))]          # less and less often, never less than once a minute
+    a.do('pause', key=KEY); a.asked.clear(); a.later.clear(); a.g['goon'](); assert a.states[-1:] == ['PAUSED'] and not a.asked and not a.later and a.do('list')['first']['held']   # pressed: it stays
+    a = App(t); a.g['goon'](); assert not a.asked and a.hub.active() is None                                                                    # also after the next start
+    a.g['boot']['safe'] = True; a.hub.update(KEY, held=None); a.g['goon'](); assert not a.asked; a.g['boot']['safe'] = False
+    a.g['goon'](); assert a.hub.active()['key'] == KEY and a.waited == [KEY, KEY], a.waited                                                      # used, and the waiting question is asked as soon as it is
+with folder() as t:   # Pause pressed during the download holds it over a restart; "Go on" ends that
+    a = App(t); real = a.hub.Download._file; a.hub.Download._file = lambda s, f: a.do('pause', key=KEY); a.do('download', repo=REPO, about=1e9, first=True); assert a.hub.registry()[KEY]['held'] and a.hub.registry()[KEY]['state'] == 'PAUSED'
+    a = App(t); a.g['goon'](); assert not a.asked; a.do('resume', key=KEY); assert a.hub.active()['key'] == KEY and not a.hub.registry()[KEY]['held']
+with folder() as t:   # a test answer that was cut off is tried again; a model that does not fit is refused before the download, and a smaller one is offered
+    a = App(t); a.do('download', repo=REPO, about=1e9, first=True); P('active-model.json').unlink(); a.hub.update(KEY, first=True, state='LOADING', cut=None); a = App(t); a.g['goon'](); assert a.hub.active()['key'] == KEY and not a.asked
+    P('active-model.json').unlink(); a.hub.update(KEY, first=True, state='LOADING', cut=1); a = App(t); a.g['goon'](); assert not a.hub.active() and a.do('list')['first']['state'] == 'INSTALLED'   # ended twice during the load: not a third time by itself
+    a.do('check', key=KEY); assert a.hub.active()['key'] == KEY and not a.hub.registry()[KEY].get('cut')
+    a.hub.compatibility = lambda *x: ('incompatible', ['Needs about 99.0 GB.'], 'text'); a.hub.RECOMMENDED = [dict(m) for m in a.hub.RECOMMENDED]; v = a.do('download', repo=VL, about=9e9, first=True, skip=[]); assert v['refused'] == 'Needs about 99.0 GB.' and v['easy']['repo'] != VL, v
+    assert isinstance(a.do('download', repo=VL), str)
+with folder() as t:   # the chosen model is gone: the button brings one that is used. A choice that broke later is left alone (below)
+    a = App(t); P('active-model.json').write_text(json.dumps(dict(runtime='bundled', key='gone@' + 'a' * 12, path='models/gone', kind='text'))); why = a.hub.trouble(); v = a.do('list'); assert 'no longer on this Mac' in why and v['trouble'] == why and v['easy'] and not v['bare']
+    a.do('download', repo=REPO, about=1e9, first=True); assert a.hub.active() and a.hub.active()['key'] == KEY
+with folder() as t:   # the chosen model itself was removed and is downloaded again: it does not answer before its new test has passed
+    a = App(t); a.do('download', repo=REPO, about=1e9, first=True); shutil.rmtree(P('models') / KEY); assert not a.hub.active() and a.hub.chosen() == KEY; a.waited.clear(); a.size = None
+    trial, seen = a.g['trial'], []; a.g['trial'] = lambda key: seen.append((a.hub.registry()[KEY]['state'], a.hub.active())) or trial(key)
+    a.do('download', repo=REPO, about=1e9, first=True); assert seen and all(v[1] is None for v in seen) and a.hub.active()['key'] == KEY and a.waited, seen
+print('ok   what was begun goes on after a lost connection and a restart, unless Pause was pressed')
 with folder() as t:   # the choice of a person is never replaced
     a = App(t); a.hub.update('import:' + 'e' * 12, path=str(t), runtime='bundled', kind='text', state='READY', repo='local/Mine', size=1, imported=True); a.hub.set_active('import:' + 'e' * 12)
     a.do('download', repo=REPO, about=1e9, first=True); assert a.hub.registry()[KEY]['state'] == 'READY' and a.hub.active()['repo'] == 'local/Mine'
@@ -157,9 +199,24 @@ with folder() as t:   # a disk that is nearly full
 # ---------- a question while the model is on its way, and typed text on a full disk ----------
 sys.path.insert(0, str(here / '.engineering/tests/composer')); import rig
 with tempfile.TemporaryDirectory() as t:
-    app = rig.App(t); b = app.backend; b.model = None; b.ns['begun'] = lambda: True; app.type('What is a tide?'); app.send(); app.wait(1000)
-    said = app.notices(); assert app.composer()['text'] == 'What is a tide?' and len(said) == 1 and 'stays in the message box' in said[0] and '[Preferences opened]' not in said, said
-    b.ns['begun'] = lambda: False; app.send(); app.wait(1000); assert app.composer()['text'] == 'What is a tide?' and 'Choose an AI model first' in app.notices()[0]
+    app = rig.App(t); b = app.backend; b.model = None; room = app.js('current'); waiting = lambda: app.js('waits&&waits.q'); jobs = b.jobs
+    app.type('What is a tide?'); app.send(); app.wait(1000); assert waiting() == 'What is a tide?' and app.composer()['text'] == '' and not app.notices() and not app.turns(room) and not jobs, app.composer()
+    app.type('And a wave?'); app.send(); app.wait(1000); assert waiting() == 'What is a tide?' and app.composer()['text'] == 'And a wave?' and 'waiting in this chat already' in app.notices()[0]   # nothing is lost, nothing is replaced
+    app.wait(600); app.restart(); b = app.backend; b.model = None; assert waiting() == 'What is a tide?' and app.composer()['text'] == 'And a wave?'   # both survive a restart
+    b.ns['answerwaiting'](); app.pump(); assert waiting() and not b.jobs                                 # still no model
+    app.js("post('unwait',{room:current,edit:true})"); assert waiting() is None and app.composer()['text'] == 'What is a tide?\n\nAnd a wave?'   # edited: what was typed meanwhile stays
+    app.type('What is a tide?'); app.send(); assert waiting() == 'What is a tide?'; app.js("post('unwait',{room:current})"); assert waiting() is None and app.composer()['text'] == '' and app.notices() == ['Taken back'] and b.store.db.execute('select title from rooms where id=?', (room,)).fetchone()[0] == 'New chat'
+    app.drop('notes.txt'); app.wait(1000); app.pump(); app.type('What is a tide?'); app.send(); assert waiting() == 'What is a tide?' and app.composer()['files'] == [] and app.js('waits.files.length') == 1, app.composer()
+    # Never by itself to a model that DENBOX does not run on this Mac
+    b.model = dict(runtime='cloud', key='cloud:x', model='x/y'); b.ns['answerwaiting'](); app.pump(); assert not b.jobs and waiting() and 'not sent to it by itself' in app.js('waits.why') and not app.turns(room)
+    b.model = dict(runtime='bundled', key='mock'); b.ns['answerwaiting'](); app.pump(); assert not b.jobs   # the owner was told; now it is their press
+    app.type('Typed meanwhile'); app.js("post('ask',{waited:1,room:current})"); assert len(b.jobs) == 1 and waiting() is None and app.turns(room)[0]['question'] == 'What is a tide?' and app.turns(room)[0]['attached'] == ['notes.txt'] and app.composer()['text'] == 'Typed meanwhile', (app.turns(room), app.composer())
+    b.ns['answerwaiting'](); app.js("post('ask',{waited:1,room:current})"); assert len(b.jobs) == 1 and len(app.turns(room)) == 1; b.answer(); app.pump(); app.notices()
+    # Once, by itself, also in a chat that is not open; the open chat stays as it is
+    b.model = None; app.type('Why is the sky blue?'); app.send(); assert waiting() == 'Why is the sky blue?'; other = app.new_chat(); app.type('Half a sen'); b.model = dict(runtime='bundled', key='mock'); b.ns['answerwaiting'](); app.pump()
+    assert len(b.jobs) == 2 and app.js('current') == other and app.composer()['text'] == 'Half a sen' and app.turns(room)[-1]['question'] == 'Why is the sky blue?' and not app.turns(other) and b.ns['background'][0] == room, app.turns(room)
+    b.ns['background'] = None; b.answer(); b.ns['answerwaiting'](); app.pump(); assert len(b.jobs) == 2 and len(app.turns(room)) == 2 and not app.notices()
+    b.model = None; app.type(''); room = other; app.js("post('ask',{q:'First',replace:1,room:current})"); app.notices()
     # A full disk: the text stays in the box, quitting asks first and says why, and with room again it is saved.
     app.type('Saved before'); app.wait(600); room = app.js('current'); real = b.store.db; texts = []
     class Full:
@@ -174,7 +231,7 @@ with tempfile.TemporaryDirectory() as t:
 with tempfile.TemporaryDirectory() as t:   # an answer that failed is asked for again while the next question is typed
     app = rig.App(t); app.type('First'); app.send(); app.backend.answer('Could not finish: made up'); app.pump(); app.type('The next question'); app.wait(600); turn = app.js('rows.at(-1)[0]')
     app.js("post('ask',{q:'First',replace:%d})" % turn); assert app.composer()['text'] == 'The next question'; app.backend.answer(); app.restart(); assert app.composer()['text'] == 'The next question', app.composer(); app.close()
-os.chdir(here); print('ok   text typed before the model is there, or on a full disk, stays in the message box and is not lost by quitting')
+os.chdir(here); print('ok   a question waits for the model, is asked once, never by a cloud model by itself; text typed on a full disk is not lost by quitting')
 
 # ---------- the page ----------
 page = (here / 'studio.html').read_text() + ''.join((here / f).read_text() for f in ('hub.js', 'firstrun.js')); assert "'recommend'" not in (here / 'firstrun.js').read_text()

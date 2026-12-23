@@ -22,9 +22,9 @@ att = json.loads(os.environ.get('HARBOR_ATTACH') or '[]')   # how the app hands 
 for a in att:
     f = pathlib.Path(a['path']); a['exists'] = f.is_file(); a['head'] = f.read_bytes()[:80].decode('latin-1') if a['exists'] else ''
 with log.open('a') as f: f.write(json.dumps({'request': json.loads(req), 'attached': att}) + '\n')
-print(json.dumps({'stream': 'Stand-in '}), flush=True)
+print(json.dumps({'stream': 'Made-up test '}), flush=True)
 time.sleep(0.8)
-print(json.dumps({'answer': 'Stand-in answer.'}), flush=True)
+print(json.dumps({'answer': 'Made-up test answer.'}), flush=True)
 PY
 "$PY" -IB - <<'PY'
 import subprocess,sys,pathlib,json

@@ -51,12 +51,12 @@ try:
     n = len(f.seen); refused('Nothing was sent', S.Model, r); S.allow(given(dict(r, address='http://127.0.0.1:9')), fine); refused('Nothing was sent', S.Model, r); assert len(f.seen) == n   # without it, or for another address, nothing is even asked
     S.allow(given(r)); unchecked = S.Model(r); refused('Nothing was sent', lambda: list(unchecked.stream(ask('PRIVATE'), 100))); assert '/api/chat' not in f.paths()   # nor without that look
     S.allow(given(r), fine); m = S.Model(r); say = lambda text, limit=3072, *a: list(m.stream(ask(text), limit, *a)); text = lambda x: ''.join(s.text for s in x)
-    x = say('PRIVATE'); assert text(x) == 'Hello there.' and (x[-1].count, x[-1].generation_tps, x[-1].prompt_tokens, x[-1].cut) == (12, 60.0, 26, False)
+    x = say('PRIVATE'); assert text(x) == 'Made-up test answer.' and (x[-1].count, x[-1].generation_tps, x[-1].prompt_tokens, x[-1].cut) == (12, 60.0, 26, False)
     body = f.seen[-1][2]; assert body['options'] == dict(temperature=0.0, num_predict=3072, num_ctx=8192) and body['truncate'] is False and body['shift'] is False and 'think' not in body and body['messages'] == ask('PRIVATE') and 'Authorization' not in f.seen[-1][3]
     say('x' * 30000); assert f.seen[-1][2]['options']['num_ctx'] == 16384; os.environ['HARBOR_CONTEXT'] = '4096'; say('x'); assert f.seen[-1][2]['options']['num_ctx'] == 4096; del os.environ['HARBOR_CONTEXT']
     assert S.window(ask('x'), 100, 2048) == 2048 and S.window(ask('x' * 10**6), 100, None) == 32768
-    think = S.choose('ollama', 'thinker:8b'); S.allow(given(think), fine); n = S.Model(think); assert text(n.stream(ask('x'), 3072, 0.5, True)) == 'Let me see.</think>Hello there.' and f.seen[-1][2]['think'] is True and text(n.stream(ask('x'), 3072)) == 'Hello there.' and f.seen[-1][2]['think'] is False; S.allow(given(r), fine)
-    assert say('cut')[-1].cut and text(say('inline')) == 'Hello there.' and text(say('inline', 3072, 0.0, True)) == 'secret thoughts</think>Hello there.'
+    think = S.choose('ollama', 'thinker:8b'); S.allow(given(think), fine); n = S.Model(think); assert text(n.stream(ask('x'), 3072, 0.5, True)) == 'Let me see.</think>Made-up test answer.' and f.seen[-1][2]['think'] is True and text(n.stream(ask('x'), 3072)) == 'Made-up test answer.' and f.seen[-1][2]['think'] is False; S.allow(given(r), fine)
+    assert say('cut')[-1].cut and text(say('inline')) == 'Made-up test answer.' and text(say('inline', 3072, 0.0, True)) == 'secret thoughts</think>Made-up test answer.'
     for q, words in (('too long', 'exceeds the context length'), ('model fails', 'an error was encountered'), ('lost', 'lost in the middle'), ('ends early', 'lost in the middle'), ('garbage', 'not an answer'), ('long line', 'not an answer'), ('empty', 'empty answer'), ('only reasons', 'its reasoning'), ('relayed', 'passed this on to an online service')): refused(words, say, q)
     f.gone.clear(); part = m.stream(ask('forever'), 3072); next(part); part.close(); assert f.gone.wait(3)   # not read to the end: the program is told to stop
     x = say('forever', 20); assert x[-1].cut and len(x) < 100   # it does not keep to the length: ended here
@@ -88,7 +88,7 @@ try:
     def start(q):
         p = subprocess.Popen([sys.executable, '-I', 'coordinator.py'], stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, text=True, start_new_session=True, env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'}); procs.append(p)
         p.stdin.write(json.dumps([5, q, [], given(r)]) + '\n'); p.stdin.close(); return p
-    p = start('Hello?'); lines = [json.loads(l) for l in p.stdout]; assert lines[-1]['answer'] == 'Hello there.' and lines[-1]['stats'] | dict(load=0) == dict(tokens=12, speed=60.0, read=26, load=0, cut=False) and dict(status='Waiting for Ollama') in lines, lines
+    p = start('Hello?'); lines = [json.loads(l) for l in p.stdout]; assert lines[-1]['answer'] == 'Made-up test answer.' and lines[-1]['stats'] | dict(load=0) == dict(tokens=12, speed=60.0, read=26, load=0, cut=False) and dict(status='Waiting for Ollama') in lines, lines
     f.gone.clear(); p = start('forever'); next(l for l in p.stdout if 'stream' in json.loads(l)); began = time.time(); os.killpg(p.pid, signal.SIGTERM); p.wait(2); assert f.gone.wait(3) and time.time() - began < 3
     p = start('lost'); assert 'Could not finish: The connection to Ollama was lost' in [json.loads(l) for l in p.stdout][-1]['answer']
     f.close(); p = start('Hello?'); last = [json.loads(l) for l in p.stdout][-1]['answer']; assert 'Ollama does not answer at ' + f.at in last and 'Start Ollama' in last, last
@@ -108,16 +108,16 @@ try:
     f.token = 'lm-SECRET-1'; refused('asks for a key', S.connect, 'lmstudio', f.at); e = refused('did not accept the key', S.connect, 'lmstudio', f.at, False, 'lm-WRONG'); assert 'WRONG' not in str(e); refused('look like a key', S.connect, 'lmstudio', f.at, False, 'a\r\nX: y')
     S.connect('lmstudio', f.at, False, 'lm-SECRET-1'); assert 'SECRET' not in P('servers.json').read_text(); os.environ['HARBOR_SERVER_TOKEN'] = 'lm-SECRET-1'; S.allow(given(r), fine); refused('asks for a key', S.Model, r); del os.environ['HARBOR_SERVER_TOKEN']   # an environment is not where a key comes from
     S.allow(dict(given(r), token='lm-SECRET-1'), fine); m = S.Model(r)
-    x = say('PRIVATE'); assert text(x) == 'Hello there.' and (x[-1].count, x[-1].prompt_tokens, x[-1].cut) == (12, 26, False) and x[-1].generation_tps > 0; body = f.seen[-1][2]
+    x = say('PRIVATE'); assert text(x) == 'Made-up test answer.' and (x[-1].count, x[-1].prompt_tokens, x[-1].cut) == (12, 26, False) and x[-1].generation_tps > 0; body = f.seen[-1][2]
     assert set(body) == {'model', 'messages', 'temperature', 'max_tokens', 'stream', 'stream_options'} and body['messages'] == ask('PRIVATE') and f.seen[-1][3]['Authorization'] == 'Bearer lm-SECRET-1'
-    assert say('no numbers')[-1].count == 3 and say('cut')[-1].cut and text(say('calls a tool')) == 'Hello there.' and text(say('inline')) == 'Hello there.'
-    for q in ('reasons', 'reasoning field'): assert text(say(q)) == 'Hello there.' and text(say(q, 3072, 0.0, True)) == 'Let me see.</think>Hello there.', q
+    assert say('no numbers')[-1].count == 3 and say('cut')[-1].cut and text(say('calls a tool')) == 'Made-up test answer.' and text(say('inline')) == 'Made-up test answer.'
+    for q in ('reasons', 'reasoning field'): assert text(say(q)) == 'Made-up test answer.' and text(say(q, 3072, 0.0, True)) == 'Let me see.</think>Made-up test answer.', q
     for q, words in (('too long', 'greater than the context'), ('model fails', 'has crashed'), ('lost', 'lost in the middle'), ('ends early', 'lost in the middle'), ('garbage', 'not an answer'), ('long line', 'not an answer'), ('empty', 'empty answer'), ('only reasons', 'its reasoning')): refused(words, say, q)
     n = len(f.seen); refused('room for 4096 tokens', say, 'word ' * 6000); assert len(f.seen) == n   # it surely does not fit: not sent
     f.gone.clear(); part = m.stream(ask('forever'), 3072); next(part); part.close(); assert f.gone.wait(3)
     trap = Fake('lmstudio'); f.mode = 'redirect http://' + trap.at; refused('points to another address', say, 'PRIVATE'); assert not trap.seen; trap.close(); f.mode = ''
     os.environ['HARBOR_CASE'] = 'x'; refused('only by models DENBOX AI runs itself', S.Model, r); del os.environ['HARBOR_CASE']; f.token = None
-    p = start('Hello?'); lines = [json.loads(l) for l in p.stdout]; assert lines[-1]['answer'] == 'Hello there.' and lines[-1]['stats']['tokens'] == 12 and dict(status='Waiting for LM Studio') in lines, lines
+    p = start('Hello?'); lines = [json.loads(l) for l in p.stdout]; assert lines[-1]['answer'] == 'Made-up test answer.' and lines[-1]['stats']['tokens'] == 12 and dict(status='Waiting for LM Studio') in lines, lines
     f.close(); p = start('Hello?'); assert 'LM Studio does not answer at ' + f.at in [json.loads(l) for l in p.stdout][-1]['answer']
     print('ok   LM Studio: list, key, streaming, reasoning, numbers after the end, too old, unsupported kinds, redirects, a lost connection')
 finally:

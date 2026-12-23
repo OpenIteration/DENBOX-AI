@@ -71,7 +71,8 @@ def page_source(studio_html):
     parts = [line('let current=1,all=[],rows=[]'), line('function saveDraft(){'), line('function setEditing('), line('function fill(v){'),
              span('function receive(v){', 'let queued=null'), span('let queued=null', 'window.onkeydown=')]
     routing = pathlib.Path(studio_html).parent / 'routing.js'   # which model answers: the page's own code too, except its dialog
-    return '\n'.join(parts) + '\n' + routing.read_text() + routing.with_name('budget.js').read_text() + '\nrouteQuestion=v=>{__asked=v.routeAsk}\n'
+    first = next(l for l in (pathlib.Path(studio_html).parent / 'firstrun.js').read_text().split('\n') if l.startswith('function waitBack('))
+    return '\n'.join([*parts, first]) + '\n' + routing.read_text() + routing.with_name('budget.js').read_text() + '\nrouteQuestion=v=>{__asked=v.routeAsk}\n'
 
 
 class Page:
@@ -114,7 +115,7 @@ class FakeJob:
 class Backend:
     """release.py's message handler, run on a real Store in the current (temporary) folder."""
 
-    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'staging', 'history', 'putanswer', 'keepanswer', 'keepanswers', 'idle', 'caseenv',
+    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'staging', 'history', 'answerwaiting', 'putanswer', 'keepanswer', 'keepanswers', 'idle', 'caseenv',
              'keeptyped', 'leave', 'applicationShouldTerminate_', 'windowShouldClose_', 'applicationWillTerminate_', 'windowWillClose_')
     STATE = ('typed', 'unsaved')                                        # module-level variables taken from release.py when it has them
 
@@ -179,7 +180,7 @@ class Backend:
             threading=ns(Thread=Thread), giveway=lambda: None, endtest=lambda: None, endmeasure=lambda: None, subprocess=ns(Popen=popen),
             attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10, stage=stage, Refused=Refused),
             outgoing=ns(**runpy.run_path(str(PROJECT / 'outgoing.py'))), hub=ns(active=active, trouble=lambda: "", ENGINE=dict(own=lambda r: r != 'cloud'), SERVER=dict(KINDS={}), TESTED=dict(coded=lambda e: False, look=lambda k, e: dict(can={})), installed=lambda: dict(self.installed), _record=lambda k, e: dict(e, key=k), fits=lambda *a: dict(self.fits)), agent=ns(busy=lambda: False, stop=nothing, sweep=nothing), chatting=lambda: False, link=ns(born=lambda kind, process: None, close=nothing), tuned=lambda: dict(HARBOR_POWER='Balanced'), powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None),
-            leaving=False, begun=lambda: None, health=ns(end=nothing), quitting=ns(set=nothing), talkstop=nothing, webwin=ns(close=nothing), appwin=ns(close=nothing),
+            leaving=False, begun=lambda: None, health=ns(end=nothing), quitting=ns(set=nothing, is_set=lambda: False), boot=dict(safe=False), talkstop=nothing, webwin=ns(close=nothing), appwin=ns(close=nothing),
             dev=ns(shut=nothing, terms={}, unsaved=0), app=ns(terminate_=terminate),
             A=ns(NSTerminateNow=1, NSTerminateCancel=0, NSAlertSecondButtonReturn=1001, NSAlert=Alert),
             extend=ns(skill=lambda name: {'text': ''}), Trouble=type('Trouble', (Exception,), {}),
@@ -195,7 +196,7 @@ class Backend:
             node.decorator_list = []
             exec(compile(ast.Module(body=[node], type_ignores=[]), str(release_py), 'exec'), g)
         self.store = store
-        self.this = ns(act=lambda x: g['act'](self.this, x))
+        g['delegate'] = self.this = ns(act=lambda x: g['act'](self.this, x))
 
     def handle(self, message):
         """One message from the page, through the real entry point (including its try/except)."""

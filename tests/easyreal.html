@@ -1,0 +1,25 @@
+<script>
+const part=REQUEST_HERE,log=[],wait=ms=>new Promise(r=>setTimeout(r,ms)),ASKED='What is the capital of France? Answer in one short sentence.'
+const until=async(f,what,ms=20000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what+' | '+$('setupBar').innerText+' | '+notice.innerText);await wait(20)}await wait(80)}
+const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,500)])
+const snap=async f=>{await wait(350);document.getAnimations().forEach(a=>{try{a.finish()}catch(e){}});await wait(60);post('snapshot',{file:'easyreal-'+f});await wait(500)}
+const bar=()=>$('setupBar'),line=()=>bar().hidden?'':bar().innerText.replace(/\s+/g,' '),write=async(name,text)=>{post('harness',{write:name,text});await wait(150)}
+async function first(){
+ let b;await until(()=>b=document.querySelector('#easypage .easyget'),'the button');check('the first window',/^Download and start chatting, 3\.1 GB$/.test(b.textContent.trim())&&!modal.open,$('easypage').innerText);await snap('1-start')
+ b.focus();log.push(['pressed',true,Date.now()]);post('harness',{type:'\r'});await until(()=>bar().dataset.step==='load'&&!bar().hidden,'the download');check('one press of Return on the button began it',true)
+ q.value=ASKED;q.oninput();await until(()=>!go.disabled,'send');go.click();await until(()=>waits?.q===ASKED,'the question waits');check('the question waits',/as soon as the model is ready/.test($('waittext').textContent),$('waittext').textContent)
+ await until(()=>/about .* left/.test(line()),'a time left',30000);let v=firstNow(),t=Date.now(),said=v.eta,done=v.done;check('percent and time left',/\d+% of 3\.1 GB, about/.test(line()),line());await snap('2-downloading')
+ await wait(3000);v=firstNow();let real=(v.total-v.done)/((v.done-done)/(Date.now()-t)*1000);check('the time left agrees with what then arrives, within a third',Math.abs(said-real)/real<.34,'said '+said+' s, then measured '+Math.round(real)+' s')
+ await write('hub','offline');await until(()=>bar().dataset.step==='lost','lost',60000);check('the connection is lost',/goes on by itself/.test(line()),line());await snap('3-connection-lost')
+ let had=firstNow().done;await write('hub','');await until(()=>bar().dataset.step==='load'&&firstNow().done>had+3e8,'on again',90000);check('it went on by itself',true,line());post('test',{result:JSON.stringify(log)+' KILL'});await wait(60000)
+}
+async function again(){
+ let steps=[],eye=setInterval(()=>{let s=bar().hidden?(busy?'answering':''):bar().dataset.step;if(s&&steps.at(-1)?.[0]!==s)steps.push([s,Date.now()])},20)
+ await until(()=>!bar().hidden,'the line');check('after the restart the question still waits',waits?.q===ASKED&&!modal.open,JSON.stringify(waits))
+ await until(()=>bar().dataset.step==='test','the test answer',150000);await snap('4-test-answer');await until(()=>rows.length,'asked',90000);await until(()=>!busy&&rows.at(-1)[2],'answered',90000);log.push(['answered',true,Date.now()]);clearInterval(eye)
+ check('check, test, use and the answer, all without a press',['load','check','test','answering'].every(s=>steps.some(x=>x[0]===s)),steps.map((x,i)=>x[0]+(steps[i+1]?' '+((steps[i+1][1]-x[1])/1000).toFixed(1)+' s':'')).join(', '))
+ check('a real answer to the waiting question, asked once',rows.length===1&&rows[0][1]===ASKED&&/Paris/.test(rows[0][2])&&!waits,rows.map(r=>r[2]).join(' || '));await snap('5-answered')
+ q.value='And of Italy?';q.oninput();await until(()=>!go.disabled,'send');go.click();await until(()=>rows.length>1&&!busy&&rows.at(-1)[2],'second answer',90000);check('the chat goes on',/Rom/.test(rows[1][2]),rows[1][2]);check('Send is grey while the message box is empty',!q.value&&go.disabled);check('nothing is left to press',bar().hidden&&/Qwen3-VL-4B/.test(statusText.textContent),line()+statusText.textContent);await snap('6-chat')
+}
+setTimeout(async()=>{try{await ({first,again})[part]()}catch(e){check('RUN',false,e.message)}post('test',{result:JSON.stringify(log)})},900)
+</script>

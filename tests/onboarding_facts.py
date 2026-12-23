@@ -6,8 +6,8 @@ if os.environ.get('WEB_TOOLS'):
     with tempfile.TemporaryDirectory() as t:
         Store = runpy.run_path('store.py')['Store']; os.chdir(t); os.mkdir('artifacts'); s = Store(); pathlib.Path('chats.json').write_text(json.dumps(s.packet())); s.db.close(); os.chdir(ROOT)
         r = json.loads(subprocess.run(['node', 'tests/firstanswer.mjs', 'built.html', t + '/chats.json'], check=True, capture_output=True, text=True).stdout)
-    print('1. Presses from Get started to the first question: %d (%s)' % (len(r['presses']), ', '.join(r['presses']))); print('   Said while no model is there yet: ' + r['said_during_the_download'])
-else: print('1. Presses from Get started to the first question: not measured, WEB_TOOLS is not set')
+    print('1. Presses from the first window to the first question: %d (%s)' % (len(r['presses']), ', '.join(r['presses']))); print('   Said while no model is there yet: ' + r['said_during_the_download'])
+else: print('1. Presses from the first window to the first question: not measured, WEB_TOOLS is not set')
 rows = json.loads(pathlib.Path('tested.json').read_text('utf-8'))['rows']; names = [m['repo'].split('/')[-1] for m in runpy.run_path('models.py')['RECOMMENDED']]
 good = [n for n in names if any(r['ok'] and n in r['name'] for r in rows)]; macs = {r['mac'] for r in rows}
 print('2. Recommended models with a passed test in tested.json: %d of %d. Tested on: %s' % (len(good), len(names), '; '.join(sorted(macs))))

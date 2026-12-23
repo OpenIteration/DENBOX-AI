@@ -49,7 +49,7 @@ class Fake:
                 self.begin('application/x-ndjson'); end = lambda why='stop': (self.part(json.dumps(dict(model=v['model'], message=dict(role='assistant', content=''), done=True, done_reason=why, total_duration=5 * 10**9, load_duration=10**9, prompt_eval_count=26, prompt_eval_duration=10**8, eval_count=12, eval_duration=2 * 10**8)).encode() + b'\n'), self.part(b''))
                 if v.get('think'): step(thinking='Let me '); step(thinking='see.')
                 if me.talk(self, ask, step): return
-                for w in ('Hel', 'lo ', 'there.'): step(w)
+                for w in ('Made-up ', 'test ', 'answer.'): step(w)
                 if 'relayed' in ask: step('x', remote_host='https://ollama.com:443')
                 if 'model fails' in ask: self.part(b'{"error":"an error was encountered while running the model"}\n'); return self.part(b'')
                 end('length' if 'cut' in ask else 'stop')
@@ -66,7 +66,7 @@ class Fake:
                 if 'reasoning field' in ask: step(reasoning='Let me see.')
                 elif 'reasons' in ask and 'only' not in ask: step(reasoning_content='Let me '); step(reasoning_content='see.')
                 if me.talk(self, ask, step): return
-                for w in ('Hel', 'lo ', 'there.'): step(w)
+                for w in ('Made-up ', 'test ', 'answer.'): step(w)
                 if 'model fails' in ask: self.part(b'event: error\ndata: {"error":{"message":"The model has crashed","type":"internal_error"}}\n\n'); return self.part(b'')
                 if 'calls a tool' not in ask: step(end='length' if 'cut' in ask else 'stop')
                 if 'no numbers' not in ask: self.part(b'data: ' + json.dumps(dict(id='c', choices=[], usage=dict(prompt_tokens=26, completion_tokens=12, total_tokens=38))).encode() + b'\n\n')

@@ -26,7 +26,7 @@ async function one({kind,name,at,model,closed,key}){
  ;[...rows.find(r=>r.textContent.includes(model)).querySelectorAll('button')][0].click();await until(()=>hubState?.active?.runtime===kind,'chosen')
  check(name+': the message box and the page name the program',modelLabel().includes('goes to '+name+' at '+at+' on this Mac')&&modal.textContent.includes('that program sees your messages'),modelLabel())
  modal.close();q.value='Hello from the test';q.dispatchEvent(new Event('input'));await until(()=>!go.disabled,'send ready');go.click()
- await until(()=>document.body.textContent.includes('Hello there.'),'answer');check(name+': its answer appears in the chat',true);await until(()=>!busy,'idle')
+ await until(()=>document.body.textContent.includes('Made-up test answer.'),'answer');check(name+': its answer appears in the chat',true);await until(()=>!busy,'idle')
  settings('Model');await until(()=>card(kind)?.textContent.includes('In use'),'in use');press(kind,'Disconnect');await until(()=>card(kind)?.querySelector('input'),'disconnected')
  check(name+': disconnecting leaves no model chosen and no other one in its place',!(await hubAsk('list')).active);modal.close()
 }
@@ -50,7 +50,7 @@ async function elsewhere({kind,name,at,model,key}){
  press(kind,'Connect');await until(()=>alertOf(kind).includes('is not this Mac'),'other computer');press(kind,'Connect anyway');await until(()=>card(kind)?.textContent.includes(model),'list')
  ;[...[...card(kind).querySelectorAll('.check')].find(r=>r.textContent.includes(model)).querySelectorAll('button')][0].click();await until(()=>hubState?.active?.runtime===kind,'chosen')
  check(name+' elsewhere: the message box says that it is not this Mac',modelLabel().includes(name+' at '+far+', not this Mac'),modelLabel());modal.close()
- await asked(name+' elsewhere','Send this to another computer?','Send to '+name,'Elsewhere no','Elsewhere yes',[model,name+' at '+far,'not encrypted'],'question-'+kind,'Hello there.')
+ await asked(name+' elsewhere','Send this to another computer?','Send to '+name,'Elsewhere no','Elsewhere yes',[model,name+' at '+far,'not encrypted'],'question-'+kind,'Made-up test answer.')
  await hubAsk('serverforget',{kind});await hubRefresh()
 }
 async function cloud(){

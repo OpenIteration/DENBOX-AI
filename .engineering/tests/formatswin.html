@@ -35,7 +35,7 @@
   let a=rows.at(-1),cards=JSON.parse(a[9]||'[]')
   check('stored message: question and seven attachments',a[1].startsWith('FORMATS-QUESTION')&&cards.length===7,a[9])
   let sec=document.getElementById('t'+a[0])
-  check('my message shows all seven files and the answer',sec&&goodNames.every(n=>sec.textContent.includes(n))&&sec.textContent.includes('Stand-in answer.'),sec&&sec.textContent.slice(0,400))
+  check('my message shows all seven files and the answer',sec&&goodNames.every(n=>sec.textContent.includes(n))&&sec.textContent.includes('Made-up test answer.'),sec&&sec.textContent.slice(0,400))
   post('snapshot',{file:'shot-formats-sent'});await wait(600)
  }catch(e){check('script',false,e.message+' | state '+composerBox.dataset.state+' staged '+staged.length+' turns '+rows.length)}
  log.push(['sends',true,String(sends)])

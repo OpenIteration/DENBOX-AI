@@ -1,5 +1,5 @@
 """Offline model download regression tests using temporary registries and in-memory HTTP."""
-import hashlib, json, os, pathlib, sys, tempfile
+import hashlib, json, os, pathlib, sys, tempfile, types
 
 HERE = pathlib.Path(__file__).resolve().parent
 PROJECT = HERE.parents[2]
@@ -89,6 +89,28 @@ def main(base):
         assert w.hub.asked(BIG) == [None] + ['bytes=%d-' % (1000 * i) for i in range(1, 6)], w.hub.asked(BIG)
         installed_ok(w, w.run())                                      # trying again continues from the 6000 bytes kept
         assert w.hub.asked(BIG)[-1] == 'bytes=6000-'
+
+    def patient(w):
+        """The download of the first start: a connection that is gone for long is waited for, and what is said meanwhile is true."""
+        w.hub.plan[BIG] = [('cut', 1000)] * 9 + [('error', 503)] * 9
+        r = Run(w.m, w.hub, w.sleeps); r.d.patient = True; r.go()
+        installed_ok(w, r)
+        lost = [e for e in r.events if e.get('lost')]
+        assert len(lost) == 18 and all(e['state'] == 'DOWNLOADING' and e['done'] >= 1000 for e in lost), lost
+        assert max(r.waited()) <= 61 and sum(q['sent'] for q in w.hub.requests if 'sent' in q) == TOTAL, w.sleeps
+        w2 = World(); w2.hub.plan[BIG] = [('error', 404)]; r = Run(w2.m, w2.hub, w2.sleeps); r.d.patient = True; r.go(); assert r.state == 'FAILED'   # an answer that will not change is not waited for
+
+    def speed_is_measured(w):
+        """Speed and time left are said only after five seconds of measuring, over the last half minute, and not across a sleep of the Mac."""
+        d = Run(w.m, w.hub, w.sleeps).d; got = []; d.emit = got.append; clock = [1000.0]; real = w.m.time; w.m.time = types.SimpleNamespace(time=lambda: clock[0]); d.total = 1000 * MIB
+        def at(t, done): clock[0] = 1000.0 + t; d.done = done * MIB; d._progress(); return got[-1]
+        try:
+            assert at(0, 500)['speed'] is None and at(4, 540)['eta'] is None                 # 500 MB from before the restart are not counted as speed
+            v = at(6, 560); assert v['speed'] == 10 * MIB and v['eta'] == 44, v
+            for t in range(7, 60): v = at(t, 560 + (t - 6))                                   # it became ten times slower
+            assert abs(v['speed'] / MIB - 1) < .05, v['speed'] / MIB
+            assert at(3600, 700)['eta'] is None                                               # woken from sleep: measured anew
+        finally: w.m.time = real
 
     def chunked_end(w):
         w.hub.plan[BIG] = [('chunked-cut', MIB)]
@@ -318,6 +340,8 @@ def main(base):
     case('P15 the host is unavailable twice, then answers: retried with waits and installed', host_unavailable_then_back)
     case('P18 pause during the sixth and last attempt: ends paused with the bytes kept, not failed', pause_on_last_attempt)
     case('P16 the host refuses the file (404) on resume: fails at once, the partial file is kept', host_refuses)
+    case('P20 the first start waits for a lost connection as long as it takes, and goes on by itself', patient)
+    case('P21 speed and time left are measured, or not said', speed_is_measured)
     case('P17 a second download while one is running is told to wait and disturbs nothing', one_at_a_time)
 
     failed = [r for r in results if r[0] == 'FAIL']

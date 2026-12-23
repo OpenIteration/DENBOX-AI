@@ -9,6 +9,7 @@ s=s.replace("  if action=='load':\n",'''  if action=='error':
     pathlib.Path('artifacts',x['page']).write_text(x['text']);db.execute("insert into turns(id,room,question,response,files) values(900,999,'x','x',?)",(json.dumps([x['page']]),));db.commit();send({'notice':'page ready'})
    if x.get('write'):pathlib.Path('project',x['write']).write_text(x['text'])
    if x.get('pick') is not None:pathlib.Path('test-pick.txt').write_text(x['pick']);send({'notice':'picked '+x['pick']})
+   if x.get('size'):window.setContentSize_(tuple(x['size']))
    if x.get('fsmonitor'):subprocess.run(['git','-C','project','config','core.fsmonitor','touch '+str(pathlib.Path('RAN').resolve())+';false'])
    def key(c,code,flags=0):return A.NSEvent.keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode_(A.NSEventTypeKeyDown,(0,0),flags,0,window.windowNumber(),None,c,c,False,code)
    if x.get('wake'):AppHelper.callLater(.05,app.postEvent_atStart_,A.NSEvent.otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_(A.NSEventTypeApplicationDefined,(0,0),0,0,0,None,0,0,0),False)
@@ -29,7 +30,21 @@ s=s.replace("  if action=='load':\n",'''  if action=='error':
     print('snapshot',x['file'],err,flush=True)
    view.takeSnapshotWithConfiguration_completionHandler_(None,done);return
   if action=='load':\n''')
-s=s.replace('window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)','window.orderBack_(None)')
+s=s.replace('window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)','marked();window.orderBack_(None)')
+# Nobody shall take a test window for the app: a label that no page can cover stands in its title bar, and the title says it too. It lies outside the
+# page, so pictures of the page and measurements of its layout stay as they are. DENBOX_TEST_MARK gives it other words. Only for a film that has to look
+# like the app: DENBOX_TEST_MARK=none.
+s=s.replace("menu=A.NSMenu.new()\n",'''class TestMark(A.NSTextField):
+ def hitTest_(self,point):return None   # a press goes to what lies below
+def marked():
+ words=os.environ.get('DENBOX_TEST_MARK','Test copy, made-up answers')
+ if words=='none':return
+ window.setTitle_('DENBOX AI · '+words);bar=window.contentView().superview();m=TestMark.labelWithString_('  '+words+'  ');m.setFont_(A.NSFont.boldSystemFontOfSize_(12))
+ m.setTextColor_(A.NSColor.blackColor());m.setDrawsBackground_(True);m.setBackgroundColor_(A.NSColor.systemOrangeColor());m.sizeToFit()
+ w,h=m.frame().size;W,H=bar.bounds().size;m.setFrameOrigin_(((W-w)/2,H-h-4));m.setAutoresizingMask_(A.NSViewMinXMargin|A.NSViewMaxXMargin|A.NSViewMinYMargin);bar.addSubview_(m)
+ print('TEST MARK',m.superview() is not None,flush=True)
+menu=A.NSMenu.new()
+''',1)
 # Synthetic files go to a local folder, not the owner's Trash, and the quit question is answered by the test.
 def swap(a,b):
  global s

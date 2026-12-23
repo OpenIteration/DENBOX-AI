@@ -19,9 +19,9 @@ cat > coordinator.py <<'PY'
 # Stand-in engine: answers. No model.
 import sys, json, time
 sys.stdin.readline()
-print(json.dumps({'stream': 'Stand-in '}), flush=True)
+print(json.dumps({'stream': 'Made-up test '}), flush=True)
 time.sleep(0.5)
-print(json.dumps({'answer': 'Stand-in answer.'}), flush=True)
+print(json.dumps({'answer': 'Made-up test answer.'}), flush=True)
 PY
 "$PY" -IB - "$MODE" <<'PY'
 import subprocess,sys,pathlib,json,sqlite3,hashlib,os

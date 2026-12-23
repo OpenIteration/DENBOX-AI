@@ -1,7 +1,11 @@
 # Changelog
 ## 0.17.0 (development) — unreleased
 
-- **A new first start.** Say what you want to do (everyday questions, documents, coding, or use a model you have) and DENBOX suggests a model that suits the memory of your Mac, with the reason and two alternatives. Nothing is asked or downloaded before you press a button; until now this screen asked huggingface.co by itself. Without internet you can choose a model folder from a disk. A line above the message box shows download, check and test answer. You can type meanwhile, and the model is used as soon as its test answer has passed.
+- **One button to the first answer.** A new user sees one sentence and one button with the size of the download, "Download and start chatting". DENBOX picks a model for the memory and the disk of this Mac, downloads it, checks it, tries a test answer and uses it. Purposes, other models, a folder from a disk, cloud and Ollama are behind "More choices". Nothing is asked of huggingface.co and nothing is downloaded before a press; in 0.16 this screen asked by itself.
+- **The first question can wait.** Send it before there is a model: it stands in the chat, can be edited or taken back, survives a restart, and is answered once by itself when the model is ready. It is never sent to a cloud model that way.
+- **A download that was begun goes on** after a lost connection, sleep or a restart, unless you pressed Pause or Cancel. The line above the message box shows percent and a time left that is measured.
+- **Without a model the app says so above the message box**, with the same button, also when the chosen model was removed or its disk is gone. If a model does not pass its test on this Mac, the next smaller one is one press away.
+- Download sizes and free storage are written the way macOS writes them (1 GB is 1,000,000,000 bytes).
 - **What you typed is not lost.** It stays when a model cannot be loaded, after a restart, and on a full disk, where DENBOX now asks before it closes. **Fixed:** after Regenerate, saving a file or reading evidence, text waiting in the message box was gone when DENBOX was closed and opened again.
 - **Nothing goes on without the app.** If DENBOX is ended by force, or crashes, what it had started now ends within about two seconds: engines, reading aloud, commands of the agent, connected programs. Until now some went on until they were done.
 - **An engine that ends because memory is short** no longer looks like Stop. The chat says what happened and what helps, and keeps what was written.

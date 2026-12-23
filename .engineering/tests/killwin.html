@@ -4,7 +4,7 @@
  const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,700)]),middle=()=>post('error',{text:'INFO KILL '+part}),box=()=>$('q'),type=t=>{box().value=t;box().oninput()}
  const said=()=>notice.hidden?'':notice.textContent,last=()=>rows.at(-1),snap=async f=>{await wait(300);post('snapshot',{file:f});await wait(700)}
  const closed=()=>check('it is said that the app did not close normally',/did not close normally last time/.test(said()),said())
- const usual=async()=>{let n=rows.length,text=box().value;type('Hello');$('go').click();await until(()=>rows.length>n&&!busy&&last()[2],'a normal answer');check('the next question is answered as usual',last()[2]==='A normal answer.',last()[2]);if(text)type(text);await wait(700)}
+ const usual=async()=>{let n=rows.length,text=box().value;type('Hello');$('go').click();await until(()=>rows.length>n&&!busy&&last()[2],'a normal answer');check('the next question is answered as usual',last()[2]==='Made-up test answer.',last()[2]);if(text)type(text);await wait(700)}
  try{
   await until(()=>all.length,'load');await wait(500)
   if(part==='answer'){type('SLOW question');$('go').click();await until(()=>stream?.innerText.includes('The first half'),'stream');await wait(1300);post('harness',{});type('A half written next mess');await wait(900);middle()}

@@ -17,9 +17,9 @@ cat > coordinator.py <<'PY'
 # The project's test asks for the word "lantern"; the stand-in supplies it, so that check shows the recovery state only.
 import sys, json, time
 sys.stdin.readline()
-print(json.dumps({'stream': 'Stand-in '}), flush=True)
+print(json.dumps({'stream': 'Made-up test '}), flush=True)
 time.sleep(4)
-print(json.dumps({'answer': 'Stand-in answer: lantern.'}), flush=True)
+print(json.dumps({'answer': 'Made-up test answer: lantern.'}), flush=True)
 PY
 "$PY" -IB - <<'PY'
 # The project's own diagnostics window test (tests/health.html, three launches with injected crashes),

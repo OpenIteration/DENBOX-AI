@@ -41,7 +41,7 @@
   check('stored message: question and one PDF',a[1].startsWith('PDF-QUESTION')&&cards.length===1&&/pdf/i.test(JSON.stringify(cards[0])),a[9])
   post('error',{text:'INFO card: '+(a[9]||'').slice(0,400)})
   let sec=document.getElementById('t'+a[0])
-  check('my message shows the PDF and the answer',sec&&sec.textContent.includes('invoice.pdf')&&sec.textContent.includes('Stand-in answer.'),sec&&sec.textContent.slice(0,300))
+  check('my message shows the PDF and the answer',sec&&sec.textContent.includes('invoice.pdf')&&sec.textContent.includes('Made-up test answer.'),sec&&sec.textContent.slice(0,300))
   post('snapshot',{file:'shot-pdf-sent'});await wait(600)
   openChat(two);await until(()=>current===two&&chips().length===1,'second chat again')
   check('second chat kept its own text and PDF',q.value==='CHAT-B other question'&&attachbar.textContent.includes('chat-b.pdf')&&!attachbar.textContent.includes('invoice.pdf'),q.value+' / '+attachbar.textContent)

@@ -14,7 +14,7 @@
   await until(()=>all.length,'load',30000);setPref('motion','Reduced');await wait(300)
   if(part==='first'){
    // A normal message never starts the agent, whatever it says.
-   type('Open Garden Notes and press Add note');send_();await until(()=>rows.length===1&&!busy,'normal answer');check('a normal message that asks for an app stays a normal message',last()[2]==='A normal answer.'&&!last()[7]&&!agentUI.live&&!agentUI.runs.length)
+   type('Open Garden Notes and press Add note');send_();await until(()=>rows.length===1&&!busy,'normal answer');check('a normal message that asks for an app stays a normal message',last()[2]==='Made-up test answer.'&&!last()[7]&&!agentUI.live&&!agentUI.runs.length)
    check('nothing is chosen at first',$('agentfor').hidden&&guard().hidden&&$('agentuse').getAttribute('aria-pressed')!=='true')
    await pick('Task in Mac apps');check('the choice is shown with what it means',!$('agentfor').hidden&&/asks before each app/.test($('agentfor').textContent)&&/app\?$/.test(q_().placeholder),$('agentfor').textContent);type('TIDY the notes');await snap('chat-chosen')
    press($('agentfor'),'Remove');check('it can be taken back and the words stay',$('agentfor').hidden&&q_().value==='TIDY the notes')
@@ -30,7 +30,7 @@
    $('agentuse').click();await wait(100);check('kept steps are offered in the chat box',!!find($('menu'),'Repeat “October note”, no AI model needed'),$('menu').textContent);closeMenu()
    // the next normal message
    type('An unsent draft');talkData({task:{mode:'Computer',text:'TIDY by voice',send:true}});await until(()=>agentUI.live,'spoken task');check('a spoken task does not touch what is typed in the box',q_().value==='An unsent draft'&&$('agentfor').hidden,q_().value);await answer(async()=>press(card(),'Decline'));await until(()=>!agentUI.live&&!busy,'spoken task ended',60000);check('the spoken words became the message',last()[1]==='TIDY by voice',last()[1]);check('the draft is still there afterwards',q_().value==='An unsent draft',q_().value);talkData({task:{mode:'Computer',text:'look first',send:false}});check('a spoken task to check first is added to the draft',q_().value==='An unsent draft look first'&&!agentUI.live&&!$('agentfor').hidden,q_().value);pickAgent('');
-   type('What did you do?');send_();await until(()=>!busy&&last()[1]==='What did you do?'&&last()[2],'normal again');check('the next message is answered as usual',last()[2]==='A normal answer.'&&!last()[7])
+   type('What did you do?');send_();await until(()=>!busy&&last()[1]==='What did you do?'&&last()[2],'normal again');check('the next message is answered as usual',last()[2]==='Made-up test answer.'&&!last()[7])
    // use it again, decline
    press(sec=$('t'+rows.at(-3)[0]),'Use this task again');check('Use again only fills the box',q_().value==='TIDY the notes'&&!$('agentfor').hidden&&!agentUI.live);type('DELETE it all');send_();await until(()=>agentUI.live&&card(),'start 2');let asked=[];await answer(w=>{asked.push(w.title);press(card(),w.title.startsWith('Let')?w.yes:'Decline')});await ended(2);check('a refusal holds in the chat too',asked.length===3&&!asked.some(t=>t.startsWith('Choose')),asked.join(' | '))
    // pause, continue, stop with the send button

@@ -85,13 +85,19 @@ def main(base):
         one = compose(a)
         a.backend.model = None
         a.send()
-        assert a.notices() == ['Choose an AI model first: Preferences, Models.']
-        expect(a, TEXT, ['draft-a.txt', 'draft-b.txt'])
-        assert a.composer()['state'] == 'READY' and a.turns(one) == []
+        assert a.notices() == [] and a.js('waits.q') == TEXT and a.js('waits.files.length') == 2
+        expect(a, '', [])
+        assert a.turns(one) == []
         a.wait(600)
-        assert a.stored(one) == {'draft': TEXT, 'files': ['draft-a.txt', 'draft-b.txt']}, a.stored(one)
-        a.backend.model = {'runtime': 'local', 'key': 'mock'}
+        assert a.stored(one) == {'draft': '', 'files': []} and sorted(p.name for p in pathlib.Path('drafts').iterdir()) != [], a.stored(one)
+        a.js("post('unwait',{room:current,edit:true})")               # taken back: the text and both files are in the message box again
+        expect(a, TEXT, ['draft-a.txt', 'draft-b.txt'])
+        assert a.composer()['state'] == 'READY' and a.js('waits') is None
         a.send()
+        a.restart()
+        a.backend.model = {'runtime': 'local', 'key': 'mock'}
+        a.backend.ns['answerwaiting']()
+        a.pump()
         assert a.turns(one) == [dict(question=TEXT, response=None, attached=['draft-a.txt', 'draft-b.txt'])], a.turns(one)
         expect(a, '', [])
         assert a.stored(one) == {'draft': '', 'files': []} and a.js('busy') is True
@@ -288,7 +294,7 @@ def main(base):
     case('S1 switch: text typed a moment ago and two attachments stay with their chat, in both directions', switch_basic)
     case('S2 switch: an attachment still being prepared lands in the chat it was dropped on', switch_while_preparing)
     case('S3 switch: a file not yet read when the chat changes is refused with a retry, and retry works', switch_before_read)
-    case('F1 failed send (no model chosen): text and attachments return, are saved, and the retry sends both', fail_no_model)
+    case('F1 no model chosen: text and attachments wait, can be taken back, survive a restart, and are sent once when there is a model', fail_no_model)
     case('F2 failed send (an attachment vanished): text and the remaining attachment return', fail_attachment_gone)
     case('G1 failed send (internal error before the message is stored): text and attachments return, composer usable', gap_error_keeps_composer)
     case('G2 the same failure followed by a restart: the full text and the attachment are restored', gap_error_then_restart)

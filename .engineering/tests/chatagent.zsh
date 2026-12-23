@@ -40,7 +40,7 @@ s=P('stageapp.py').read_text()
 line=" m=hub.active() or {}\n";a="  m=hub.active() or {}\n";assert s.count(a)==1
 b='   model=hub.active()\n';assert s.count(b)==1
 P('stageapp-model.py').write_text(s.replace(a,"  m=dict(runtime='bundled',kind='vision',key='fixture');hub.TESTED['look']=lambda k,e:dict(state='passed',text='',again=False,can=dict(tools=True,controls=True))\n").replace(b,"   model=dict(runtime='omlx')\n"))
-P('coordinator.py').write_text('import json,pathlib,time\ni,q,past=json.loads(input())\npathlib.Path("seen.jsonl").open("a").write(json.dumps([q,past])+chr(10));time.sleep(1.5 if "SLOW" in q else 0)\nprint(json.dumps(dict(answer="A normal answer.")),flush=True)\n')
+P('coordinator.py').write_text('import json,pathlib,time\ni,q,past=json.loads(input())\npathlib.Path("seen.jsonl").open("a").write(json.dumps([q,past])+chr(10));time.sleep(1.5 if "SLOW" in q else 0)\nprint(json.dumps(dict(answer="Made-up test answer.")),flush=True)\n')
 bad=0
 def check(name,ok,detail=''):
  global bad;print(('PASS ' if ok else 'FAIL ')+name+('' if ok else ' | '+str(detail)[:1200]),flush=True);bad+=not ok

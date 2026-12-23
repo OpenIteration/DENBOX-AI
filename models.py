@@ -662,6 +662,12 @@ def active():
 def trouble(): return _choice()[1]
 
 
+def chosen():
+    """The key written down as the choice, whether or not that model can answer."""
+    try: return json.loads(ACTIVE.read_text()).get('key')
+    except (OSError, ValueError, AttributeError): return None
+
+
 def repair(key):
     """Gives a model whose record names no known engine the engine its own files need."""
     e = registry().get(key)
@@ -702,7 +708,7 @@ def recover():
         reg = registry(); changed = False
         for k, v in reg.items():
             if v.get('state') in ('DOWNLOADING', 'VERIFYING'): v['state'] = 'PAUSED'; changed = True
-            elif v.get('state') in ('LOADING', 'SMOKE TEST'): v['state'] = 'INSTALLED'; changed = True
+            elif v.get('state') in ('LOADING', 'SMOKE TEST'): v.update(state='INSTALLED', cut=(v.get('cut') or 0) + 1); changed = True
         if changed: _save(reg)
     try:
         _adopt(); a = active()
@@ -738,13 +744,13 @@ class Download:
     resume continues with an HTTP Range request, only for the revision and files it began with, and re-checks every byte against the
     published SHA-256. A GGUF model is read by the doctor before it is installed. States go to `emit`."""
 
-    def __init__(self, info, emit, token=None):
-        self.info, self.emit, self.token = info, emit, token
+    def __init__(self, info, emit, token=None, patient=False):   # patient: a lost connection is waited for, however long it takes
+        self.info, self.emit, self.token, self.patient, self.marks = info, emit, token, patient, []
         self.key = _key(info['repo'], info['commit'], info.get('variant'))
         self.stage = STAGING / self.key
         self.final = ROOT / self.key
         self.stop = threading.Event(); self.reason = None
-        self.done = 0; self.total = info['size']; self.started = time.time(); self.base = 0
+        self.done = self.base = 0; self.total = info['size']   # base: what was already here when it began
 
     def pause(self, reason='paused'): self.reason = reason; self.stop.set()
 
@@ -769,7 +775,7 @@ class Download:
             free = shutil.disk_usage(ROOT).free
             have = sum((self.stage / f['name']).stat().st_size for f in self.info['download'] if (self.stage / f['name']).exists())
             if download_space(self.total, free, have)['shortfall']:
-                raise HubError('Not enough free disk space: %.1f GB needed, %.1f GB free.' % ((self.total - have) / 2**30 + 2, free / 2**30))
+                raise HubError('Not enough free disk space: %.1f GB needed, %.1f GB free.' % ((self.total - have + 2 * 2**30) / 1e9, free / 1e9))   # disk sizes as macOS writes them
             update(self.key, repo=self.info['repo'], commit=self.info['commit'], state='DOWNLOADING', size=self.total, license=self.info.get('license'),
                    runtime='llama' if self.info.get('variant') else 'bundled', kind=self.info.get('kind', 'text'), variant=self.info.get('variant'), label=self.info.get('label'), want=want,
                    source=self.info.get('source'), path=str(self.final))
@@ -837,7 +843,9 @@ class Download:
         if target.exists() and target.stat().st_size == f['size']: return
         if target.exists() and target.stat().st_size > f['size']: self.done -= target.stat().st_size; target.unlink()
         url = '%s/%s/resolve/%s/%s' % (HUB, self.info['repo'], self.info['commit'], urllib.parse.quote(f.get('at') or f['name']))
-        for attempt in range(6):
+        attempt = -1
+        while True:
+            attempt += 1; had = self.done
             if self.stop.is_set(): return
             start = target.stat().st_size if target.exists() else 0
             try:
@@ -854,23 +862,28 @@ class Download:
                 # A connection can close early without any error. Only a stop or the whole file ends this file;
                 # anything less is an interruption like the ones below and continues from the bytes received.
                 if self.stop.is_set() or target.stat().st_size >= f['size']: return
-                if attempt == 5: raise HubError('The connection kept dropping. Your progress is kept; try again later.')
+                if attempt >= 5 and not self.patient: raise HubError('The connection kept dropping. Your progress is kept; try again later.')
             except HubError as e:
                 if self.stop.is_set(): return
                 if e.status == 416: raise HubError(CHANGED)   # it has no such part: a shorter file
-                if not e.retry or attempt == 5: raise
+                if not e.retry or attempt >= 5 and not self.patient: raise
             except (TimeoutError, ConnectionError, ssl.SSLError, urllib.error.URLError, http.client.HTTPException):
                 if self.stop.is_set(): return
-                if attempt == 5: raise HubError('The connection kept dropping. Your progress is kept; try again later.')
+                if attempt >= 5 and not self.patient: raise HubError('The connection kept dropping. Your progress is kept; try again later.')
+            if self.patient and self.done > had: attempt = 0   # it came further, so the waiting starts small again
             if self.stop.is_set(): return
-            self.emit(dict(key=self.key, state='DOWNLOADING', note='Connection interrupted, retrying…', done=self.done, total=self.total))
-            if self.stop.wait(min(60, 2 ** attempt) + random.random()): return   # pause or cancel ends the wait at once
+            self.emit(dict(key=self.key, state='DOWNLOADING', note='Connection interrupted, retrying…', lost=True, done=self.done, total=self.total)); self.marks.clear()
+            if self.stop.wait(min(60, 2 ** min(attempt, 6)) + random.random()): return   # pause or cancel ends the wait at once
 
     def _progress(self):
         if time.time() - getattr(self, '_shown', 0.0) < 0.4: return
         if shutil.disk_usage(ROOT).free < 2**30: raise HubError(FULL)   # leaves macOS some room, and the chats and typed text that are saved on the same disk
-        self._shown = time.time(); took = max(0.1, time.time() - self.started); speed = (self.done - self.base) / took
-        self.emit(dict(key=self.key, state='DOWNLOADING', done=self.done, total=self.total, speed=speed,
+        # Speed and time left are measured over the last half minute. Nothing is said about them before there is enough to measure.
+        now = self._shown = time.time()
+        if self.marks and (now - self.marks[-1][0] > 10 or self.done < self.marks[-1][1]): self.marks.clear()   # the Mac slept, or a file began again
+        self.marks = [m for m in self.marks if now - m[0] < 30] + [(now, self.done)]; took = now - self.marks[0][0]
+        speed = (self.done - self.marks[0][1]) / took if took >= 5 else 0
+        self.emit(dict(key=self.key, state='DOWNLOADING', done=self.done, total=self.total, speed=speed or None,
                        eta=(self.total - self.done) / speed if speed > 0 else None))
 
     def _verify(self, f):

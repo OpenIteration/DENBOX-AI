@@ -398,19 +398,35 @@ def trial(key):
   health.record('model_ready',key.split('@')[0])
   if e.get('first'):
    # The model of the first start answers from now on, unless one was chosen meanwhile or it is not known which was (trouble).
-   if not hub.active() and not hub.trouble():hub.set_active(key)
+   # A choice that was already lost when the button was pressed (over) is replaced: that is what the button was pressed for.
+   if not hub.active() and hub.trouble() in ('',e.get('over')):hub.set_active(key)
+  AppHelper.callAfter(answerwaiting)   # a question that waited goes before the tests below
   abilities(key)
  else:
   hub.update(key,state='FAILED',error=v.get('error') or v.get('why') or 'It loaded but did not give a usable answer.',check=v);health.record('model_failed',key.split('@')[0])
- AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=(now:=hub.installed().get(key,{})).get('state'),message=now.get('error'),check=v)})
+ AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=(now:=hub.installed().get(key,{})).get('state'),message=now.get('error'),check=v)});AppHelper.callAfter(answerwaiting)
 suggested=[]   # the recommended models as last checked, so a new memory limit needs no new request
 def servertoken(kind):
  """The key of another AI program, if the owner gave one. It is kept in the Keychain."""
  try:return hubvault.get('server.'+kind) or ''
  except Exception:return ''
 def begun():
- """The model of the first start that is not ready yet, or None."""
- return firstrun.waiting(hub.registry())
+ """The model of the first start that is not ready yet, or None. goes: it goes on by itself, so nobody is told to press anything."""
+ v=firstrun.waiting(hub.registry());return v and dict(v,goes=bool(firstrun.goes_on(v)) and not boot['safe'])
+def offered(skip=()):
+ """The model behind the one button for somebody who has none. Known here; nobody is asked."""
+ return firstrun.easy(hub.RECOMMENDED,hub.memory_gb(),hub.room(link.mb()),shutil.disk_usage(hub.ROOT if hub.ROOT.exists() else '.').free,hub.registry(),skip)
+def goon(wait=5):
+ """After a start of the app, the setup that somebody began goes on by itself: the download, the check, the test answer. Not in safe mode, and not
+ when they pressed Pause. Without a connection it is tried again, less and less often."""
+ v=begun();what=firstrun.goes_on(v)
+ if not what or boot['safe'] or quitting.is_set() or downloads or checking or measuring:return
+ modelhub(dict(op=what,key=v['key'],goon=wait))
+def lost(key,wait):
+ """The connection is missing when the setup wants to go on."""
+ if not (e:=begun()) or e['key']!=key or not firstrun.goes_on(e):return
+ at=hub.STAGING/key;send({'modelProgress':dict(key=key,state='DOWNLOADING',lost=True,done=sum(f.stat().st_size for f in at.rglob('*') if f.is_file()) if at.is_dir() else 0,total=e.get('size') or 0)})
+ AppHelper.callLater(wait,goon,min(60,wait*2))
 def modelhub(x):
  """Preferences, Models and the first-run setup. Network and disk work runs off the main thread."""
  op=x.get('op');rid=x.get('id')
@@ -424,7 +440,7 @@ def modelhub(x):
   if not machine_info:
    machine_info.update(chip=health.sysctl('machdep.cpu.brand_string'),architecture=os.uname().machine)
   return dict(machine_info,installed=[dict(v,key=k,tested=hub.TESTED['look'](k,v)) for k,v in have.items()],active=a,trouble=hub.trouble(),route=onmain(shownroute),downloads=[dict(key=k,state='DOWNLOADING',done=d.done,total=d.total) for k,d in list(downloads.items()) if d],
-              memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/2**30),first=begun(),servers=[dict(s,token=bool(s['key'] and s['address'] and servertoken(s['kind']))) for s in map(hub.SERVER['state'],hub.SERVER['KINDS'])],token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
+              memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/1e9),first=begun(),easy=None if a else offered(),bare=not hub.ACTIVE.exists(),servers=[dict(s,token=bool(s['key'] and s['address'] and servertoken(s['kind']))) for s in map(hub.SERVER['state'],hub.SERVER['KINDS'])],token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
               paused=[dict(v,key=k) for k,v in hub.registry().items() if isinstance(v,dict) and v.get('state') in ('PAUSED','FAILED') and not (hub._folder(v) and hub._folder(v).is_dir())])
  def fitted(context=None):
   """The memory every known model needs against the limit that applies now, also noted on the recommended ones."""
@@ -441,7 +457,9 @@ def modelhub(x):
    try:cfg=json.loads(hub._get('%s/%s/resolve/%s/config.json'%(hub.HUB,i['repo'],i['commit'])).read(200000))
    except (hub.HubError,ValueError):cfg=None
    st,why,kind=judge(i,cfg)
-   if st!='supported':return fail(' '.join(why) or 'This model cannot be used.')
+   if st!='supported':
+    why=' '.join(why) or 'This model cannot be used.'
+    return reply(dict(refused=why,easy=offered([*(str(r) for r in x.get('skip') or []),i['repo']]))) if x.get('first') is True else fail(why)
    i['kind']=kind
   about=x.get('about')
   if type(about) in (int,float) and i['size']>about*1.2:return reply(dict(larger=i['size']))   # more than the first screen said: the owner decides again
@@ -450,10 +468,13 @@ def modelhub(x):
    if v['state'] in ('INSTALLED','FAILED','PAUSED','CANCELED','BUSY'):
     downloads.pop(v['key'],None)
     if v['state']=='INSTALLED':threading.Thread(target=smoke,args=(v['key'],),daemon=True).start()
-  d=hub.Download(i,emit,token())
+  mine=x.get('first') is True or bool((hub.registry().get(hub._key(i['repo'],i['commit'],i.get('variant'))) or {}).get('first'))
+  d=hub.Download(i,emit,token(),patient=mine)
   if x.get('first') is True:
    if (was:=begun()) and was['key']!=d.key:hub.update(was['key'],first=None)
-   hub.update(d.key,first=True,repo=i['repo'],commit=i['commit'],size=i['size'])   # known from the start, so Try again works after any failure
+   if hub.trouble() and hub.chosen()==d.key:hub.ACTIVE.unlink(missing_ok=True)   # the same model again: it answers after its test, not as soon as its folder is back
+   hub.update(d.key,first=True,over=hub.trouble() or None,repo=i['repo'],commit=i['commit'],size=i['size'])   # known from the start, so Try again works after any failure
+  if mine:hub.update(d.key,held=None)
   downloads[d.key]=d
   health.record('model_download',i['repo'])
   threading.Thread(target=d.run,daemon=True).start();reply(dict(key=d.key,size=i['size']))
@@ -525,20 +546,24 @@ def modelhub(x):
     finally:downloads.pop('…',None)
    elif op=='discard':hub.discard(str(x.get('key')));reply(listing())
    elif op in ('pause','cancel'):
-    d=downloads.get(x.get('key'))
+    key=str(x.get('key'));d=downloads.get(key);e=hub.registry().get(key)
+    if op=='pause' and isinstance(e,dict):hub.update(key,held=True)   # pressed by a person: it does not go on by itself
     if d:d.pause('paused' if op=='pause' else 'canceled')
-    elif op=='cancel':hub.discard(str(x.get('key')))
+    elif op=='cancel':hub.discard(key)
+    else:AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='PAUSED')})   # it was waiting for a connection
     reply(listing())
    elif op=='resume':
     e=hub.registry().get(x.get('key'))
     if not isinstance(e,dict):return fail('Nothing to resume.')
     if not (e.get('repo') and e.get('commit')):return fail('This download did not start, so there is nothing to resume. Discard it and download the model again.')
     x.update(repo=e['repo'],commit=e['commit'],variant=e.get('variant'));op='download';return work()   # the same revision and files, never newer ones
-   elif op=='check':smoke(str(x.get('key')));reply(listing())
+   elif op=='check':
+    if not x.get('goon') and hub.registry().get(str(x.get('key')),{}).get('cut'):hub.update(str(x['key']),cut=None)
+    smoke(str(x.get('key')));reply(listing())
    elif op=='controls':says=controltest(str(x.get('key')));reply(dict(listing(),notice=says))
    elif op=='use':
     if job:return fail('Wait until the current answer has finished.')
-    hub.set_active(str(x.get('key')));onmain(cool);reply(listing())
+    hub.set_active(str(x.get('key')));onmain(cool);reply(listing());AppHelper.callAfter(answerwaiting)
    elif op=='remove':
     if job:return fail('Wait until the current answer has finished.')
     was=hub.remove(str(x.get('key')));endtest(str(x.get('key')));reply(dict(listing(),notice='That was the model in use. No model is chosen now: pick another before sending a message.' if was else None))
@@ -624,7 +649,10 @@ def modelhub(x):
     onmain(lambda:A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.URLWithString_(i['source'])));reply({})
    elif op=='consent':onmain(lambda:store.setting('cloud.consent','1' if x.get('on') else '0'));reply(listing())
    else:fail('Unknown request')
-  except (hub.HubError,hub.SERVER['ServerError'],bench.BenchError) as e:fail(e)
+  except (hub.HubError,hub.SERVER['ServerError'],bench.BenchError) as e:
+   if x.get('goon') and getattr(e,'retry',False):return AppHelper.callAfter(lost,str(x['key']),x['goon'])
+   if x.get('goon'):hub.update(str(x['key']),state='FAILED',error=str(e));AppHelper.callAfter(send,{'modelProgress':dict(key=str(x['key']),state='FAILED',message=str(e))})
+   fail(e)
   except OSError as e:fail(store.FULL if store.diskfull(e) else '%s: %s'%(type(e).__name__,str(e)[:200]))
   except Exception as e:fail('%s: %s'%(type(e).__name__,str(e)[:200]))
  threading.Thread(target=work,daemon=True).start()
@@ -850,8 +878,28 @@ def perform(task,early=False):
  env={**os.environ,**tuned(),**limited(model),'HARBOR_MEMORY':json.dumps(store.notes(room)),**routes.env(route)};env.pop('HARBOR_CASE',None)
  answered_by[i]=route['name']   # nobody can say yes here, so only a program on this Mac gets what it needs to answer
  launch('coordinator.py',i,[i,prompt,past],env,given(model) if outgoing.program(model) and not outgoing.asks(model) else None,model);history();send({'schedules':routes.planned(plans.view(),hub.active()),'notice':'“%s” started in its own chat'%title})
+def answerwaiting():
+ """Asks the question that was sent before there was a model, once. By itself it goes only to a model that DENBOX runs on this Mac. The chat it
+ stands in need not be open; then it is answered there like a scheduled task, and the open chat stays as it is."""
+ global send,background
+ if job or talk or measuring or agent.busy() or boot['safe'] or quitting.is_set():return
+ for room,title in store.waiting():
+  w=store.waits(room)
+  if w['why']:continue   # said once; the button beside it asks again
+  model=routes.decide(room,routes.kind(room,w['files']),hub.active(),anyway=True)
+  if not model['model'] and not model['why']:return
+  if model['model'] and not hub.ENGINE['own'](model['model']['runtime']):
+   store.wait(w['q'],w['files'],w['skill'],room,'“%s” does not run inside DENBOX AI, so the question was not sent to it by itself.'%model['name']);history();continue
+  here,really=store.current,send;x=dict(action='ask',waited=1,auto=1,room=room)
+  if room==here:delegate.act(x)
+  else:
+   try:store.current=room;send=lambda v:None;delegate.act(x)
+   finally:store.current=here;send=really
+   if job:background=(room,title)
+   history()
+  if job:return
 def tick():
- AppHelper.callLater(20,tick)
+ AppHelper.callLater(20,tick);answerwaiting()
  if policy.live:threading.Thread(target=lambda:AppHelper.callAfter(due,perf.sense()),daemon=True).start()
  else:due()
 held=None   # the scheduled task that waits, told once
@@ -1134,6 +1182,7 @@ def finish(p,i,result):
  try:companion(i,result,done)
  except Exception:traceback.print_exc()   # his bell or voice must never cost the answer
  if done:send({'finished':done})
+ AppHelper.callAfter(answerwaiting)
 def companion(i,result,elsewhere=None):
  """After an answer in a chat with a character: the mood he shows, and his voice if the owner chose one."""
  room,q=db.execute('select room,question from turns where id=?',(i,)).fetchone();who=store.character(room)
@@ -1297,6 +1346,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    zoomed();history()
    if not said_boot:
     said_boot=True
+    AppHelper.callLater(2,goon);AppHelper.callLater(2,answerwaiting)
     if boot['loop']:send({'safeOffer':1})
     elif boot['abnormal']:send({'notice':'DENBOX AI did not close normally last time. Your chats are saved.'+(' The backup was not finished. You can delete “%s” where you wanted to save it, and back up again.'%halfbackup if halfbackup else ''),**(dict(stay='backup') if halfbackup else {})})
     if boot['safe']:send({'safeMode':1})
@@ -1541,10 +1591,21 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    cool();i=store.insert("Read "+display,kind="import",typed=False);db.commit();history()
    job=subprocess.Popen([sys.executable,'-I','importfile.py'],env=caseenv(routes.env(route)),stdin=-1,stdout=-1,text=True,start_new_session=True)
    threading.Thread(target=run,args=(job,i,[i,str(f),display,'temp' if action=='drop' else 'keep']),daemon=True).start()
+  elif action=='unwait':   # "Edit" and "Take back" at a question that waits for a model
+   w=store.unwait() if x.get('room')==store.current else None
+   if w is None:return send({'notice':'That question is being answered already.'})
+   history();send({'unwaited':dict(w,edit=x.get('edit') is True)})
   elif action=='ask':
+   waited=store.waits() if x.get('waited') else None   # the question that was sent before a model could answer; its text is here, not on the page
+   if waited:x.update(q=waited['q'],files=waited['files'],skill=waited['skill'])
+   elif x.get('waited'):return
    def retry(message,**extra):
     # Only what the owner typed is given back to the message box. Regenerate, Try again and Answer again with send the
     # earlier question with `replace`; giving that back as an edit made the next message replace the earlier one (0.13).
+    if waited and (job or agent.busy() or measuring):return send({'notice':message})
+    if waited:   # the question goes on waiting in its chat, and the reason stands beside it
+     store.wait(waited['q'],waited['files'],waited['skill'],why=message);history()
+     return send(extra) if extra and not x.get('auto') else None
     typed_=not x.get('replace') or x.get('edit')
     send(dict(notice=message,**(dict(keep=x.get('q',''),retryRoom=x.get('room'),retryEdit=x.get('replace'),retryModel=x.get('model')) if typed_ else {}),**extra))
    if job:return retry('“%s” is using the model. Open its chat to stop it, or wait.'%background[1]) if background else None
@@ -1552,7 +1613,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if measuring:return retry(MEASURES)
    q=str(x.get('q','')).strip()[:12000];wanted=[str(v) for v in x.get('files') or []]
    if x.get('room') is not None and x['room']!=store.current:return retry('That message belonged to another chat, so it was not sent.')
-   cards={c['id']:c for c in store.staged()};chosen=[cards[v] for v in wanted if v in cards]
+   cards={c['id']:c for c in store.staged(held=bool(waited))};chosen=[cards[v] for v in wanted if v in cards]
    if len(chosen)!=len(wanted) or len(set(wanted))!=len(wanted):return retry('An attachment is no longer there. Check the message and send again.')
    if chosen and caseenv().get('HARBOR_CASE'):return retry('In a legal case, use Attach evidence.')
    if not q and not chosen and not x.get('replace'):return
@@ -1561,8 +1622,12 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    route=routes.decide(store.current,routes.kind(store.current,chosen,x.get('replace')),model,once=x.get('model'),turn=x.get('replace'),anyway=x.get('anyway') is True)
    if route['why']:return retry(route['why'],routeAsk=dict(route,model=None,ask={k:v for k,v in x.items() if k!='action'}))
    model=route['model']
-   if not model and not hub.trouble() and begun():return retry('No model is ready yet. Your message stays in the message box; the line above it shows how far the model is.')
-   if not model:return retry(hub.trouble() or 'Choose an AI model first: Preferences, Models.',needModel=1)
+   if not model and waited:return
+   if not model and (x.get('replace') or x.get('style')=='Spoken'):return retry(hub.trouble() or 'No AI model can answer yet. The line above the message box shows the way to one.')
+   if not model:   # the question waits in its chat; answerwaiting() asks it when there is a model
+    if store.waits():return retry('One question is waiting in this chat already. This one stays in the message box.')
+    store.wait(q,wanted,str(x.get('skill') or ''));typed.pop(store.current,None);db.execute("update rooms set draft='' where id=?",(store.current,));db.commit()
+    return history()
    if x.get('shown') and x['shown']!=route['key'] and not x.get('_yes'):history();return retry('The model that answers changed after it was shown: it would be “%s” now. Nothing was asked. Look at the model below the message box and send again.'%route['name'])
    helper=store.assistant(db.execute('select assistant from rooms where id=?',(store.current,)).fetchone()[0])
    if helper and helper['docs'] is None:return retry('The settings of the assistant “%s” are damaged, so it did not answer. Open Preferences, Assistants, choose its documents again and save.'%helper['name'])
@@ -1608,7 +1673,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
      v=outgoing.preview(model,q,earlier,block,files,**told);origin_.pop('_yes',None)
      if kept:v['left'].insert(0,'These stay on this Mac: '+outgoing.stays(kept))
      asked[0]=dict(mark=v['mark'],room=origin,x=origin_,block=block)
-     send(dict(cloudAsk=v,skill=x.get('skill'),**(dict(keep=x.get('q',''),retryRoom=x.get('room'),retryEdit=x.get('replace'),retryModel=x.get('model')) if not x.get('replace') or x.get('edit') else {})))
+     send(dict(cloudAsk=v,skill=x.get('skill'),**(dict(keep=x.get('q',''),retryRoom=x.get('room'),retryEdit=x.get('replace'),retryModel=x.get('model')) if not waited and (not x.get('replace') or x.get('edit')) else {})))
     if yes:
      v=outgoing.preview(model,q,earlier,yes['block'],files,**told)
      if v['mark']!=yes['mark'] or any(s['id'] not in yes['secrets'] for s in v['secrets']):return show(yes['block'])
@@ -1636,14 +1701,14 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    instructions,companion=guide()
    if companion:send({'companion':dict(room=store.current,**companion)})
    env=caseenv({**tuned(),**({} if caseenv().get('HARBOR_CASE') else limited(model)),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**routes.env(route)})
-   i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin,typed=not x.get('replace') or bool(x.get('edit')))
+   i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin,typed=not waited and (not x.get('replace') or bool(x.get('edit'))),waited=bool(waited))
    answered_by[i]=route['name']
    if away:stayed[i]=outgoing.stays(kept)
    if route['source']=='once':db.execute('update turns set pick=? where id=?',(route['key'],i));db.commit()   # the choice belongs to this message, so retrying it asks the same model
    x['_stored']=i
    if useknow or x.get('style')=='Spoken':store.keep_local('knowledge' if useknow else 'voice')   # later answers here can repeat it, so this chat never goes to a cloud model or another program
    # Only a committed message supersedes pending input. Regeneration has no composer room.
-   if type(x.get('room')) is int:typed.pop(x['room'],None)
+   if type(x.get('room')) is int and not waited:typed.pop(x['room'],None)
    if attached:
     env['HARBOR_ATTACH']=json.dumps([dict(path='artifacts/'+a['file'],name=a['name'],kind=a['kind'],sha256=a.get('sha256','')) for a in attached])
    history()
