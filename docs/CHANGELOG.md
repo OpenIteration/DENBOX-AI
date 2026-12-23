@@ -1,5 +1,5 @@
 # Changelog
-## 0.16.2 (developer preview: ad hoc signed, not notarized, pre-release) — unreleased, DATE GOES HERE
+## 0.16.2 (developer preview: ad hoc signed, not notarized, pre-release) — 2026-12-23
 Corrections only, nothing new. Data of 0.16.0 and 0.16.1 is used as it is.
 - **A command could get out of its limits.** A command of the agent that you approved, or a connected program that may change a project, could replace Git's own data in the project. DENBOX's Code page, which runs Git without those limits, could then start a program from there. Both can no longer rename, replace or redirect a `.git` folder, and DENBOX's Git no longer accepts a folder made to look like a repository. Two more files that steer Git (`info/attributes` and `objects/info/alternates`) are closed to them as well; nothing is known that needed this. A project changed before the update is not cleaned by it.
 - Files with passwords and keys (such as `.env` and `.pem`) could be read by such a command after it had renamed them. It can no longer rename them.
