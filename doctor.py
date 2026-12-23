@@ -6,12 +6,13 @@ card's commands, not a chat template. Every read is bounded (header sizes, count
 damaged or hostile file gives a finding instead of a crash or a huge allocation. The report names files only relative to the
 folder and the folder only by its name, so it can be saved and shared without private paths or config values.
 """
-import datetime, json, os, pathlib, re, struct
+import datetime, json, os, pathlib, re, stat, struct
 
 SCHEMA = 1
 MAX_FILES = 20000                 # files looked at in one folder
 MAX_JSON = 64 * 2**20             # config, index and tokenizer files read whole only up to this size
 MAX_ST_HEADER = 100 * 2**20       # safetensors JSON header
+MIN_FREE = 500 * 10**6            # bytes on this Mac's disk below which no model is added: its record and its test are written there
 MAX_CARD = 256 * 1024             # model card text read for its license line
 GGUF_MAX_KV = 65536
 GGUF_MAX_TENSORS = 1 << 20
@@ -20,12 +21,14 @@ GGUF_MAX_HEADER = 512 * 2**20     # bytes of GGUF metadata walked before giving 
 
 ST_DTYPES = {'BOOL': 1, 'U8': 1, 'I8': 1, 'F8_E4M3': 1, 'F8_E5M2': 1, 'F8_E8M0': 1, 'U16': 2, 'I16': 2, 'F16': 2, 'BF16': 2,
              'U32': 4, 'I32': 4, 'F32': 4, 'U64': 8, 'I64': 8, 'F64': 8}
+MLX_UNREAD = {'F8_E5M2', 'F64'}   # known to safetensors, but not read by the pinned MLX (tests/test_lying.py asks it)
 TOKENIZERS = ('tokenizer.json', 'tokenizer.model', 'tiktoken.model', 'spiece.model', 'vocab.txt')
 PROCESSORS = ('preprocessor_config.json', 'processor_config.json', 'image_processor_config.json')
 TEMPLATES = ('chat_template.jinja', 'chat_template.json')
 PICKLES = ('.bin', '.pt', '.pth', '.pkl', '.ckpt')
 SHARD = re.compile(r'^(.*)-(\d{5})-of-(\d{5})\.safetensors$')
 GGUF_SHARD = re.compile(r'^(.*)-(\d{5})-of-(\d{5})\.gguf$', re.I)
+UNFINISHED = ('.incomplete', '.part', '.partial', '.crdownload', '.download', '.aria2')   # what browsers and download programs leave until they are done
 SHELL = re.compile(r'(?m)^\s*(\$ |pip3? install|python3? |bash |sh |curl |wget |git clone|chmod |sudo )')
 
 # What the pinned llama.cpp (package/llama.command) reads, from its source at v1.2.0. Number types: id: (name, numbers in a block, bytes
@@ -73,6 +76,8 @@ ACTIONS = {
     'ARCH_UNRECOGNIZED': 'This architecture is not in the built-in engine. A later DENBOX AI with a newer runtime may add it; until then choose a model of a supported family.',
     'CUSTOM_CODE': 'Choose a version that works without the publisher\'s own Python code. DENBOX AI never runs code that comes with a model.',
     'INTEGRITY_FAILED': 'Download the damaged file again. If it keeps failing, the files on Hugging Face may be incomplete.',
+    'NUMBERS_UNREAD': 'Look for an MLX version of the same model in Preferences, Models (search its name).',
+    'FOLDER_NAME': 'Rename that folder in Finder, or move the model to another one, then choose it again.',
     'COMPANION_MISSING': 'Download the missing file(s) from the same model page and put them in this folder.',
     'TOKENIZER_MISMATCH': 'Check that the tokenizer files belong to this exact model; answers may not stop where they should.',
     'TEMPLATE_MISSING': 'Answers may be badly formatted. Prefer a version whose tokenizer_config.json has a chat_template.',
@@ -82,9 +87,17 @@ ACTIONS = {
     'CARD_COMMANDS': 'Nothing to do: DENBOX AI shows the model card as text and never runs commands written in it.',
     'CODE_IGNORED': 'Nothing to do: DENBOX AI never runs code that comes with a model.',
     'PICKLE_IGNORED': 'Nothing to do: the safetensors files are used and the pickle files are never opened.',
+    'INDEX_IGNORED': 'Nothing to do. If the model later does not load, download it again.',
     'NOT_A_MODEL': 'Choose the GGUF file of a chat model. Its name often ends in Instruct or Chat and the compression, for example Q4_K_M.',
     'SEVERAL_MODELS': 'Choose the one .gguf file you want to use instead of the folder. For a model in parts, choose its first part.',
     'PROJECTOR_REFUSED': 'Text works without it. For pictures, put the mmproj file from the page of this same model beside it, and add the model again.',
+    'LINK_OUTSIDE': 'Choose the folder in which the files really are, or copy them here in place of the links. DENBOX AI opens nothing outside the folder you choose.',
+    'LINK_BROKEN': 'Put the missing file there, or download it again into this folder, then press Check again.',
+    'FILE_ODD': 'Remove it from the folder, or download the model again. DENBOX AI did not open it.',
+    'CHANGED': 'Wait until the download or copy is finished, then press Check again. Nothing was added.',
+    'DOWNLOAD_UNFINISHED': 'If files are missing, let the download finish or start it again, then press Check again.',
+    'NO_SPACE': 'Empty the Trash or move large files away, then press Check again. The model itself stays where it is and is not copied.',
+    'SIZE_DIFFERS': 'Compare the sizes with the model page if the test on this Mac fails, and download again what differs.',
     'TOO_MANY_FILES': 'Choose the model folder itself rather than a folder that holds many models.',
 }
 
@@ -97,6 +110,88 @@ def _safe(s, n=80):
     """A short printable version of a name taken from a file, so a report never carries control characters or huge strings."""
     s = ''.join(ch for ch in str(s) if ch.isprintable())
     return s if len(s) <= n else s[:n] + '…'
+
+
+def _links(folder, names, chosen=None):
+    """(names of ordinary files, findings). A link may lead only to a file in the folder itself, or, in a Hugging Face download cache, to
+    the store of the same model (…/snapshots/<revision>/name leads to …/blobs/<hash>). Nothing it finds is opened. chosen: the one file
+    the owner picked by hand, which may be a link."""
+    base = folder.resolve(); snap = next((p for p in (base, *base.parents) if p.parent.name == 'snapshots'), None); blobs = snap and snap.parent.parent / 'blobs'
+    fine, out, gone, odd = [], [], [], []
+    for n in names:
+        p = folder / n
+        try: real = p.resolve(); kind = p.stat().st_mode
+        except (OSError, RuntimeError): gone.append(n); continue
+        if n != chosen and not real.is_relative_to(base) and real.parent != blobs: out.append(n)
+        elif stat.S_ISDIR(kind): continue
+        elif not stat.S_ISREG(kind): odd.append(n)
+        else: fine.append(n)
+    say = lambda l: ', '.join(_safe(n, 60) for n in sorted(l)[:3]) + (' and %d more' % (len(l) - 3) if len(l) > 3 else '')
+    return fine, [_f(c, 'blocker', t % say(l)) for l, c, t in ((out, 'LINK_OUTSIDE', 'The folder holds links to files outside of it: %s.'), (gone, 'LINK_BROKEN', 'The folder holds links to files that are not there: %s.'),
+                                                              (odd, 'FILE_ODD', 'The folder holds something that is not an ordinary file: %s.')) if l]
+
+
+def mark(folder):
+    """What the files of a folder (or one GGUF file with its parts and picture part) look like now: size, time and place on the disk. Two
+    marks that differ mean that something was written in between."""
+    folder = pathlib.Path(folder); seen = {}
+    try:
+        if not folder.is_dir(): parts, seen, folder = _parts(folder.name), {'': _look(folder)}, folder.parent
+        for root, dirs, files in os.walk(folder) if not seen else [(folder, [], [p for p in os.listdir(folder) if p in parts or 'mmproj' in p.lower() and p.lower().endswith('.gguf')])]:
+            dirs[:] = [d for d in dirs if not d.startswith('.')]
+            for f in files:
+                if not f.startswith('.') and len(seen) <= MAX_FILES: seen[os.path.join(root, f)] = _look(os.path.join(root, f))
+    except OSError: pass
+    return seen
+
+
+def _look(p):
+    try: s = os.stat(p); return s.st_size, s.st_mtime_ns, s.st_ino, s.st_dev
+    except OSError: return None
+
+
+def changed(): return _f('CHANGED', 'blocker', 'The files changed while they were being checked.')
+
+
+def _stub(p):
+    """What a file with a model's name really is, if it is one of the two things that are often saved in its place, or ''."""
+    try:
+        with open(p, 'rb') as r: head = r.read(64)
+    except OSError: return ''
+    if head.startswith(b'version https://git-lfs'): return 'is only a placeholder of Git (LFS), not the file itself'
+    return 'is a web page, not a model file' if re.match(rb'\s*<(!doctype|html|\?xml)', head, re.I) else ''
+
+
+def own_code(folder):
+    """[(file, what)] for every settings file of a model that asks for Python code: `model_file` (the MLX libraries run that file as the
+    model, mlx-vlm without asking) or `auto_map` (classes for the transformers library), also nested. Word lists are left out by name."""
+    folder, out = pathlib.Path(folder), []
+    for p in sorted({*folder.glob('*.json'), *folder.glob('*/*.json')}):
+        if p.name in ('tokenizer.json', 'vocab.json') or p.name.endswith('.index.json'): continue
+        try:
+            if p.stat().st_size > MAX_JSON: out.append((str(p.relative_to(folder)), 'too large')); continue
+            left = [json.loads(p.read_bytes())]
+        except (OSError, ValueError, RecursionError): continue   # what cannot be read here, the libraries cannot read either
+        while left:
+            v = left.pop()
+            if isinstance(v, dict):
+                left += v.values()
+                for k in ('model_file', 'auto_map'):
+                    if v.get(k) and isinstance(v[k], str if k == 'model_file' else (dict, list, str)): out.append((str(p.relative_to(folder)), v[k] if k == 'model_file' else dict(auto_map=v[k])))
+            elif isinstance(v, list): left += v
+    return out
+
+
+def safe_to_load(folder):
+    """Right before every load, also of models added earlier: raises ValueError, which every worker shows, if code from the folder could run. An auto_map whose file is not
+    there, and is not named in another repository (--), starts nothing: such models worked before and still do."""
+    folder = pathlib.Path(folder)
+    def there(v):
+        if isinstance(v, (dict, list)): return any(map(there, v.values() if isinstance(v, dict) else v))
+        return isinstance(v, str) and ('--' in v or (folder / (v.rsplit('.', 1)[0] + '.py')).exists())
+    for name, what in own_code(folder):
+        if not isinstance(what, dict) or there(what['auto_map']):
+            raise ValueError('This model asks for its own program code (%s), which DENBOX AI does not run. Choose another model in Preferences, Models, and remove this one there.' % _safe(name, 40))
 
 
 def _read_json(p, limit=MAX_JSON):
@@ -139,7 +234,7 @@ def safetensors_header(p):
         need = count * ST_DTYPES[dt]
         if need >= 2**63 or off[1] >= 2**63: return None, data, 'claims a size for %s that overflows 64-bit arithmetic' % _safe(name)
         if off[1] - off[0] != need: return None, data, 'gives %s %d bytes where its shape needs %d' % (_safe(name), off[1] - off[0], need)
-        if off[1] > data: return None, data, 'places %s beyond the end of the file' % _safe(name)
+        if off[1] > data: return None, data, 'is cut short: %s would lie beyond the end of the file' % _safe(name)
         out[name] = (dt, shape, off[0], off[1]); spans.append((off[0], off[1], name))
     spans.sort()
     for (a0, a1, an), (b0, b1, bn) in zip(spans, spans[1:]):
@@ -214,13 +309,15 @@ def gguf_header(p):
             # every tensor entry takes at least 8+1+4+8+4+8 bytes and every key at least 8+1+4+1
             if tensors > GGUF_MAX_TENSORS or tensors * 33 > size: return None, 'claims %d tensors, more than a %d-byte file can hold' % (tensors, size)
             if kvs > GGUF_MAX_KV or kvs * 14 > size: return None, 'claims %d metadata entries, more than the file can hold' % kvs
-            meta = {}
+            meta, told = {}, set()
             for _ in range(kvs):
                 k = rd.string(); t = rd.u32()
                 keep = k in _GGUF_KEEP or k.endswith(tuple(_GGUF_NUMBERS.values()))
                 v = _gguf_value(rd, t, keep and k != 'tokenizer.chat_template')
+                if k in told: return None, 'gives the setting %s twice' % _safe(k)
+                told.add(k)
                 if keep: meta[k] = t == 8 if k == 'tokenizer.chat_template' else v
-            align = meta.get('general.alignment') or 32
+            align = meta.get('general.alignment', 32)
             if not isinstance(align, int) or align <= 0 or align & (align - 1): return None, 'declares an invalid alignment'
             names, types, places, expected = set(), {}, [], 0
             for _ in range(tensors):
@@ -253,6 +350,7 @@ def gguf_header(p):
         v = meta.get(k); v = [x for x in v if type(x) is int] if isinstance(v, list) else [v]   # the largest, where layers differ
         return max(v, default=0) if all(type(x) is int and 0 <= x < 2**31 for x in v) and max(v, default=0) else None
     n = {k: number('%s.%s' % (arch, key)) for k, key in _GGUF_NUMBERS.items()} if arch else {}
+    if '%s.context_length' % arch in meta and not n['context']: return None, 'states a context length that cannot be'   # llama.cpp ends on 0 or 2^31 without a reason
     if n.get('heads'):
         n['kv_heads'] = n['kv_heads'] or n['heads']
         n['head_size'] = n['head_size'] or (n['embedding'] or 0) // n['heads'] or None
@@ -260,7 +358,7 @@ def gguf_header(p):
     return dict(version=version, tensors=tensors, names=names, architecture=arch, type=text('general.type'), name=text('general.name'),
                 projector=dict(kind=text('clip.vision.projector_type') or text('clip.projector_type'), sees=meta.get('clip.has_vision_encoder') is True, width=meta['clip.vision.projection_dim'] if type(meta.get('clip.vision.projection_dim')) is int else None),
                 license=text('general.license'), tokenizer=text('tokenizer.ggml.model'), template=bool(meta.get('tokenizer.chat_template')),
-                quantization=GGUF_FILES.get(meta.get('general.file_type')) if isinstance(meta.get('general.file_type'), int) else None, stored=main, numbers=n,
+                held={d for t in types for d in re.findall(r'\d+', t)[:1]}, quantization=GGUF_FILES.get(meta.get('general.file_type')) if isinstance(meta.get('general.file_type'), int) else None, stored=main, numbers=n,
                 split=tuple(meta.get(k) if type(meta.get(k)) is int else None for k in ('split.no', 'split.count', 'split.tensors.count'))), None
 
 
@@ -326,7 +424,7 @@ def _gguf_model(folder, names, facts, caps, add, beside=()):
     good, seen = {}, set()
     for i in sorted(parts):
         n = parts[i]; g, bad = heads[models[0]] if i == min(parts) else gguf_header(folder / n)
-        if bad: add('INTEGRITY_FAILED', 'blocker', '%s %s.' % (n, bad), file=n); continue
+        if bad: add('INTEGRITY_FAILED', 'blocker', '%s %s.' % (n, _stub(folder / n) or bad), file=n); continue
         no, count, _ = g['split']
         if total and (no, count) != (i - 1, total):
             add('INTEGRITY_FAILED', 'blocker', '%s says inside that it is %s, which does not match its name.' % (_safe(n), 'part %d of %d' % (no + 1, count) if no is not None and count else 'not part of a split model'), file=n); continue
@@ -345,7 +443,8 @@ def _gguf_model(folder, names, facts, caps, add, beside=()):
     stored = {}
     for x in good.values():
         if x['stored']: stored[x['stored']] = stored.get(x['stored'], 0) + len(x['names'])
-    label = g['quantization'] or (max(stored, key=stored.get) if stored else None)
+    label = g['quantization']; held = set().union(*(x['held'] for x in good.values()))   # the label is only a claim: it counts if any weights are stored in so many bits
+    if stored and (not label or re.search(r'\d+', label)[0] not in held): label = max(stored, key=stored.get)
     bits = label and re.search(r'\d+', label)
     if label: facts['quantization'] = dict(bits=int(bits[0]), mode=label)
     facts['gguf'] = dict(g['numbers'], parts=len(parts), tensors=len(seen), template=g['template'], tokenizer=_safe(g['tokenizer'], 40) if g['tokenizer'] else None)
@@ -380,18 +479,20 @@ def _eos_ids(cfg, gen):
     return ids
 
 
-def inspect(folder, supported=None, memory_gb=None):
+def inspect(folder, supported=None, memory_gb=None, free=None):
     """The report for one folder, or for one .gguf file (with its numbered parts beside it). supported: {'lm': [...], 'vlm': [...]}
     model types the built-in runtime loads, or None if that is not known; 'gguf': False if the llama.cpp engine is not in this
-    copy. memory_gb: this Mac's memory. Returns a plain dict that can be saved as JSON."""
+    copy. memory_gb: this Mac's memory. free: bytes free where DENBOX AI keeps its data. Returns a plain dict that can be saved as JSON."""
     folder = pathlib.Path(folder); one = None
     if folder.suffix.lower() == '.gguf' and folder.is_file(): one, folder = folder.name, folder.parent
-    findings, facts = [], dict(format=None, architecture=None, kind=None, weights_bytes=0, files=0, quantization=None, license=None)
+    before = mark(folder / one if one else folder); findings, facts = [], dict(format=None, architecture=None, kind=None, weights_bytes=0, files=0, quantization=None, license=None)
     caps = {}
     report = dict(schema=SCHEMA, scope='built-in MLX runtime of DENBOX AI on this Mac', folder=_safe(one or folder.name, 120), checked=datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
                   facts=facts, capabilities=caps, findings=findings)
 
     def finish():
+        if mark(folder / one if one else folder) != before: findings.append(changed())
+        if free is not None and free < MIN_FREE: findings.append(_f('NO_SPACE', 'blocker', 'This Mac has only %d MB of free space.' % (free // 10**6)))
         blockers = [f for f in findings if f['level'] == 'blocker']
         report['verdict'] = 'blocked' if blockers else 'attention' if any(f['level'] == 'warning' for f in findings) else 'passed'
         order = dict(blocker=0, warning=1, note=2)
@@ -411,7 +512,7 @@ def inspect(folder, supported=None, memory_gb=None):
         names = [] if not one else [n for n in _parts(one) if (folder / n).is_file()]   # nothing else in that folder is looked at, except files named as a picture part
         for root, dirs, files in os.walk(folder) if not one else ():
             dirs[:] = [d for d in dirs if not d.startswith('.')]
-            for f in files:
+            for f in files + [d for d in dirs if os.path.islink(os.path.join(root, d))]:
                 if not f.startswith('.'): names.append(str(pathlib.Path(root, f).relative_to(folder)))
                 if len(names) > MAX_FILES: break
             if len(names) > MAX_FILES: break
@@ -421,7 +522,11 @@ def inspect(folder, supported=None, memory_gb=None):
     if len(names) > MAX_FILES:
         findings.append(_f('TOO_MANY_FILES', 'blocker', 'The folder holds more than %d files.' % MAX_FILES))
         return finish()
+    names, wrong = _links(folder, names, one)
+    if wrong: findings.extend(wrong); return finish()   # said first and alone: nothing behind a link is opened, and what is missing cannot be told yet
     facts['files'] = len(names)
+    half = sorted(n for n in names if n.lower().endswith(UNFINISHED))
+    if half: findings.append(_f('DOWNLOAD_UNFINISHED', 'note', 'A download seems not to be finished: %s.' % ', '.join(_safe(n, 60) for n in half[:3])))
     top = {n for n in names if '/' not in n}
     lower = {n.lower(): n for n in names}
 
@@ -462,6 +567,8 @@ def inspect(folder, supported=None, memory_gb=None):
         caps['text'] = dict(status='unsupported', why='No readable weights.')
         return finish()
     facts['format'] = 'safetensors'
+    if re.search(r'[\[*?]', str(folder.resolve())):   # MLX looks for the weights with a pattern: it would find none, or those of another folder
+        findings.append(_f('FOLDER_NAME', 'blocker', 'The name of this folder, or of one it is in, holds one of the signs [ * ?, with which MLX does not find the weights.'))
     if pk: findings.append(_f('PICKLE_IGNORED', 'note', 'Pickle files are present as well (%s) and will not be opened.' % ', '.join(pk[:3])))
 
     # ---- config.json: the architecture key and what the model says about itself ----
@@ -485,8 +592,7 @@ def inspect(folder, supported=None, memory_gb=None):
             findings.append(_f('ARCH_UNRECOGNIZED', 'blocker', 'Model type "%s" is not supported by the built-in MLX runtime%s.'
                                % (facts['architecture'], ' as a picture model' if vision else ''), key=facts['architecture']))
     py = sorted(n for n in names if n.endswith('.py'))
-    tc0, _ = _read_json(folder / 'tokenizer_config.json') if 'tokenizer_config.json' in top else (None, None)
-    asks = [w for w, c in (('config.json', cfg), ('tokenizer_config.json', tc0)) if isinstance(c, dict) and c.get('auto_map')]
+    asks = sorted({n for n, _ in own_code(folder)}) if not one else []
     if asks:
         findings.append(_f('CUSTOM_CODE', 'blocker', '%s ask%s for the publisher\'s own Python code%s, which the built-in runtime does not run.'
                            % (' and '.join(asks), 's' if len(asks) == 1 else '', ' (%s)' % ', '.join(py[:3]) if py else '')))
@@ -502,8 +608,9 @@ def inspect(folder, supported=None, memory_gb=None):
     headers = {}
     for n in st:
         t, data, bad = safetensors_header(folder / n)
-        if bad: findings.append(_f('INTEGRITY_FAILED', 'blocker', '%s %s.' % (n, bad), file=n)); continue
-        headers[n] = t; facts['weights_bytes'] += data
+        if bad: findings.append(_f('INTEGRITY_FAILED', 'blocker', '%s %s.' % (n, _stub(folder / n) or bad), file=n)); continue
+        headers[n] = t; facts['weights_bytes'] += data; odd = sorted({x[0] for x in t.values()} & MLX_UNREAD)
+        if odd: findings.append(_f('NUMBERS_UNREAD', 'blocker', '%s stores numbers as %s, which the built-in MLX engine does not read.' % (n, ' and '.join(odd)), file=n))
     sets = {}
     for n in st:
         m = SHARD.match(pathlib.Path(n).name)
@@ -523,6 +630,11 @@ def inspect(folder, supported=None, memory_gb=None):
         base = pathlib.Path(idx).parent
         files = {str(base / v) if str(base) != '.' else v for v in wm.values() if isinstance(v, str)}
         absent = sorted(f for f in files if f not in names and f not in named)
+        if absent and len(absent) == len(files) and (str(base / 'model.safetensors') if str(base) != '.' else 'model.safetensors') in headers:   # MLX reads that file then, and finds out itself whether a part is missing
+            findings.append(_f('INDEX_IGNORED', 'note', '%s belongs to another packing of this model: none of the files it lists is here. The weights are read from model.safetensors.' % idx, file=idx)); continue
+        says = j.get('metadata', {}).get('total_size') if isinstance(j.get('metadata'), dict) else None; holds = sum(d[3] - d[2] for f in files for d in headers[f].values()) if files <= headers.keys() else None
+        if type(says) is int and holds is not None and holds < says:   # only less is odd: many publishers count this number in other ways
+            findings.append(_f('SIZE_DIFFERS', 'warning', '%s expects %.2f GB of weights, but the files hold %.2f GB.' % (idx, says / 2**30, holds / 2**30), file=idx))
         if absent:
             findings.append(_f('COMPANION_MISSING', 'blocker', '%s lists %d weight file%s that %s not in the folder: %s.'
                                % (idx, len(absent), 's' if len(absent) > 1 else '', 'are' if len(absent) > 1 else 'is', ', '.join(absent[:4]) + ('…' if len(absent) > 4 else ''))))
@@ -544,7 +656,7 @@ def inspect(folder, supported=None, memory_gb=None):
         if not isinstance(tj, dict): findings.append(_f('INTEGRITY_FAILED', 'blocker', 'tokenizer.json %s.' % (bad or 'is not a tokenizer'), file='tokenizer.json'))
         else:
             eos = tcfg.get('eos_token'); eos = eos.get('content') if isinstance(eos, dict) else eos
-            added = {a.get('content'): a.get('id') for a in tj.get('added_tokens') or [] if isinstance(a, dict)}
+            added = {a.get('content'): a.get('id') for a in (tj['added_tokens'] if isinstance(tj.get('added_tokens'), list) else []) if isinstance(a, dict) and isinstance(a.get('content'), str) and type(a.get('id')) is int}
             gen, _ = _read_json(folder / 'generation_config.json') if 'generation_config.json' in top else (None, None)
             ids = _eos_ids(cfg, gen if isinstance(gen, dict) else {})
             if isinstance(eos, str) and eos in added and ids and added[eos] not in ids:

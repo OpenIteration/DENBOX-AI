@@ -3,19 +3,21 @@
 Unchanged core: `release.py` (PyObjC + WKWebView host, run with `.venv/bin/python -I`), page `studio.html` + JS bundled by `bundle.py` into `built.html` (CSP hashes), SQLite `store.py` on the main thread, `coordinator.py` → `q4run worker4.py` holding the GPU lock, Qwen4 MLX model local.
 
 New modules (loaded with `runpy.run_path`, because `-I` keeps the script folder off `sys.path`):
-- `attachments.py` — staging (type sniffing, limits, HEIC→PNG, thumbnails) into `drafts/`, extraction (PDF + Apple Vision OCR, Office XML, text), Whisper transcripts, and the labelled untrusted-data block given to the model. Pictures go to Qwen4's vision path (`qwen.predict_images`).
-- `health.py` — startup and on-demand checks, session marker and crash-loop detection, safe-mode flag, failure breaker, bounded journal, model hash verification, app integrity (codesign + `MANIFEST.sha256`), safe repair, redacted report.
+- `attachments.py` — staging (type sniffing, limits, HEIC→PNG, thumbnails) into `drafts/`, extraction (PDF + Apple Vision OCR, with a search for print that Vision left out (`ocr.py`, `reading`), Office XML, text), Whisper transcripts, and the labelled untrusted-data block given to the model. Pictures go to Qwen4's vision path (`qwen.predict_images`).
+- `health.py` — startup and on-demand checks, session marker and crash-loop detection, safe-mode flag, failure breaker, bounded journal, model hash verification, app integrity (codesign + `MANIFEST.sha256`), redacted report.
+- `repairs.py` — repairs of the data folder and of DENBOX's own processes: plan, do, check again, undo, and putting back at the next start what was cut off.
 - `donate.py` — wallet loading with hash + QR decode-back verification, owner payment-link allowlist, Stripe preset amounts.
 - `health.js` — Preferences → Diagnostics and Preferences → Setup pages.
 
-Host ↔ page messages added: `stage`, `stageData`, `unstage` (attachments); `health` {op: run|status|models|integrity|repair|restart|export|logs|safe|privacy|clear}; `supportlink`; replies `preparing/prepared/prepareFailed/staged`, `healthProgress`, `safeOffer`, `safeMode`, `firstRun`, `copied`, `supportOpened`.
+Host ↔ page messages added: `stage`, `stageData`, `unstage` (attachments); `health` {op: run|status|models|integrity|plan|do|mic|export|logs|privacy}; `supportlink`; replies `preparing/prepared/prepareFailed/staged`, `healthProgress`, `safeOffer`, `safeMode`, `firstRun`, `copied`, `supportOpened`.
 
-Data added: `turns.attached`, `turns.extract`, table `staged`; files `drafts/`, `health.jsonl`, `session.json`, `safe-mode`, `repair-holding/`; optional `donate/payment-links.json`.
+Data added: `turns.attached`, `turns.extract`, table `staged`; files `drafts/`, `health.jsonl`, `session.json`, `safe-mode`, `repair-holding/`, `repair-doing.json`, `repair-undo.json`; optional `donate/payment-links.json`.
 
 Composer states: EMPTY, DRAFT, PREPARING, READY, SUBMITTING, GENERATING, STOPPING, ERROR (`composerState()` in studio.html); Send is enabled only in READY.
 
 - `companion_perf.py` — optional link to PerfLimiter (docs/PERFLIMITER.md): `Link` in `release.py`, `health` {op: companion, do: connect|read|disconnect} and {op: reload}, `models` {op: fit, context, read}; settings `perflimiter` and `hub.context`.
 - `perf.py` `Policy` — optional adaptation (docs/PERFORMANCE.md): `policy` in `release.py`, asked by `powermode()` and every 20 seconds by `tick()`; `health` {op: adapt, do: on|off|hold|resume}; settings `adaptive` and `adaptive.hold`.
+- `guard.py` — ends what the app started when the app itself is gone (docs/CRASH_RECOVERY.md). `begin()` is the first thing `release.py` calls; every later `subprocess.Popen` or `run` in the app's process reports its number to the guard, a small Python process of its own.
 - `help.json`, `help.js`, `guide.py` — Preferences → Help (docs/HELP.md). `bundle.py` puts the articles into the page. `health` {op: help} returns the version and the rows of "What DENBOX sees now"; it reads and changes nothing.
 
 ## Reviewed against the code, 2026-12-15 (branch claude/sup-01)

@@ -63,6 +63,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if 'crash' in ask: os._exit(9)
         while 'forever' in ask: step(content='.'); time.sleep(.02)
         step('length' if 'cut' in ask else 'stop'); self.wfile.write(b'data: [DONE]\n\n')
+http.server.socket.getfqdn = str   # no name lookup when it starts: GitHub's Macs take 35 s for it
 s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
 if a[a.index('--log-verbosity') + 1] == '4': print('0.00.1 I load_tensors: offloaded 29/29 layers to GPU', file=sys.stderr)
 print('I srv  llama_server: listening on http://127.0.0.1:%d' % s.server_port, file=sys.stderr, flush=True)
@@ -140,7 +141,9 @@ try:
     assert w(entry) == 8192 and w(dict(entry, context=None)) == 32768 and w(big, 64 * 2**30) == 32768 and 4096 <= w(big, 8 * 2**30) < 15000
     for name, value, want in (('HARBOR_CONTEXT', '4096', 4096), ('HARBOR_BENCH_LIMIT', '2048', 2048), ('HARBOR_CONTEXT', 'x', 8192), ('HARBOR_CONTEXT', '999999', 8192)):
         os.environ[name] = value; assert w(entry) == want, (name, value, w(entry)); del os.environ[name]
-    need = lambda e: B['need'](e)[1]; assert 1.5 < need(entry) < 1.6 and round(need(dict(entry, size=8 * 2**30, kv=2**17, context=32768)), 1) == 14.7
+    need = lambda e: B['need'](e)[1]; pages = os.sysconf; mac = lambda gb: setattr(os, 'sysconf', lambda n: gb * 2**30 // pages('SC_PAGE_SIZE') if n == 'SC_PHYS_PAGES' else pages(n)); large = dict(entry, size=8 * 2**30, kv=2**17, context=32768)
+    try: mac(48); assert 1.5 < need(entry) < 1.6 and round(need(large), 1) == 14.7; mac(16); assert 1.5 < need(entry) < 1.6 and need(large) < 14   # a smaller Mac reserves less for the conversation
+    finally: os.sysconf = pages
     print('ok   the record reaches every worker, damaged ones load nothing, and the context follows the setting, the model and the memory')
 
     llamacpp.window = real
@@ -257,9 +260,25 @@ try:
     denied = lambda r: r.returncode != 0 and 'not permitted' in r.stderr
     assert denied(boxed('/bin/cat', mine / 'tax return.pdf')) and denied(boxed('/bin/ls', home)) and denied(boxed('/usr/bin/touch', data / 'new')) and not (data / 'new').exists()
     assert boxed('/usr/bin/touch', data / 'shaders/x').returncode == 0 and denied(boxed('/usr/bin/env', '/bin/echo', 'x'))
-    dial = "import socket,sys\ns=socket.socket(); s.settimeout(3)\ntry: s.%s; print('open')\nexcept OSError as e: print(type(e).__name__)"
-    real = P(sys.executable).resolve(); net = lambda what: subprocess.run(['/usr/bin/sandbox-exec', '-p', M['profile'](real, [model]) + '\n(allow file-read-data (subpath %s))' % json.dumps(str(real.parent.parent)), str(real), '-I', '-c', dial % what], capture_output=True, text=True, timeout=20).stdout.strip()
-    assert net("connect(('192.0.2.1', 443))") == 'PermissionError' and net("connect(('127.0.0.1', 9))") == 'PermissionError' and net("bind(('127.0.0.1', 0))") == 'open'
+    # The network, tried by Python in the place of the server, and once without the sandbox, so that a refusal means something. The Python of
+    # python.org and of GitHub's Macs starts a second program, which the sandbox forbids; so the one that really runs is asked for, not sys.executable.
+    import ctypes, socket
+    b = ctypes.create_string_buffer(4096); assert ctypes.CDLL('/usr/lib/libproc.dylib').proc_pidpath(os.getpid(), b, 4096) > 0; real = P(os.fsdecode(b.value)).resolve()
+    tcp, udp = socket.create_server(('127.0.0.1', 0)), socket.socket(type=socket.SOCK_DGRAM); udp.bind(('127.0.0.1', 0)); tcp.settimeout(.2); udp.settimeout(.2)
+    dial = "import socket\ns = socket.socket(%s); s.settimeout(3)\ntry: s.%s; print('open')\nexcept OSError as e: print(type(e).__name__)"
+    tries = {'another Mac': ('', "connect(('192.0.2.1', 443))"), 'a program on this Mac': ('', "connect(('127.0.0.1', %d))" % tcp.getsockname()[1]), 'the same without a connection': ('type=socket.SOCK_DGRAM', "sendto(b'x', ('127.0.0.1', %d))" % udp.getsockname()[1]),
+             'looking up names': ('socket.AF_UNIX', "connect('/var/run/mDNSResponder')"), 'listening on this Mac': ('', "bind(('127.0.0.1', 0))")}
+    def net(name, *box):
+        r = subprocess.run([*box, str(real), '-I', '-c', dial % tries[name]], capture_output=True, text=True, timeout=20); return r.stdout.strip() or 'did not run: exit %d, %s' % (r.returncode, r.stderr.strip()[-300:])
+    def came():   # whether anything arrived here
+        n = 0
+        with contextlib.suppress(TimeoutError): tcp.accept()[0].close(); n += 1
+        with contextlib.suppress(TimeoutError): udp.recv(9); n += 1
+        return n
+    rules = M['profile'](real, [model]) + '\n(allow file-read-data (subpath %s))' % json.dumps(str(P(sys.base_prefix).resolve())); inside = {n: net(n, '/usr/bin/sandbox-exec', '-p', rules) for n in tries}; arrived = came()
+    print('     from inside the sandbox:', inside, '%d arrived' % arrived); outside = {n: net(n) for n in tries if n != 'another Mac'}; reached = came(); tcp.close(); udp.close()
+    assert inside == {n: 'open' if n == 'listening on this Mac' else 'PermissionError' for n in tries} and arrived == 0, (inside, arrived, str(real))
+    assert set(outside.values()) == {'open'} and reached == 2, ('without the sandbox', outside, reached, str(real))
     print('ok   the sandbox: only the model is read, nothing is written, no other program, no connection out')
 finally:
     for p in started:

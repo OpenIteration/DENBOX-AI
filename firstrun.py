@@ -10,15 +10,15 @@ FACTS = {
     'mlx-community/Qwen3-VL-4B-Instruct-4bit': dict(about=3.1e9, need=7.2, kind='vision', why=dict(
         everyday='Answers questions, and reads pictures too.',
         documents='Reads your text, and also the pictures and charts in it.',
-        coding='The only one of the three that the coding agent can work with: it needs a model that also reads pictures.')),
+        coding='The only one of the three that also reads pictures, which helps the agent in Mac apps and on the web. For such tasks it has to pass a test on this Mac first.')),
     'mlx-community/Qwen3-8B-4bit': dict(about=4.6e9, need=7.5, kind='text', why=dict(
         everyday='A larger model for writing and reasoning. Text only.',
         documents='The largest of the three, for writing and reasoning about long text. Text only; DENBOX AI reads the text in scans itself.',
-        coding='Explains and writes code in the chat. The coding agent cannot work with it.')),
+        coding='Explains and writes code in the chat. The coding agent can use it only if it passes the tool test on this Mac, and it has not done a coding task in our tests.')),
     'mlx-community/Qwen3-1.7B-4bit': dict(about=1.0e9, need=3.6, kind='text', why=dict(
         everyday='The smallest download. Quick, but it knows less and makes more mistakes.',
         documents='For short texts. It misses more in long ones.',
-        coding='For short pieces of code in the chat. The coding agent cannot work with it.')),
+        coding='For short pieces of code in the chat. The coding agent can use it only if it passes the tool test on this Mac, and it has not done a coding task in our tests.')),
 }
 PURPOSES = [('everyday', 'Everyday questions', ('compact', 'small', 'balanced')), ('documents', 'My documents', ('balanced', 'compact', 'small')),
             ('coding', 'Coding', ('compact', 'balanced', 'small')), ('own', 'I have a model already', ())]

@@ -4,7 +4,7 @@ A private AI workspace for Apple Silicon Macs. Chats, documents, code, pictures 
 
 ## Status
 
-Developer preview only. The app is **not signed with a Developer ID and not notarized by Apple**, so macOS will warn before opening it. v0.16.0 is published as a GitHub **pre-release** for developers and technical testers; read [docs/RELEASE-0.16.0.md](docs/RELEASE-0.16.0.md) first. There is no stable consumer release yet; see [docs/RELEASE_BLOCKERS.md](docs/RELEASE_BLOCKERS.md).
+Developer preview only. The app is **not signed with a Developer ID and not notarized by Apple**, so macOS will warn before opening it. v0.16.2 is published as a GitHub **pre-release** for developers and technical testers; read [docs/RELEASE-0.16.2.md](docs/RELEASE-0.16.2.md) first. It corrects security problems of v0.16.0 and v0.16.1; please replace them with it. There is no stable consumer release yet; see [docs/RELEASE_BLOCKERS.md](docs/RELEASE_BLOCKERS.md).
 
 ## What it does
 
@@ -24,7 +24,7 @@ Developer preview only. The app is **not signed with a Developer ID and not nota
 ```
 package/runtime.command          # builds the bundled Python runtime (once)
 ./check.command                  # unit and integration checks
-package/build.command 0.16.0     # makes dist/DENBOX AI.app and a disk image
+package/build.command 0.16.2     # makes dist/DENBOX AI.app and a disk image
 ```
 
 `./check.command` also runs on GitHub Actions for every push and pull request ([.github/workflows/check.yml](.github/workflows/check.yml)). `./stage.command <suite>` runs window tests against a disposable data folder. `.engineering/tests/regression.py` runs the full regression set. Tests use made-up data only.

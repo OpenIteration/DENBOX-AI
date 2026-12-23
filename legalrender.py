@@ -166,15 +166,26 @@ def cite(ids, by_id):
     return ' [' + '; '.join(refs) + ']' if refs else ' [no indexed evidence cited]'
 
 
+def from_pictures(docs):
+    """One sentence naming the documents (and pages) that were read from pictures, or ''."""
+    read = [cs.named(d['filename'], pages, d['label']) for d in docs if (pages := cs.pictured(d['note'], d['pages']))]
+    return '; '.join(read) + ': ' + cs.CAREFUL if read else ''
+
+
 def document_blocks(docs):
     rows = [[d['label'], d['filename'], d['category'], str(d['pages']), d['sha256'][:16] + '…'] for d in docs]
     gone = [f"{d['label']} ({d['filename']}): its original is {s}" for d in docs if (s := cs.state(d))]
+    part = [f"{d['label']} ({d['filename']}): page {', '.join(map(str, g))}" for d in docs if (g := cs.gaps(d['note']))]
+    read = from_pictures(docs)
     return [('h', 'Documents reviewed'),
             ('table', ['ID', 'File', 'Category (suggested)', 'Pages', 'SHA-256'], rows, [.08, .37, .25, .08, .22]),
             ('note', 'Categories are suggestions from file names and wording. Originals are stored read-only and '
                      'identified by their SHA-256 fingerprint.')] + ([
             ('note', 'These originals can no longer be checked, so statements that cite them rest only on the text stored '
-                     'earlier: ' + '; '.join(gone) + '.')] if gone else [])
+                     'earlier: ' + '; '.join(gone) + '.')] if gone else []) + ([
+            ('note', read)] if read else []) + ([
+            ('note', 'These scans could not be read completely, so something may be missing in what this report says about them: ' +
+                     '; '.join(part) + '.')] if part else [])
 
 
 MONTHS = {m: i for i, m in enumerate('january february march april may june july august september october november december'.split(), 1)}
@@ -480,7 +491,7 @@ def write_matrix(path, case, docs, facts, by_id, nexus, contra):
             ' '.join(dict.fromkeys(f['summary'] + ' [' + source(f) + ']' for f in fs if f['type'] == 'official_response')) or 'Not stated in indexed evidence',
             ' | '.join(c['difference'] for c in issues) or ('None identified' if contra else 'Not reviewed'),
             '; '.join(a.get('additional_evidence', [])) if a else '',
-            'Quotes matched to source text. Documents not authenticated.',
+            'Quotes matched to source text. Documents not authenticated.' + (' Read from a picture: ' + seen + '. Compare important numbers with the original.' if (seen := '; '.join(dict.fromkeys(source(f) for f in fs if cs.marked(f)))) else ''),
             ('Unproven: ' + '; '.join(a['unproven'])) if a and a['unproven'] else ('For counsel to assess' if a else 'Not analysed')])
     sheet('Matrix', MATRIX_COLUMNS, rows, [10, 16, 18, 48, 26, 20, 22, 24, 44, 28, 20, 18, 20, 20, 22, 18, 18, 30, 40, 36, 28, 36], first=True)
     dated = sorted(((date_key(f['date']) or '9999', f) for f in facts if f['date']), key=lambda pair: (pair[0], pair[1]['id']))
@@ -493,13 +504,13 @@ def write_matrix(path, case, docs, facts, by_id, nexus, contra):
           [14, 44, 14, 50, 14, 50, 30, 44])
     sheet('Documents', ['ID', 'File', 'Category (suggested)', 'Pages', 'SHA-256', 'Imported', 'Notes'],
           [[d['label'], d['filename'], d['category'], d['pages'], d['sha256'],
-            datetime.datetime.fromtimestamp(d['added']).strftime('%Y-%m-%d %H:%M'), (f'ORIGINAL {s.upper()}. ' if (s := cs.state(d)) else '') + d['note']] for d in docs],
+            datetime.datetime.fromtimestamp(d['added']).strftime('%Y-%m-%d %H:%M'), (f'ORIGINAL {s.upper()}. ' if (s := cs.state(d)) else '') + d['note'] + ('. ' + cs.CAREFUL if cs.pictured(d['note'], d['pages']) else '')] for d in docs],
           [8, 40, 26, 8, 68, 18, 60])
     sheet('Read me', ['About this workbook'],
           [[DISCLAIMER], ['Dates are shown as written in the documents. The sort key is a best-effort reading; '
                           'dates in other calendars are not converted.'],
            ['“None imported” means no document of that category in this case supports the incident; it does not mean no such evidence exists.'],
-           [AUTHORITY_NOTE]], [140])
+           [AUTHORITY_NOTE]] + ([[read]] if (read := from_pictures(docs)) else []), [140])
     book.save(path)
     assert load_workbook(path)['Matrix'].max_row == len(rows) + 1
     return len(rows), len(dated)

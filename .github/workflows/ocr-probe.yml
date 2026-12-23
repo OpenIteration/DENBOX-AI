@@ -1,5 +1,5 @@
-# Sixth question to macOS 15: does tests/test_ocr.py pass there with lost and misread cells counted apart, and how long does it take?
-# Only on the branch of this probe, which is never merged. Made-up pictures; the answer is text in the log and in the notes of the run.
+# Seventh question to macOS 15: does tests/test_gguf.py pass there, what does the sandbox of llama-server answer, and what took 15 minutes?
+# Only on the branch of this probe, which is never merged. Made-up files, no model; the answer is text in the log.
 # Read-only token, actions pinned to full commit IDs, no secrets used.
 name: ocr-probe
 
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   probe:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,8 +25,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Install Vision for Python, Pillow and NumPy
+      - name: Install the pinned runtime packages
         run: |
-          python -m pip install --disable-pip-version-check --require-hashes --no-deps --only-binary=:all: -r probe/requirements.txt
-      - name: Run tests/test_ocr.py
-        run: time python -I -u tests/test_ocr.py
+          python -m pip install --disable-pip-version-check --require-hashes --no-deps --only-binary=:all: -r package/runtime.lock -r package/runtime-macos14.lock
+      - name: Ask macOS
+        run: python -I -u probe/gguf_probe.py
+      - name: Run tests/test_gguf.py
+        if: always()
+        run: |
+          export HOME="$RUNNER_TEMP/home" DENBOX_NO_KEYCHAIN=1; mkdir -p "$HOME"
+          time python -I -u tests/test_gguf.py

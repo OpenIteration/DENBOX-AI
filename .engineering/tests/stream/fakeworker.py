@@ -83,7 +83,7 @@ class FakeWorker:
 
 
 class Backend:
-    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'history', 'idle', 'caseenv', 'run', 'progress', 'finish', 'stop')
+    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'history', 'putanswer', 'keepanswer', 'keepanswers', 'idle', 'caseenv', 'cutshort', 'run', 'progress', 'finish', 'stop')
 
     def __init__(self, release_py):
         import runpy, shutil, tempfile, base64, uuid
@@ -132,14 +132,14 @@ class Backend:
         self.ns = g = dict(
             json=json, pathlib=pathlib, shutil=shutil, sys=sys, os=Os(), signal=signal, time=time, tempfile=tempfile, base64=base64, uuid=uuid,
             store=store, db=store.db, job=None, background=None, voice=None, talk=None, measuring={}, warm=None, said_boot=True, STYLES={}, speech={},
-            typed={}, stopped=set(), lastline=[0.0], answered_by={},
+            typed={}, unsaved={}, health=ns(gone=runpy.run_path(str(PROJECT / 'health.py'))['gone']), stopped=set(), lastline=[0.0], answered_by={}, stayed={}, heard=[],
             send=lambda data: self.sent.append(json.loads(json.dumps(data))),
             traceback=ns(print_exc=lambda: self.errors.append(sys.exc_info()[1])),
             threading=ns(Thread=Thread), giveway=lambda: None, subprocess=ns(Popen=popen, TimeoutExpired=subprocess.TimeoutExpired),
             breaker=ns(worked=count('worked'), failed=count('failed', 'OK')),
-            attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10), outgoing=ns(**runpy.run_path(str(PROJECT / 'outgoing.py'))), hub=ns(active=lambda: {'runtime': 'local', 'key': 'mock'}, trouble=lambda: '', ENGINE=dict(own=lambda r: r != 'cloud'), SERVER=dict(KINDS={}), TESTED=dict(look=lambda k, e: dict(can={})), installed=lambda: {}, _record=lambda k, e: dict(e, key=k), fits=lambda *a: {}),
+            attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10), outgoing=ns(**runpy.run_path(str(PROJECT / 'outgoing.py'))), hub=ns(active=lambda: {'runtime': 'local', 'key': 'mock'}, trouble=lambda: '', ENGINE=dict(own=lambda r: r != 'cloud'), SERVER=dict(KINDS={}), TESTED=dict(coded=lambda e: False, look=lambda k, e: dict(can={})), installed=lambda: {}, _record=lambda k, e: dict(e, key=k), fits=lambda *a: {}),
             agent=ns(busy=lambda: False, sweep=lambda still: None), chatting=lambda: False, link=ns(born=lambda kind, process: None, close=lambda: None), tuned=lambda: dict(HARBOR_POWER='Balanced'), powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None), extend=ns(skill=lambda name: {'text': ''}),
-            Trouble=type('Trouble', (Exception,), {}), onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f, *a: f(*a)),
+            Trouble=type('Trouble', (Exception,), {}), onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f, *a: f(*a), callLater=lambda s, f, *a: None),
             cool=cool, heat=nothing, talkanswer=nothing, companion=nothing, talkstop=nothing)
         g['routes'] = runpy.run_path(str(PROJECT / 'routing.py'))['Routes'](store.db, g['hub'], lambda: store.prefs)
         tree = ast.parse(pathlib.Path(release_py).read_text())

@@ -26,7 +26,7 @@ for memory in (8, 16, 24, 48, 128):
         assert len({o['why'] for o in p['options']}) == len(p['options'])
 over = next(o for o in ask(8)['documents']['options'] if o['tier'] == 'balanced'); assert over['doubt'] and '24 GB' in over['doubt'] and not ask(8)['documents']['options'][0]['doubt']
 assert 'does not fit' in ask(48, free=1)['everyday']['options'][0]['doubt'] and ask(48, free=1)['everyday']['options'][0]['short'] > 0
-c = {o['tier']: o['why'] for o in ask(48)['coding']['options']}; assert 'coding agent' in c['compact'] and 'cannot' in c['balanced'] and 'cannot' in c['small']   # studio.py, agentask: it needs a model that reads pictures
+c = {o['tier']: o['why'] for o in ask(48)['coding']['options']}; assert 'reads pictures' in c['compact'] and all('only if it passes the tool test' in c[t] and 'not done a coding task in our tests' in c[t] for t in ('balanced', 'small'))   # agent.py, fit()
 assert {m['repo'] for m in M['RECOMMENDED']} == set(F['FACTS']), 'every recommended model needs its size and its reasons'
 # The figures are the estimate the app itself makes from the published config, not a guess: the same as on the page, before a download and before an answer
 eyes = dict(patch_size=16, spatial_merge_size=2, hidden_size=1024, num_heads=16)
@@ -69,7 +69,7 @@ class App:
         class Thread:
             def __init__(s, target=None, args=(), daemon=None): s.start = lambda: target(*args)
         ns = types.SimpleNamespace; self.prefs = {}
-        self.g = dict(hub=hub, admit=lambda *a: None, firstrun=ns(**F), RUNTIME=sys.executable, json=json, subprocess=subprocess, fcntl=__import__('fcntl'), shutil=shutil, pathlib=pathlib, os=os, re=re, time=__import__('time'), threading=ns(Thread=Thread, Timer=threading.Timer), shownroute=lambda: None, checking={}, measuring={}, bench=ns(BenchError=type('BenchError', (ValueError,), {})), warm=None, Trouble=RuntimeError, machine_info={}, downloads={}, download_gate=threading.Lock(), suggested=[], _supported={}, doctorlast=[None],
+        self.g = dict(hub=hub, admit=lambda *a: None, firstrun=ns(**F), RUNTIME=sys.executable, json=json, subprocess=subprocess, fcntl=__import__('fcntl'), shutil=shutil, pathlib=pathlib, os=os, re=re, time=__import__('time'), threading=ns(Thread=Thread, Timer=threading.Timer), shownroute=lambda: None, checking={}, measuring={}, bench=ns(BenchError=type('BenchError', (ValueError,), {})), warm=None, Trouble=RuntimeError, machine_info={}, downloads={}, download_gate=threading.Lock(), suggested=[], _supported={}, doctorlast=[None, None],
                       TEST_FOLDERS=True, testpick=lambda: self.pick, job=None, quitting=threading.Event(), hubvault=ns(get=lambda n: None), servertoken=lambda k: '', send=self.sent.append, AppHelper=ns(callAfter=lambda f, *a: f(*a)), onmain=lambda f: f(), cool=lambda: None,
                       health=ns(record=lambda *a: None, sysctl=lambda n: 'made-up chip'), link=ns(mb=lambda: None), store=ns(prefs=self.prefs, diskfull=M_store['diskfull'], FULL=M_store['Store'].FULL)); self.pick = None; exec(code, self.g)
     def get(self, url, token=None, timeout=20, headers=None):
@@ -104,7 +104,7 @@ with folder() as t:
     a.size = int(2e9); v = a.do('download', repo=REPO, about=1e9, first=True); assert list(v) == ['larger'] and v['larger'] > 2e9 - 1 and not P('models').exists() and not a.g['downloads'], v   # more than was said: asked again with the real size
     a.size = None; a.asked.clear(); v = a.do('download', repo=REPO, about=1e9, first=True); assert v['key'] == KEY and all(u.startswith('https://huggingface.co/') and REPO in u for u in a.asked), v
     assert a.states[-1] == 'READY' and [s for s in a.states if s in ('VERIFYING', 'INSTALLED', 'LOADING')] == ['VERIFYING', 'INSTALLED', 'LOADING'], a.states
-    assert P('tests-run').read_text().split() == ['text', 'structured', 'tools']
+    assert P('tests-run').read_text().split() == ['text', 'structured', 'tools', 'controls']
     assert a.hub.active()['key'] == KEY and a.do('list')['first'] is None
     print('ok   one press: asked, downloaded, checked, tested and, as nothing was chosen, used; a larger download than announced is asked about first')
 

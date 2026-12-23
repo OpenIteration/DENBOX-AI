@@ -114,9 +114,9 @@ class FakeJob:
 class Backend:
     """release.py's message handler, run on a real Store in the current (temporary) folder."""
 
-    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'staging', 'history', 'idle', 'caseenv',
+    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'staging', 'history', 'putanswer', 'keepanswer', 'keepanswers', 'idle', 'caseenv',
              'keeptyped', 'leave', 'applicationShouldTerminate_', 'windowShouldClose_', 'applicationWillTerminate_', 'windowWillClose_')
-    STATE = ('typed',)                                        # module-level variables taken from release.py when it has them
+    STATE = ('typed', 'unsaved')                                        # module-level variables taken from release.py when it has them
 
     def __init__(self, release_py):
         import runpy, shutil, sys, tempfile, base64, uuid, time, types
@@ -178,12 +178,12 @@ class Backend:
             traceback=ns(print_exc=lambda: self.errors.append(sys.exc_info()[1])),
             threading=ns(Thread=Thread), giveway=lambda: None, endtest=lambda: None, endmeasure=lambda: None, subprocess=ns(Popen=popen),
             attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10, stage=stage, Refused=Refused),
-            outgoing=ns(**runpy.run_path(str(PROJECT / 'outgoing.py'))), hub=ns(active=active, trouble=lambda: "", ENGINE=dict(own=lambda r: r != 'cloud'), SERVER=dict(KINDS={}), TESTED=dict(look=lambda k, e: dict(can={})), installed=lambda: dict(self.installed), _record=lambda k, e: dict(e, key=k), fits=lambda *a: dict(self.fits)), agent=ns(busy=lambda: False, stop=nothing, sweep=nothing), chatting=lambda: False, link=ns(born=lambda kind, process: None, close=nothing), tuned=lambda: dict(HARBOR_POWER='Balanced'), powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None),
+            outgoing=ns(**runpy.run_path(str(PROJECT / 'outgoing.py'))), hub=ns(active=active, trouble=lambda: "", ENGINE=dict(own=lambda r: r != 'cloud'), SERVER=dict(KINDS={}), TESTED=dict(coded=lambda e: False, look=lambda k, e: dict(can={})), installed=lambda: dict(self.installed), _record=lambda k, e: dict(e, key=k), fits=lambda *a: dict(self.fits)), agent=ns(busy=lambda: False, stop=nothing, sweep=nothing), chatting=lambda: False, link=ns(born=lambda kind, process: None, close=nothing), tuned=lambda: dict(HARBOR_POWER='Balanced'), powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None),
             leaving=False, begun=lambda: None, health=ns(end=nothing), quitting=ns(set=nothing), talkstop=nothing, webwin=ns(close=nothing), appwin=ns(close=nothing),
             dev=ns(shut=nothing, terms={}, unsaved=0), app=ns(terminate_=terminate),
             A=ns(NSTerminateNow=1, NSTerminateCancel=0, NSAlertSecondButtonReturn=1001, NSAlert=Alert),
             extend=ns(skill=lambda name: {'text': ''}), Trouble=type('Trouble', (Exception,), {}),
-            onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f: f()), cool=lambda: None, stop=lambda: None, knowstop=lambda: None, answered_by={}, run=lambda *a: None, converse=lambda *a: None)
+            onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f: f()), cool=lambda: None, stop=lambda: None, knowstop=lambda: None, answered_by={}, stayed={}, heard=[], run=lambda *a: None, converse=lambda *a: None)
         g['routes'] = runpy.run_path(str(PROJECT / 'routing.py'))['Routes'](store.db, g['hub'], lambda: store.prefs)
         tree = ast.parse(pathlib.Path(release_py).read_text())
         for node in tree.body:

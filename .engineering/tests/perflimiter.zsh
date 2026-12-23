@@ -71,7 +71,8 @@ check('the mode in use reached the answers',P('started.log').read_text().split('
 # What may be started: programs that read, DENBOX's own workers, and caffeinate for as long as an answer is written.
 ran=[json.loads(l) for l in P('commands.log').read_text().splitlines()];ok=re.compile('|'.join('(?:%s)'%c for c in (
  r'/usr/bin/pmset -g batt',r'/usr/sbin/sysctl -n [\w.]+',r'/usr/bin/vm_stat',r'/usr/bin/top -l 2 -n 0 -s 1',r'/usr/sbin/ioreg -r -d 1 -c IOAccelerator',r'/usr/bin/caffeinate -i -w \d+',
- re.escape(str(fake))+' gpu-memory now',r'/bin/ls -lde .*',r'/usr/bin/codesign --verify --strict -R=identifier "com\.perflimiter\.plctl" .*',re.escape(sys.executable)+r' -I coordinator\.py')))
+ re.escape(str(fake))+' gpu-memory now',r'/bin/ls -lde .*',r'/usr/bin/codesign --verify --strict -R=identifier "com\.perflimiter\.plctl" .*',re.escape(sys.executable)+r' -I coordinator\.py',
+ re.escape(sys.executable+' -I '+str(P('guard.py').resolve())))))   # the guard: ends what is left when the app is gone
 other=sorted({' '.join(c) if isinstance(c,list) else c for e,c in ran if e!='subprocess.Popen' or not isinstance(c,list) or not ok.fullmatch(' '.join(c))})
 check('the app started %d programs, all of them allowed'%len(ran),len(ran)>20 and not other,other)
 kinds=sorted({os.path.basename(c[0])+' '+' '.join(c[1:3]) for _,c in ran if isinstance(c,list) and 'codesign' not in c[0] and '/ls' not in c[0]});print('  '+'; '.join(kinds))

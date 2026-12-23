@@ -120,7 +120,7 @@ bad(check, 'DENBOX_PY: ${{ env.pythonLocation }}', 'GH_TOKEN: ${{ github.token }
 bad(check, '  pull_request:', '  pull_request_target:', 'starts on pull_request_target')
 bad(check, '    branches: [main]\n', "    branches: ['**']\n", 'starts for every worker branch', 'starts for every worker branch')
 bad(check, '    branches: [main]\n', '', 'starts for every worker branch')
-bad(check, '    timeout-minutes: 30\n', '', 'no time limit')
+bad(check, '    timeout-minutes: 45\n', '', 'no time limit')
 bad(check, 'runs-on: macos-15', 'runs-on: macos-15-xlarge', 'runner that is not free')
 bad(check, 'runs-on: macos-15', 'runs-on: [self-hosted, macOS]', 'runner that is not free')
 bad(check, '@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1', '@v7', 'not pinned')
@@ -142,6 +142,9 @@ assert not starts(paths, ['README.md', 'docs/INSTALL.md', 'shared/records/README
 for f in ('studio.py', 'check.command', 'tests/test_store.py', 'shared/visual/states.json', 'vendor/llama.license', 'package/runtime-requirements.txt', '.github/workflows/check.yml', 'q4run'): assert starts(paths, ['README.md', f]) and starts(paths, [f]), f
 read = {f for t in [*ROOT.glob('*.py'), *ROOT.glob('tests/*.py'), *ROOT.glob('shared/**/*.py')] for f in re.findall(r'''(?:/ ?|\()['"]([\w./-]+\.md)['"]''', t.read_text('utf-8')) if (ROOT / f).is_file() and f != 'README.md'}
 assert read >= {'docs/DEPENDENCIES.md', 'docs/MODEL_COMPATIBILITY.md', 'docs/PERFLIMITER.md', 'THIRD_PARTY_NOTICES.md'} and all(starts(paths, [f]) for f in read), sorted(f for f in read if not starts(paths, [f]))
+
+# ---- a stand-in server of a test does not look up the name of this Mac when it starts: that took 35 s each time on GitHub, 15 minutes for test_gguf.py
+slow = [str(f.relative_to(ROOT)) for d in ('tests', '.engineering', 'shared') for f in (ROOT / d).rglob('*.py') if re.search(r'HTTPServer\(', t := f.read_text('utf-8')) and 'getfqdn = str' not in t]; assert not slow, slow
 
 # ---- the step itself, run with a made-up check.command: the exit code stays, the failing test and its own output are named
 with tempfile.TemporaryDirectory() as t:

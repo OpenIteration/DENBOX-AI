@@ -87,7 +87,10 @@ class Engine:
         if not self.fresh: self._write({})
         self.fresh = False; late = []; clock = threading.Timer(900, lambda: (late.append(1), self.kill())); clock.start()
         try: return json.loads(self.p.stdout.readline())
-        except ValueError: return dict(error='It took longer than 15 minutes.' if late else 'The engine stopped unexpectedly.')
+        except ValueError:
+            try: code = self.p.wait(1)
+            except subprocess.TimeoutExpired: code = 0
+            return dict(error='It took longer than 15 minutes.' if late else runpy.run_path(str(HERE / 'health.py'))['gone'](code) if code < 0 else 'The engine stopped unexpectedly.')
         finally: clock.cancel()
 
     def kill(self):

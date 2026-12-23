@@ -6,7 +6,7 @@ def report(name, ok, detail=''):
     global bad
     print(('ok   ' if ok else 'FAIL ') + name, '' if ok else '| ' + str(detail)[:600]); bad += not ok
 def lay():
-    for n in ('history.db', 'history.db-journal'): P(n).unlink(missing_ok=True)
+    for n in ('history.db', 'history.db-journal', *map(str, P('.').glob('test.keychain*'))): P(n).unlink(missing_ok=True)   # the keychain only tests have can be half made when the start is cut off
     for n, raw in made['files'].items(): P(n).parent.mkdir(parents=True, exist_ok=True); P(n).write_bytes(base64.b64decode(raw))
     db = sqlite3.connect('history.db'); db.executescript(made['databases']['history.db']); db.close()
 def content():

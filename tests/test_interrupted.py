@@ -107,7 +107,7 @@ code = {n.name: ast.get_source_segment(src, n) for n in ast.walk(tree) if isinst
 def app(folder, *names, **more):
     told = []; env = dict(os=os, signal=signal, subprocess=subprocess, time=time, threading=threading, json=json, pathlib=pathlib, sys=sys, traceback=types.SimpleNamespace(print_exc=lambda: told.append('error')), told=told,
         send=told.append, AppHelper=types.SimpleNamespace(callAfter=lambda f, *a: f(*a)), store=types.SimpleNamespace(prefs={}, setting=lambda *a: None, current=1, streamed=lambda s: s), job=None, talk=None, measuring={}, voice=None, warm=None, stopped=set(),
-        chatting=lambda: False, agent=types.SimpleNamespace(stop=lambda: told.append('agent'), busy=lambda: False), adding=[None], lastline=[0]); env.update(more)
+        chatting=lambda: False, agent=types.SimpleNamespace(stop=lambda: told.append('agent'), busy=lambda: False), adding=[None], lastline=[0], unsaved={}, health=types.SimpleNamespace(gone=lambda c: 'ended by %d' % -c)); env.update(more)
     for name in names:
         if name in code: exec(__import__('textwrap').dedent(code[name]), env)
     return env
@@ -127,8 +127,11 @@ with tempfile.TemporaryDirectory() as d:
         except Exception as x: ok = repr(x)
         check(what + ' survives a process that ends in the same moment', ok is True, ok); p.kill(); p.wait()
     # the coordinator is killed from outside while the picture engine works
-    f = d / 'crash'; p = own(LEADER, f); kids = pids(f); done = []; e = app(d, 'quell', 'run', finish=lambda *a: done.append(a), progress=lambda *a: None)
+    f = d / 'crash'; p = own(LEADER, f); kids = pids(f); done = []; e = app(d, 'quell', 'cutshort', 'run', finish=lambda *a: done.append(a), progress=lambda *a: None)
     os.kill(p.pid, signal.SIGKILL); e['run'](p, 1, [1, 'q', []]); check('an engine does not go on alone when what started it is killed', done and until(lambda: not any(map(alive, kids)), 2), kids)
+    for body, end in (('', 9), ('print(json.dumps(dict(stream="Half")),flush=True)', 9), ('', 15)):   # the engine of voice chat is ended from outside; 15: by the app, as when voice chat ends
+        p = own('import json,os,sys\nsys.stdin.readline()\n%s\nos.kill(os.getpid(),%d)' % (body, end)); done = []; e = app(d, 'cutshort', 'converse', finish=lambda *a: done.append(a), progress=lambda *a: None, warm=p if end == 9 else None); e['converse'](p, 1, []); p.wait(); said = done[0][2]['answer']
+        check('voice chat: the engine is ended: the reason is said, unless DENBOX did it', ('ended by 9' in said and said.startswith('Half' if body else 'Could not finish')) if end == 9 else said == 'Stopped or interrupted.', said)
     # Quit: one step that fails must not keep the rest from ending
     end = types.SimpleNamespace; e = app(d, 'quell', 'sweep', 'keeptyped', 'applicationWillTerminate_'); order = []; step = lambda n, fail=False: lambda *a: (order.append(n), 1 / 0 if fail else None)
     say = own('import time;time.sleep(60)'); started.append(say.pid)

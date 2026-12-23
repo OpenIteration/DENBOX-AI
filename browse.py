@@ -21,17 +21,57 @@ class Trouble(Exception):
     pass
 
 
-def untouched(says):
-    """Trouble that came before anything was pressed or typed."""
+def untouched(says, stale=False):
+    """Trouble that came before anything was pressed or typed. stale: the model chose from a list that is no longer true, so it gets the new one."""
     e = Trouble(says)
-    e.nothing = True
+    e.nothing, e.stale = True, stale
     return e
+
+
+ACTS = {'open', 'back', 'click', 'enter', 'fill', 'press', 'choose', 'key', 'scroll', 'adjust'}   # what changes something there; the rest only looks
+CRASHED = 'The program that works there for DENBOX ended and was started again, so nothing was done, and what you allowed before counts no more.'
+
+
+class Person:
+    """Whether somebody has used mouse or keyboard in the program the agent works in. macOS tells how long ago the last press, scroll or key of the
+    real devices was, not what it was, and needs no permission for it. What DENBOX Control sends to an app does not count there."""
+    KINDS = 1, 3, 25, 6, 22, 10   # left, right and other button, dragging, scrolling, key
+
+    def __init__(self, ago=None, front=None, clock=time.monotonic):
+        self.ago, self.front, self.clock, self.last, self.until, self.lock = ago or self._ago, front or self._front, clock, 0, 0, threading.Lock()
+
+    def _ago(self):
+        import Quartz
+        return min(Quartz.CGEventSourceSecondsSinceLastEventType(Quartz.kCGEventSourceStateHIDSystemState, k) for k in self.KINDS)
+
+    def _front(self):
+        import AppKit
+        a = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+        return a.processIdentifier() if a else 0
+
+    def forget(self):
+        """What was pressed until now was meant for DENBOX, such as the answer to a question."""
+        with self.lock:
+            self.last, self.until = self.clock(), 0
+
+    def used(self, pid):
+        """True once for each time. A click in a window behind others brings its program to the front only a moment later."""
+        with self.lock:
+            now = self.clock()
+            at = now - self.ago()
+            if at > self.last + .001:
+                self.last, self.until = at, at + .4
+            if not pid or now > self.until or self.front() != pid:
+                return False
+            self.until = 0
+            return True
 
 
 class Window:
     """The browser program. One request at a time, from a worker thread."""
     def __init__(self, tell, test=None):
         self.tell, self.test, self.p, self.n, self.replies, self.news = tell, test, None, 0, {}, threading.Condition()
+        self.life, self.lock = 0, threading.RLock()   # life: how often it was started
 
     def alive(self):
         return bool(self.p and self.p.poll() is None)
@@ -46,6 +86,7 @@ class Window:
             self.p = subprocess.Popen([APP], stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
         except OSError:
             raise Trouble('The browser window could not be started.')
+        self.life += 1
         threading.Thread(target=self.read, args=(self.p,), daemon=True).start()
 
     def read(self, p):
@@ -64,17 +105,18 @@ class Window:
     def ask(self, op, stop, **k):
         if stop.is_set():
             raise untouched('Stopped.')
-        self.open()
-        p = self.p
-        self.n += 1
-        n = self.n
-        if stop.is_set():
-            raise untouched('Stopped.')
-        try:
-            p.stdin.write(json.dumps(dict(k, op=op, id=n)).encode() + b'\n')
-            p.stdin.flush()
-        except OSError:
-            raise Trouble('The browser window was closed.')
+        with self.lock:   # a task and the notice that it is paused can both ask
+            self.open()
+            p = self.p
+            self.n += 1
+            n = self.n
+            if stop.is_set():
+                raise untouched('Stopped.')
+            try:
+                p.stdin.write(json.dumps(dict(k, op=op, id=n)).encode() + b'\n')
+                p.stdin.flush()
+            except (OSError, ValueError):
+                raise Trouble('The browser window was closed.')
         end = time.time() + 45
         with self.news:
             while n not in self.replies:
@@ -98,11 +140,22 @@ class Window:
                 self.p.wait()
 
 
+def alike(a, b):
+    """Whether two addresses are the same page, whatever stands behind the question mark."""
+    a, b = (urllib.parse.urlsplit(str(x)) for x in (a, b))
+    return (a.hostname, a.path.rstrip('/')) == (b.hostname, b.path.rstrip('/'))
+
+
 class Browse:
     """Carries out the browser requests of one task. `ask(**shown)` puts a question to the owner and returns (yes, always, note)."""
+    person = Person()
+    app = None
+
     def __init__(self, window, stop, ask, public=WEB['public'], local=False):
+        self.life, self.pauses, self.words = 0, 0, ''
         self.w, self.stop, self.ask, self.public, self.local = window, stop, ask, public, local
         self.sites, self.free, self.refused, self.seen, self.folder = [], set(), [], '', tempfile.TemporaryDirectory(prefix='denbox-look-')
+        self.task, self.been = '', set()   # the owner's words, and the addresses opened in this task
         self.gate, self.made = GATE['Gate'](stop), []   # made: what was done, by name, so that the owner can have it repeated without the AI model
 
     def effect(self, op, judge=None, send=None, **k):
@@ -110,17 +163,56 @@ class Browse:
         try:
             return self.gate.effect(op, k, send or (lambda: self.send(op, **k)), self.seen, judge)
         except GATE['Refused'] as e:
-            raise Trouble(str(e))
+            raise untouched(str(e)) if getattr(e, 'nothing', False) else Trouble(str(e))
+
+    def program(self):
+        """The number of the program the agent works in now, or 0."""
+        return getattr(getattr(self.w, 'p', None), 'pid', 0) if self.w.alive() and self.sites else 0
+
+    def taken(self):
+        """Whether somebody has just clicked, scrolled or typed there by hand."""
+        return self.person.used(self.program())
+
+    def renew(self):
+        """At the start of a step: what was allowed for the rest of the task before a pause counts no more. Only the app or site in use stays, because
+        the button to go on names it."""
+        if self.pauses != self.gate.held:
+            self.pauses = self.gate.held
+            self.lapse(False)
+
+    def lapse(self, whole=True):
+        self.free.clear()
+        self.sites = [] if whole else self.sites[-1:]
+
+    def last(self, op):
+        """In the last moment before something is asked of the window. After a crash there is a new window, which nobody has allowed anything."""
+        if op in ACTS:
+            self.gate.check()
+        if hasattr(self.w, 'life'):
+            with self.w.lock:
+                self.w.open()
+                was, self.life = self.life, self.w.life
+            if was and was != self.life:
+                self.lapse()
+                raise untouched(CRASHED)
 
     def said(self, did):
         """What was done, with the doubt that belongs to it."""
         r = self.gate.receipt or {}
-        return did if r.get('state') == 'verified' else did + ' NOT CONFIRMED: ' + r.get('evidence', '') + ' Check before you do it again or say that it worked.'
+        return did if r.get('state') == 'verified' else did + ' SENT, RESULT NOT SEEN: ' + r.get('evidence', '') + ' Check before you do it again or say that it worked.'
 
     def keep(self, name, **how):
-        self.made.append(dict(how, name=name, state=(self.gate.receipt or {}).get('state', 'verified')))
+        self.made.append(dict(how, name=name, state=(self.gate.receipt or {}).get('state', 'verified'), moved=(self.gate.receipt or {}).get('moved', True)))
+
+    def fresh(self):
+        """The page as it is now, after a step that was not done because the page had changed. Asks nothing: '' if the owner has not allowed what is open now."""
+        try:
+            return self.page()[0] if self.known(urllib.parse.urlsplit(self.send('describe', ref=0).get('url', '')).hostname or '') else ''
+        except Trouble:
+            return ''
 
     def send(self, op, **k):
+        self.last(op)
         return self.w.ask(op, self.stop, allow=self.sites, **k)
 
     def known(self, host):
@@ -151,7 +243,7 @@ class Browse:
         with self.gate.owner():
             ok, every, note = self.ask(always=always, **shown)
         if self.stop.is_set():
-            raise Trouble('Stopped.')
+            raise untouched('Stopped.')
         if not ok:
             self.refused += [(t, content, note) for t in (key, *leaves)]
             self.gate.declined(shown['title'], self.where())
@@ -218,28 +310,36 @@ class Browse:
         except ValueError:
             raise Trouble('Give the number shown in brackets on the page.')
         if d.get('gone') or not d.get('kind'):
-            raise Trouble('There is no control with that number now. Read the page again.')
-        self.url = d.get('url')
-        d = {k: v for k, v in d.items() if k not in ('url', 'title', 'blocked', 'notes', 'failed', 'id')}
+            raise untouched('There is no control with that number now. Read the page again.', True)
+        self.url, self.spot_ = d.get('url'), dict(at=d.get('at'), near=d.get('near'))   # the address and what stands beside it
+        d = {k: v for k, v in d.items() if k not in ('url', 'title', 'blocked', 'notes', 'failed', 'id', 'at', 'near')}
+        if d.get('off'):
+            raise Trouble('That control is switched off on the page.')
         if kinds and d['kind'] not in kinds:
             raise Trouble('That is a %s. This tool works on: %s.' % (d['kind'], ', '.join(kinds)))
         return host, d
 
     def do(self, op, ref, d, did, **k):
         order = ('kind', 'label', 'href', 'secret', 'value', 'options', 'submit', 'to', 'fields')
-        k.update(ref=int(str(ref).strip(' []')), expect=json.dumps({k: d[k] for k in order if k in d}, ensure_ascii=False, separators=(',', ':')))
+        k.update(ref=int(str(ref).strip(' []')), expect=json.dumps(dict(self.spot_, was={k: d[k] for k in order if k in d}), ensure_ascii=False, separators=(',', ':')))
         now, was = {}, self.url
 
         def send():
             v = self.send(op, **k)
-            for key, says in (('gone', 'The page changed before this could be done, so nothing was pressed. Read it again.'), ('changed', 'The page changed before this could be done, so nothing was pressed. Read it again.'), ('nooption', 'The list has no such choice.'), ('noform', 'That field belongs to no form. Press a button instead.')):
+            for key, says in (('gone', 'The page changed before this could be done, so nothing was pressed. Read it again.'), ('changed', 'The page changed before this could be done, so nothing was pressed. Read it again.'), ('covered', 'Something on the page is in front of that control, so nothing was pressed. Read the page again and deal with that first.'), ('nooption', 'The list has no such choice.'), ('noform', 'That field belongs to no form. Press a button instead.')):
                 if v.get(key):
-                    raise untouched(says)
+                    raise untouched(says, key in ('gone', 'changed', 'covered'))
             return v
 
         def judge(v):
+            then = {}
+            if op == 'fill' or d['kind'] == 'tick box':   # looked at again after the page has had time to answer, not only in the same moment
+                with contextlib.suppress(Trouble):
+                    then = self.send('describe', ref=k['ref'])
             if op == 'fill':
-                has, want = (' '.join(str(t).split()) for t in (v.get('now') or '', k['value']))   # the page hands over at most 2,000 characters
+                if 'value' not in then:
+                    return 'unknown', 'The field is no longer there.'
+                has, want = (' '.join(str(t).split()) for t in (then['value'], k['value']))   # the page hands over at most 2,000 characters
                 if has == want or len(has) > 1990 and want.startswith(has) or d['kind'] == 'list' and plain(has) == plain(want):
                     return 'verified', 'The field now holds the text.'
                 return ('unknown' if d['kind'] == 'list' else 'failed'), 'The field shows something else than what was typed.'
@@ -249,6 +349,10 @@ class Browse:
                 now.update(self.look())
             except Trouble as e:
                 return 'unknown', 'It was sent, but then the page could not be read: ' + str(e)
+            if d['kind'] == 'tick box' and then.get('value') not in (None, d.get('value')):
+                return 'verified', 'It is now %s.' % then['value']
+            if now.get('url') != was and d['kind'] == 'link' and not alike(now.get('url'), d['href']):
+                return 'unknown', 'Another page opened than the one the link names.', True
             return ('verified', 'Another page opened.') if now.get('url') != was else changed(self.seen, now.get('text', ''))
         v = self.effect(op, judge, send, **k)
         return self.page(v, did=self.said(did), now=now or None)
@@ -261,9 +365,15 @@ class Browse:
 
     def act(self, name, args):
         """(text for the model, short detail for the owner, extra)"""
+        self.renew()
         if name == 'open_page':
             url, host = self.vet(args.get('address', ''))
+            told = self.known(host)
             self.site(host, url)
+            # Whoever makes an address decides what the site gets to read in it. Without a question only one that was already there: in the task, on the page, opened before, or the start of the site.
+            if told and url not in self.been and not (host in self.sites and urllib.parse.urlsplit(url)[2:4] == ('/', '')) and not any(re.sub(r'^https?://', '', a).rstrip('/') in self.task + '\n' + self.seen for a in (url, args['address'].strip())):
+                self.consent(('page', host), content=url, always='Allow any address on this site for the rest of this task', title='Open this address on %s?' % host, sent=url, note='The agent put this address together itself. The site can read everything in it.', yes='Open it')
+            self.been.add(url)
             self.gate.permit('open', 'Open ' + url.split('?')[0][:200], host, 'open', url=url)
             v = self.effect('open', self.opened, url=url)
             if v.get('url', '') in ('', 'about:blank') and not v.get('blocked'):
@@ -341,9 +451,19 @@ class Browse:
         return hits[0]
 
     def busy(self, text):
+        self.words = text
+        self.tell(text)
+
+    def tell(self, text):
+        """The notice on the screen while the agent works."""
         if self.w.alive():
             with contextlib.suppress(Trouble):
                 self.w.ask('busy', threading.Event(), text=text, allow=self.sites if text else [])
+
+    def held(self, on):
+        """The notice says that the task is paused, wherever the person is looking."""
+        if self.words:
+            self.tell('Paused. The agent does nothing until you press Continue in DENBOX AI.' if on else self.words)
 
     def done(self):
         self.busy('')

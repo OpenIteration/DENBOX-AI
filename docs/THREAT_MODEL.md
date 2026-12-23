@@ -11,7 +11,7 @@ Every way data can leave the app, with its question and its refusal: [DATA_PATHS
 | Diagnostic report leaks private data | No chat/file content collected; home path and key-like strings redacted; saved locally only |
 | Tampered app bundle | codesign verify + MANIFEST.sha256 check in Diagnostics |
 | Crash loop locks the user out | Crash-loop detection offers safe mode; no automatic retries |
-| Repair destroys data | Repair only moves to `repair-holding`; never deletes |
+| Repair destroys data | Shown before it is made; moves copies to `repair-holding`; whole or not at all, with undo. Only the unpacked copy of a waiting restore and the diagnostic history are deleted, and that is said before |
 
 ## Model hub and bundled runtime (0.10.0)
 | Threat | Control |
@@ -31,7 +31,7 @@ Every way data can leave the app, with its question and its refusal: [DATA_PATHS
 | Modifying the signed app | All Python compiled at build time; verified with `codesign --verify --strict --deep` after a real session |
 | Hardened-runtime entitlements too broad | Only `allow-unsigned-executable-memory` (libffi); library validation stays on. Untested until a Developer ID build exists |
 
-## PerfLimiter companion (0.16.1)
+## PerfLimiter companion (0.17.0)
 | Threat | Control |
 |---|---|
 | Another program is put where `plctl` is expected | File and every folder above must belong to root or the owner, be no link and not be writable by others; signature intact and named `com.perflimiter.plctl`; checked again when anything changed. The ad hoc signature does not prove who made it (open until PerfLimiter has a developer certificate) |
@@ -42,9 +42,19 @@ Every way data can leave the app, with its question and its refusal: [DATA_PATHS
 ## Computer agent, voice start and video (0.11.0)
 | Threat | Control |
 |---|---|
+| An allowed command or connected program prepares something that DENBOX itself then runs outside the sandbox | The sandbox refuses changes to what Git runs (settings, hooks, a moved or second Git folder, the files `info/attributes` and `objects/info/alternates`, also when a folder above them is exchanged or the name is written in capitals); DENBOX's own Git ignores a repository that lies as plain files inside a folder (`safe.bareRepository=explicit`) (0.16.2) |
+| A command reads a private file under another name | Files named like `.env`, keys and certificates can be neither read, renamed nor linked in the sandbox. A folder can be renamed, the names in it stay refused |
+| Text leaves in an address on a site that is already allowed | Asked about, unless the address is in the task or on a page read in it. A page can still offer addresses of its own, and the agent may follow those |
+| What the owner reads is not what is sent | Commands with invisible or direction-changing characters are refused; in inputs and file changes they are written out |
+| Something in the window takes the place of the app's page and gets its rights | Only the page the app started with is loaded in the window; frames cannot call the app |
+| A page made in a chat sends data out | Content policy, a block rule for every address, and WebRTC switched off, because it heeds neither (0.16.2) |
 | Text in a page, app or picture tells the agent what to do | Marked as data for the model; every step that does something still needs the gate's permission; tested with planted instructions and the real model |
 | The agent presses the wrong place in a picture | Asked every time, with the place ringed; the helper checks the window and the surroundings again just before the press and gives up if they changed |
-| The agent repeats a press that cannot be confirmed | At most twice per task, by whatever way |
+| The agent repeats a press whose result was not seen | At most twice per task, by whatever way, if nothing changed at all. If something else changed, each further question says that an earlier try may have worked |
+| The control changes between your yes and the press | Just before the step the target is looked at again: app and process, window in front, name, content, switched on, neighbours; on a page also the address and what lies over it. If anything differs, nothing is pressed and the model gets the new list |
+| A change that has nothing to do with the step is taken for its success | "Done" only for a result that was looked for and seen (text, tick, position, window closed, page opened); anything else is "sent, result not seen" |
+| The agent and the owner work in the same window at once | A click, scroll or key of the real mouse or keyboard in the program in use pauses the task; asked every 0.05 seconds and again in the last moment before each step. A step that is already sent cannot be taken back. Input that another program makes does not count as real, that of a remote connection was not tried (open) |
+| A yes from before a pause or a crash is used afterwards | The open question is withdrawn, every question of a session has its own number, and the gate drops what was allowed |
 | DENBOX hangs while the agent works | The helper holds its own stop and refuses every later step |
 | Someone else's voice, or a loudspeaker, starts a task | It can start one, but nothing is opened, pressed or typed without a click on the screen |
 | A made-up success report | The app's own record limits the verdict; a refused or failed step can never lead to "all done" |

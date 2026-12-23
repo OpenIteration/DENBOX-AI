@@ -198,7 +198,7 @@ def search():
     s = load('research.py', subprocess=Never('subprocess'))['search']; assert s('What is a tide? Search the web for it.') is None and s('Tell me about tides') is None
     says('legal case', s, 'search the web for tides', True)
     for t in ('ann@example.com', 'https://example.com', '12345678', 'my password', 'api key abc'): says('public topic', s, 'search the web for ' + t)
-    assert not tried; s('search the web for tides'); assert all(a[0][-1].startswith(('https://en.wikipedia.org/', 'https://api.crossref.org/')) for _, a in tried) and len(tried) == 2; tried.clear()
+    assert not tried; s('search the web for tides'); assert all(a[0][1] == '-q' and a[0][-1].startswith(('https://en.wikipedia.org/', 'https://api.crossref.org/')) for _, a in tried) and len(tried) == 2; tried.clear()
 
 
 @way('D5')
@@ -211,6 +211,7 @@ def page():
 
 @way('D6', 'D7')
 def law():
+    g = load('authority.py', subprocess=Never('subprocess')); says('', g['get'], 'https://www.ecfr.gov/x'); assert tried.pop()[1][0][:2] == ['/usr/bin/curl', '-q'] and not tried   # -q: the settings of the owner's own curl, a proxy or a login, do not count here
     g = load('authority.py', get=Never('get'), subprocess=Never('subprocess')); cs = g['cs']
     with contextlib.chdir(tempfile.mkdtemp()):
         db = cs.connect(); c = cs.case_id(db, 'Alder'); P('a.txt').write_text('x'); cs.add_document(db, c, 'a.txt', 'a.txt', [['In spring, Tamrin lived near the river.']])
@@ -246,7 +247,7 @@ def control():
 
 @way('D10')
 def command():
-    import http.server
+    import http.server; http.server.socket.getfqdn = str   # no name lookup when it starts: GitHub's Macs take 35 s for it
     got = []; web = http.server.HTTPServer(('127.0.0.1', 0), type('H', (http.server.BaseHTTPRequestHandler,), dict(do_GET=lambda s: (got.append(s.path), s.send_response(200), s.end_headers()), log_message=lambda *a: None))); threading.Thread(target=web.serve_forever, daemon=True).start()
     g = load('agent.py'); d = P(tempfile.mkdtemp()).resolve(); ask = 'curl -s --max-time 3 http://127.0.0.1:%d/x' % web.server_port
     import subprocess; subprocess.run(ask.split(), timeout=9); assert got.pop() == '/x' and g['sandboxed'](ask, d, threading.Event())[0] != 0 and not got, 'the sandbox let a request out'; web.shutdown()

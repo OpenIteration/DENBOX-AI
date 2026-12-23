@@ -7,7 +7,7 @@ world = M['world']()
 asked = {q['id']: q for q in world['questions']}
 flat = lambda t: ' '.join(t.split())
 with tempfile.TemporaryDirectory() as folder:
-    for name in ('attachments.py', 'knowledge.py', 'caseingest.py', 'casestore.py', 'store.py', 'characters.py', 'ocr.py'): shutil.copy(source / name, folder)
+    for name in ('attachments.py', 'knowledge.py', 'caseingest.py', 'casestore.py', 'store.py', 'agent.py', 'characters.py', 'ocr.py'): shutil.copy(source / name, folder)
     os.chdir(folder)
     M['make']('own')
     load = lambda n: types.SimpleNamespace(**runpy.run_path(n))
@@ -101,7 +101,7 @@ with tempfile.TemporaryDirectory() as folder:
     except ValueError: pass
     else: raise AssertionError('a rule the checker does not know was skipped')
 
-    # Steps through the real gate and its journal, written as records. The gate calls any change of the window verified; here it is unknown.
+    # Steps through the real gate and its journal, written as records. That a window looks different is unknown in both.
     journal, stop = G.Journal(pathlib.Path(folder) / 'journal'), threading.Event()
     gate = G.Gate(stop, journal, 7, engine='macOS Accessibility')
     for op, title, judge in (('fill', 'Type into “Subject” in Notes', lambda v: ('verified', 'The field now holds the text.')), ('press', 'Press “New” in Notes', lambda v: G.changed('a', v))):
@@ -111,7 +111,7 @@ with tempfile.TemporaryDirectory() as folder:
     trail = []
     for s in journal.steps(7):
         add = lambda kind, **k: trail.append(dict(v=1, kind=kind, task=7, at=time.strftime('%Y-%m-%dT%H:%M:%S.', time.gmtime(s['at'])) + '%03dZ' % (s['at'] % 1 * 1000), **k))
-        digest, seen = hashlib.sha256(s['title'].encode()).hexdigest(), 'changed_screen' if 'looks different' in s['evidence'] else 'owner' if s['state'] == 'declined' else 'control'
+        digest, seen = hashlib.sha256(s['title'].encode()).hexdigest(), 'changed_screen' if 'looks different' in s['evidence'] and s['state'] == 'unknown' else 'owner' if s['state'] == 'declined' else 'control'
         state = 'unknown' if seen == 'changed_screen' else {'verified': 'done'}.get(s['state'], s['state'])
         add('request', id=s['key'], platform='mac', mode='Computer', tool=s['op'], through='controls', title=s['title'], where=s['where'], risk='grave' if s['op'] == 'ask' else 'change', permission='ask', allowed_by=None, digest=digest, sends=dict(characters=0, to=None), undo=False, expects='')
         add('question', id=s['key'] + '-q1', request=s['key'], title=s['title'], note='', remember=None, digest=digest)

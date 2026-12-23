@@ -17,11 +17,11 @@ def app(*names, **more):
     env = dict(os=os, signal=signal, subprocess=subprocess, time=time, threading=threading, json=json, pathlib=pathlib, sys=sys, fcntl=fcntl, shutil=shutil, re=re, said=said, send=said.append, RUNTIME=sys.executable,
         traceback=types.SimpleNamespace(print_exc=lambda: said.append('error')), AppHelper=types.SimpleNamespace(callAfter=lambda f, *a: f(*a)), onmain=lambda f: f(), Trouble=RuntimeError, job=None, talk=None, voice=None, warm=None, background=None, stopped=set(), adding=[None],
         checking={}, measuring={}, bench=types.SimpleNamespace(BenchError=type('BenchError', (ValueError,), {})), MEASURES='Two models are being measured.', chatting=lambda: False, agent=quiet, link=quiet, webwin=quiet, appwin=quiet, dev=quiet, typed={}, quitting=threading.Event(), downloads={}, suggested=[], machine_info=dict(chip='x'), shownroute=lambda: None, routes=types.SimpleNamespace(planned=lambda tasks, app: tasks), talkstop=lambda *a: None, servertoken=lambda k: '',
-        hubvault=types.SimpleNamespace(get=lambda k: None), health=types.SimpleNamespace(record=lambda *a: None, end=lambda: None)); env.update(more)
+        hubvault=types.SimpleNamespace(get=lambda k: None), unsaved={}, health=types.SimpleNamespace(record=lambda *a: None, end=lambda: None, gone=lambda c: 'ended by %d' % -c)); env.update(more)
     for name in names:
         if name in code: exec(code[name], env)
     return env
-PARTS = ('pair', 'endmeasure', 'quell', 'stop', 'cool', 'knowstop', 'sweep', 'probe', 'abilities', 'trial', 'smoke', 'endtest', 'giveway', 'begun', 'modelhub', 'keeptyped', 'applicationWillTerminate_')
+PARTS = ('pair', 'endmeasure', 'quell', 'stop', 'cool', 'knowstop', 'sweep', 'probe', 'abilities', 'trial', 'smoke', 'endtest', 'giveway', 'begun', 'modelhub', 'keeptyped', 'keepanswers', 'applicationWillTerminate_')
 # The model test: writes down that it began, and whether the model for voice chat is loaded at that time; then works for as long as it is told
 TEST = '''import json, os, pathlib, sys, time, subprocess
 with open('runs', 'a') as f: f.write('%d %s %s\\n' % (os.getpid(), sys.argv[2], pathlib.Path('warm').exists() and subprocess.run(['/bin/ps', '-p', pathlib.Path('warm').read_text()], capture_output=True).returncode == 0))
@@ -58,8 +58,15 @@ with place(30) as (hub, e):
 # ---- "Restart AI Engine" says that the model processes were stopped
 with place(30) as (hub, e):
     ask(e, 'check', key=KEY); until(runs); pid = int(runs()[0][0]); said = []
-    e.update(breaker=types.SimpleNamespace(restarting=lambda: None, state='HEALTHY'), boot=dict(safe=False), VERSION='0'); e['health'].events = lambda n: []; exec(code['diagnose'], e); e['diagnose'](dict(op='restart', id=1))
+    e.update(breaker=types.SimpleNamespace(restarting=lambda: None, state='HEALTHY'), boot=dict(safe=False), VERSION='0'); e['health'].events = lambda n: []; exec(code['diagnose'], e); exec(code['restarted'], e)
+    e['repairs'] = runpy.run_path(str(here / 'repairs.py'))['Repairs'](types.SimpleNamespace(pending=lambda: None), types.SimpleNamespace(record=lambda *a: None), list, dict(restart=(e['restarted'], lambda: 'HEALTHY'))); e['backup'] = types.SimpleNamespace(pending=lambda: None, REMOVE=P('remove-pending.json'))
+    e['diagnose'](dict(op='do', id=1, what='restart', token=e['repairs'].plan('restart')['token']))
+    until(lambda: hub.registry()[KEY]['state'] == 'FAILED'); check('and it is not called a lack of memory', hub.registry()[KEY].get('error') == 'The model check stopped unexpectedly.', hub.registry()[KEY])
     check('Restart AI Engine ends a model test', until(lambda: not alive(pid), 4), 'the test process is still there')
+# ---- its engine is ended from outside, as macOS does when memory runs out
+with place(30) as (hub, e):
+    ask(e, 'check', key=KEY); until(runs); pid = int(runs()[0][0]); os.kill(pid, signal.SIGKILL); until(lambda: hub.registry()[KEY]['state'] == 'FAILED'); r = hub.registry()[KEY]
+    check('a model test whose engine is killed says why', r['state'] == 'FAILED' and r.get('error') == 'ended by 9', r)
 # ---- a model deleted while it is tested
 with place(1.5) as (hub, e):
     ask(e, 'check', key=KEY); until(runs); pid = int(runs()[0][0]); r = ask(e, 'remove', key=KEY)()
@@ -67,7 +74,7 @@ with place(1.5) as (hub, e):
     check('a deleted model does not come back as a failed download', KEY not in hub.registry(), hub.registry())
 # ---- a second click
 with place(.4) as (hub, e):
-    one = ask(e, 'check', key=KEY); until(runs); two = ask(e, 'check', key=KEY); one(); two(); check('a second click on "Check again" starts no second test', [r[1] for r in runs()] == ['text,picture', 'structured,tools'], runs()); check('the model is ready after it', hub.registry()[KEY]['state'] == 'READY')
+    one = ask(e, 'check', key=KEY); until(runs); two = ask(e, 'check', key=KEY); one(); two(); check('a second click on "Check again" starts no second test', [r[1] for r in runs()] == ['text,picture', 'structured,tools,controls'], runs()); check('the model is ready after it', hub.registry()[KEY]['state'] == 'READY')
     n = len(runs()); ask(e, 'check', key=KEY)(); check('it can be tested again later', len(runs()) == n + 2, runs())
 # ---- a question while the tests that follow "Ready" run: it goes first, and they run again after the answer
 for done in (False, True):   # asked before the first of the two tests had a result, or after it
@@ -78,10 +85,18 @@ for done in (False, True):   # asked before the first of the two tests had a res
         check('a question ends the tests after "Ready" at once (%s)' % ('second test' if done else 'first test'), until(lambda: not alive(pid), 2) and time.monotonic() - a < 1.5, 'the test process is still there')
         P('takes').write_text('0'); time.sleep(.7); can = lambda: hub.TESTED['look'](KEY, hub.installed()[KEY])['can'] or {}
         check('no test starts while the question is answered, and none counts as failed', len(runs()) == 2 and False not in can().values() and hub.installed()[KEY]['state'] == 'READY', (runs(), can()))
-        e['job'] = None; check('they run again after the answer', until(lambda: not e['checking']) and [r[1] for r in runs()][2:] == ['tools' if done else 'structured,tools'] and can().get('tools') is True and can().get('structured') is True, (runs(), can()))
+        e['job'] = None; check('they run again after the answer', until(lambda: not e['checking']) and [r[1] for r in runs()][2:] == ['tools,controls' if done else 'structured,tools,controls'] and can().get('tools') is True and can().get('controls') is True and can().get('structured') is True, (runs(), can()))
 with place(30) as (hub, e):   # the test before "Ready" is not ended: without it there is no model to ask
     ask(e, 'check', key=KEY); until(runs); pid = int(runs()[0][0]); e['giveway'](); time.sleep(.3); check('the first test of a model goes on', alive(pid)); e['quitting'].set(); e['endtest']()
 # ---- a measurement of two models
+def repairing(e):
+    """The app's own repairs, with its own wiring. Returns what makes one, preview first."""
+    src = P(here, 'studio.py').read_text(); wired = next(ast.get_source_segment(src, n) for n in ast.parse(src).body if isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') == 'repairs')
+    e.update(breaker=types.SimpleNamespace(restarting=lambda: None, state='HEALTHY'), boot=dict(safe=False), fixes=runpy.run_path(str(here / 'repairs.py')), boxed=list, backup=types.SimpleNamespace(pending=lambda: None, REMOVE=P('remove-pending.json'), GROUPS=())); e['link'].view = lambda: dict(older=[])
+    e['health'].events = lambda n: []; [exec(code[n], e) for n in ('diagnose', 'restarted', 'reloaded', 'reheat')]; exec(wired, e)
+    def repair(what):
+        n = 5000 + len(e['said']); e['diagnose'](dict(op='do', id=n, what=what, token=e['repairs'].plan(what)['token'])); until(lambda: any(isinstance(v, dict) and v.get('dev', {}).get('id') == n for v in e['said']), 15)
+    return repair
 MEASURE = """import json, os, pathlib, subprocess, sys, time
 def machine(*a): return {}
 FULL, QUICK, CONTEXT = 6, 2, 8192; kept = []
@@ -103,18 +118,42 @@ def measured(takes):
         P('models', OTHER).mkdir(); (P('models', OTHER) / 'm').write_bytes(b'1' * 9); hub.update(OTHER, repo='a/C', commit='d' * 40, path=str(P('models', OTHER).resolve()), kind='text', runtime='bundled', size=9, state='READY')
         P('bench.py').write_text(MEASURE); e.update(bench=types.SimpleNamespace(**runpy.run_path('bench.py')), perf=types.SimpleNamespace(awake=lambda pid: None, measure=lambda: dict(total=9, memory=1)), VERSION='0', modenow=lambda: dict(mode='Balanced')); e['link'].mb = lambda: None
         P('models/routes-seen').write_text(''); e['routes'] = types.SimpleNamespace(planned=lambda tasks, app: tasks, decide=lambda *a, **k: P('models/routes-seen').write_text('asked'), choose=lambda *a, **k: P('models/routes-seen').write_text('changed'))
-        r = ask(e, 'measure', keys=[OTHER, KEY])(); assert r and 'ok' in r, r; assert until(lambda: P('engine').exists() and P('engine').read_text()); yield hub, e, int(P('engine').read_text())
+        repairing(e); r = ask(e, 'measure', keys=[OTHER, KEY])(); assert r and 'ok' in r, r; assert until(lambda: P('engine').exists() and P('engine').read_text()); yield hub, e, int(P('engine').read_text())
 def told(e): return [v['bench'] for v in e['said'] if isinstance(v, dict) and 'bench' in v]
 with measured(30) as (hub, e, pid):
     order = []; e['agent'] = types.SimpleNamespace(stop=lambda: order.append(alive(pid)), busy=lambda: False); e['typed'][1] = 'half a sentence'; saved = []; e['db'] = types.SimpleNamespace(execute=lambda q, a=(): saved.append(a), commit=lambda: None, close=lambda: None); a = time.monotonic(); e['applicationWillTerminate_'](None, None)
     check('Quit ends a measurement first, before everything else', order == [False] and not alive(pid) and time.monotonic() - a < 5, (order, alive(pid))); check('and typed words are saved, nothing is kept', ('half a sentence', 1) in saved and not e['bench'].kept, saved)
 with measured(30) as (hub, e, pid):
-    e.update(breaker=types.SimpleNamespace(restarting=lambda: None, state='HEALTHY'), boot=dict(safe=False)); e['health'].events = lambda n: []; exec(code['diagnose'], e); e['diagnose'](dict(op='restart', id=1))
+    repair = repairing(e); p = e['repairs'].plan('restart'); check('the preview of a restart says that a measurement ends', any('measurement' in c and 'nothing of it is kept' in c for c in p['changes']), p); check('looking ends nothing', alive(pid) and e['measuring'])
+    repair('restart')
     check('Restart AI Engine ends a measurement', until(lambda: not alive(pid) and not e['measuring'], 4) and 'Stopped' in told(e)[-1]['error'], told(e)); r = ask(e, 'measure', keys=[KEY, OTHER])(); check('and it can be started again', r and 'ok' in r, r); e['endmeasure']()
+with measured(30) as (hub, e, pid):   # what Load it again does first, and what other repairs do not do beside a measurement
+    repair = repairing(e); p = e['repairs'].plan('reload'); check('the preview of Load it again says so too', any('measurement' in c and 'nothing of it is kept' in c for c in p['changes']), p)
+    for what in ('tidy', 'safe', 'unsafe', 'history', 'restore', 'removal', 'undo'):
+        for go in (lambda: e['repairs'].plan(what), lambda: e['repairs'].do(what, 'x')):
+            try: go(); why = 'nothing was refused'
+            except Exception as x: why = str(x)
+            check('a repair waits while two models are measured: ' + what, why == e['MEASURES'] and alive(pid), why)
+    repair('reload'); check('Load it again ends a measurement first, and nothing is kept', until(lambda: not alive(pid) and not e['measuring'], 4) and not e['bench'].kept, told(e))
+    inside, leave = threading.Event(), threading.Event(); e['repairs'].acts['restart'] = (lambda: (inside.set(), leave.wait(9)), lambda: 'HEALTHY')
+    t = threading.Thread(target=repair, args=('restart',), daemon=True); t.start(); inside.wait(5); n = len(told(e)); r = ask(e, 'measure', keys=[KEY, OTHER])(); check('a measurement does not start during a repair', 'repair' in r.get('error', '') and not e['measuring'] and len(told(e)) == n, r)
+    leave.set(); t.join(5); r = ask(e, 'measure', keys=[KEY, OTHER])(); check('and starts after it', r and 'ok' in r, r); e['endmeasure']()
+with measured(30) as (hub, e, pid):   # both at the same moment, often: never both, and one of them always gets its turn
+    repairing(e); e['endmeasure'](); until(lambda: not e['measuring']); both = []; ran = [0, 0]
+    e['health'].JOURNAL = P('health.jsonl'); e['health'].JOURNAL.touch(); token = e['repairs'].plan('history')['token']
+    e['health'].clear_events = lambda: (both.append(1) if e['measuring'] else None, time.sleep(.004), both.append(2) if e['measuring'] else None)
+    for n in range(40):
+        gate = threading.Barrier(2)
+        def fix():
+            gate.wait(); time.sleep(n % 4 / 1000 * (n < 20))
+            try: e['repairs'].do('history', token); ran[0] += 1
+            except Exception: pass
+        t = threading.Thread(target=fix); t.start(); gate.wait(); time.sleep(n % 4 / 1000 * (n >= 20)); r = ask(e, 'measure', keys=[KEY, OTHER])(); ran[1] += 'ok' in r; t.join(); e['endmeasure'](); until(lambda: not e['measuring'])
+    check('a repair and a measurement asked for at the same moment do not run beside each other', not both and ran[0] and ran[1] and ran[0] + ran[1] >= 40, (both, ran))
 with measured(30) as (hub, e, pid):
     check('the two models that were chosen are measured, with the memory the app counts for an answer', json.loads(P('asked').read_text()) == [[k, hub.ENGINE['need'](dict(hub.installed()[k], key=k), 8192)[1] * 2**30] for k in (OTHER, KEY)], P('asked').read_text()); check('the model for everything and the ones for projects stay as they are and have no say here', hub.active()['key'] == KEY and P('models/routes-seen').read_text() == '')
     n = len(runs()); got = [ask(e, op, key=KEY)() for op in ('check', 'remove', 'download')]; check('no model is tested, deleted or downloaded meanwhile', all('being measured' in r.get('error', '') for r in got) and len(runs()) == n and KEY in hub.installed(), got)
-    t = threading.Thread(target=e['smoke'], args=(KEY,), daemon=True); t.start(); time.sleep(.6); check('a test that a finished download starts now waits for the engine', len(runs()) == n and alive(pid)); P('takes').write_text('0'); ask(e, 'measureStop')(); t.join(10); check('and runs after the measurement', [r[1] for r in runs()][n:] == ['text,picture', 'structured,tools'] and hub.installed()[KEY]['state'] == 'READY', runs())
+    t = threading.Thread(target=e['smoke'], args=(KEY,), daemon=True); t.start(); time.sleep(.6); check('a test that a finished download starts now waits for the engine', len(runs()) == n and alive(pid)); P('takes').write_text('0'); ask(e, 'measureStop')(); t.join(10); check('and runs after the measurement', [r[1] for r in runs()][n:] == ['text,picture', 'structured,tools,controls'] and hub.installed()[KEY]['state'] == 'READY', runs())
 with place(.6) as (hub, e):   # the other way round: a test runs already
     P('bench.py').write_text(MEASURE); e['bench'] = types.SimpleNamespace(**runpy.run_path('bench.py')); t = ask(e, 'check', key=KEY); until(runs); r = ask(e, 'measure', keys=[KEY, OTHER])(); check('a measurement does not start beside a model test', 'model test' in r.get('error', '') and not e['measuring'], r); t()
 # ---- a model test and voice chat
@@ -132,13 +171,13 @@ for what, x in (('a question', dict(action='ask', q='made up words', room=1, mod
     if x.get('q') == 'made up words': check('the words of the question go back to the message box', v.get('keep') == 'made up words' and v.get('retryRoom') == 1, v); check('and so does the model chosen for it', v.get('retryModel') == 'chosen for this message', v)
     if x.get('replace'): check('an earlier question is not put into the message box', 'keep' not in v, v)
 # ---- spoken words that are checked in the message box before they are sent
-kept = []; e = app('talkheard', TASK=re.compile('(?!)'), store=types.SimpleNamespace(prefs=dict(talksend='Let me check first'), keep_local=kept.append), talkstate=lambda s: None); e['talk'] = s = dict(room=1, turn=0); e['talkheard'](s, dict(heard='made up words'))
+kept = []; e = app('talkheard', heard=[], TASK=re.compile('(?!)'), store=types.SimpleNamespace(prefs=dict(talksend='Let me check first'), keep_local=kept.append), talkstate=lambda s: None); e['talk'] = s = dict(room=1, turn=0); e['talkheard'](s, dict(heard='made up words'))
 check('spoken words put into the message box keep their chat on this Mac too', kept == ['voice'] and dict(talk=dict(draft='made up words')) in e['said'], (kept, e['said']))
 # ---- an answer that comes after its chat was deleted for good
 with tempfile.TemporaryDirectory() as t:
-    for f in ('store.py', 'characters.py', 'backup.py'): shutil.copy(here / f, t)
+    for f in ('store.py', 'agent.py', 'characters.py', 'backup.py'): shutil.copy(here / f, t)
     os.chdir(t); P('artifacts').mkdir(); S = runpy.run_path('store.py')['Store']; s = S(); room = s.db.execute("insert into rooms(title,updated) values('Every morning',1)").lastrowid; i = s.insert('Write it as a file', room=room); p = object()
-    e = app('sweep', 'finish', store=s, db=s.db, job=p, background=(room, 'Every morning'), perf=types.SimpleNamespace(remember=lambda *a: None), powermode=lambda: [0], breaker=types.SimpleNamespace(worked=lambda: None), answered_by={}, history=lambda: None, talkanswer=lambda *a: None, companion=lambda *a: None)
+    e = app('sweep', 'putanswer', 'keepanswer', 'finish', unsaved={}, store=s, db=s.db, job=p, background=(room, 'Every morning'), perf=types.SimpleNamespace(remember=lambda *a: None), powermode=lambda: [0], breaker=types.SimpleNamespace(worked=lambda: None), answered_by={}, stayed={}, heard=[], history=lambda: None, talkanswer=lambda *a: None, companion=lambda *a: None)
     s.manage(dict(action='trash', ids=[room])); s.manage(dict(action='purge', ids=[room])); (P('artifacts') / ('Harbor-%d.docx' % i)).write_text('private'); keep = P('artifacts/Harbor-9.docx'); keep.write_text('another chat'); e['finish'](p, i, dict(answer='Done', files=['Harbor-%d.docx' % i]))
     check('a file made for a chat that was deleted for good is not left behind', [f.name for f in P('artifacts').iterdir()] == [keep.name], list(P('artifacts').iterdir())); check('and nobody is told that the chat has finished', not any('finished' in v for v in e['said'] if isinstance(v, dict)), e['said'])
     room = s.db.execute("insert into rooms(title,updated) values('Every morning',1)").lastrowid; i = s.insert('Write it', room=room); f = P('artifacts/Harbor-%d.docx' % i); f.write_text('x'); e.update(job=p, background=(room, 'x')); e['finish'](p, i, dict(answer='Done', files=[f.name]))

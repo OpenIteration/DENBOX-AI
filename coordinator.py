@@ -57,18 +57,16 @@ if os.environ.get('HARBOR_KNOWLEDGE')=='1':
  print(json.dumps(dict(status='Searching your documents')),flush=True)
  know=runpy.run_path('knowledge.py');kdb=know['connect']()
  only=json.loads(os.environ.get('HARBOR_KNOWLEDGE_DOCS') or 'null')
- found=know['search'](kdb,question,docs=only,lost=lost);kdb.close()
+ found=know['search'](kdb,question,docs=only,lost=lost);why='' if found or lost else know['nothing'](kdb,only);kdb.close()
  if not found and lost:
   print(json.dumps(dict(answer='Nothing could be answered from your documents.'+know['absent'](lost))),flush=True);sys.exit(0)
- if not found and only:
-  print(json.dumps(dict(answer='This assistant\'s documents are no longer in Knowledge, so there is nothing to answer from. Choose its documents again in Preferences, Assistants.')),flush=True);sys.exit(0)
- if not found:
-  print(json.dumps(dict(answer='Knowledge has no documents yet, so there is nothing to answer from. Add files in Preferences, Knowledge, or switch Knowledge off below the message box.')),flush=True);sys.exit(0)
+ if not found:print(json.dumps(dict(answer=why)),flush=True);sys.exit(0)
  sent=json.loads(request);sent+=['',[]][len(sent)-3:]
  sent[3]=(sent[3]+'\n\n' if sent[3] else '')+know['block'](found)
  request=json.dumps(sent);os.environ['HARBOR_KNOWLEDGE_RULE']=know['RULE']
  print(json.dumps(dict(extract=sent[3],turn=i)),flush=True)
 covered='\n\n'+'\n'.join('*What was looked at in %s*'%c.replace('*','') for c in more['cover']) if attached and more.get('cover') else ''
+if attached:covered+=reader['careful'](block)+reader['gaps'](block)
 if lost:covered+=know['absent'](lost)
 expr=None if attached or found else re.fullmatch(r'(?:calculate|evaluate|run python|compute)[: ]+([0-9+*%/.() -]{1,250})',question.strip(),re.I)
 if expr:
@@ -98,16 +96,17 @@ if chosen.get('runtime')=='llama' and not E('HARBOR_CONTEXT') and resources['sam
 try:resources['admit'](*ask)
 except RuntimeError as e:
  print(json.dumps(dict(answer=str(e))),flush=True);sys.exit(0)
-plan=None
+plan=None;last={}
 with subprocess.Popen(['./q4run','worker4.py'],stdin=-1,stdout=-1,text=True) as p:
  p.stdin.write(request+'\n'+(json.dumps(grant)+'\n' if grant else ''));p.stdin.close()
  for line in p.stdout:
   try:v=json.loads(line)
   except ValueError:continue
-  signal.alarm(720)
+  signal.alarm(720);last=v
   if 'plan' in v:plan=v['plan']
   elif (covered or found) and 'answer' in v and not str(v['answer']).startswith('Could not finish'):print(json.dumps(dict(v,answer=(know['finished'](str(v['answer']),found) if found else v['answer'])+covered)),flush=True)
   else:print(line.strip(),flush=True)
+if p.returncode<0 and 'answer' not in last:print(json.dumps(dict(died=p.returncode)),flush=True)   # ended by a signal; studio.py says what that means
 if plan and p.returncode==0:
  try:
   tools,data=plan
@@ -122,7 +121,7 @@ if plan and p.returncode==0:
   files=runpy.run_path('render.py')['render'](i,tools,data)
   resources['sample']('after rendering')
   answer=data['title']+'\n\n'+'\n\n'.join(data['paragraphs'])
-  if found:answer=know['finished'](answer,found)+know['absent'](lost)
+  answer=(know['finished'](answer,found) if found else answer)+covered
   if 'mp4' in tools and not data.get('_video'):answer+='\n\nVideo format: LTX 2.3 · 49 frames at 24 fps.'
   if 'music' in tools:answer+='\n\nAudio format: synthesized instrumental melody.'
   print(json.dumps(dict(answer=answer,files=files)),flush=True)

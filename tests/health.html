@@ -19,7 +19,7 @@ async function first(){
  check('diagnostics show all checks',pane.querySelectorAll('.check').length>=12,pane.querySelectorAll('.check').length)
  check('the engine state is shown',pane.textContent.includes('DEGRADED'))
  await snap('diagnostics')
- press(pane,'Restart AI Engine');await wait(200);press(modal,'Restart');await wait(300)
+ press(pane,'Restart AI Engine');await until(()=>byTitle(modal,'Restart'),'what a restart changes');check('a restart says first that a running answer ends',/An answer being written now/.test(modal.innerText),modal.innerText);press(modal,'Restart');await until(()=>$('repairline')?.textContent.includes('Not known'),'how the restart ended')
  settings('Diagnostics');await until(()=>pane.textContent.includes('RECOVERY ATTEMPT'),'restart shown',20000)
  check('restart puts the engine into a recovery attempt',true);modal.close()
  fill('Reply with exactly the word: lantern');go.click();await until(()=>busy,'s');await until(()=>!busy,'answer')
@@ -28,7 +28,7 @@ async function first(){
  post('harness',{freeze:8});await wait(4000)
  v=await ask('status');check('a frozen window is recorded',v.events.some(e=>e.kind==='ui_stall'),JSON.stringify(v.events.slice(-3)))
  // Repair and report
- v=await ask('repair');check('repair reports what it did',v.done?.length>0,v.done)
+ v=await ask('plan',{what:'tidy'});v=v.plan.nothing?{said:v.plan.nothing}:await ask('do',{what:'tidy',token:v.plan.token});check('repair says how it ended',v.said?.length>0&&(!v.result||v.result==='solved'),JSON.stringify(v).slice(0,200))
  v=await ask('export');check('the report is saved',v.done?.[0]?.includes('no chats'),v.done)
  v=await ask('integrity');check('development copy is recognised',v.checks[0].detail.includes('Development'),v.checks[0].detail)
  settings('Setup');await until(()=>pane.querySelector('.perm'),'setup',60000)
@@ -40,7 +40,7 @@ async function first(){
 async function second(){
  await until(()=>all.length,'load');await until(()=>modal.open,'offer',8000)
  check('after repeated crashes, safe mode is offered',modal.textContent.includes('ended unexpectedly'),modal.textContent.slice(0,120))
- press(modal,'Use safe mode');await wait(800)
+ press(modal,'Use safe mode');await until(()=>$('repairline')?.textContent.includes('Not known'),'safe mode set')
  let v=await ask('status');check('safe mode is set for the next start',v.nextsafe,JSON.stringify(v).slice(0,200))
 }
 async function third(){
@@ -48,7 +48,7 @@ async function third(){
  check('safe mode is shown',document.body.classList.contains('safemode'))
  let v=await ask('status');check('safe mode is active',v.safe)
  check('chats are still there in safe mode',all.length>=1&&rows.length>=1,rows.length)
- await ask('safe',{on:false});v=await ask('status');check('safe mode can be left',!v.nextsafe)
+ v=await ask('plan',{what:'unsafe'});v=await ask('do',{what:'unsafe',token:v.plan.token});check('leaving safe mode counts from the next start',v.result==='still there',v.said);v=await ask('status');check('safe mode can be left',!v.nextsafe)
 }
 setTimeout(async()=>{try{await ({first,second,third})[part]()}catch(e){check('RUN',false,e.message+' '+(e.stack||'').slice(0,80))}post('test',{result:JSON.stringify(log)})},700)
 </script>

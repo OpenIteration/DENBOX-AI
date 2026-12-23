@@ -69,6 +69,11 @@ def last(q, block=''):
     return q + ('\n\n' + block if block else '')
 
 
+def stays(n):
+    """What the owner is told when earlier messages were left out (Store.past_away), or ''."""
+    return n and '%d earlier message%s of this chat. An older version of DENBOX AI wrote in it, so this model gets only what it or another such model was asked itself, and not the instructions of the chat.' % (n, '' if n == 1 else 's') or ''
+
+
 def mark(entry, q, past, block='', **told):
     return hashlib.sha256(json.dumps([target(entry), history([list(p) for p in past]), extras(**told), last(q, block)]).encode()).hexdigest()
 

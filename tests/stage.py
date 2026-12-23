@@ -50,6 +50,8 @@ swap("   if x.get('fsmonitor')","""   if x.get('mic'):
    if 'microom' in x:pathlib.Path('mic').mkdir(exist_ok=True);pathlib.Path('mic/room').write_text(x['microom'])
    if 'micmode' in x:pathlib.Path('mic').mkdir(exist_ok=True);pathlib.Path('mic/mode').write_text(x['micmode'])
    if x.get('fsmonitor')""")
+# The helper is not asked about the real microphone permission of this Mac either.
+swap("speech['permission']()","(pathlib.Path('mic-allowed').read_text() if pathlib.Path('mic-allowed').exists() else '')")
 # Passwords in tests go to a throwaway keychain, never the owner's.
 swap("extends['Extend'](db,trash)","extends['Extend'](db,trash,extends['Vault'](str(pathlib.Path('test.keychain').resolve())))")
 swap("if panel.runModal()!=A.NSModalResponseOK:return None\n  path=str(panel.URL().path())","path=str(pathlib.Path('plug').resolve())")
