@@ -1,5 +1,5 @@
 # Changelog
-## 0.16.1 (developer preview: ad hoc signed, not notarized, pre-release) — unreleased, DATE GOES HERE
+## 0.16.1 (developer preview: ad hoc signed, not notarized, pre-release) — 2026-12-23
 Corrections only, nothing new. Data of 0.16.0 is used as it is.
 - **A model folder could run its own program code.** If you added a model from a folder yourself, and it is a picture model whose `config.json` names a `model_file`, the library that loads it ran that Python file. For two kinds of model (`got`, `inkling`), `auto_map` did the same when it was put into the folder after the model was added. DENBOX now refuses such models when you add them and again before every load, also those added earlier, and says what to do. Models downloaded inside DENBOX were not affected, because their Python files are never downloaded.
 - **Private text could reach a cloud model.** If you chose a cloud model and went on in an older chat, its earlier messages were sent along. They could come from a legal case the chat was moved, copied or branched out of, from Knowledge, from an agent report, from voice chat or from files. Now a cloud model gets only what a cloud model was asked in the same chat since this version. Everything else stays on this Mac, and the answer says how much was left out.
