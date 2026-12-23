@@ -18,7 +18,7 @@ def load(folder, **k):
 '''
 
 with tempfile.TemporaryDirectory() as t:
-    t = P(t).resolve(); lib = t / 'lib'; (lib / 'mlx').mkdir(parents=True); (lib / 'mlx/__init__.py').write_text(''); (lib / 'mlx/core.py').write_text('')
+    t = P(t).resolve(); lib = t / 'lib'; (lib / 'mlx').mkdir(parents=True); (lib / 'mlx/__init__.py').write_text(''); (lib / 'mlx/core.py').write_text('def set_cache_limit(n):pass\n')
     for m in ('mlx_vlm', 'mlx_lm'): (lib / (m + '.py')).write_text(LIB)
     work = t / 'work'; work.mkdir(); [shutil.copy(here / f, work) for f in ('qwen.py', 'modelcheck.py', 'doctor.py', 'models.py')]; os.chdir(work)
     M = runpy.run_path(str(here / 'models.py')); ran = t / 'RAN'; code = 'open(%r, "w").write("x")\n' % str(ran)

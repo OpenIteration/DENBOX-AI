@@ -11,6 +11,7 @@ def active():
 def load4():
  """Loads the model chosen in the app. The owner's oMLX checkpoint keeps its original, verified path."""
  a=active()
+ if a.get('runtime')=='bundled':mx.set_cache_limit(128*2**20)   # otherwise MLX keeps nearly a second copy of a long conversation; models.estimate() counts on this
  if a.get('runtime')=='cloud':
   import cloud;return cloud.Model(a),cloud.Processor(a)
  if a.get('runtime')=='bundled':

@@ -177,7 +177,7 @@ def check(version, extra=()):
     mem = int(sysctl('hw.memsize') or 0)
     out.append(item('memory', 'Memory', 'OK' if mem >= 32e9 else 'WARN' if mem >= 24e9 else 'FAIL', '%d GB unified memory' % round(mem / 2**30),   # memory is sold in binary units: a 48 GB Mac reports 51.5e9 bytes
                     
-                    '' if mem >= 32e9 else 'Qwen4 needs about 25 GB free while it answers. Close other large apps first.'))
+                    '' if mem >= 32e9 else 'How much free memory an answer needs depends on the model. Choose a small one in Preferences, Models, and close other large apps.'))
     pressure = sysctl('kern.memorystatus_vm_pressure_level')
     out.append(item('pressure', 'Memory pressure', 'OK' if pressure in ('', '1') else 'WARN', {'1': 'Normal', '2': 'Elevated', '4': 'Critical'}.get(pressure, 'Unknown'),
                     '' if pressure in ('', '1') else 'Close unused apps before asking Qwen4.'))

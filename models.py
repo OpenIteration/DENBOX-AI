@@ -244,18 +244,26 @@ def memory_gb():
     return os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / 2**30
 
 
-def estimate(info, config=None, context=8192):
-    """Memory needed while answering: all weights stay resident (also for mixture-of-experts models), plus the
-    attention cache for `context` tokens and working space. An estimate, labelled as such in the app."""
-    weights = (info['size'] if type(info.get('size')) in (int, float) and info['size'] > 0 else 0) / 2**30
-    kv = 0.0
-    c = config if isinstance(config, dict) else {}
-    c = c['text_config'] if isinstance(c.get('text_config'), dict) and c['text_config'] else c
+PICTURE = 1.3   # GB for looking at one picture, by formula
+
+
+def conversation(config, tokens):
+    """GB that a conversation of so many tokens takes, or 0 when the config does not say how the model is built."""
+    c = config if isinstance(config, dict) else {}; kind = c.get('torch_dtype') or c.get('dtype')
+    c = c['text_config'] if isinstance(c.get('text_config'), dict) and c['text_config'] else c; kind = c.get('torch_dtype') or c.get('dtype') or kind
     n = lambda k: c[k] if type(c.get(k)) is int and 0 < c[k] < 10**7 else 0   # a config can say anything; only plain positive numbers count
     head = n('head_dim') or (n('hidden_size') // n('num_attention_heads') if n('num_attention_heads') else 0)
-    if n('num_hidden_layers') and n('num_key_value_heads') and head:
-        kv = 2 * n('num_hidden_layers') * n('num_key_value_heads') * head * 2 * context / 2**30
-    return round(weights * 1.08 + kv + 1.0, 1)
+    if n('num_hidden_layers') > 1000 or n('kv_lora_rank'): return 0
+    return 2 * n('num_hidden_layers') * n('num_key_value_heads') * head * (2 if kind in ('bfloat16', 'float16') else 4) * tokens / 2**30
+
+
+def estimate(info, config=None, context=8192):
+    """Memory needed while answering, for the page, before a download and before an answer: all weights stay resident (also for
+    mixture-of-experts models), plus the conversation of `context` tokens, one picture if the model sees, and 1.75 GB of working space (measured:
+    up to 0.8 for reading the prompt, 0.1 that MLX may hold back, 0.6 for the program; the rest is a reserve). What is not known counts as 25 GB."""
+    weights = (info['size'] if type(info.get('size')) in (int, float) and info['size'] > 0 else 0) / 2**30; talk = conversation(config, context)
+    need = weights * 1.08 + talk + 1.75 + (PICTURE if isinstance(config, dict) and 'vision_config' in config else 0)
+    return round(need if weights and talk else max(25, need), 1)
 
 
 SHARD = re.compile(r'^(.*)-(\d{5})-of-(\d{5})\.safetensors$')
@@ -297,7 +305,7 @@ def compatibility(info, supported, config=None):
     if any(f.get('size') is None for f in top): doubts.append('The size of its weights is not published, so the memory it needs is not known.')
     else:
         need = estimate(info, config)
-        if need > memory_gb() * 0.8: reasons.append('Needs about %.0f GB while answering; this Mac has %.0f GB.' % (need, memory_gb()))
+        if need > memory_gb() * 0.8: reasons.append(('' if conversation(config, 1) else 'How much memory it needs is not known, so it counts as a large model. ') + 'Needs about %.0f GB while answering; this Mac has %.0f GB.' % (need, memory_gb()))
     return ('incompatible' if reasons else 'unknown' if doubts else 'supported'), reasons + doubts, kind
 
 
