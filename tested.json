@@ -18,5 +18,9 @@
    "tokens_per_s": 292.1,
    "peak_gb": 4.7
   }
+ ],
+ "untested": [
+  "GGUF models with a picture part: tested only with a stand-in and with a picture part of random numbers, never with a real one.",
+  "MLX picture models in the built-in engine: tested only with a stand-in and with a tiny model of random numbers, never with a real one."
  ]
 }

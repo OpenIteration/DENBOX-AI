@@ -55,6 +55,7 @@ with tempfile.TemporaryDirectory() as t:
 # The results that come with DENBOX AI: complete, about combinations it has, and the same in the documentation
 os.chdir(here); shipped = json.loads(P('tested.json').read_text())['rows']; assert shipped and T['table']() in P('docs/MODEL_COMPATIBILITY.md').read_text()
 for r in shipped: assert all(r[k] for k in T['PARTS'] + ('name', 'date', 'mac', 'tokens_per_s', 'peak_gb')) and r['ok'] is True and 'key' not in r and str(P.home()) not in json.dumps(r), r
+assert not any(r['probe'] == T['PICTURE'] or r['config']['kind'] == 'vision' for r in shipped) and any('GGUF models with a picture part' in u for u in json.loads(P('tested.json').read_text())['untested'])   # until a real picture was tried
 with tempfile.TemporaryDirectory() as t:   # on another Mac with the same model, engine and settings it is shown, but as another Mac's result
     r = next(r for r in shipped if r['runtime'] == 'llama'); os.chdir(t); P('denbox-runtime/llama').mkdir(parents=True); P('denbox-runtime/llama/VERSION').write_text(r['version']); P('m.gguf').write_bytes(b'x'); s = P('m.gguf').stat(); P('models').mkdir()
     P('models/tested.json').write_text(json.dumps(dict(rows=[], prints=dict(k=dict(stamp=[['m.gguf', s.st_size, s.st_mtime_ns, s.st_ino]], revision=r['revision'])))))

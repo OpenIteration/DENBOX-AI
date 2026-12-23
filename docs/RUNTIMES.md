@@ -4,7 +4,7 @@ Traced on 2026-12-22 at `cf333f0`, then corrected. `tests/test_runtimes.py` hold
 
 ## The record
 
-`active-model.json` (data folder) names the model chosen in the app: `key`, `runtime` (the engine), `path`, `kind`, `repo`, `commit`; for a GGUF model also `file`, `size`, `context`, `kv` (`models.RECORD`).
+`active-model.json` (data folder) names the model chosen in the app: `key`, `runtime` (the engine), `path`, `kind`, `repo`, `commit`; for a GGUF model also `file`, `size`, `context`, `kv`, `mmproj` (`models.RECORD`).
 `models.set_active()` is the only writer. For one answer, the same fields travel in the environment variable `HARBOR_MODEL` of
 that answer's process, and win over the file. `q4run` reads `runtime` to pick the interpreter; `qwen.load4()` reads the whole record to load the model.
 
@@ -48,6 +48,20 @@ The engines and their IDs are one list, `ENGINES` in `backends.py`:
 - Migration: an installation with the owner's checkpoint and oMLX but **no** record (from before the hub) gets one written by name,
   once, when the app starts. Records written by 0.16 are valid as they are and are not rewritten.
 
+## One interface
+
+`qwen.load4()` gives a worker a `Model`, whatever the engine is: `mlxengine.py` (MLX text and pictures, also the owner's checkpoint in
+oMLX), `llamacpp.py`, `servers.py` or `cloud.py`. A worker uses only these (`tests/test_adapters.py`):
+
+- `sees`: whether the model itself gets pictures.
+- `stream(messages, limit, temperature, think, images)`: steps with `text`, `count` (tokens so far), `generation_tps`, `prompt_tokens` and
+  `cut` (all the room was used). Reasoning comes first and ends with `</think>`. `images` are opened pictures (`qwen.pictures()`) for the
+  last message; a model that does not see refuses them in words.
+- `close()`: frees the memory, as far as it is DENBOX's own.
+
+Two things are special to MLX and used only by the agent, which needs a picture model in MLX: `ids()`, the exact prompt with tools, and
+`run()`, which can keep the read part of a conversation between steps.
+
 ## GGUF models (`llamacpp.py`)
 
 Preferences, Models, "Use a model folder already on this Mac" takes a `.gguf` file, a folder with one, or any part of a split model. The
@@ -65,7 +79,10 @@ model: worker → guard → `llama-server`, all in the process group of the answ
   worker ends when what started it is gone, and ends the server if the guard is gone.
 - **Context.** 32,768 tokens for conversation and answer together, or `HARBOR_CONTEXT`; never more than the model was made for, and less
   if memory is short. All of it is reserved at the start (`kv` is the bytes for one token), and counted before the model is loaded.
-- **Not yet.** Pictures (a `mmproj` file is named but not used), coding agent tasks, GGUF downloads from the catalogue. Like every
+- **Pictures** go to a model with a picture part that passed its test (`mmproj` in the record; docs/MODEL_COMPATIBILITY.md). They are sent as data
+  inside the request; the server may not open files or addresses named in a message (`--media-path` is not set, and the sandbox allows neither).
+  Not tested with a real picture model.
+- **Not yet.** Coding agent tasks, GGUF downloads from the catalogue. Like every
   model it is loaded again for each answer; voice chat keeps it loaded.
 
 ## Other AI programs (`servers.py`)

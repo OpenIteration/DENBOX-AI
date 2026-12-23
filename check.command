@@ -22,6 +22,7 @@ PY
 "$P" -I tests/test_gguf.py
 "$P" -I tests/test_servers.py
 "$P" -I tests/test_tested.py
+"$P" -I tests/test_adapters.py
 "$P" -I tests/test_chats.py
 "$P" -I tests/test_donate.py
 "$P" -I tests/test_backup.py

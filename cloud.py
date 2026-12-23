@@ -22,16 +22,8 @@ class CloudError(Exception):
     pass
 
 
-class Processor:
-    cloud = True
-    tokenizer = None
-
-    def __init__(self, a): self.model = a.get('model')
-
-
 class Chunk:
-    def __init__(self, text, tps, prompt_tokens=0):
-        self.text, self.generation_tps, self.prompt_tokens = text, tps, prompt_tokens
+    def __init__(self, text, count, tps, cut): self.text, self.count, self.generation_tps, self.prompt_tokens, self.cut = text, count, tps, 0, cut
 
 
 def _text(content):
@@ -62,7 +54,12 @@ class Model:
         self.model = a['model']; self.token = os.environ.pop('HARBOR_CLOUD_TOKEN', '')   # not passed on to any program this worker starts
         if not self.token: raise CloudError('No Hugging Face token is stored. Add one in Preferences, Models.')
 
-    def stream(self, messages, limit, temperature=0.0):
+    sees = False   # pictures are never sent
+
+    def close(self): pass
+
+    def stream(self, messages, limit, temperature=0.0, think=False, images=()):
+        if images: raise CloudError('Pictures are not sent to a cloud model.')
         start = time.time(); n = 0
         with request(self.model, messages, min(limit, 4096), temperature, self.token) as r:
             for raw in r:
@@ -73,4 +70,4 @@ class Model:
                 try: delta = json.loads(data)['choices'][0].get('delta', {}).get('content') or ''
                 except (ValueError, KeyError, IndexError): continue
                 if delta:
-                    n += 1; yield Chunk(delta, n / max(0.01, time.time() - start))
+                    n += 1; yield Chunk(delta, n, n / max(0.01, time.time() - start), n >= limit)

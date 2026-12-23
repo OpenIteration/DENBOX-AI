@@ -46,7 +46,7 @@ def main():
                 text += r.text
                 if n % 8 == 0:
                     emit(stream=text.split('</think>')[-1].strip())
-            emit(answer=text.split('</think>')[-1].replace('<|im_end|>', '').strip(), stats=dict(tokens=getattr(r, 'count', n + 1), speed=round(r.generation_tps, 1), read=r.prompt_tokens, cut=getattr(r, 'cut', n + 1 >= 1200)))
+            emit(answer=text.split('</think>')[-1].replace('<|im_end|>', '').strip(), stats=dict(tokens=r.count, speed=round(r.generation_tps, 1), read=r.prompt_tokens, cut=r.cut))
         except Exception as e:
             emit(answer='Could not finish: ' + str(e)[:200])
         signal.alarm(0)
