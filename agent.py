@@ -109,6 +109,9 @@ class Agent:
         self.reply = None
 
     # ---- main thread
+    def born(self, p):
+        """Told about each model process; the app notes its memory limit here."""
+
     def busy(self):
         return self.run is not None
 
@@ -148,6 +151,7 @@ class Agent:
                 run['steps'].append(dict(n=1, name='tools', target='%d tools' % len(left), said='', state='failed', detail='Too many tools are switched on for the model’s memory. Left out: ' + ', '.join(left)[:3000]))
             job.update(skills=[[s['name'], s['about']] for s in run['skills']], tools=[[n, '%s (%s). %s' % (t['label'], t['where'], t['about'][:700]), self.module['brief'](t['schema'])] for n, t in run['tools'].items()])
         self.proc = subprocess.Popen(list(self.command), stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+        self.born(self.proc)
         threading.Thread(target=self.work, args=(self.run, self.proc, job), daemon=True).start()
         return self.view()
 

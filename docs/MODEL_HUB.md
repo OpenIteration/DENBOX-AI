@@ -34,6 +34,29 @@ Only a `READY` model can be chosen. A model that fails its test answer stays `FA
 `q4run` picks the interpreter from `active-model.json`. With no choice made, an existing installation keeps using
 the owner's checkpoint (`local:` entry), so the owner's setup is unchanged.
 
+## Does a model fit?
+
+`fit()` in `models.py` gives a range and says for every part where it comes from:
+
+| Part | From | Kind |
+|---|---|---|
+| Weights | Size of the files | exact size on disk |
+| Weights and first answer | The test answer on this Mac, once there was one | measured, with a very short conversation |
+| Conversation | 2 × layers × key-value heads × head width × tokens × bytes, from the model's `config.json`; layers with a sliding window count only the window if the runtime uses it | estimate |
+| One picture | Patch size, width and heads of the picture part, for 1024 × 1024 points | estimate |
+| Working space | 0.2 GB (measured for two small models) up to 8% of the weights and 1 GB | estimate |
+
+What the config does not say makes the range wider (heads, precision, windows) or the answer "not known"; no figure is made up. The range is
+compared with the limit for GPU memory if PerfLimiter is connected (docs/PERFLIMITER.md), but at least 4 GB or 10% of the memory stays with
+macOS and the other apps; otherwise with 80% of the memory. **Fits** means the upper end fits too, **May not fit** only the lower end, **Does
+not fit** not even that. All sizes on the page are in units of 1,073,741,824 bytes, like "a Mac with 48 GB". A lowered limit never blocks a
+download, because it can be raised again. A raised one also lets larger models through.
+
+"Plan for conversations of" changes the estimates only. DENBOX itself accepts up to 32,768 tokens for a message with its conversation.
+
+Not covered: several answers at once, pictures from long videos (up to 1536 points), and the part of the owner's oMLX model that stays on
+disk (its lower end is therefore 0).
+
 ## Recommended models
 
 Chosen by installed memory (`sysctl hw.memsize`), all from `mlx-community`, safetensors only, no repository code,

@@ -1,0 +1,26 @@
+{
+ "schema": "perflimiter.report",
+ "version": 1,
+ "app": "2.6.0",
+ "time": 1798009797.7,
+ "units": {
+  "memory": "MiB",
+  "power": "W"
+ },
+ "gpu_memory": {
+  "available": true,
+  "new_process": 40200306688,
+  "setting": 0,
+  "default": 38338,
+  "total": 49152,
+  "in_use": 790
+ },
+ "limits": {
+  "available": true,
+  "state": "off",
+  "verified": true,
+  "cpu_percent": 100,
+  "gpu_percent": 100,
+  "gpu_cap": null
+ }
+}

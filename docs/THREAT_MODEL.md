@@ -23,6 +23,14 @@
 | Modifying the signed app | All Python compiled at build time; verified with `codesign --verify --strict --deep` after a real session |
 | Hardened-runtime entitlements too broad | Only `allow-unsigned-executable-memory` (libffi); library validation stays on. Untested until a Developer ID build exists |
 
+## PerfLimiter companion (0.16.1)
+| Threat | Control |
+|---|---|
+| Another program is put where `plctl` is expected | File and every folder above must belong to root or the owner, be no link and not be writable by others; signature intact and named `com.perflimiter.plctl`; checked again when anything changed. The ad hoc signature does not prove who made it (open until PerfLimiter has a developer certificate) |
+| DENBOX or a model changes system limits | One fixed command, `gpu-memory now`, that only prints a number; no shell, no administrator rights, nothing from the page or a model reaches its arguments |
+| A wrong or old answer leads to a wrong recommendation | One whole number in MiB within this Mac's memory; used for 60 seconds; otherwise the 80% rule applies and the page says so |
+| It hangs or floods | 5 seconds and 16 KB, never on the main thread; its process group is ended |
+
 ## Computer agent, voice start and video (0.11.0)
 | Threat | Control |
 |---|---|

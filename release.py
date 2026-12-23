@@ -82,11 +82,12 @@ def onmain(f):
  if out[0][1]:raise out[0][1]
  return out[0][0]
 perf=__import__('types').SimpleNamespace(**runpy.run_path('perf.py'));gate=runpy.run_path('gate.py');browse=runpy.run_path('browse.py');control=runpy.run_path('control.py')
+companion_perf=runpy.run_path('companion_perf.py');link=companion_perf['Link'](store.prefs.get('perflimiter')=='1')   # PerfLimiter, only if the owner connected it
 def outsidenews(e):
  if e=='stop':agent.stopping.set();AppHelper.callAfter(agent.stop)   # refused from this moment, even if the window is busy
 webwin=browse['Window'](outsidenews);appwin=control['Window'](outsidenews)
 far={'Browse':lambda stop,ask:browse['Browse'](webwin,stop,ask),'Computer':lambda stop,ask:control['Control'](appwin,stop,ask)}
-agent=agents['Agent'](db,dev,fromagent,Problem,extend=extend,module=extends,onmain=onmain,far=far,gate=gate['Gate'],journal=gate['Journal']())
+agent=agents['Agent'](db,dev,fromagent,Problem,extend=extend,module=extends,onmain=onmain,far=far,gate=gate['Gate'],journal=gate['Journal']());agent.born=lambda p:link.born('agent',p)
 def record():
  """What the agent did in apps and on the web, newest task first, with the task's own words."""
  names=onmain(lambda:dict(db.execute('select id,task from agent_runs').fetchall()))
@@ -140,6 +141,11 @@ def diagnose(x):
     reply(dict(state(),checks=checks,last=float(store.prefs.get('health.last',0))))
    elif op=='load':
     mode,why=onmain(powermode);reply(dict(perf.measure(),mode=mode,why=why,speeds=perf.speeds()[-20:]))
+   elif op=='companion':
+    do=x.get('do')
+    if do in ('connect','disconnect'):onmain(lambda:store.setting('perflimiter','1' if do=='connect' else '0'));link.switch(do=='connect')
+    link.refresh(0 if do in ('connect','read') else 5);reply(linked())
+   elif op=='reload':done=onmain(reheat);reply(dict(linked(),done=done))
    elif op=='models':
     t=[0]
     def prog(done,total):
@@ -176,6 +182,9 @@ def diagnose(x):
    else:fail('Unknown request')
   except Exception as e:fail(e)
  threading.Thread(target=work,daemon=True).start()
+def linked():
+ """PerfLimiter's side and ours: older names model processes of DENBOX that began under another limit."""
+ return dict(link.view(),busy=bool(job))
 hub=__import__('types').SimpleNamespace(**runpy.run_path('models.py'))
 machine_info={}
 downloads={};download_gate=threading.Lock();hubvault=extends['Vault']();hub.recover()
@@ -206,6 +215,7 @@ def smoke(key):
  else:
   hub.update(key,state='FAILED',error=v.get('error') or 'It loaded but did not give a usable answer: %r'%v.get('answer'),check=v);health.record('model_failed',key.split('@')[0])
  AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=hub.installed().get(key,{}).get('state'),check=v)})
+suggested=[]   # the recommended models as last checked, so a new memory limit needs no new request
 def modelhub(x):
  """Preferences, Models and the first-run setup. Network and disk work runs off the main thread."""
  op=x.get('op');rid=x.get('id')
@@ -221,11 +231,19 @@ def modelhub(x):
   return dict(machine_info,installed=[dict(v,key=k) for k,v in have.items()],active=a,trouble=hub.trouble(),downloads=[dict(key=k,state='DOWNLOADING',done=d.done,total=d.total) for k,d in list(downloads.items()) if d],
               memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/2**30),token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
               paused=[dict(v,key=k) for k,v in hub.registry().items() if isinstance(v,dict) and v.get('state') in ('PAUSED','FAILED') and not (hub._folder(v) and hub._folder(v).is_dir())])
+ def fitted(context=None):
+  """The memory every known model needs against the limit that applies now, also noted on the recommended ones."""
+  mb=link.mb();context=context or store.prefs.get('hub.context');now=hub.fits(int(context) if str(context).isdecimal() else None,mb)
+  for r in suggested:r['fit']=now.get(r['repo'])
+  return now,mb
+ def judge(i,cfg):
+  """Whether a model can be used here, with the memory limit that applies now. Its size and config are kept for the estimate."""
+  hub.look(i,cfg);return hub.compatibility(i,supported(),cfg,link.mb())
  def start_download():
   i=hub.details(str(x.get('repo','')),str(x.get('commit') or 'main'),token())
   try:cfg=json.loads(hub._get('%s/%s/resolve/%s/config.json'%(hub.HUB,i['repo'],i['commit'])).read(200000))
   except (hub.HubError,ValueError):cfg=None
-  st,why,kind=hub.compatibility(i,supported(),cfg)
+  st,why,kind=judge(i,cfg)
   if st!='supported':return fail(' '.join(why) or 'This model cannot be used.')
   i['kind']=kind
   def emit(v):
@@ -246,10 +264,15 @@ def modelhub(x):
     for r in hub.RECOMMENDED:
      try:
       i=hub.details(r['repo']);cfg=json.loads(hub._get('%s/%s/resolve/%s/config.json'%(hub.HUB,r['repo'],i['commit'])).read(200000))
-      st,why,kind=hub.compatibility(i,supported(),cfg)
+      st,why,kind=judge(i,cfg)
       out.append(dict(r,commit=i['commit'],size=i['size'],need=hub.estimate(i,cfg),status=st,reasons=why,kind=kind,license=i['license'],storage=hub.download_space(i['size'],available)))
      except (hub.HubError,ValueError) as e:out.append(dict(r,status='unknown',reasons=[str(e) if isinstance(e,hub.HubError) else 'Invalid config.json.']))
+    suggested[:]=out;fitted()
     reply(dict(listing(),recommended=out,available=available,preferred=hub.recommended_repo(out,hub.memory_gb())))
+   elif op=='fit':
+    if x.get('read'):link.refresh(5)
+    now,mb=fitted(x.get('context'))
+    reply(dict(fits=now,room=hub.room(mb),link=linked(),preferred=hub.recommended_repo(suggested,hub.memory_gb())))
    elif op=='search':
     warnings=[]
     rows=hub.search(str(x.get('text',''))[:80],x.get('kind',''),x.get('sort','downloads'),int(x.get('page',0)),token=token(),warnings=warnings)
@@ -258,7 +281,7 @@ def modelhub(x):
     i=hub.details(str(x.get('repo','')),token=token())
     try:cfg=json.loads(hub._get('%s/%s/resolve/%s/config.json'%(hub.HUB,i['repo'],i['commit']),token()).read(200000))
     except (hub.HubError,ValueError):cfg=None
-    st,why,kind=hub.compatibility(i,supported(),cfg)
+    st,why,kind=judge(i,cfg)
     try:card=hub.readme(i['repo'],i['commit'],token())
     except hub.HubError:card=''
     config=cfg if isinstance(cfg,dict) else {}
@@ -521,6 +544,7 @@ def idle():return (not job or background is not None) and not chatting()
 def launch(script,i,payload,env):
  global job
  job=subprocess.Popen([sys.executable,'-I',script],env=env,stdin=-1,stdout=-1,text=True,start_new_session=True)
+ if (hub.active() or {}).get('runtime')!='cloud':link.born('answer',job)
  threading.Thread(target=run,args=(job,i,payload),daemon=True).start()
 def perform(task,early=False):
  """Runs a scheduled task in its own chat without changing which chat is open."""
@@ -559,7 +583,12 @@ def heat():
  global warm
  if boot['safe']:return
  if talk and not job and not (warm and warm.poll() is None) and not caseenv().get('HARBOR_CASE') and store.prefs.get('depth')!='Deep' and powermode()[0]!='Battery saver':
-  warm=subprocess.Popen(['./q4run','talkworker.py'],stdin=-1,stdout=-1,text=True,start_new_session=True)
+  warm=subprocess.Popen(['./q4run','talkworker.py'],stdin=-1,stdout=-1,text=True,start_new_session=True);link.born('voice',warm)
+def reheat():
+ """Loads the model kept for voice chat anew, so that it gets the memory limit of now. Only while it is idle: an answer is never
+ cut off, and nothing typed is touched. False if there was nothing to do or it was busy."""
+ if job or not(warm and warm.poll() is None):return False
+ cool();heat();return True
 def converse(p,i,payload):
  """One spoken turn with the model that is already loaded."""
  result={'answer':'Stopped or interrupted.'};partial=''
@@ -1169,6 +1198,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     job=warm;threading.Thread(target=converse,args=(job,i,dict(q=q,past=past,instructions=instructions,notes=store.notes())),daemon=True).start();return
    cool()
    job=subprocess.Popen([sys.executable,'-I','coordinator.py'],env=env,stdin=-1,stdout=-1,text=True,start_new_session=True)
+   if model['runtime']!='cloud':link.born('answer',job)
    if env['HARBOR_POWER']=='Maximum performance':perf.awake(job.pid)
    threading.Thread(target=run,args=(job,i,[i,q,past]),daemon=True).start()
   elif idle() or action in ('pref','find','draft','memory','memoryAdd','memoryUpdate','memoryDelete','library','prompts','promptSave','promptDelete','promptHistory','promptRestore','feedback','assistantSave','assistantDelete','versions','characterReset','memoryClear'):

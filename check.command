@@ -36,6 +36,8 @@ PY
 "$P" -I tests/test_goal.py
 "$P" -I tests/test_video.py
 "$P" -I tests/test_perf.py
+"$P" -I tests/test_companion.py
+"$P" -I tests/test_fit.py
 "$P" -I tests/test_pages.py
 "$P" -I tests/test_voice.py
 "$P" -I tests/test_extend.py
