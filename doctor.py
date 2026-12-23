@@ -350,6 +350,7 @@ def gguf_header(p):
         v = meta.get(k); v = [x for x in v if type(x) is int] if isinstance(v, list) else [v]   # the largest, where layers differ
         return max(v, default=0) if all(type(x) is int and 0 <= x < 2**31 for x in v) and max(v, default=0) else None
     n = {k: number('%s.%s' % (arch, key)) for k, key in _GGUF_NUMBERS.items()} if arch else {}
+    if '%s.context_length' % arch in meta and not n['context']: return None, 'states a context length that cannot be'   # llama.cpp ends on 0 or 2^31 without a reason
     if n.get('heads'):
         n['kv_heads'] = n['kv_heads'] or n['heads']
         n['head_size'] = n['head_size'] or (n['embedding'] or 0) // n['heads'] or None
