@@ -117,7 +117,7 @@ CHOICES = {     # setting: (label, choices, the one used until the owner picks a
     'menubar': ('Show him in the menu bar', ('On', 'Off'), 'Off'),
 }
 FIGURE = {      # what the owner reads under 'How he appears'
-    'Full': 'He moves once, briefly, when his state changes. He keeps still while you type, with Reduce motion and in Battery saver.',
+    'Full': 'He unfolds after the app was opened, and moves once, briefly, when his state changes. He keeps still while you type, with Reduce motion and in Battery saver.',
     'Still': 'He shows the same states without any movement. A good choice while you share your screen.',
     'Small': 'A small, simple drawing. The words beside it say what he is doing.',
     'Hidden': 'No drawing of him in chats or on the start page. His name and what he is doing stay as words.',

@@ -24,13 +24,17 @@ for name, p in poses.items():     # inside the ranges of his drawing; folded has
     assert not p if name == 'asleep' else -.8 <= p[0] <= 1.4 and abs(p[1]) <= 12 and .4 <= p[2] <= 1.2 and 0 < p[3] <= 1 and abs(p[4]) <= 3.2 and abs(p[5]) <= 1.2 and 0 <= p[6] <= 1, (name, p)
 assert not re.search(r'setInterval|setTimeout\((?!again)|requestAnimationFrame|\.animate\(|animation|transition', code)     # still while nothing happens
 assert not re.search(r'getUserMedia|getDisplayMedia|fetch\(|XMLHttpRequest|WebSocket|https?://(?!www\.w3\.org/2000/svg)', code)   # draws and rings; never listens, looks or connects
+# Folded and back: every part that moves has a name in the drawing, one time within the whole, and Reduce motion, typing and Battery saver keep him still.
+fold = {k: [float(x) for x in v.split(',')] for k, v in re.findall(r"^  '([a-z-]+)':\[([^\]]+)\]", code, re.M)}; full = re.search(r"^ full:'(.*)'", code, re.M)[1]
+assert len(fold) == 13 and all(len(v) == 11 and 0 <= v[7] < v[8] <= 1 and 0 <= v[9] < v[10] <= 1 for v in fold.values()) and set(re.findall(r'data-part="([a-z-]+)"', full)) - {'eye'} == set(fold) - {'closed'}, fold
+assert "if(!charGlides(who)){charBegan=1;return}" in code and "calm()||prefs.power==='Battery saver'?''" in code
 # His artwork has a notice of its own, in the files and beside the drawings, also in the built page.
 owned = 'Copyright (c) 2026 Lochan Pokharel'
 for f in ('docs/ARTWORK-LICENSE.md', 'README.md', 'THIRD_PARTY_NOTICES.md', 'characters.js', 'built.html'): t = (source / f).read_text(); assert owned in t and 'll rights reserved' in t and 'ARTWORK-LICENSE.md' in t or f == 'docs/ARTWORK-LICENSE.md' and owned + '. All rights reserved.' in t, f
 for f in ('docs/ARTWORK-LICENSE.md', 'README.md', 'THIRD_PARTY_NOTICES.md'): assert 'You may pass on unchanged copies of DENBOX AI, of its source code and of its website with %s in them. Any other use of the artwork needs permission.' % C.NAME in (source / f).read_text(), f
 # How he appears: four choices, each with words; the style sheet moves him, only in Full, and Reduce motion switches that off for everything.
 assert tuple(C.FIGURE) == C.CHOICES['figure'][1] == ('Full', 'Still', 'Small', 'Hidden') and C.public()['figure'] == C.FIGURE
-style = (source / 'studio.html').read_text(); assert style.count('[data-part]{transition:') == 1 and '.charface.glides [data-part]{transition:' in style and '.reduce *{animation:none!important;transition:none!important' in style and '@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important' in style
+style = (source / 'studio.html').read_text(); assert style.count('[data-part]{transition:') == 2 and all('.charface.%s [data-part]{transition:' % w in style for w in ('glides', 'unfolds')) and '.reduce *{animation:none!important;transition:none!important' in style and '@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important' in style
 assert "charPref(who,'figure')==='Full'&&!calm()&&prefs.power!=='Battery saver'" in code
 assert set(re.findall(r'\{(\w+)\}', ''.join(re.findall(r"^ (?:full|folded|small):'(.*)'", code, re.M)))) == set(C.CHARACTERS['mascot']['look'])     # every colour is used, none is missing
 

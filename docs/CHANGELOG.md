@@ -74,6 +74,7 @@
 - Commands: the entry that Return runs is marked, the arrow keys move the mark, words can be in any order, and it says when nothing matches. The width of the file panel can be changed with the arrow keys. Wide tables and long lines of code can be reached and scrolled with the keyboard. Text files in the file panel follow the look of the app.
 - **His figure:** one upright cyan eye in a dark window with a cut corner, ivory arms and base. His eye, brow and fins move once when his state changes, then he stands still.
 - **Denbo's artwork has a notice of its own.** The code stays under the MIT License; his drawings, pictures and model do not (docs/ARTWORK-LICENSE.md, also in the app beside the other licence texts).
+- **He unfolds from his cube** once after the app was opened, and with a button on his profile page. Not with Reduce motion, in Battery saver, while you type, or when he is set to Still, Small or Hidden.
 - **How he appears:** Full, Still, Small or Hidden, under Preferences → Characters. Hidden leaves his name and what he is doing as words.
 - The start page shows Denbo while he is switched on and not hidden, otherwise the app icon as before.
 - **Fixed:** opening the Code workspace without an open file left the keyboard in the hidden chat, so Tab did nothing.
