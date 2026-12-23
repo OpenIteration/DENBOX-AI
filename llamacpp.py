@@ -199,6 +199,19 @@ class Model:
         last = Chunk('', t.get('predicted_n') or count, t.get('predicted_per_second') or 0.0, (t.get('prompt_n') or 0) + (t.get('cache_n') or 0)); last.cut = end == 'length'
         yield last
 
+    def call(self, messages, tools, limit):
+        """One turn in which the model may use tools: (what it says, [(name, arguments)]). Nothing is run here."""
+        out = lambda m: dict(m, tool_calls=[dict(c, function=dict(c['function'], arguments=json.dumps(c['function']['arguments']))) for c in m['tool_calls']]) if m.get('tool_calls') else m
+        c, r = self._post('/v1/chat/completions', dict(messages=[out(m) for m in messages], tools=tools, max_tokens=int(limit), temperature=0.0, chat_template_kwargs=dict(enable_thinking=False)))
+        try:
+            raw = r.read()
+            if r.status != 200: raise self._refused(raw)
+            m = json.loads(raw)['choices'][0]['message']; return (m.get('content') or '').strip(), [(x['function']['name'], json.loads(x['function']['arguments'] or '{}')) for x in m.get('tool_calls') or []]
+        except (ValueError, KeyError, IndexError, TypeError) as e:
+            if isinstance(e, EngineError): raise
+            raise EngineError('It wrote a tool call that cannot be read.')
+        finally: c.close()
+
 
 def footprint(pid):
     """The most memory a process had at once, in bytes, as macOS accounts it (proc_pid_rusage). The mapped model file is not in it."""

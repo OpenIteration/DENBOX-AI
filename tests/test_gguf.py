@@ -39,10 +39,18 @@ class H(http.server.BaseHTTPRequestHandler):
             import base64, io; from PIL import Image
             if '--mmproj' not in a: return self.say(500, dict(error=dict(message='image input is not supported', type='server_error')))
             assert ask[-1]['type'] == 'text' and all(x['image_url']['url'].startswith('data:image/png;base64,') for x in ask[:-1])
-            look = lambda im: {(255, 0, 0): 'Red', (0, 0, 255): 'Blue'}.get(im.getpixel((im.width // 2, im.height // 2)), 'Something')
+            def look(im):
+                r, g, b = im.getpixel((im.width // 2, im.height // 2)); hue = 'Red' if r > 200 and g < 50 else 'Blue' if b > 200 else 'Green' if g > 100 and r < 50 else 'Yellow' if g > 200 else 'Black' if r + g + b == 0 else 'Purple'
+                if im.width != 448: return hue
+                at = lambda y: im.getpixel((95, y)) != (255, 255, 255); return hue + (' square' if at(95) else ' triangle' if at(355) else ' circle')
             seen = [look(Image.open(io.BytesIO(base64.b64decode(x['image_url']['url'].split(',')[1]))).convert('RGB')) for x in ask[:-1]]
             ask = ask[-1]['text']; words = ['Swirls and noise'] if 'noise' in a[a.index('--mmproj') + 1] else [' and '.join(seen)]
-        else: words = ['ready'] if 'exactly the word' in ask else ['Hel', 'lo ', 'there.']
+        elif v.get('tools'):   # as the real one: a call comes apart from the text, its arguments as a string
+            if 'broken call' in ask: m = dict(content='', tool_calls=[dict(function=dict(name='x', arguments='{"a'))])
+            elif v['messages'][-1]['role'] == 'tool': m = dict(content='It is on ' + ask + '.')
+            else: m = dict(content=None, tool_calls=[dict(function=dict(name=next(t['function']['name'] for t in v['tools'] if 'shelf' in t['function']['description']), arguments=json.dumps(dict(number=ask.split('number ')[1].split('?')[0]))))])
+            return self.say(200, dict(choices=[dict(message=m)]))
+        else: words = [ask.split(': ')[1]] if 'exactly these words' in ask else ['Hel', 'lo ', 'there.']
         if 'too long' in ask: return self.say(400, dict(error=dict(message='exceeds', type='exceed_context_size_error')))
         if 'odd' in ask: return self.say(500, dict(error=dict(message='template failed', type='server_error')))
         self.send_response(200); self.end_headers(); n = 0
@@ -184,15 +192,24 @@ try:
     pics = [Image.new('RGB', (30, 20), c) for c in ('red', 'blue')]; assert ''.join(x.text for x in m.stream(ask('What is there?'), 300, images=pics)) == 'Red and Blue'
     got = json.loads(P('asked.json').read_text())['messages']; assert got[0] == dict(role='system', content='Be brief.') and [x['type'] for x in got[1]['content']] == ['image_url', 'image_url', 'text'] and got[1]['content'][2]['text'] == 'What is there?'
     assert ''.join(x.text for x in m.stream(ask('x'), 300)) == 'Hello there.' and json.loads(P('asked.json').read_text())['messages'][-1]['content'] == 'x'; m.close()   # without a picture: as before
-    C = runpy.run_path('modelcheck.py'); C['smoke_gguf'].__globals__['runpy'] = type('R', (), dict(run_path=staticmethod(lambda p: vars(llamacpp))))   # the opened sandbox rules, as above
-    v = C['smoke_gguf'](rec); assert v['ok'] and v['kind'] == 'vision', v; plain = C['smoke_gguf'](hub._record(key, hub.registry()[key])); assert plain['ok'] and plain['kind'] == 'text'
-    for name, eye, why in (('noisy', 'mmproj-noise.gguf', 'did not recognise two plain test pictures'), ('odd', 'mmproj-strange.gguf', 'does not belong to this model')):   # right on paper, wrong in truth
-        k2, v2, d2 = pair(name, eye); r = C['smoke_gguf'](hub._record(k2, v2)); assert not r['ok'] and why in r['unpaired'], r
-        hub.unpair(k2, r['unpaired']); v2 = hub.registry()[k2]; assert v2['mmproj'] is None and v2['kind'] == 'text' and v2['size'] == one and eye in v2['unpaired'] and why in v2['unpaired']
-        r = C['smoke_gguf'](hub._record(k2, v2)); assert r['ok'] and r['kind'] == 'text' and hub.import_folder(d2, SUP) == k2 and hub.registry()[k2]['mmproj'] == eye and not hub.registry()[k2]['unpaired']   # added again: tried again
+    C = runpy.run_path('modelcheck.py'); C['probe'].__globals__['runpy'] = type('R', (), dict(run_path=staticmethod(lambda p: vars(llamacpp))))   # the opened sandbox rules, as above
+    run = runpy.run_path; C['probe'].__globals__['runpy'].run_path = staticmethod(lambda p: vars(llamacpp) if p.endswith('llamacpp.py') else run(p)); plain = hub._record(key, hub.registry()[key])
+    for r, kind in ((rec, 'vision'), (plain, 'text')):
+        for what in ('text', 'tools', 'picture'): v = C['probe'](what, r['path'], r); assert v['kind'] == kind and v['ok'] is (what != 'picture' or kind == 'vision') and v['peak_gb'] >= 0, (what, v)
+    assert C['probe']('picture', plain['path'], plain)['why'] == 'The model reads text only.'
+    m = llamacpp.Model(plain); got = m.call(ask('On which shelf is box number 12345? x'), [dict(type='function', function=dict(name='find', description='the shelf'))], 99); assert got == ('', [('find', dict(number='12345'))])
+    m.call([dict(role='user', content='x'), dict(role='assistant', content='', tool_calls=[dict(id='a', type='function', function=dict(name='find', arguments=dict(number='1')))]), dict(role='tool', tool_call_id='a', content='y')], [dict(function=dict(name='find', description='shelf'))], 99)
+    assert json.loads(P('asked.json').read_text())['messages'][1]['tool_calls'][0]['function']['arguments'] == '{"number": "1"}'   # as text, which is what the server reads
+    try: m.call(ask('broken call'), [dict(function=dict(name='find', description='shelf'))], 99); raise SystemExit('accepted')
+    except llamacpp.EngineError as x: assert 'cannot be read' in str(x)
+    m.close()
+    for name, eye, why in (('noisy', 'mmproj-noise.gguf', 'did not recognise plain test pictures'), ('odd', 'mmproj-strange.gguf', 'does not belong to this model')):   # right on paper, wrong in truth
+        k2, v2, d2 = pair(name, eye); r = C['probe']('picture', '', hub._record(k2, v2)); assert not r['ok'] and why in (r.get('unpaired') or r['why']), r
+        hub.unpair(k2, r.get('unpaired') or r['why']); v2 = hub.registry()[k2]; assert v2['mmproj'] is None and v2['kind'] == 'text' and v2['size'] == one and eye in v2['unpaired'] and why in v2['unpaired']
+        r = C['probe']('text', '', hub._record(k2, v2)); assert r['ok'] and r['kind'] == 'text' and hub.import_folder(d2, SUP) == k2 and hub.registry()[k2]['mmproj'] == eye and not hub.registry()[k2]['unpaired']   # added again: tried again
     k3, v3, _ = pair('other', **{'clip.vision.projection_dim': 65}); assert v3['mmproj'] is None and v3['size'] == one and 'another size' in v3['unpaired'] and hub.registry()[key]['unpaired'] is None   # refused by the doctor
-    before = hub.TESTED['identity'](k, rec, True); assert before['probe'] == 'picture-1' and before['config']['kind'] == 'vision' and before['revision'] != hub.TESTED['identity'](k + 'x', dict(rec, mmproj=None), True)['revision']
-    print('ok   a picture part is linked, counted and tried with two pictures; one that fails is left out with the reason, and text goes on')
+    before = hub.TESTED['identity'](k, rec, True, 'picture'); assert before['probe'] == 'picture-2' and before['config']['kind'] == 'vision' and before['revision'] != hub.TESTED['identity'](k + 'x', dict(rec, mmproj=None), True)['revision']
+    print('ok   a picture part is linked, counted and tried with pictures; one that fails is left out with the reason, and text goes on')
 
     # ---- the real worker, started as the app starts it: a group of its own, reached through one leader
     (data / 'go.py').write_text(OPEN + 'sys.path.append(%r)\n' % str(P(__import__('PIL').__file__).parents[1]) + "sys.argv = ['worker4.py']; runpy.run_path('worker4.py', run_name='__main__')")

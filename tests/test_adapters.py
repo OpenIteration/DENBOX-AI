@@ -1,6 +1,6 @@
 """Every engine behind one interface (docs/RUNTIMES.md): sees, stream(messages, limit, temperature, think, images), close(). And what
 exactly the MLX libraries are given. Stand-ins for mlx, mlx_lm and mlx_vlm: no model is loaded, but the picture stand-in really looks at the picture."""
-import inspect, json, os, pathlib, runpy, shutil, subprocess, sys, tempfile
+import inspect, json, os, pathlib, runpy, shutil, subprocess, sys, tempfile, types
 here = pathlib.Path.cwd(); P = pathlib.Path
 FAKE = '''
 import json, types
@@ -11,12 +11,13 @@ class Tok:
         note('template', [dict(role=m['role'], content=m['content'] if isinstance(m['content'], str) else [c['type'] if c['type'] == 'image' else c['text'] for c in m['content']]) for m in messages], k)
         said = json.dumps([m['content'] if isinstance(m['content'], str) else 'PICTURES' for m in messages])
         return dict(input_ids=[[ord(c) for c in said]]) if k['tokenize'] else said
+def repeat(said): return [json.loads(said)[-1].split(": ")[1]] if "exactly these words" in said else []
 def steps(words):
     for w in words: yield types.SimpleNamespace(text=w, generation_tps=50.0, prompt_tokens=9)
 '''
 STUBS = {'mlx/__init__.py': '', 'mlx/core.py': 'class random:\n seed = staticmethod(lambda n: None)\ndef clear_cache(): pass\ndef get_peak_memory(): return 1e9\ndef array(x): return ["array", x]\n',
          'mlxfake.py': FAKE,
-         'mlx_lm/__init__.py': 'from mlxfake import *\ndef load(folder): note("load lm", folder); return "model", Tok()\ndef stream_generate(model, tok, ids, **k): note("lm", model, "".join(map(chr, ids)), {**k, "sampler": k["sampler"]}); return steps(["Hel", "lo", "", " ready"][:k["max_tokens"]])\n',
+         'mlx_lm/__init__.py': 'from mlxfake import *\ndef load(folder): note("load lm", folder); return "model", Tok()\ndef stream_generate(model, tok, ids, **k): note("lm", model, "".join(map(chr, ids)), {**k, "sampler": k["sampler"]}); return steps(repeat("".join(map(chr, ids))) or ["Hel", "lo", "", " ready"][:k["max_tokens"]])\n',
          'mlx_lm/sample_utils.py': 'def make_sampler(**k): return ["sampler", k]\n',
          'mlx_vlm/__init__.py': '''from mlxfake import *
 class Processor: tokenizer = Tok()
@@ -29,7 +30,7 @@ def look(im):
     return " then ".join(n for _, n in sorted(seen))
 def stream_generate(model, processor, prompt, image=None, input_ids=None, **k):
     note("vlm", model, prompt, [[im.width, im.height, im.mode] for im in image or []], input_ids and "".join(map(chr, input_ids[1][0])), k)
-    return steps(["I see ", " and ".join(map(look, image)) + "."] if image else ["Hello", " ready"])
+    return steps(["I see ", " and ".join(map(look, image)) + "."] if image else repeat("".join(map(chr, input_ids[1][0]))) or ["Hello", " ready"])
 '''}
 
 
@@ -68,7 +69,8 @@ with tempfile.TemporaryDirectory() as t:
     out, calls, _ = run('visual.py', 'text', args=['known.png']); assert 'Not described' in out and [c[0] for c in calls] == ['load lm']
     out, calls, _ = run('worker4.py', 'text', ask, HARBOR_IMAGES='["known.png"]'); assert 'reads text only' in last(out)['answer'] and [c[0] for c in calls] in (['load lm'], ['load lm', 'template', 'lm'])
     for kind, lib in (('text', 'lm'), ('vision', 'vlm')):
-        P('config.json').write_text(json.dumps(dict(vision_config={}) if kind == 'vision' else {})); out, calls, err = run('modelcheck.py', kind, args=['smoke', str(d)]); assert last(out)['ok'] and last(out)['kind'] == kind and calls[-1][0] == lib, (out, err)
+        P('config.json').write_text(json.dumps(dict(vision_config={}) if kind == 'vision' else {})); out, calls, err = run('modelcheck.py', kind, args=['probe', 'text', str(d)]); assert last(out)['ok'] and last(out)['kind'] == kind and calls[-1][0] == lib, (out, err)
+        out, calls, err = run('modelcheck.py', kind, args=['probe', 'picture', str(d)]); assert not last(out)['ok'] and ('reads text only' if kind == 'text' else 'did not recognise') in last(out)['why'], (out, err)   # this stand-in looks for two shapes, not one
     print('ok   MLX text and pictures: the exact prompt, settings and picture sizes; a known picture is answered by a stand-in that looks at it')
 
     # One interface. A worker needs to know nothing else about an engine
@@ -81,6 +83,17 @@ with tempfile.TemporaryDirectory() as t:
         except ValueError as e: assert 'ictures' in str(e)
         except cloud.CloudError as e: assert 'ictures' in str(e)
     for s in (mlxengine.Step('a', 1, 2.0, 3, False), llamacpp.Chunk('a', 1, 2.0, 3), servers.Step('a', 1, 2.0, 3), cloud.Chunk('a', 1, 2.0, False)): assert (s.text, s.count, s.generation_tps, s.cut) == ('a', 1, 2.0, False) and s.prompt_tokens in (0, 3)
+    # A picture model that failed its picture test (blind) is still run by the picture library, but gets no picture
+    P('active-model.json').write_text(json.dumps(dict(runtime='bundled', key='k', path=str(d), kind='text', blind=True))); P('calls.jsonl').write_text('')
+    r = subprocess.run([sys.executable, '-s', 'worker4.py'], input=ask, capture_output=True, text=True, timeout=60, env={**os.environ, 'HARBOR_IMAGES': '["known.png"]'}); assert 'reads text only' in last(r.stdout)['answer'], (r.stdout, r.stderr)
+    r = subprocess.run([sys.executable, '-s', 'worker4.py'], input=ask, capture_output=True, text=True, timeout=60); assert last(r.stdout)['answer'] == 'Hello ready' and 'load vlm' in P('calls.jsonl').read_text(), (r.stdout, r.stderr)
+    # Tool calls, in the form of the model's own template (read by mlx_lm, here a stand-in); nothing else is taken for one
+    form = types.SimpleNamespace(tool_call_start='<tool_call>', tool_call_end='</tool_call>', parse_tool_call=lambda text, tools: json.loads(text)); sys.modules.update({'mlx_lm': types.ModuleType('mlx_lm'), 'mlx_lm.tokenizer_utils': types.SimpleNamespace(_infer_tool_parser=lambda t: t.form), 'mlx_lm.tool_parsers': types.ModuleType('t'), 'mlx_lm.tool_parsers.json': form})
+    def called(text, form='json'): m = mlxengine.Model(None, types.SimpleNamespace(form=form, apply_chat_template=lambda *a, **k: [1]), False); m.run = lambda ids, limit: [mlxengine.Step(c, 1, 1.0, 1, False) for c in text]; return m.call([], [], 9)
+    one = '<tool_call>{"name": "f", "arguments": {"a": "1"}}</tool_call>'; assert called('<think>' + one + '</think>I look.' + one + '<|im_end|>') == ('I look.', [('f', dict(a='1'))]) and called(one * 2)[1] == [('f', dict(a='1'))] * 2 and called('I call f with a = 1.') == ('I call f with a = 1.', [])
+    for text, form, why in (('<tool_call>{"name', 'json', 'cannot be read'), ('x', None, 'does not say how')):
+        try: called(text, form); raise SystemExit('accepted')
+        except ValueError as e: assert why in str(e)
     os.chdir(here)
 for f in ('worker4.py', 'legalworker.py', 'talkworker.py', 'visual.py', 'agentworker.py', 'qwen.py'): assert 'stream_generate' not in P(f).read_text() and 'mlx_vlm.load' not in P(f).read_text(), f
 print('ok   every engine has the same interface, and no worker calls MLX around it')

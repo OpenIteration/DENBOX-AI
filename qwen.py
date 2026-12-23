@@ -13,7 +13,7 @@ def load4():
  if a.get('runtime')=='llama':
   import llamacpp;return llamacpp.Model(a),None
  if a.get('runtime')=='bundled':
-  m=mlxengine.load(str(pathlib.Path(a['path']).resolve()),a.get('kind')=='vision');return m,m.processor
+  m=mlxengine.load(str(pathlib.Path(a['path']).resolve()),a.get('kind')=='vision' or bool(a.get('blind')),False if a.get('blind') else None);return m,m.processor
  m=json.load(open('q4.json'))
  root=pathlib.Path(m['id'].split('/')[-1]).resolve()
  for x in m['siblings']:

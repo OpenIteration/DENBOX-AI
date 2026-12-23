@@ -33,7 +33,8 @@ async function one({kind,name,at,model,closed,key}){
 async function tested(){
  settings('Model');let row=n=>[...modal.querySelectorAll('.check.model')].find(r=>r.textContent.includes(n)),line=n=>row(n)?.querySelector('[data-tested]'),again=n=>[...row(n).querySelectorAll('button')].find(b=>b.textContent.trim()==='Test on this Mac')
  await until(()=>line('Proven')&&line('Stale'),'the tested lines')
- check('a tested model names its engine version and what the test proves',line('Proven').dataset.tested==='passed'&&/Tested on this Mac on .* with mlx .*text only/.test(line('Proven').textContent)&&!again('Proven'),line('Proven').textContent)
+ check('a tested model names its engine version and what the test proves',line('Proven').dataset.tested==='passed'&&/Tested on this Mac on .* with mlx .*Passed: text, answers as data \(JSON\), tools\.$/.test(line('Proven').textContent)&&!again('Proven'),line('Proven').textContent)
+ check('a failed ability stands beside those that work, and can be tested again',line('Partial').dataset.tested==='passed'&&line('Partial').textContent.endsWith('Passed: text. Failed: tools (It wrote about the tool instead of calling it). Not tested: answers as data (JSON).')&&!!again('Partial'),line('Partial').textContent)
  check('a model tested with another engine version is “not tested” and offers a test',line('Stale').dataset.tested==='untested'&&line('Stale').textContent.includes('the engine has another version now')&&!!again('Stale'),line('Stale').textContent)
  check('a picture part that failed is named with the reason',row('Stale').querySelector('[data-unpaired]')?.textContent.includes('is not used')&&!row('Proven').querySelector('[data-unpaired]'))
  row('Proven').scrollIntoView({block:'center'});await snap('tested');again('Stale').click();await until(()=>row('Stale')?.textContent.includes('Failed')&&!line('Stale'),'the new test',90000)
