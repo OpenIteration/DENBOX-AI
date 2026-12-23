@@ -25,7 +25,7 @@ journal (a file per task is simpler to erase, export and survive a crash).
 | Task | `agent.py` run: id, text, mode, stop and pause events, limits | works; no list of files or cost, because these modes have neither |
 | Observation | last reading of the window (`seen`), its mark, numbered controls re-checked by the helper (`expect`) at the moment of the step | works; no time stamp shown |
 | ActionProposal | tool name and arguments; risk is set by `control.py` and `browse.py`, never by the model | works |
-| Approval | question with exact text, target and destination; `Gate.permit` binds it to the step and expires it | works |
+| Approval | question with exact text, target and destination; `Gate.permit` binds it to the step and expires it. A pause, a crash of the helper, browser, model process or app, and a changed target end every approval given before, also "for the rest of this task"; Continue names the one app or site that stays allowed | works |
 | Receipt | state (verified, unknown, failed, canceled, declined), evidence, time taken | works |
 | Capability, Worker, version | fixed engine names and a version number in each record line | partial; no registry |
 
@@ -33,7 +33,7 @@ journal (a file per task is simpler to erase, export and survive a crash).
 
 | Directive | Status | Where, and what is missing |
 |---|---|---|
-| §1 Off by default, explicit mode, owner can watch, pause, stop, take over | works | Agent panel; Pause holds the next step and drops it, because the owner may have changed something |
+| §1 Off by default, explicit mode, owner can watch, pause, stop, take over | works | Agent panel. Pause holds the next step and drops it, because the owner may have changed something. A click, scroll or key in the app or page in use, while it is in front, pauses too (`Person` in `browse.py`: macOS tells how long ago the last one was, not what it was). Until Continue nothing is sent; a step that was already sent still reads its result |
 | §1 Without a model: explain, and repeat approved steps | works | "Keep these steps", "Repeat". Same questions each time. Stops at the first step that is missing, ambiguous, or had an effect before and has none now |
 | §1 Start from chat | works | A choice in the message box, for one message only: Mac apps or the web. Steps, questions, Pause, Stop and the report are in the chat. A normal message never starts it. Not in temporary chats or legal cases, not with attachments |
 | §1 Start by voice | works | "Computer, …", "Agent, …", "Browser, …" or "Web, …" at the start, with a pause after it, ends voice chat and starts the task. Every step is still approved on screen, never by voice |

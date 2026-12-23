@@ -31,6 +31,10 @@ Limitations:
   or a text field of the window change all the time, such a control cannot be pressed; if a window is replaced by one with the same name, controls
   and texts, nothing shows it; between the last look and the press remain a few milliseconds in an app (in a web
   page none). A page that opens another address by itself in the second after a press of a button is taken for its result.
+- Clicking, scrolling or typing in the app or page the agent works in pauses the task. Moving the mouse alone does not, and neither does work
+  in another app. A step that was already sent when you clicked is not taken back. Keys and clicks that a program sends are not noticed
+  (tried with a key), so those of a remote connection may not be either: use Pause then. Tested with made-up times of mouse and keyboard and, for the steps of DENBOX Control itself, on the real
+  Mac (they do not count as yours); a test with a real hand on the mouse is still to be done.
 - The tool test is one short question. A model can pass it and still be too weak for real coding work. Tried on 2026-12-23: Qwen3-0.6B (GGUF)
   passed the test and then did 0 of 6 small tasks (correct one line, run the check). In 3 of them its report claimed a success that did not
   happen. The report of a task is the model's own claim. Under it stands what DENBOX AI recorded: files changed, the last command and its exit

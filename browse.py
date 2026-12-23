@@ -28,10 +28,50 @@ def untouched(says, stale=False):
     return e
 
 
+ACTS = {'open', 'back', 'click', 'enter', 'fill', 'press', 'choose', 'key', 'scroll', 'adjust'}   # what changes something there; the rest only looks
+CRASHED = 'The program that works there for DENBOX ended and was started again, so nothing was done, and what you allowed before counts no more.'
+
+
+class Person:
+    """Whether somebody has used mouse or keyboard in the program the agent works in. macOS tells how long ago the last press, scroll or key of the
+    real devices was, not what it was, and needs no permission for it. What DENBOX Control sends to an app does not count there."""
+    KINDS = 1, 3, 25, 6, 22, 10   # left, right and other button, dragging, scrolling, key
+
+    def __init__(self, ago=None, front=None, clock=time.monotonic):
+        self.ago, self.front, self.clock, self.last, self.until, self.lock = ago or self._ago, front or self._front, clock, 0, 0, threading.Lock()
+
+    def _ago(self):
+        import Quartz
+        return min(Quartz.CGEventSourceSecondsSinceLastEventType(Quartz.kCGEventSourceStateHIDSystemState, k) for k in self.KINDS)
+
+    def _front(self):
+        import AppKit
+        a = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+        return a.processIdentifier() if a else 0
+
+    def forget(self):
+        """What was pressed until now was meant for DENBOX, such as the answer to a question."""
+        with self.lock:
+            self.last, self.until = self.clock(), 0
+
+    def used(self, pid):
+        """True once for each time. A click in a window behind others brings its program to the front only a moment later."""
+        with self.lock:
+            now = self.clock()
+            at = now - self.ago()
+            if at > self.last + .001:
+                self.last, self.until = at, at + .4
+            if not pid or now > self.until or self.front() != pid:
+                return False
+            self.until = 0
+            return True
+
+
 class Window:
     """The browser program. One request at a time, from a worker thread."""
     def __init__(self, tell, test=None):
         self.tell, self.test, self.p, self.n, self.replies, self.news = tell, test, None, 0, {}, threading.Condition()
+        self.life, self.lock = 0, threading.RLock()   # life: how often it was started
 
     def alive(self):
         return bool(self.p and self.p.poll() is None)
@@ -46,6 +86,7 @@ class Window:
             self.p = subprocess.Popen([APP], stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
         except OSError:
             raise Trouble('The browser window could not be started.')
+        self.life += 1
         threading.Thread(target=self.read, args=(self.p,), daemon=True).start()
 
     def read(self, p):
@@ -64,17 +105,18 @@ class Window:
     def ask(self, op, stop, **k):
         if stop.is_set():
             raise untouched('Stopped.')
-        self.open()
-        p = self.p
-        self.n += 1
-        n = self.n
-        if stop.is_set():
-            raise untouched('Stopped.')
-        try:
-            p.stdin.write(json.dumps(dict(k, op=op, id=n)).encode() + b'\n')
-            p.stdin.flush()
-        except OSError:
-            raise Trouble('The browser window was closed.')
+        with self.lock:   # a task and the notice that it is paused can both ask
+            self.open()
+            p = self.p
+            self.n += 1
+            n = self.n
+            if stop.is_set():
+                raise untouched('Stopped.')
+            try:
+                p.stdin.write(json.dumps(dict(k, op=op, id=n)).encode() + b'\n')
+                p.stdin.flush()
+            except (OSError, ValueError):
+                raise Trouble('The browser window was closed.')
         end = time.time() + 45
         with self.news:
             while n not in self.replies:
@@ -106,7 +148,11 @@ def alike(a, b):
 
 class Browse:
     """Carries out the browser requests of one task. `ask(**shown)` puts a question to the owner and returns (yes, always, note)."""
+    person = Person()
+    app = None
+
     def __init__(self, window, stop, ask, public=WEB['public'], local=False):
+        self.life, self.pauses, self.words = 0, 0, ''
         self.w, self.stop, self.ask, self.public, self.local = window, stop, ask, public, local
         self.sites, self.free, self.refused, self.seen, self.folder = [], set(), [], '', tempfile.TemporaryDirectory(prefix='denbox-look-')
         self.gate, self.made = GATE['Gate'](stop), []   # made: what was done, by name, so that the owner can have it repeated without the AI model
@@ -116,7 +162,38 @@ class Browse:
         try:
             return self.gate.effect(op, k, send or (lambda: self.send(op, **k)), self.seen, judge)
         except GATE['Refused'] as e:
-            raise Trouble(str(e))
+            raise untouched(str(e)) if getattr(e, 'nothing', False) else Trouble(str(e))
+
+    def program(self):
+        """The number of the program the agent works in now, or 0."""
+        return getattr(getattr(self.w, 'p', None), 'pid', 0) if self.w.alive() and self.sites else 0
+
+    def taken(self):
+        """Whether somebody has just clicked, scrolled or typed there by hand."""
+        return self.person.used(self.program())
+
+    def renew(self):
+        """At the start of a step: what was allowed for the rest of the task before a pause counts no more. Only the app or site in use stays, because
+        the button to go on names it."""
+        if self.pauses != self.gate.held:
+            self.pauses = self.gate.held
+            self.lapse(False)
+
+    def lapse(self, whole=True):
+        self.free.clear()
+        self.sites = [] if whole else self.sites[-1:]
+
+    def last(self, op):
+        """In the last moment before something is asked of the window. After a crash there is a new window, which nobody has allowed anything."""
+        if op in ACTS:
+            self.gate.check()
+        if hasattr(self.w, 'life'):
+            with self.w.lock:
+                self.w.open()
+                was, self.life = self.life, self.w.life
+            if was and was != self.life:
+                self.lapse()
+                raise untouched(CRASHED)
 
     def said(self, did):
         """What was done, with the doubt that belongs to it."""
@@ -134,6 +211,7 @@ class Browse:
             return ''
 
     def send(self, op, **k):
+        self.last(op)
         return self.w.ask(op, self.stop, allow=self.sites, **k)
 
     def known(self, host):
@@ -164,7 +242,7 @@ class Browse:
         with self.gate.owner():
             ok, every, note = self.ask(always=always, **shown)
         if self.stop.is_set():
-            raise Trouble('Stopped.')
+            raise untouched('Stopped.')
         if not ok:
             self.refused += [(t, content, note) for t in (key, *leaves)]
             self.gate.declined(shown['title'], self.where())
@@ -286,6 +364,7 @@ class Browse:
 
     def act(self, name, args):
         """(text for the model, short detail for the owner, extra)"""
+        self.renew()
         if name == 'open_page':
             url, host = self.vet(args.get('address', ''))
             self.site(host, url)
@@ -366,9 +445,19 @@ class Browse:
         return hits[0]
 
     def busy(self, text):
+        self.words = text
+        self.tell(text)
+
+    def tell(self, text):
+        """The notice on the screen while the agent works."""
         if self.w.alive():
             with contextlib.suppress(Trouble):
                 self.w.ask('busy', threading.Event(), text=text, allow=self.sites if text else [])
+
+    def held(self, on):
+        """The notice says that the task is paused, wherever the person is looking."""
+        if self.words:
+            self.tell('Paused. The agent does nothing until you press Continue in DENBOX AI.' if on else self.words)
 
     def done(self):
         self.busy('')

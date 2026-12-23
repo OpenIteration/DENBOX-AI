@@ -62,9 +62,10 @@ with tempfile.TemporaryDirectory() as t:
         # the helper's own stop, without DENBOX noticing: the real hot key is pressed by the system's event stream
         c = new(); say[0] = lambda q: YES; act(c, 'use_app', app='Garden Notes'); had = len(lines()); events.clear()
         swift = P(t) / 'key.swift'; swift.write_text('import CoreGraphics\nlet f: CGEventFlags = [.maskControl, .maskAlternate, .maskCommand]\nfor d in [true, false] { let e = CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState), virtualKey: 47, keyDown: d)!; e.flags = f; e.post(tap: .cghidEventTap); usleep(40000) }\n')
-        subprocess.run(['swiftc', str(swift), '-o', t + '/key'], check=True, capture_output=True); began = time.time(); subprocess.run([t + '/key'], check=True)
+        subprocess.run(['swiftc', str(swift), '-o', t + '/key'], check=True, capture_output=True); person = c.person; act(c, 'press_key', key='tab'); time.sleep(.1); check('what the helper sends is not taken for the owner', not person.used(pid)); person.forget(); time.sleep(.05); began = time.time(); subprocess.run([t + '/key'], check=True); byhand = person.used(pid)
         while 'stop' not in events and time.time() - began < 3: time.sleep(.002)
         check('the stop key reaches DENBOX (key sent through the system, not by a finger)', 'stop' in events); print('INFO stop key to DENBOX: %d ms, including starting the key program' % ((time.time() - began) * 1000))
+        print('INFO a key that a program sends through the system counts as the owner: %s (docs/KNOWN_ISSUES.md). The last real one was %d s ago' % ('yes' if byhand else 'no', person.ago()))
         check('the helper itself refuses every further step', all(w.ask(op, stop, pid=pid, ref=1, expect={}, path=['Plants', 'Water all'], key='tab').get('stopped') for op in ('press', 'key', 'choose', 'fill', 'scroll', 'adjust', 'click', 'open')) and len(lines()) == had)
         check('reading still works after a stop', 'text' in w.ask('read', stop, pid=pid)); c.done()
         c = new(); act(c, 'use_app', app='Garden Notes'); r = act(c, 'read_app'); act(c, 'adjust', number=n_(r, 'slider'), direction='down'); check('the next task works again', lines()[-1].startswith('heat')); c.done()
