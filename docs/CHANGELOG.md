@@ -5,6 +5,7 @@ Corrections only, nothing new. Data of 0.16.0 and 0.16.1 is used as it is.
 - Files with passwords and keys (such as `.env` and `.pem`) could be read by such a command after it had renamed them. It can no longer rename them.
 - **A dropped file could take the place of the window.** A web page file let go on a preview at an unlucky moment opened in place of DENBOX and could ask the app for everything. The window now keeps the page it started with.
 - **A page made in a chat could send something out** through WebRTC, which browsers use for calls. That is switched off in the window. Where macOS cannot switch it off, such a page is shown without its script.
+- **The Stop button did not end a moving slider in another app at once** (Computer mode). In 30 stops with a made-up app the slider still moved 236 times, the last time 1.07 seconds after Stop; in 30 stops now there was no new movement, only 2 that were already on their way. A click that has already begun can still go out.
 - Browse asks before it opens an address the agent put together itself, also on a site you allowed. Addresses from your task or from a page it read need no question.
 - A command with invisible characters is refused. In the inputs of a connected tool and in the change of a file they are written out.
 - Web lookups in a legal case also hold back names written in capitals or at the start of a sentence, and names of three letters.

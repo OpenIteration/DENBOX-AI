@@ -21,6 +21,11 @@ Who is affected: you opened a page or small tool that a model had made in a chat
 internet, but one way was open: the one browsers use for calls. A page could send what is written in it or typed into it. It could not read your other chats or files.
 What to do: nothing on this Mac. If such a page held something private, count it as possibly seen. Now this way is closed too.
 
+**4. The Stop button did not end a moving slider in another app at once.**
+Who is affected: you pressed Stop in DENBOX during a task in Computer mode, while the agent was moving a slider in another app. The slider could go on for
+about a second. It was the rest of the step you had allowed, nothing new.
+What to do: nothing. Now Stop cuts the movement off. A click that has already begun can still go out.
+
 These problems were found in the project's own review. We know of no case in which somebody used them. We could not see it either: DENBOX AI sends us no reports.
 
 **Smaller corrections**
