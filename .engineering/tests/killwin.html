@@ -1,0 +1,29 @@
+<script>
+(async()=>{
+ const part=REQUEST_HERE,log=[],wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async(f,what,ms=20000)=>{let t=Date.now();while(!(await f())){if(Date.now()-t>ms)throw Error('timeout: '+what+' '+document.body.innerText.slice(0,400));await wait(50)}}
+ const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,700)]),middle=()=>post('error',{text:'INFO KILL '+part}),box=()=>$('q'),type=t=>{box().value=t;box().oninput()}
+ const said=()=>notice.hidden?'':notice.textContent,last=()=>rows.at(-1),snap=async f=>{await wait(300);post('snapshot',{file:f});await wait(700)}
+ const closed=()=>check('it is said that the app did not close normally',/did not close normally last time/.test(said()),said())
+ const usual=async()=>{let n=rows.length,text=box().value;type('Hello');$('go').click();await until(()=>rows.length>n&&!busy&&last()[2],'a normal answer');check('the next question is answered as usual',last()[2]==='A normal answer.',last()[2]);if(text)type(text);await wait(700)}
+ try{
+  await until(()=>all.length,'load');await wait(500)
+  if(part==='answer'){type('SLOW question');$('go').click();await until(()=>stream?.innerText.includes('The first half'),'stream');await wait(1300);post('harness',{});type('A half written next mess');await wait(900);middle()}
+  if(part==='after answer'){closed();check('what was written until then is there, marked as stopped',last()[2]==='The first half of\n\n*Stopped before this answer was finished.*',last()[2]);check('the typed words are in the box',box().value==='A half written next mess',box().value);check('the chat is free, and the answer can go on',!busy&&[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Continue'||b.title==='Continue'));await snap('kill-answer');await usual()}
+  if(part==='import'){let c=document.createElement('canvas');c.width=60;c.height=40;c.getContext('2d').fillRect(0,0,60,40);post('drop',{name:'red.png',data:c.toDataURL('image/png').split(',')[1]});await until(()=>busy&&rows.length&&/red.png/.test(last()[1]),'import');await wait(2500);middle()}
+  if(part==='after import'){closed();check('the message says that it was interrupted, and shows no file',/^Interrupted\. /.test(last()[2])&&last()[3]==='[]'&&/red.png/.test(last()[1]),JSON.stringify(last()));check('the typed words are still in the box',box().value==='A half written next mess',box().value);await usual()}
+  if(part==='knowledge'){askKnow('add');await wait(2500);middle()}
+  if(part==='after knowledge'){closed();let v=await askKnow('view');check('the document is not listed, and nothing is being added',!v.docs.length&&!v.adding,JSON.stringify(v));await usual()}
+  if(part==='backup')post('backupMake',{})
+  if(part==='after backup'){closed();check('every chat is there',rows.length>=4,rows.length);check('it says that the backup is not finished, and what lies where the owner chose to put it',/backup was not finished/.test(said())&&/DENBOX backup\.zip\.partial/.test(said()),said());await wait(3500);check('and that stays until OK is pressed',/zip\.partial/.test(said()),said());[...notice.querySelectorAll('button')].find(b=>b.textContent==='OK')?.click();check('then it goes',notice.hidden,said())}
+  if(part==='after again'){post('backupMake',{to:'second.zip'});await until(()=>/Backup saved/.test(said()),'a new backup');check('a new backup works',true);await wait(300);post('harness',{pick:'x'})}
+  if(part==='after removal'){await wait(500);check('it says what was moved to the Trash',/Trash/.test(said()+(modal.open?modal.textContent:'')),said()+(modal.open?modal.textContent:''));if(modal.open)modal.close();await usual()}
+  if(part==='test'){hubAsk('check',{key:'org__Alpha-4B@aaaaaaaaaaaa'}).catch(()=>{});await wait(2500);middle()}
+  if(part==='after test'){closed();let v=await hubAsk('list'),m=[...(v.installed||[]),...(v.paused||[])].find(m=>m.key.includes('Alpha'));check('the model is listed as installed, not as tested or failed',m&&m.state==='INSTALLED',JSON.stringify(m));await usual()}
+  if(part==='compare'){let v=await hubAsk('list');hubAsk('measure',{keys:v.installed.map(m=>m.key),quick:true}).catch(e=>post('error',{text:'REFUSED '+e.message}));let was=benchReceive,end='',now='';benchReceive=v=>{if(v.text===undefined)end=JSON.stringify(v);return was(v)};for(let t=0;t<100&&!/^Round/.test(now)&&!end;t++){await wait(250);now=(await hubAsk('measured')).running||''}post('error',{text:'INFO compare: '+(end||now)});await wait(1500);middle()}
+  if(part==='after compare'){closed();settings('Model');await until(()=>modal.innerText.includes('Alpha-4B'),'page');check('no result is shown and it can be started again',!modal.querySelector('.bench'));modal.close();await usual()}
+  if(part==='agent'){chooseFolder();await until(()=>dev.folder,'folder');await askHost('trust');await askAgent('start',{task:'Change it',mode:'Agent'});for(let i=0,asked=0;i<160&&!(agentUI.live?.steps.at(-1)?.name==='run_command'&&asked&&!agentUI.live.waiting);i++){let w=agentUI.live?.waiting;if(w&&w.ask!==asked){asked=w.ask;await askAgent('decide',{ask:w.ask,ok:true})}await wait(60)}await wait(800);middle()}
+  if(part==='after agent'){closed();chooseFolder();await until(()=>dev.folder,'folder');let v=await askAgent('view'),r=v.runs.at(-1);check('the task is marked as interrupted, with the change it made',!v.live&&r.state==='interrupted'&&r.saved.length===1&&r.saved[0][0]==='a.txt'&&/app closed before/.test(r.answer),JSON.stringify(r));let u=await askAgent('undo',{run:r.id});check('the change can be undone',u.done.length===1&&!u.kept.length,JSON.stringify(u.kept));await usual()}
+ }catch(e){check('the page went through',false,e.message)}
+ if(part.startsWith('after'))post('test',{result:JSON.stringify(log)});else if(log.length)post('test',{result:JSON.stringify(log)})
+})()
+</script>

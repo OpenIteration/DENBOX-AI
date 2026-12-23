@@ -59,6 +59,7 @@ PY
 "$P" -I tests/test_voice.py
 "$P" -I tests/test_interrupted.py
 "$P" -I tests/test_together.py
+"$P" -I tests/test_guard.py
 "$P" -I tests/test_memory.py
 "$P" -I tests/test_upgrade.py
 "$P" -I tests/test_extend.py
@@ -87,6 +88,7 @@ PY
 "$P" -I .engineering/tests/stream/test_roundtrip.py
 "$P" -I .engineering/tests/stream/test_search.py
 "$P" -I .engineering/tests/stream/test_stop_retry.py
+"$P" -I .engineering/tests/stream/test_faults.py
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc terminal.js tests/test_terminal.js
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc outgoing.js tests/test_outgoing.js
 "$P" -I bundle.py

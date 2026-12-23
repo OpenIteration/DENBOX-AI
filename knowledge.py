@@ -221,9 +221,9 @@ def add(db, source, name=None, reader=None, step=lambda s: None):
     stored = ROOT / 'originals' / (old['stored'] if old else digest[:24] + ext)
     if os.path.lexists(stored):
         stored.unlink()
-    shutil.copyfile(source, stored)
-    os.chmod(stored, 0o400)
     try:
+        shutil.copyfile(source, stored)
+        os.chmod(stored, 0o400)
         if sha256(stored) != digest:
             raise Refused('%s changed while it was being copied. Try again.' % name)
         if old:   # its copy was missing or changed: put back, the passages are still right
@@ -256,7 +256,8 @@ def add(db, source, name=None, reader=None, step=lambda s: None):
                     db.executemany('insert into sentences(chunk,vec) values(?,?)', [(cid, v) for v in vs])
         return db.execute('select * from docs where id=?', (doc,)).fetchone(), True
     except BaseException:
-        os.chmod(stored, 0o600)
+        if stored.exists():
+            os.chmod(stored, 0o600)
         stored.unlink(missing_ok=True)
         raise
 
@@ -465,7 +466,12 @@ def finished(answer, found):
 def main():
     items = json.loads(sys.stdin.readline())
     say = lambda **v: print(json.dumps(v), flush=True)
-    db = connect()
+    try:
+        db = connect()
+    except sqlite3.Error:
+        for path, name in items:
+            say(failed=str(name or path), why='%s could not be saved. Check that there is free disk space.' % Path(str(name or path)).name)
+        return say(done=len(items))
     reader = types.SimpleNamespace(**runpy.run_path('caseingest.py'))
     for k, (path, name) in enumerate(items, 1):
         label = Path(str(name or path)).name
@@ -475,10 +481,9 @@ def main():
             say(added=label, new=new, passages=row['passages'], note=row['note'], meaning=bool(row['meaning']))
         except Refused as e:
             say(failed=label, why=str(e))
-        except sqlite3.Error:
-            say(failed=label, why='%s could not be saved. Check that there is free disk space.' % label)
         except Exception as e:
-            say(failed=label, why='%s could not be added (%s).' % (label, type(e).__name__))
+            full = isinstance(e, sqlite3.Error) or isinstance(e, OSError) and e.errno in (28, 69)
+            say(failed=label, why='%s could not be saved. Check that there is free disk space.' % label if full else '%s could not be added (%s).' % (label, type(e).__name__))
     say(done=len(items))
 
 

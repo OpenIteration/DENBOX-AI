@@ -3,6 +3,11 @@
 
 - **A new first start.** Say what you want to do (everyday questions, documents, coding, or use a model you have) and DENBOX suggests a model that suits the memory of your Mac, with the reason and two alternatives. Nothing is asked or downloaded before you press a button; until now this screen asked huggingface.co by itself. Without internet you can choose a model folder from a disk. A line above the message box shows download, check and test answer. You can type meanwhile, and the model is used as soon as its test answer has passed.
 - **What you typed is not lost.** It stays when a model cannot be loaded, after a restart, and on a full disk, where DENBOX now asks before it closes. **Fixed:** after Regenerate, saving a file or reading evidence, text waiting in the message box was gone when DENBOX was closed and opened again.
+- **Nothing goes on without the app.** If DENBOX is ended by force, or crashes, what it had started now ends within about two seconds: engines, reading aloud, commands of the agent, connected programs. Until now some went on until they were done.
+- **An engine that ends because memory is short** no longer looks like Stop. The chat says what happened and what helps, and keeps what was written.
+- **Fixed:** if the disk was full at the moment an answer was ready, the answer was lost and the chat stayed busy. Now it is shown, and saved as soon as there is room.
+- **Fixed:** the notice about a damaged chat history went away as soon as another notice came. What you have to know now stays until you press OK.
+- **Fixed:** a backup that was cut short left a copy of the chats in the data folder. The next start removes it and names the half file.
 - **Search finds words in quotation marks**, of whatever kind (macOS changes "these" to “these” while you type, so nothing was found), and words across the end of a line.
 - **Fixed:** Undo after Move to Trash, and Restore, bring a pinned chat back pinned. A new chat in a project whose name is longer than 50 characters is made in that project, not in a second one with a shorter name.
 - **Fixed:** if the first start after the update from 0.16.0 was ended by force at a certain moment, skills of plugins you already had were no longer used until you allowed them again.

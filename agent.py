@@ -7,7 +7,7 @@
 - Files that usually hold passwords or keys are never shown to the model.
 - Tools from connections (extend.py) exist only in Agent mode. Each call is shown with everything it would send, and waits for approval.
 """
-import contextlib, difflib, fnmatch, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, threading, time
+import contextlib, difflib, errno, fnmatch, hashlib, json, os, pathlib, re, runpy, shutil, signal, sqlite3, subprocess, sys, tempfile, threading, time
 
 P = pathlib.Path
 MODES = ('Ask', 'Plan', 'Edit', 'Agent')
@@ -317,10 +317,15 @@ class Agent:
         return ('' if self.stopping.is_set() else answer), state
 
     def finish(self, run, answer, state):
-        self.db.execute('update agent_runs set state=?,ended=?,answer=?,steps=?,saved=? where id=?', (state, time.time(), answer, json.dumps(run['steps']), json.dumps(run['saved']), run['id']))
-        self.db.commit()
         if self.run is run:
-            self.run = self.proc = None
+            self.run = self.proc = None   # first: a record that cannot be saved must not leave the agent busy for good
+        try:
+            self.db.execute('update agent_runs set state=?,ended=?,answer=?,steps=?,saved=? where id=?', (state, time.time(), answer, json.dumps(run['steps']), json.dumps(run['saved']), run['id']))
+            self.db.commit()
+        except sqlite3.Error:
+            self.db.rollback()
+            self.emit({'agent': {'done': run['id'], 'changed': bool(run['saved'])}})
+            raise
         made = getattr(run.get('hand'), 'made', [])
         # Steps can be kept only if all of them can be found again by name and none contains something private.
         fit = state == 'done' and not run.get('again') and len(made) > 1 and all(s['name'] != '?' and not s.get('private') and s.get('label') != '' for s in made)
@@ -418,8 +423,6 @@ class Agent:
             answer = 'The agent stopped unexpectedly (%s).' % type(e).__name__
         if self.stopping.is_set():
             answer, state = 'You stopped this task. ' + ('What it had already done there stays.' if run['mode'] in self.far else 'Changes made before that are listed and can be undone.'), 'stopped'
-        elif not answer:
-            answer = 'The model process ended before it finished.'
         for c, _ in run['open'].values():
             c.way.close()
         if run.get('hand'):
@@ -432,6 +435,11 @@ class Agent:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+        if not answer:
+            code = proc.returncode or 0
+            answer = runpy.run_path(str(P(__file__).with_name('health.py')))['gone'](code) if code < 0 else 'The model process ended before it finished.'
+            if run['saved']:
+                answer += ' Changes made before that are listed and can be undone.'
         self.emit({'agent': {'ended': (run, answer, state)}})
 
     def evidence(self, run):
@@ -488,7 +496,8 @@ class Agent:
         except self.Problem as e:
             result, state, detail = 'Refused: ' + str(e), 'failed', str(e)
         except Exception as e:
-            result, state, detail = 'Failed: ' + type(e).__name__, 'failed', type(e).__name__
+            why = 'This Mac\'s disk is full. Free some space and try again.' if isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EDQUOT) else type(e).__name__
+            result, state, detail = 'Failed: ' + why, 'failed', why
         step['state'], step['detail'] = state, detail[:6000]
         self.push(run)
         return result[:16000]

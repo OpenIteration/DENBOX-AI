@@ -29,12 +29,17 @@ if __name__=='__main__':
    im=Image.open(p)
    if im.width*im.height>26000000:raise ValueError()
    im=ImageOps.exif_transpose(im).convert('RGB');im.thumbnail((2500,2500))
-   target=Path('artifacts')/f'Harbor-{i}.png';im.save(target);files.append(target.name)
+   target=Path('artifacts')/f'Harbor-{i}.png'
+   try:im.save(target)
+   except OSError:target.unlink(missing_ok=True);raise   # no half picture stays
+   files.append(target.name)
    try:written=runpy.run_path('ocr.py')['read'](target)
    except Exception:written=''
    fcntl.flock(gate,fcntl.LOCK_UN)
    print(json.dumps(dict(status='Reading image')),flush=True)
-   s=subprocess.check_output(['./q4run','visual.py',str(target)],timeout=180,text=True).strip()
+   try:s=subprocess.check_output(['./q4run','visual.py',str(target)],timeout=180,text=True).strip()
+   except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:   # the engine is gone or stuck: what was read without it is kept
+    s='[Not described: %s]'%runpy.run_path('health.py')['gone'](-signal.SIGALRM if isinstance(e,subprocess.TimeoutExpired) else e.returncode)
    if written:s+='\n\nRecognized text\n'+written
   else:
    try:s=extract(p)
@@ -51,4 +56,4 @@ if __name__=='__main__':
    assert s.strip()
    print(json.dumps(dict(answer='Local extract · '+display+'\n'+s,files=files)))
  except Missing:print(json.dumps(dict(answer='This recording was not read: listening to it needs the optional speech engine, which is not installed in this copy of DENBOX AI.')))
- except Exception:print(json.dumps(dict(answer='Could not read this file. Choose a supported file under 50 MB.')))
+ except Exception as e:print(json.dumps(dict(answer='Could not read this file. '+("This Mac's disk is full. Free some space and try again." if isinstance(e,OSError) and e.errno in (28,69) else 'Choose a supported file under 50 MB.'))))

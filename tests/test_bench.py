@@ -34,7 +34,7 @@ MAC = dict(app=dict(platform='mac', version='0.0.1', commit=None, changed=True, 
            os=dict(name='macOS', version='27.3', build='1A1'), app_mode='Balanced')
 
 with tempfile.TemporaryDirectory(prefix='bench-') as t:
-    t = str(P(t).resolve()); shutil.copy(here / 'bench.py', t); shutil.copytree(here / 'shared', P(t, 'shared')); P(t, 'llamacpp.py').write_text(ENGINE); os.chdir(t); B = runpy.run_path('bench.py'); C = runpy.run_path('shared/perf/check.py')
+    t = str(P(t).resolve()); shutil.copy(here / 'bench.py', t); shutil.copy(here / 'health.py', t); shutil.copytree(here / 'shared', P(t, 'shared')); P(t, 'llamacpp.py').write_text(ENGINE); os.chdir(t); B = runpy.run_path('bench.py'); C = runpy.run_path('shared/perf/check.py')
 
     def model(name, need=5 * GB, **how):
         folder = P('files', name); folder.mkdir(parents=True, exist_ok=True); (folder / (name + '.gguf')).write_bytes(name.encode() * 9)

@@ -63,7 +63,8 @@ s=s.replace(needle,"""def prevent_network(event,args):
   raise AssertionError('Unexpected network request')
 sys.addaudithook(prevent_network)
 """+needle)
-s=s.replace('   model=hub.active()', "   model=dict(runtime='bundled',key='fixture')")
+# The same key as the model on show: with another one the app rightly says that the model changed, and sends nothing.
+s=s.replace('   model=hub.active()', "   model=dict(runtime='bundled',key=%r)"%(K if mode in('garbage','cut') else 'fixture'))
 if mode=='diskfull':
     # The disk is never filled. The three places that save raise the errors a full disk gives, for marked inputs only.
     opened="store,set_aside=runpy.run_path('store.py')['opened']()\n"

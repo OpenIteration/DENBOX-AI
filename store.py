@@ -4,7 +4,7 @@ A message "slot" holds one or more versions (rows in turns); exactly one is acti
 or editing adds a version, so earlier answers and their files are never overwritten.
 Turn ids are never reused, because generated files are named after them.
 """
-import sqlite3, json, os, pathlib, re, runpy, time, types
+import sqlite3, json, os, pathlib, re, runpy, shutil, time, types
 
 ASSISTANT_TEXT = 4000   # characters of instructions an assistant may have
 ASSISTANT_COUNT = 200   # assistants kept; each is listed in the sidebar menu and the command list
@@ -54,8 +54,9 @@ def opened():
 
 
 def diskfull(e):
-    """True when an error means this Mac has no room left to save."""
-    return (isinstance(e, OSError) and e.errno in (28, 69)) or (isinstance(e, sqlite3.Error) and 'disk is full' in str(e))
+    """True when an error means this Mac has no room left to save. With no room even for its journal, SQLite only says that it could not open or read a file."""
+    if isinstance(e, sqlite3.Error): return 'disk is full' in str(e) or any(w in str(e) for w in ('unable to open', 'disk I/O error')) and shutil.disk_usage('.').free < 1 << 20
+    return isinstance(e, OSError) and e.errno in (28, 69)
 
 
 def plain(answer):
@@ -75,7 +76,7 @@ class Store:
     records = staticmethod(records)
     plain = staticmethod(plain)
     streamed = staticmethod(streamed)
-    diskfull = staticmethod(diskfull)
+    diskfull = staticmethod(diskfull); Error = sqlite3.Error
     FULL = "This Mac's disk is full. Free some space and try again."
 
     def __init__(self):

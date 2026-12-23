@@ -98,16 +98,17 @@ if chosen.get('runtime')=='llama' and not E('HARBOR_CONTEXT') and resources['sam
 try:resources['admit'](*ask)
 except RuntimeError as e:
  print(json.dumps(dict(answer=str(e))),flush=True);sys.exit(0)
-plan=None
+plan=None;last={}
 with subprocess.Popen(['./q4run','worker4.py'],stdin=-1,stdout=-1,text=True) as p:
  p.stdin.write(request+'\n'+(json.dumps(grant)+'\n' if grant else ''));p.stdin.close()
  for line in p.stdout:
   try:v=json.loads(line)
   except ValueError:continue
-  signal.alarm(720)
+  signal.alarm(720);last=v
   if 'plan' in v:plan=v['plan']
   elif (covered or found) and 'answer' in v and not str(v['answer']).startswith('Could not finish'):print(json.dumps(dict(v,answer=(know['finished'](str(v['answer']),found) if found else v['answer'])+covered)),flush=True)
   else:print(line.strip(),flush=True)
+if p.returncode<0 and 'answer' not in last:print(json.dumps(dict(died=p.returncode)),flush=True)   # ended by a signal; studio.py says what that means
 if plan and p.returncode==0:
  try:
   tools,data=plan

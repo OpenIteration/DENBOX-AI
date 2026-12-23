@@ -17,11 +17,11 @@ def app(*names, **more):
     env = dict(os=os, signal=signal, subprocess=subprocess, time=time, threading=threading, json=json, pathlib=pathlib, sys=sys, fcntl=fcntl, shutil=shutil, re=re, said=said, send=said.append, RUNTIME=sys.executable,
         traceback=types.SimpleNamespace(print_exc=lambda: said.append('error')), AppHelper=types.SimpleNamespace(callAfter=lambda f, *a: f(*a)), onmain=lambda f: f(), Trouble=RuntimeError, job=None, talk=None, voice=None, warm=None, background=None, stopped=set(), adding=[None],
         checking={}, measuring={}, bench=types.SimpleNamespace(BenchError=type('BenchError', (ValueError,), {})), MEASURES='Two models are being measured.', chatting=lambda: False, agent=quiet, link=quiet, webwin=quiet, appwin=quiet, dev=quiet, typed={}, quitting=threading.Event(), downloads={}, suggested=[], machine_info=dict(chip='x'), shownroute=lambda: None, routes=types.SimpleNamespace(planned=lambda tasks, app: tasks), talkstop=lambda *a: None, servertoken=lambda k: '',
-        hubvault=types.SimpleNamespace(get=lambda k: None), health=types.SimpleNamespace(record=lambda *a: None, end=lambda: None)); env.update(more)
+        hubvault=types.SimpleNamespace(get=lambda k: None), unsaved={}, health=types.SimpleNamespace(record=lambda *a: None, end=lambda: None, gone=lambda c: 'ended by %d' % -c)); env.update(more)
     for name in names:
         if name in code: exec(code[name], env)
     return env
-PARTS = ('pair', 'endmeasure', 'quell', 'stop', 'cool', 'knowstop', 'sweep', 'probe', 'abilities', 'trial', 'smoke', 'endtest', 'giveway', 'begun', 'modelhub', 'keeptyped', 'applicationWillTerminate_')
+PARTS = ('pair', 'endmeasure', 'quell', 'stop', 'cool', 'knowstop', 'sweep', 'probe', 'abilities', 'trial', 'smoke', 'endtest', 'giveway', 'begun', 'modelhub', 'keeptyped', 'keepanswers', 'applicationWillTerminate_')
 # The model test: writes down that it began, and whether the model for voice chat is loaded at that time; then works for as long as it is told
 TEST = '''import json, os, pathlib, sys, time, subprocess
 with open('runs', 'a') as f: f.write('%d %s %s\\n' % (os.getpid(), sys.argv[2], pathlib.Path('warm').exists() and subprocess.run(['/bin/ps', '-p', pathlib.Path('warm').read_text()], capture_output=True).returncode == 0))
@@ -58,8 +58,12 @@ with place(30) as (hub, e):
 # ---- "Restart AI Engine" says that the model processes were stopped
 with place(30) as (hub, e):
     ask(e, 'check', key=KEY); until(runs); pid = int(runs()[0][0]); said = []
-    e.update(breaker=types.SimpleNamespace(restarting=lambda: None, state='HEALTHY'), boot=dict(safe=False), VERSION='0'); e['health'].events = lambda n: []; exec(code['diagnose'], e); e['diagnose'](dict(op='restart', id=1))
+    e.update(breaker=types.SimpleNamespace(restarting=lambda: None, state='HEALTHY'), boot=dict(safe=False), VERSION='0'); e['health'].events = lambda n: []; exec(code['diagnose'], e); e['diagnose'](dict(op='restart', id=1)); until(lambda: hub.registry()[KEY]['state'] == 'FAILED'); check('and it is not called a lack of memory', hub.registry()[KEY].get('error') == 'The model check stopped unexpectedly.', hub.registry()[KEY])
     check('Restart AI Engine ends a model test', until(lambda: not alive(pid), 4), 'the test process is still there')
+# ---- its engine is ended from outside, as macOS does when memory runs out
+with place(30) as (hub, e):
+    ask(e, 'check', key=KEY); until(runs); pid = int(runs()[0][0]); os.kill(pid, signal.SIGKILL); until(lambda: hub.registry()[KEY]['state'] == 'FAILED'); r = hub.registry()[KEY]
+    check('a model test whose engine is killed says why', r['state'] == 'FAILED' and r.get('error') == 'ended by 9', r)
 # ---- a model deleted while it is tested
 with place(1.5) as (hub, e):
     ask(e, 'check', key=KEY); until(runs); pid = int(runs()[0][0]); r = ask(e, 'remove', key=KEY)()
@@ -138,7 +142,7 @@ check('spoken words put into the message box keep their chat on this Mac too', k
 with tempfile.TemporaryDirectory() as t:
     for f in ('store.py', 'characters.py', 'backup.py'): shutil.copy(here / f, t)
     os.chdir(t); P('artifacts').mkdir(); S = runpy.run_path('store.py')['Store']; s = S(); room = s.db.execute("insert into rooms(title,updated) values('Every morning',1)").lastrowid; i = s.insert('Write it as a file', room=room); p = object()
-    e = app('sweep', 'finish', store=s, db=s.db, job=p, background=(room, 'Every morning'), perf=types.SimpleNamespace(remember=lambda *a: None), powermode=lambda: [0], breaker=types.SimpleNamespace(worked=lambda: None), answered_by={}, history=lambda: None, talkanswer=lambda *a: None, companion=lambda *a: None)
+    e = app('sweep', 'putanswer', 'keepanswer', 'finish', unsaved={}, store=s, db=s.db, job=p, background=(room, 'Every morning'), perf=types.SimpleNamespace(remember=lambda *a: None), powermode=lambda: [0], breaker=types.SimpleNamespace(worked=lambda: None), answered_by={}, history=lambda: None, talkanswer=lambda *a: None, companion=lambda *a: None)
     s.manage(dict(action='trash', ids=[room])); s.manage(dict(action='purge', ids=[room])); (P('artifacts') / ('Harbor-%d.docx' % i)).write_text('private'); keep = P('artifacts/Harbor-9.docx'); keep.write_text('another chat'); e['finish'](p, i, dict(answer='Done', files=['Harbor-%d.docx' % i]))
     check('a file made for a chat that was deleted for good is not left behind', [f.name for f in P('artifacts').iterdir()] == [keep.name], list(P('artifacts').iterdir())); check('and nobody is told that the chat has finished', not any('finished' in v for v in e['said'] if isinstance(v, dict)), e['said'])
     room = s.db.execute("insert into rooms(title,updated) values('Every morning',1)").lastrowid; i = s.insert('Write it', room=room); f = P('artifacts/Harbor-%d.docx' % i); f.write_text('x'); e.update(job=p, background=(room, 'x')); e['finish'](p, i, dict(answer='Done', files=[f.name]))

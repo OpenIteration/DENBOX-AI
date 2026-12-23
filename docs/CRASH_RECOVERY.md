@@ -25,3 +25,21 @@ The rest of this document was not re-read against the code in this pass.
 - **Unreadable stored records** (attachment list, file list, answer statistics, waiting-file card): left out of what is shown, answered from, listed and exported. The stored record is not rewritten. Clean-up that deletes files still stops on such a record.
 - **Full disk:** sending, attaching and saving a setting say the disk is full. The typed message and attached files stay in the box.
 - Tests: `.engineering/tests/faultswin.zsh` (four modes), `.engineering/tests/store/test_damage.py`.
+
+## 2026-12-23 · nothing goes on without the app, and faults in the middle of the work (card M56)
+- **The guard** (`guard.py`): a small process that knows the number and the start time of every program the app started. When the app is gone, however it ended, it asks what is left to end and ends it by force after two seconds: engines, reading aloud, commands of the agent, connected programs, and a `plctl` of PerfLimiter that hangs. A number that belongs to another program by now is left alone. If the guard itself is ended, the next start of a program begins a new one. Without a guard everything works as before. The one program that has to outlive the app, the shell that opens it again after a restore, is not reported to it.
+- **An engine that is ended from outside** (macOS does that when memory runs out) is told apart from Stop. The chat, voice chat, a model test, a comparison, an import and an agent task say so and what helps. Text written until then is kept, and Continue is offered.
+- **A full disk when an answer is ready:** the answer is shown, a notice says that it is not saved yet, and it is saved as soon as there is room. Quit asks first. Before, the answer was lost and the chat stayed busy. The report of an agent task is kept in the same way.
+
+| Ended by force in the middle of | After the next start |
+|---|---|
+| an answer | the part written so far, marked as stopped, with Continue; the typed words are in the box |
+| reading a dropped file | the message says "Interrupted"; no file is shown |
+| adding to Knowledge | the document is not listed and nothing of it is left |
+| a backup | no half backup under the chosen name; the copies of the chats in the data folder are removed; the notice names the half file |
+| removing data | the removal goes on, and only what was chosen goes to the Trash |
+| a model test | the model is installed, not tested and not failed |
+| a comparison | no result is kept |
+| a step of the agent | the task is marked as interrupted, with its changes; Undo works |
+
+Tests: `tests/test_guard.py`, `.engineering/tests/stream/test_faults.py` (both in check.command), `.engineering/tests/killwin.zsh` (the real window, ended with SIGKILL).

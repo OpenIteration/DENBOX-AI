@@ -5,6 +5,7 @@ lock=open('instance','w')
 try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
 except BlockingIOError:sys.exit()
 import runpy,shutil,tempfile,traceback,uuid,re,urllib.parse
+outlive=runpy.run_path('guard.py')['begin']()   # from here on, whatever is started ends with the app, also when it is ended by force
 backup=__import__("types").SimpleNamespace(**runpy.run_path("backup.py"))
 def startup_trash(path):
  # The macOS Trash, from where the owner can put things back. Used only at start, before anything is open.
@@ -16,10 +17,11 @@ def reopen(note):
  bundle=next((p for p in pathlib.Path('release.py').resolve().parents if p.suffix=='.app'),None)
  if not bundle:return send({'notice':note})
  # Opens the app again once this process has ended (gives up after a minute, e.g. if quitting is cancelled).
- subprocess.Popen(['/bin/sh','-c','i=0; while kill -0 "$1" 2>/dev/null; do i=$((i+1)); [ $i -gt 300 ] && exit 0; sleep 0.2; done; exec /usr/bin/open "$2"','reopen',str(os.getpid()),str(bundle)],start_new_session=True,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+ outlive(subprocess.Popen(['/bin/sh','-c','i=0; while kill -0 "$1" 2>/dev/null; do i=$((i+1)); [ $i -gt 300 ] && exit 0; sleep 0.2; done; exec /usr/bin/open "$2"','reopen',str(os.getpid()),str(bundle)],start_new_session=True,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL))
  app.terminate_(None)
 removed=backup.apply_removal(startup_trash)   # data the owner chose to remove, moved before any database is opened
 restored=backup.apply_pending()   # a restore the owner confirmed, put in place before any database is opened
+halfbackup=backup.unfinished()
 attachments=__import__("types").SimpleNamespace(**runpy.run_path("attachments.py"))
 store,set_aside=runpy.run_path('store.py')['opened']()
 db=store.db
@@ -55,7 +57,9 @@ def tuned():
  return dict(perf.settings(mode,store.prefs.get('depth','Auto'),store.prefs.get('video','Balanced')),HARBOR_POWER=mode)
 toldpower=[False]
 def history():
- send(store.packet())
+ v=store.packet()
+ if unsaved:v['rows']=[(r[0],r[1],unsaved[r[0]][0],r[3] if unsaved[r[0]][1] is None else json.loads(unsaved[r[0]][1]),*r[4:8],unsaved[r[0]][2],*r[9:]) if r[0] in unsaved else r for r in v['rows']]
+ send(v)
 def artifact(n):
  """The file behind a name shown in a chat, or nothing."""
  if pathlib.Path(n).name!=n or not any(n in store.records(r[0]) for r in db.execute("select files from turns")):return None
@@ -261,7 +265,7 @@ def probe(key,e,tests):
   if state!='READY':hub.update(key,state=state)
   AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=state,testing=what)})
  while left and hub.installed().get(key) and not quitting.is_set():
-  first=left[0];late=[];error=None;mine=checking[key]
+  first=left[0];late=[];error=None;code=0;mine=checking[key]
   if mine[1]:
    while job and not quitting.wait(.2):pass
    mine[1]='later'
@@ -291,16 +295,15 @@ def probe(key,e,tests):
       if left:say(left[0]);clock=threading.Timer(900,stop);clock.start()
     finally:
      clock.cancel()
-     if p.poll() is None and not left:
-      try:p.wait(30)
-      except subprocess.TimeoutExpired:pass
+     try:code=p.wait(1 if left else 30)   # how it ended by itself
+     except subprocess.TimeoutExpired:pass
      p.kill();p.wait();p.stdout.close()
   except Trouble as err:error=str(err)   # the window did not answer
   except OSError as err:error='The built-in runtime could not start (%s). Download DENBOX AI again.'%(err.strerror or err)
   except ValueError:pass
   if left and mine[1]=='gave way':continue
   if left and left[0]==first:   # nothing came for it
-   got[left.pop(0)]=dict(ok=False,error='The test took longer than 15 minutes. This Mac may not have enough memory for this model.' if late else error or 'The model check stopped unexpectedly.')
+   got[left.pop(0)]=dict(ok=False,error='The test took longer than 15 minutes. This Mac may not have enough memory for this model.' if late else error or (health.gone(code) if code<0 and p not in stopped else 'The model check stopped unexpectedly.'))
   if 'text' in got and not got['text'].get('ok'):break
  return got
 def abilities(key):
@@ -314,7 +317,7 @@ def giveway():
 def endtest(key=None):
  """Ends the test of one model, or of all."""
  for k,c in list(checking.items()):
-  if key in (None,k):quell(c[0],1)
+  if key in (None,k):stopped.add(c[0]);quell(c[0],1)
 def endmeasure():
  """Ends the measurement of two models, if one runs. Its engines are gone when this returns, or shortly after."""
  if measuring:measuring['stop'].set();measuring['thread'].join(3)
@@ -693,12 +696,16 @@ def tools(x):
  try:work()
  except Problem as e:db.rollback();emit({'dev':{'id':x.get('id'),'error':str(e)}})
  except Exception as e:traceback.print_exc();db.rollback();emit({'dev':{'id':x.get('id'),'error':'That did not work (%s).'%type(e).__name__}})
-def agentdone(run,answer,state):
- """A task has ended. One that was started in a chat leaves its report there."""
+def agentdone(run,answer,state,again=False):
+ """A task has ended. One that was started in a chat leaves its report there. A report that the disk has no room for is tried again until it is saved."""
  try:agent.finish(run,answer,state)
+ except store.Error as e:
+  traceback.print_exc();AppHelper.callLater(5,agentdone,run,answer,state,True)
+  if not again and not run.get('turn'):send({'notice':'The report of this task is not saved yet. '+(store.FULL if store.diskfull(e) else 'The chat database cannot be written.')})
  finally:
-  if run.get('turn'):
-   db.execute('update turns set response=?,stats=? where id=? and response is null',(answer or 'The task ended without a report.',json.dumps(dict(run=run['id'],mode=run['mode'],state=state,steps=len(run['steps']))),run['turn']));db.commit();history()
+  if run.get('turn') and not again:
+   if db.execute('select 1 from turns where id=? and response is null',(run['turn'],)).fetchone():keepanswer(run['turn'],answer or 'The task ended without a report.',None,json.dumps(dict(run=run['id'],mode=run['mode'],state=state,steps=len(run['steps']))))
+   history()
 def chatting():
  """True while a task that was started in a chat is running. The chat then counts as busy, as it does during an answer."""
  return bool(agent.run and agent.run.get('turn'))
@@ -833,9 +840,14 @@ def reheat():
  cut off, and nothing typed is touched. False if there was nothing to do or it was busy."""
  if job or not(warm and warm.poll() is None):return False
  cool();heat();return True
+def cutshort(partial,code=None):
+ """What is stored for an answer without an end. code: the signal that ended the engine, unless DENBOX AI sent it."""
+ why=health.gone(code)+' Your message is saved.' if code is not None and code<0 else ''
+ if partial:return {'answer':partial+('\n\n*'+why+'*' if why else '')+'\n\n*Stopped before this answer was finished.*'}
+ return {'answer':'Could not finish: '+why if why else 'Stopped or interrupted.'}
 def converse(p,i,payload):
  """One spoken turn with the model that is already loaded."""
- result={'answer':'Stopped or interrupted.'};partial=''
+ result=None;partial='';code=None
  try:
   p.stdin.write(json.dumps(payload)+'\n');p.stdin.flush()
   for line in p.stdout:
@@ -846,7 +858,10 @@ def converse(p,i,payload):
     if isinstance(v['stream'],str):v['stream']=store.streamed(v['stream'])
     partial=v['stream'];AppHelper.callAfter(progress,v)
  except (OSError,ValueError):pass
- if partial:result={'answer':partial+'\n\n*Stopped before this answer was finished.*'}
+ if not result and p is warm and p not in stopped:   # cool() lets go of it before it ends it
+  try:code=p.wait(timeout=1)
+  except subprocess.TimeoutExpired:pass
+ result=result or cutshort(partial,code)
  AppHelper.callAfter(finish,p,i,result)
 def talkstop(why='ended'):
  global talk,voice
@@ -932,9 +947,10 @@ def leave():
  global leaving
  busy=sum(t.running() for t in dev.terms.values())
  lost='' if leaving else keeptyped()
- if leaving or not dev.unsaved and not busy and not agent.busy() and not lost:return True
+ if not leaving:keepanswers(False)
+ if leaving or not dev.unsaved and not busy and not agent.busy() and not lost and not unsaved:return True
  alert=A.NSAlert.alloc().init();alert.setMessageText_('Quit DENBOX AI?')
- alert.setInformativeText_(' '.join((['The message you typed could not be saved and will be lost. '+lost] if lost else [])+([f'{dev.unsaved} file(s) have unsaved changes that will be lost.'] if dev.unsaved else [])+([f'{busy} terminal(s) are running a command that will be stopped.'] if busy else [])+(['The coding agent is still working and will be stopped.'] if agent.busy() else [])))
+ alert.setInformativeText_(' '.join((['The message you typed could not be saved and will be lost. '+lost] if lost else [])+(['An answer could not be saved yet and will be lost.'] if unsaved else [])+([f'{dev.unsaved} file(s) have unsaved changes that will be lost.'] if dev.unsaved else [])+([f'{busy} terminal(s) are running a command that will be stopped.'] if busy else [])+(['The coding agent is still working and will be stopped.'] if agent.busy() else [])))
  alert.addButtonWithTitle_('Cancel');alert.addButtonWithTitle_('Quit Anyway')
  leaving=alert.runModal()==A.NSAlertSecondButtonReturn
  return leaving
@@ -987,6 +1003,27 @@ def about():
  packs=[('image','Pictures'),('flux','Picture editing'),('video','Video'),('ltx','Video'),('gemma','Video prompts'),('speech','Speech'),('whisper','Transcription')]
  emit({'about':dict(version=VERSION,folder=str(pathlib.Path('.').resolve()),model=dict(id=a.get('repo') or a.get('model') or 'No model chosen',revision=str(a.get('commit') or '')[:12],bytes=a.get('size') or 0 if a.get('runtime')=='llama' else size(a['path']) if a.get('path') else 0,where='Cloud · '+a.get('provider','') if a.get('runtime')=='cloud' else hub.ENGINE['ENGINES'][a['runtime']]['name']+' at '+a['address'].split('://')[1] if a.get('address') else 'On this Mac'),packs=[[n,u,size(n)] for n,u in packs if pathlib.Path(n).exists()],
   stored=[[label,size(p)] for label,p in (('Chats, notes and settings','history.db'),('Files made in chats','artifacts'),('Legal cases','cases'),('Knowledge (your documents)','knowledge'),('Dropped files','imports'),('Agent undo copies','checkpoints'),('Copy from an earlier upgrade','history.before-v2.db'))])})
+unsaved={}   # turn → (answer, files, statistics) that the disk had no room for. Shown all the same, and tried again until it is saved
+def putanswer(i,row):
+ there=db.execute('update turns set partial=null,response=?,files=coalesce(?,files),stats=? where id=?',(*row,i)).rowcount;db.commit();return there
+def keepanswer(i,*row):
+ """Saves an answer. False if its message is no longer there. An answer that cannot be written is never lost while the app is open."""
+ try:return putanswer(i,row)
+ except store.Error as e:
+  traceback.print_exc();db.rollback();first=not unsaved;unsaved[i]=row
+  send({'notice':('An answer is not saved yet. '+(store.FULL.replace(' and try again','') if store.diskfull(e) else 'The chat database cannot be written.')+' DENBOX AI saves the answer as soon as it can. Do not quit before that.'),'stay':'answer'})
+  if first:AppHelper.callLater(5,keepanswers)
+  return 1
+def keepanswers(again=True):
+ """Tries the answers again that could not be saved."""
+ if not unsaved:return
+ try:
+  for i,row in list(unsaved.items()):putanswer(i,row);del unsaved[i]
+ except store.Error:
+  db.rollback()
+  if again:AppHelper.callLater(5,keepanswers)
+  return history()
+ send({'notice':'There is room again. The answer is saved now.','stay':'answer'});history()
 answered_by={}   # turn → the model asked for it, recorded with its answer
 def finish(p,i,result):
  global job,background
@@ -1007,8 +1044,7 @@ def finish(p,i,result):
  by=answered_by.pop(i,'')
  if by and isinstance(result.get('stats'),dict):result['stats']['model']=by   # which model wrote it, for versions and side by side
  elif by and not result.get('stats'):result['stats']=dict(model=by)
- there=db.execute('update turns set partial=null,response=?,files=?,stats=? where id=?',(result['answer'],json.dumps(kept+[f for f in result.get('files',[]) if f not in kept]),json.dumps(result['stats']) if result.get('stats') else '',i)).rowcount;db.commit()
- if not there:   # deleted for good while a scheduled task wrote it: what was made for it goes as well
+ if not keepanswer(i,result['answer'],json.dumps(kept+[f for f in result.get('files',[]) if f not in kept]),json.dumps(result['stats']) if result.get('stats') else ''):   # deleted for good while a scheduled task wrote it: what was made for it goes as well
   for f in result.get('files',[]):
    if pathlib.Path(f).name==f and f.startswith('Harbor-%d.'%i):(pathlib.Path('artifacts')/f).unlink(missing_ok=True)
   return history()
@@ -1067,7 +1103,9 @@ def progress(v,worker=None,turn=None,checkpoint=False):
                   and room in (select id from rooms where temp=0)''',(v['stream'],turn))
   except Exception:traceback.print_exc()
  if 'extract' in v:
-  db.execute('update turns set extract=? where id=?',(str(v['extract'])[:20000],int(v['turn'])));db.commit();return
+  try:db.execute('update turns set extract=? where id=?',(str(v['extract'])[:20000],int(v['turn'])));db.commit()
+  except store.Error:traceback.print_exc();db.rollback()   # a full disk; the answer itself goes on
+  return
  if background is None or background[0]==store.current:send(v)
 def staging(paths,room,tokens):
  """Prepares attached files away from the main thread. Nothing is read by a model here."""
@@ -1087,7 +1125,7 @@ def staging(paths,room,tokens):
   finally:
    if temp:pathlib.Path(source).unlink(missing_ok=True)
 def run(p,i,payload,grant=None):
- result={'answer':'Stopped or interrupted.'};partial='';complete=False
+ result=cutshort('');partial='';complete=False;code=None
  try:
   p.stdin.write(json.dumps(payload[:3]+([grant] if grant else []))+'\n');p.stdin.close()   # the key for a cloud model or another program goes only through this pipe
   next_save=0
@@ -1098,6 +1136,7 @@ def run(p,i,payload,grant=None):
    try:v=json.loads(line)
    except ValueError:continue
    if not isinstance(v,dict):continue
+   if isinstance(v.get('died'),int):code=v['died'];continue
    if isinstance(v.get('answer'),str):
     result=v;partial='';complete=True
     if not isinstance(v.get('files'),list) or not all(isinstance(f,str) for f in v['files']):result['files']=[]
@@ -1109,7 +1148,9 @@ def run(p,i,payload,grant=None):
     if save:next_save=lastline[0]+1
     AppHelper.callAfter(progress,v,p,i,save)
   if not complete and p.returncode is None:
-   # It ended without an answer, perhaps killed: an engine it started must not go on alone.
+   # It ended without an answer, perhaps killed: an engine it started must not go on alone. How it ended is read first.
+   try:code=code or p.wait(timeout=1)
+   except subprocess.TimeoutExpired:pass
    try:os.killpg(p.pid,signal.SIGKILL)
    except (ProcessLookupError,PermissionError):pass
   try:p.wait(timeout=10)
@@ -1120,8 +1161,8 @@ def run(p,i,payload,grant=None):
   if isinstance(payload[1],str) and len(payload)>3 and payload[3]=='temp':pathlib.Path(payload[1]).unlink(missing_ok=True)
  except Exception:
   if not complete:result={'answer':'Worker failed. Retry with a shorter request.'}
- if partial:result={'answer':partial+'\n\n*Stopped before this answer was finished.*'}
- result['_rc']=p.returncode
+ if partial or not complete and (code or 0)<0 and p not in stopped:result=cutshort(partial,None if p in stopped else code)
+ result['_rc']=p.returncode if code is None else code
  AppHelper.callAfter(finish,p,i,result)
 class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandler'),objc.protocolNamed('WKNavigationDelegate')]):
  def userContentController_didReceiveScriptMessage_(self,c,msg):
@@ -1167,7 +1208,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if not said_boot:
     said_boot=True
     if boot['loop']:send({'safeOffer':1})
-    elif boot['abnormal']:send({'notice':'DENBOX AI did not close normally last time. Your chats are saved.'})
+    elif boot['abnormal']:send({'notice':'DENBOX AI did not close normally last time. Your chats are saved.'+(' The backup was not finished. You can delete “%s” where you wanted to save it, and back up again.'%halfbackup if halfbackup else ''),**(dict(stay='backup') if halfbackup else {})})
     if boot['safe']:send({'safeMode':1})
     if set_aside and hub.active() and not store.prefs.get('setup.done'):store.setting('setup.done','1')   # the history is new, the owner is not: a model is already chosen
     if not store.prefs.get('setup.done') and (health.bundle() or not hub.active()):send({'firstRun':1})
@@ -1546,7 +1587,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
   def hush():
    if voice and voice.poll() is None:voice.terminate()
   def forget():store.current=-1;store.drop_temporary()
-  for end in (endmeasure,link.close,health.end,quitting.set,talkstop,agent.stop,webwin.close,appwin.close,stop,endtest,knowstop,cool,dev.shut,hush,sweep,forget,db.commit,db.close):
+  for end in (lambda:keepanswers(False),endmeasure,link.close,health.end,quitting.set,talkstop,agent.stop,webwin.close,appwin.close,stop,endtest,knowstop,cool,dev.shut,hush,sweep,forget,db.commit,db.close):
    try:end()   # one that fails must not keep the others from ending what they started
    except Exception:traceback.print_exc()
  def windowWillClose_(self,n):stop();app.terminate_(None)

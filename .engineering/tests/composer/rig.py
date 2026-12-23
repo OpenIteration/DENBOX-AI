@@ -114,9 +114,9 @@ class FakeJob:
 class Backend:
     """release.py's message handler, run on a real Store in the current (temporary) folder."""
 
-    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'staging', 'history', 'idle', 'caseenv',
+    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'staging', 'history', 'putanswer', 'keepanswer', 'keepanswers', 'idle', 'caseenv',
              'keeptyped', 'leave', 'applicationShouldTerminate_', 'windowShouldClose_', 'applicationWillTerminate_', 'windowWillClose_')
-    STATE = ('typed',)                                        # module-level variables taken from release.py when it has them
+    STATE = ('typed', 'unsaved')                                        # module-level variables taken from release.py when it has them
 
     def __init__(self, release_py):
         import runpy, shutil, sys, tempfile, base64, uuid, time, types

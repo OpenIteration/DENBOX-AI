@@ -7,7 +7,7 @@ What it does, and what problem each part solves:
 - Session marker: written at start and cleared at a clean quit, so the next launch knows the last one crashed.
 - repair(): only safe, reversible steps. Nothing a person made is deleted.
 """
-import hashlib, json, os, pathlib, platform, re, runpy, shutil, sqlite3, subprocess, time
+import hashlib, json, os, pathlib, platform, re, runpy, shutil, signal, sqlite3, subprocess, time
 
 JOURNAL = pathlib.Path('health.jsonl')
 SESSION = pathlib.Path('session.json')
@@ -122,6 +122,12 @@ class Breaker:
     def restarting(self):
         self.state = 'RECOVERY ATTEMPT'; self.fails = []
         record('restart_engine', 'owner restarted the AI engine')
+
+
+def gone(code):
+    """For the owner: an engine was ended by a signal that DENBOX did not send. macOS does that when memory runs out, but does not say so."""
+    if code == -signal.SIGALRM: return 'The AI engine did not answer for several minutes and was ended. Try again, or choose a smaller model.'
+    return 'The AI engine ended unexpectedly. That happens when this Mac runs out of memory. Close unused applications or choose a smaller model, then try again.'
 
 
 # ------------------------------------------------------------------ checks

@@ -99,6 +99,7 @@ def make(dest, version, history=None, progress=None):
     try:
         shutil.rmtree(work, ignore_errors=True)
         work.mkdir()
+        (work / 'partial').write_text(partial.name)
         items = contents()
         snap = {}
         for name in DATABASES:
@@ -134,6 +135,18 @@ def make(dest, version, history=None, progress=None):
     finally:
         partial.unlink(missing_ok=True)
         shutil.rmtree(work, ignore_errors=True)
+
+
+def unfinished():
+    """At start: a backup that was being made when the app was ended by force. Its copies of the chats in the data folder are removed. Returns
+    the name of the half file where the owner wanted the backup, or None. That one is only named: opening their folder now could make macOS ask."""
+    work = pathlib.Path('.backup-work')
+    try: name = (work / 'partial').read_text()
+    except (OSError, ValueError): name = None
+    shutil.rmtree(work, ignore_errors=True)
+    try: pathlib.Path('.backup-history.db').unlink(missing_ok=True)
+    except OSError: pass
+    return name
 
 
 def inspect(path):

@@ -136,3 +136,14 @@ Data of 0.16.0 in this version, and back (card M54, same day, same Mac). The dat
 |---|---|---|
 | `./check.command` | PASS on the second run. The first stopped at `test_firstrun.py`, whose stand-ins did not know the names of the measurement yet | stand-ins |
 | 7 window tests, one after the other: bench, variants, catalog, routewin, sigterm, servers, firstrun | PASS | real windows, stand-ins for models |
+
+2026-12-23, ended by force, a killed or hanging engine and a full disk, between the parts tested before (card M56, same Mac):
+
+| What | Result | How real |
+|---|---|---|
+| `tests/test_guard.py` (in check.command) | PASS; without the guard four of its checks failed | real processes, one of them stopped so that it ignores the request to end |
+| `.engineering/tests/stream/test_faults.py` (in check.command) | PASS; every gap failed first | engines ended with the signal macOS uses, memory never really short; a full disk image of 6 MB |
+| `.engineering/tests/killwin.zsh`: the window ended by force in an answer, a dropped file, Knowledge, a backup, a removal, a model test, a comparison and a step of the agent, and opened again each time | PASS; without the guard, programs went on after six of the eight | the real window and a real SIGKILL, stand-ins for engines |
+| `.engineering/tests/faultswin.zsh`, all four faults | PASS after two corrections. The stand-in model had another key than the model on show, so the app rightly sent nothing; and the notice about a damaged history really did go away when another notice came | the real window |
+
+Not run: a real shortage of memory, a full start disk, a power cut.

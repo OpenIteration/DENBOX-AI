@@ -87,7 +87,7 @@ Limitations:
 - A plugin has no signature. A folder with the same name is shown as an update, with what differs; its connections get the passwords and permissions of the earlier ones only if they are set up in the same way, and only after you connect again.
 - After an update of a plugin, version 0.16.0 of the app shows the plugin as blocked. If the app is killed during an update, a copy can stay in `plugins` until the plugin is removed.
 - The sample for a repository reads only plain git folders with SHA-1 and an index of version 2 or 3; others, and additional worktrees, are refused with a message. Its history is the local record, so a fresh copy shows one entry.
-- If the app itself is ended by force during a call, a connected program that ignores the end of its input can go on running.
+- Fixed 2026-12-23 (card M56): if the app itself was ended by force during a call, a connected program that ignored the end of its input could go on running.
 
 ## 2026-12-23 · what a cloud model or another program gets (cards P17, M28)
 - **0.16.0 (fixed in 0.16.1): private text can reach a cloud model through the chat history.** 0.16.0 checks only whether the chat is in a legal case and whether Knowledge is on at the moment of sending. The last messages go along, so text from a chat that was moved out of a case, earlier answers from Knowledge, agent reports and spoken words can be sent to the cloud model you chose. Case and Knowledge files attached to an ordinary chat are sent as well. Only people who switched cloud answers on are affected. **What to do in 0.16.0: start a new chat for a cloud model, and attach no case or Knowledge files to it.** What was already sent cannot be called back; ask the provider named in your Hugging Face account about deletion.
@@ -99,7 +99,7 @@ Limitations:
 - Not verified, needs real hardware: a microphone that is unplugged or changed during voice chat (cable, USB, Bluetooth), the macOS question for the microphone when it is refused or left open, a Mac that sleeps meanwhile, and the microphone light going out. Tested with a stand-in for the microphone helper and computer-made sound only.
 - Not verified: Stop and Quit with the real Whisper, FLUX and LTX engines. They were replaced by small programs that hang, crash or ignore the request to end.
 - Voice chat gives up when the microphone sends nothing for 15 seconds, or when Whisper needs more than 4 minutes for one turn. Both limits were chosen, not measured. The message for the first is the one for a microphone helper that stopped.
-- If DENBOX AI itself is ended by force, an answer being read aloud goes on to its end, and an engine that is working can go on until it is done.
+- Fixed 2026-12-23 (card M56): if DENBOX AI itself was ended by force, an answer being read aloud went on to its end, and an engine that was working could go on until it was done.
 - A folder that an interrupted answer of 0.16.0 or earlier left in `artifacts` (its name starts with `tmp`) is not removed.
 
 ## 2026-12-23 · which model answers (card M26)
@@ -141,3 +141,11 @@ Limitations:
 - Another program that works only in the middle of a run is not noticed, because the load is read before and after it.
 - A result cannot be published as a record of docs/PERFORMANCE_PROTOCOL.md, because the app does not know the commit it was built from.
 - Tests of models ask one question for each ability (three for pictures). The page gives the number. Repeated tests with a rate would need more questions.
+
+## 2026-12-23 · ended by force, full disk, too little memory (card M56)
+- macOS does not say why it ended a program. When an engine is ended by a signal DENBOX did not send, DENBOX says that this happens when memory runs out. It may have been something else.
+- Never tried with memory that is really short: engines were ended with the signal macOS uses, and readings were made up. A full disk was a disk image of 6 MB with the format HFS+, not APFS and not the start disk.
+- If the guard and the app are ended by force at the same moment, what the app had started can go on, as before 0.16.1. A program that has moved to a process group of its own is not found either.
+- A file dropped into a chat is copied to `imports` while it is read. If the app is ended by force then, the copy stays until Preferences → Diagnostics → Repair moves it away (after a day). The picture made from it can stay in `artifacts`. Neither is shown in a chat.
+- A backup that was cut short leaves `….zip.partial` where you wanted to save it. The next start names it; you have to delete it yourself.
+- An answer the full disk did not take is kept in memory and saved as soon as there is room. If the app is ended by force before that, the part saved while it was written is left, or nothing.
