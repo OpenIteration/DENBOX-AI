@@ -83,7 +83,7 @@ class FakeWorker:
 
 
 class Backend:
-    NAMES = ('ours', 'userContentController_didReceiveScriptMessage_', 'act', 'history', 'idle', 'caseenv', 'run', 'progress', 'finish', 'stop')
+    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'history', 'idle', 'caseenv', 'run', 'progress', 'finish', 'stop')
 
     def __init__(self, release_py):
         import runpy, shutil, tempfile, base64, uuid
@@ -109,6 +109,9 @@ class Backend:
         def killpg(pid, sig):                                         # stand-in: nothing is signalled
             for s in outer.started:
                 if s['worker'].pid == pid:
+                    if not sig:                                       # only asks whether it is still there
+                        if s['worker'].poll() is not None: raise ProcessLookupError(pid)
+                        return
                     outer.signals.append((pid, int(sig)))
                     return s['worker'].signal(sig)
             raise AssertionError('a signal was aimed at process %r, which is not one of the fake workers' % pid)

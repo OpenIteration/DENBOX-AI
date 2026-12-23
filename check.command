@@ -73,6 +73,14 @@ PY
 "$P" -I shared/perf/test.py
 "$P" -I shared/visual/test.py
 "$P" -I tests/test_shared.py
+"$P" -I .engineering/tests/composer/test_composer.py
+"$P" -I .engineering/tests/composer/test_quit.py
+"$P" -I .engineering/tests/stream/test_branch.py
+"$P" -I .engineering/tests/stream/test_feedback.py
+"$P" -I .engineering/tests/stream/test_prompts.py
+"$P" -I .engineering/tests/stream/test_roundtrip.py
+"$P" -I .engineering/tests/stream/test_search.py
+"$P" -I .engineering/tests/stream/test_stop_retry.py
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc terminal.js tests/test_terminal.js
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc outgoing.js tests/test_outgoing.js
 "$P" -I bundle.py
