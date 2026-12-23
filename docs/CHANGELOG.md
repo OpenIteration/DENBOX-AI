@@ -2,6 +2,7 @@
 ## 0.16.1 (development) — unreleased
 
 - **GGUF models.** Preferences → Models → "Use a model folder already on this Mac" also takes a GGUF file, or a folder with all parts of a split one. It runs with a packaged llama.cpp on the graphics chip, in a sandbox without internet access. Text only for now; coding tasks still need an MLX model that reads pictures.
+- **What was really tested.** Preferences → Models says for each model whether it gave a test answer with exactly these files, this engine version and these settings. After a change it says "Not tested as it is now" and why, and you can test again. A test answer proves text only.
 - **Ollama and LM Studio.** If you already use one of them, connect it in Preferences → Models and one of its models can answer. Off until you press Connect; only the address you enter is contacted. Not yet tested with the real programs. Not used for legal cases, Knowledge, voice or coding tasks.
 - "Check a model folder…" checks GGUF files completely: cut-off downloads, missing or mixed-up parts, architecture, chat template.
 - **Fixed:** when the record of the chosen model was missing or damaged, an answer could start the owner's own oMLX instead. Now nothing is loaded, and the app says how to choose a model again.

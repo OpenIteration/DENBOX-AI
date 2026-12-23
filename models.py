@@ -12,6 +12,7 @@ import fcntl, hashlib, http.client, json, os, pathlib, random, re, shutil, ssl, 
 HUB = 'https://huggingface.co'
 ENGINE = __import__('runpy').run_path(str(pathlib.Path(__file__).resolve().parent / 'backends.py'))   # engine IDs and what is wrong with one
 SERVER = __import__('runpy').run_path(str(pathlib.Path(__file__).resolve().parent / 'servers.py'))     # other AI programs the owner connected
+TESTED = __import__('runpy').run_path(str(pathlib.Path(__file__).resolve().parent / 'tested.py'))      # what was really tested
 ROOT = pathlib.Path('models')                    # inside the per-user data folder, outside the signed app
 REGISTRY = ROOT / 'registry.json'
 STAGING = ROOT / '.partial'

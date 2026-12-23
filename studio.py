@@ -191,13 +191,14 @@ def smoke(key):
  """LOADING, SMOKE TEST, then READY only after the model really answered on this Mac."""
  hub.repair(key);e=hub.installed().get(key)
  if not e:return
- hub.update(key,state='LOADING');AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='LOADING')})
+ e=dict(e,key=key);hub.update(key,state='LOADING');AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='LOADING')})
  try:
+  before=hub.TESTED['identity'](key,e,True)   # reads the owner's own model files once, before the engine is taken
   with open('gpu.lock','a') as gate:
    fcntl.flock(gate,fcntl.LOCK_EX)
    hub.update(key,state='SMOKE TEST');AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='SMOKE TEST')})
    r=subprocess.run([RUNTIME,'-I','modelcheck.py','smoke',e['path'],*([json.dumps(hub._record(key,e))] if e['runtime']=='llama' else [])],capture_output=True,text=True,timeout=900)
-  v=json.loads(r.stdout.strip().splitlines()[-1])
+  v=json.loads(r.stdout.strip().splitlines()[-1]);hub.TESTED['record'](key,dict(e,kind=v.get('kind') or e.get('kind')),before,v)
  except subprocess.TimeoutExpired:v=dict(ok=False,error='The test answer took longer than 15 minutes. This Mac may not have enough memory for this model.')
  except OSError as err:v=dict(ok=False,error='The built-in runtime could not start (%s). Download DENBOX AI again.'%(err.strerror or err))
  except (ValueError,IndexError):v=dict(ok=False,error='The model check stopped unexpectedly.')
@@ -205,7 +206,7 @@ def smoke(key):
   hub.update(key,state='READY',kind=v['kind'],check=v,error=None);health.record('model_ready',key.split('@')[0])
  else:
   hub.update(key,state='FAILED',error=v.get('error') or 'It loaded but did not give a usable answer: %r'%v.get('answer'),check=v);health.record('model_failed',key.split('@')[0])
- AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=hub.installed().get(key,{}).get('state'),check=v)})
+ AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=(now:=hub.installed().get(key,{})).get('state'),message=now.get('error'),check=v)})
 def servertoken(kind):
  """The key of another AI program, if the owner gave one. It is kept in the Keychain."""
  try:return hubvault.get('server.'+kind) or ''
@@ -222,7 +223,7 @@ def modelhub(x):
   have=hub.installed();a=hub.active()
   if not machine_info:
    machine_info.update(chip=health.sysctl('machdep.cpu.brand_string'),architecture=os.uname().machine)
-  return dict(machine_info,installed=[dict(v,key=k) for k,v in have.items()],active=a,trouble=hub.trouble(),downloads=[dict(key=k,state='DOWNLOADING',done=d.done,total=d.total) for k,d in list(downloads.items()) if d],
+  return dict(machine_info,installed=[dict(v,key=k,tested=hub.TESTED['look'](k,v)) for k,v in have.items()],active=a,trouble=hub.trouble(),downloads=[dict(key=k,state='DOWNLOADING',done=d.done,total=d.total) for k,d in list(downloads.items()) if d],
               memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/2**30),servers=[dict(s,token=bool(s['key'] and s['address'] and servertoken(s['kind']))) for s in map(hub.SERVER['state'],hub.SERVER['KINDS'])],token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
               paused=[dict(v,key=k) for k,v in hub.registry().items() if isinstance(v,dict) and v.get('state') in ('PAUSED','FAILED') and not (hub._folder(v) and hub._folder(v).is_dir())])
  def start_download():

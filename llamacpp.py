@@ -13,6 +13,7 @@ SERVER = pathlib.Path('denbox-runtime/llama/llama-server')   # in the data folde
 WINDOW = 32768     # tokens of conversation and answer together, unless set otherwise
 GB = 2 ** 30
 CACHE = 'com.denbox.ai.llama'
+OPTIONS = ('--parallel', '1', '--cache-ram', '0', '--no-ui', '--no-slots', '--offline', '--no-warmup', '--cors-origins', 'localhost', '--no-cors-credentials', '--log-colors', 'off', '--log-verbosity', '3')   # a test result counts only for these (tested.py)
 
 
 class EngineError(ValueError):
@@ -118,8 +119,7 @@ class Model:
         if entry.get('size') and sum(p.stat().st_size for p in parts) != entry['size']: raise EngineError('The files of this model changed since they were checked. Open Preferences, Models and add it again.')
         if not os.access('/usr/bin/sandbox-exec', os.X_OK): raise EngineError('The macOS sandbox is not available, so the model was not started.')
         self.context = window(entry); self.key = secrets.token_urlsafe(32); self.pid = self.port = None
-        command = [str(server), '--model', str(parts[0]), '--host', '127.0.0.1', '--port', '0', '--ctx-size', str(self.context), '--parallel', '1', '--cache-ram', '0',
-                   '--no-ui', '--no-slots', '--offline', '--no-warmup', '--cors-origins', 'localhost', '--no-cors-credentials', '--log-colors', 'off', '--log-verbosity', '3']
+        command = [str(server), '--model', str(parts[0]), '--host', '127.0.0.1', '--port', '0', '--ctx-size', str(self.context), *OPTIONS]
         self.guard = subprocess.Popen([sys.executable, '-I', str(HERE / 'llamacpp.py'), 'guard'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         atexit.register(self.close)
         threading.Thread(target=self._orphan, args=(os.getppid(),), daemon=True).start()

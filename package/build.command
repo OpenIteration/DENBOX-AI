@@ -44,7 +44,7 @@ cp Harbor.icns "$A/Contents/Resources/Harbor.icns"
 # Program files only: no tests, build tools, records, rollbacks or private data.
 # studio.py is the development twin of release.py and bundle.py builds the page; neither runs in the app.
 for f in *.py; do [[ "$f" == bundle.py || "$f" == studio.py ]] || cp -p "$f" "$R/"; done
-cp -p q4run q4.json built.html Harbor.icns "$R/"
+cp -p q4run q4.json tested.json built.html Harbor.icns "$R/"
 # The app's own Python runtime: models answer on this Mac without installing anything else.
 ditto "$RT" "$A/Contents/Resources/runtime"
 # The runtime's command scripts (pip, mlx_lm.server and so on) start with the absolute path of the folder they were

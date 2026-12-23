@@ -12,7 +12,7 @@ cp -R microphone "$D/microphone"
 cp -R browser "$D/browser"
 cp -R control "$D/control"
 cp fixtures/legal/* "$D/fixtures/"
-cp *.py q4run q4.json built.html Harbor.icns tests/* "$D/"
+cp *.py q4run q4.json tested.json built.html Harbor.icns tests/* "$D/"
 R="$PWD/build/runtime"; [[ -x "$R/bin/python3" ]] || { echo "Build the runtime first: package/runtime.command"; exit 1 }
 ln -s "$R" "$D/denbox-runtime"
 "$R/bin/python3" -I tests/make_tram_fixture.py "$D/fixtures/Harbor-31.pdf"

@@ -30,6 +30,14 @@ async function one({kind,name,at,model,closed,key}){
  settings('Model');await until(()=>card(kind)?.textContent.includes('In use'),'in use');press(kind,'Disconnect');await until(()=>card(kind)?.querySelector('input'),'disconnected')
  check(name+': disconnecting leaves no model chosen and no other one in its place',!(await hubAsk('list')).active);modal.close()
 }
-async function run(){await until(()=>all.length!==undefined&&hubState,'load');for(let s of SERVERS)await one(s)}
+async function tested(){
+ settings('Model');let row=n=>[...modal.querySelectorAll('.check.model')].find(r=>r.textContent.includes(n)),line=n=>row(n)?.querySelector('[data-tested]'),again=n=>[...row(n).querySelectorAll('button')].find(b=>b.textContent.trim()==='Test on this Mac')
+ await until(()=>line('Proven')&&line('Stale'),'the tested lines')
+ check('a tested model names its engine version and what the test proves',line('Proven').dataset.tested==='passed'&&/Tested on this Mac on .* with mlx .*text only/.test(line('Proven').textContent)&&!again('Proven'),line('Proven').textContent)
+ check('a model tested with another engine version is “not tested” and offers a test',line('Stale').dataset.tested==='untested'&&line('Stale').textContent.includes('the engine has another version now')&&!!again('Stale'),line('Stale').textContent)
+ row('Proven').scrollIntoView({block:'center'});await snap('tested');again('Stale').click();await until(()=>row('Stale')?.textContent.includes('Failed')&&!line('Stale'),'the new test',90000)
+ check('a new test that fails replaces the old result and says why',row('Stale').querySelector('.mstate').textContent.length>12,row('Stale').querySelector('.mstate').textContent);modal.close()
+}
+async function run(){await until(()=>all.length!==undefined&&hubState,'load');await tested();for(let s of SERVERS)await one(s)}
 run().catch(e=>check('script',false,e.message+' · '+(modal.open?modal.textContent.slice(-200):''))).finally(()=>post('test',{result:JSON.stringify(log)}))
 </script>
