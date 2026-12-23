@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as t:
     for code, line, words in (('de-DE', 'Der Schlüssel hängt über dem grünen Türrahmen.', 'Schlüssel hängt über'), ('fr-FR', 'Le reçu a été signé à Besançon le 3 février.', 'reçu a été signé à Besançon'),
                               ('ru-RU', 'Ключ от теплицы висит на синем крючке.', 'теплицы висит'), ('zh-Hans', '温室的钥匙挂在蓝色的钩子上。', '钥匙挂在蓝色'), ('ja-JP', '温室の鍵は青いフックに掛かっています。', '青いフック')):
         if code not in known: print('not tested, this macOS does not read', code); continue
-        text = seen(page([line])); assert words in text, (code, text)
+        text = seen(page([line])); assert words in text, (code, text, 'Vision said:', O['faults'], 'said that something is missing:', O['reading'](p)[1])
     assert seen(Image.new('RGB', (1240, 1000), 'white')) == ''
     # Small print: read whole, Vision loses most of these 200 lines without a word. How much text is passed on is decided, and said, by its user.
     line = 'Entry %d of the made-up harbour ledger lists ropes, timber and lamp oil'
@@ -50,6 +50,27 @@ with tempfile.TemporaryDirectory() as t:
                 there = many(cells, seen(im.rotate(angle, expand=True))); assert there >= 270, ('read in strips only', angle, len(first), there)
             assert seen(Image.new('RGB', (4400, 5400), 'white')) == '' or first
     finally: G['_whole'] = whole
+    # An error of Vision, or an empty answer without a reason, is asked again; when it stays, that is said. An unsure reading of one line is kept.
+    # (23 Dec 2026: a line of Japanese came back empty on macOS 15, "HARBOR TEST 4417" once on macOS 27)
+    real_lines, real_handler = G['_lines'], G['_handler']; calls = []
+    class Broken:
+        """A stand-in for Vision's handler that answers with an error the first `times` times."""
+        def __init__(self, p, times): self.real, self.times = real_handler(p), times
+        def performRequests_error_(self, reqs, _):
+            calls.append(1)
+            return (False, F.NSError.errorWithDomain_code_userInfo_('com.apple.vis', 9, {F.NSLocalizedDescriptionKey: 'made-up failure'})) if len(calls) <= self.times else self.real.performRequests_error_(reqs, None)
+    lines = ('HARBOR TEST 4417', 'Der Schlüssel hängt über dem grünen Türrahmen.', 'Ключ от теплицы висит на синем крючке.', '温室的钥匙挂在蓝色的钩子上。', '温室の鍵は青いフックに掛かっています。')
+    try:
+        for line in lines:
+            page([line]).save(p); G['_lines'] = real_lines; text = O['reading'](p)[0]; assert text, line
+            G['_lines'] = lambda *a: [l[:6] + (.4,) for l in real_lines(*a)]; assert O['reading'](p)[0], ('an unsure reading is kept', line)
+            calls.clear(); G['_lines'] = lambda *a: calls.append(1) or ([] if len(calls) == 1 else real_lines(*a)); assert O['reading'](p) == (text, False), ('empty once, then read', line, O['reading'](p))
+            G['_lines'] = lambda *a: []; assert O['reading'](p) == ('', True), ('always empty: it is said', line)
+        G['_lines'] = real_lines
+        for times, want in ((1, (text, False)), (10 ** 6, ('', True))):
+            calls.clear(); G['_handler'] = lambda p: Broken(p, times); got = O['reading'](p); assert got == want and 'made-up failure' in O['faults'][0], (times, got, O['faults'][:2])
+        G['_handler'] = real_handler; Image.new('RGB', (1240, 1000), 'white').save(p); assert O['reading'](p) == ('', False) and not O['faults'], 'an empty page is an empty page'
+    finally: G['_lines'], G['_handler'] = real_lines, real_handler
     # What Vision left out is found again from the picture itself, or it is said that something is missing. (macOS 15 lost 102 of 300 cells, 23 Dec 2026)
     tell = O['reading']; ways = ('Berth %d', 'rope %d', '%d euros')
     def table(at=(200, 1600, 3000), ways=ways, rows=100, size=(4400, 5400), font=44, step=53, frames=False, ink='black', ground='white'):
