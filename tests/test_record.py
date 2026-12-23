@@ -109,8 +109,12 @@ with tempfile.TemporaryDirectory() as t:
     agent = crash(); r = agent.view()['runs'][-1]; assert r['state'] == 'interrupted' and texts(r['noted']) == ['Stopped before the end', *['1 file changed by edits. Changes made by commands are not counted', 'Last command: exit code 3', 'A test command was seen: exit code 3', '1 step failed']] and len(r['steps']) == 2, r
     again = new().view()['runs'][-1]; assert again == r   # and still so after the next start
     for break_ in (lambda f: f.unlink(), lambda f: f.write_text('{"x'), lambda f: f.write_text('[1]')):
-        agent = crash(break_); r = agent.view()['runs'][-1]; assert texts(r['noted']) == ['Stopped before the end', 'The record of the steps is missing, so it is not known what else was done', '1 file changed'] and r['steps'] == [], r['noted']; assert agent.one(r['id'])['noted'] == r['noted']
-    db.execute("update agent_runs set steps='{\"x',saved='[' where id=?", (r['id'],)); assert 'missing' in ''.join(texts(agent.view()['runs'][-1]['noted']))   # one damaged row does not hide the others
+        agent = crash(break_); r = agent.view()['runs'][-1]; assert db.execute('select steps from agent_runs where id=?', (r['id'],)).fetchone() == ('[]',)   # 0.16.0 can still read it
+        assert texts(r['noted']) == ['Stopped before the end', 'The record of the steps is missing, so it is not known what else was done', '1 file changed'] and r['steps'] == [], r['noted']; assert agent.one(r['id'])['noted'] == r['noted']
+    old = sqlite3.connect('old.db', check_same_thread=False); old.execute('create table agent_runs(id integer primary key autoincrement,folder text,task text,mode text,state text,started real,ended real,answer text,steps text,saved text,chat integer)')   # a history from 0.16.0
+    for state in ('interrupted', 'done'): old.execute("insert into agent_runs(folder,task,mode,state,started,answer,steps,saved) values(?,'t','Agent',?,1,'x','[]','[]')", (str(root), state))
+    old.commit(); was = old.execute('select * from agent_runs').fetchall(); seen = M['Agent'](old, dev, out.put, D['Problem']).view()['runs']; assert ['missing' in ''.join(texts(x['noted'])) for x in seen] == [True, False], seen; assert [x[:len(was[0])] for x in old.execute('select * from agent_runs')] == was; old.close()
+    db.execute("update agent_runs set state='done',steps='{\"x',saved='[' where id=?", (r['id'],)); assert 'missing' in ''.join(texts(agent.view()['runs'][-1]['noted']))   # one damaged row does not hide the others
     os.chdir(here)
 print('ok   kept while a task runs: an ended model, Stop, a crash of the app; a missing record is said')
 # ---- before the start: one sentence for a model that has not completed a coding task in our tests. It never stops the task

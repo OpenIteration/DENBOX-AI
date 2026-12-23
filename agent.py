@@ -141,6 +141,11 @@ def stored(text):
     return v if isinstance(v, list) and all(isinstance(x, dict) for x in v) else None
 
 
+def known(state, steps, kept):
+    """The steps of a past task, or None if the record of an interrupted one is missing."""
+    return None if state == 'interrupted' and not kept else stored(steps)
+
+
 def noted(mode, state, steps, saved):
     """[dict(text, names)] for the owner: text is only fixed words and numbers; names are what the model or the owner chose, as [name, note], and are
     shown apart from it. Says what was recorded and nothing about whether it is any good."""
@@ -204,8 +209,7 @@ class Agent:
         db.execute('create table if not exists agent_runs(id integer primary key autoincrement,folder text,task text,mode text,state text,started real,ended real,answer text default "",steps text default "[]",saved text default "[]")')
         # A task cannot outlive the app, so one still marked running was cut short.
         if 'noted' not in [c[1] for c in db.execute('pragma table_info(agent_runs)')]:
-            db.execute('alter table agent_runs add column noted integer default 0')   # 1: its steps are kept while it runs. Before that, a crash lost them
-            db.execute("update agent_runs set steps='null' where state='interrupted' and steps='[]'")
+            db.execute('alter table agent_runs add column noted integer default 0')   # 1: interrupted, and its steps were found. 0.16.0 did not keep them while a task ran
         for i, mode in db.execute("select id,mode from agent_runs where state='running'").fetchall():
             try:
                 saved = json.dumps(json.loads((P('checkpoints') / str(i) / 'list.json').read_text())['files'])
@@ -219,7 +223,7 @@ class Agent:
                 steps = None
             if steps is None and mode in self.far and journal:   # the record of far modes is the journal of their gate
                 steps = [dict(n=n, name='step', title=s['title'], target='', said='', detail='', state={'declined': 'declined', 'failed': 'failed'}.get(s['state'], 'done'), receipt=dict(state=s['state'], evidence='')) for n, s in enumerate(journal.steps(i), 1)] or None
-            db.execute("update agent_runs set state='interrupted',ended=started,saved=?,answer=?,steps=? where id=?", (saved, says, json.dumps(steps), i))
+            db.execute("update agent_runs set state='interrupted',ended=started,saved=?,answer=?,steps=?,noted=? where id=?", (saved, says, json.dumps(steps or []), int(steps is not None), i))
         if 'chat' not in [c[1] for c in db.execute('pragma table_info(agent_runs)')]:
             db.execute('alter table agent_runs add column chat integer default 0')   # 1: started in a chat, and erased with it
         db.execute('create table if not exists agent_kept(id integer primary key autoincrement,name text,mode text,made real,steps text)')
@@ -256,7 +260,7 @@ class Agent:
                 raise self.Problem('Save your open files first, so the agent works on the same text you see.')
         where = str(root or mode)
         past = self.db.execute("select task,answer,mode,steps,saved from agent_runs where folder=? and state='done' order by id desc limit 2", (where,)).fetchall()
-        cursor = self.db.execute("insert into agent_runs(folder,task,mode,state,started,noted) values(?,?,?,'running',?,1)", (where, task, mode, time.time()))
+        cursor = self.db.execute("insert into agent_runs(folder,task,mode,state,started) values(?,?,?,'running',?)", (where, task, mode, time.time()))
         self.db.commit()
         context = ''.join('Earlier task: %s\nWhat the AI model reported: %s\n%s\n\n' % (t[:400], a[:900], plain(noted(m, 'done', stored(st), stored(sv)))[:900]) for t, a, m, st, sv in reversed(past))
         if resume and mode in self.far:
@@ -312,7 +316,7 @@ class Agent:
     def view(self):
         root = str(self.dev.root) if self.dev.root else ''
         far = [*self.far] + [''] * (4 - len(self.far))
-        runs = [dict(id=i, task=t, mode=m, state=s, started=b, answer=a, steps=stored(st) or [], saved=[[x['path'], x['existed'], x.get('undone', False)] for x in stored(sv) or [] if x.get('after') != x.get('before')], noted=noted(m, s, stored(st), stored(sv))) for i, t, m, s, b, a, st, sv in self.db.execute('select id,task,mode,state,started,answer,steps,saved from agent_runs where folder in (?,?,?,?,?) order by id desc limit 20', (root, *far))]
+        runs = [dict(id=i, task=t, mode=m, state=s, started=b, answer=a, steps=stored(st) or [], saved=[[x['path'], x['existed'], x.get('undone', False)] for x in stored(sv) or [] if x.get('after') != x.get('before')], noted=noted(m, s, known(s, st, k), stored(sv))) for i, t, m, s, b, a, st, sv, k in self.db.execute('select id,task,mode,state,started,answer,steps,saved,noted from agent_runs where folder in (?,?,?,?,?) order by id desc limit 20', (root, *far))]
         live = None
         if self.run:
             r = self.run
@@ -351,8 +355,8 @@ class Agent:
         self.db.commit()
 
     def one(self, run):
-        row = self.db.execute("select mode,state,steps,answer,saved from agent_runs where id=? and state!='running'", (run,)).fetchone()
-        return row and dict(id=run, mode=row[0], state=row[1], steps=stored(row[2]) or [], answer=row[3], noted=noted(row[0], row[1], stored(row[2]), stored(row[4])))
+        row = self.db.execute("select mode,state,steps,answer,saved,noted from agent_runs where id=? and state!='running'", (run,)).fetchone()
+        return row and dict(id=run, mode=row[0], state=row[1], steps=stored(row[2]) or [], answer=row[3], noted=noted(row[0], row[1], known(row[1], row[2], row[5]), stored(row[4])))
 
     def sweep(self, still):
         """Erases tasks whose chat messages are gone. `still` are the tasks that messages refer to."""
@@ -384,7 +388,7 @@ class Agent:
         if not row or row[1] not in self.far:
             raise self.Problem('Those steps are no longer there.')
         task = 'Repeat “%s”' % row[0]
-        cursor = self.db.execute("insert into agent_runs(folder,task,mode,state,started,noted) values(?,?,?,'running',?,1)", (row[1], task, row[1], time.time()))
+        cursor = self.db.execute("insert into agent_runs(folder,task,mode,state,started) values(?,?,?,'running',?)", (row[1], task, row[1], time.time()))
         self.db.commit()
         self.stopping.clear()
         self.holding.clear()

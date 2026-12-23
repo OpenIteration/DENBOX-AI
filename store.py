@@ -14,6 +14,7 @@ agents = runpy.run_path(str(pathlib.Path(__file__).with_name('agent.py'))); unde
 IMPORTED = 'The imported file says that DENBOX AI recorded this:'
 PREFS = ('theme', 'size', 'accent', 'density', 'left', 'width', 'motion', 'depth', 'sort', 'filter', 'send', 'voice', 'pace', 'talksend', 'power', 'video', 'setup.done', 'knowledge') + characters.keys()
 FILE = re.compile(r'Harbor-\d+\.[A-Za-z0-9.]+')
+QUOTES = str.maketrans('“”„‟«»″‘’‚‛‹›′', '"' * 7 + "'" * 7)   # one character for one, so places in the text stay the same
 
 
 def whole(value, default):
@@ -121,6 +122,8 @@ class Store:
         begin update rooms set local='case' where id=new.id; end;
         create trigger if not exists local_agent after insert on turns when new.kind='agent'
         begin update rooms set local='agent' where id=new.room and local=''; end;
+        create trigger if not exists local_branch after insert on rooms when new.parent is not null and new.local=''
+        begin update rooms set local=coalesce((select local from rooms where id=new.parent),'') where id=new.id; end;
         create index if not exists by_room on turns(room,id);
         update turns set slot=id where slot is null;
         update turns set response=partial || char(10) || char(10) || '*Stopped before this answer was finished.*',
@@ -218,15 +221,20 @@ class Store:
         return card
 
     def find(self, term, archive=None):
-        """Match visible message versions and limit previews without losing older rooms."""
+        """Match visible message versions and limit previews without losing older rooms. Every kind of quotation mark
+        matches every other of its kind, and a line break is a space, as in the preview."""
         import unicodedata
         term = str(term)[:100].strip()
         if not term:
             return dict(hits=[], matches=[], term='')
         def fold(value):
-            return unicodedata.normalize('NFC', value or '').casefold()
+            return value.translate(QUOTES).casefold()
 
-        needle = fold(term)
+        def line(value):
+            return ' '.join(value.split())
+
+        needle = fold(line(unicodedata.normalize('NFC', term)))
+        word = max(re.split('[ "\']', needle), key=len)   # looked for first: that is quick, also in a very long text
         hits, matches = {}, []
         rows = self.db.execute(
             'select t.room,t.id,t.question,t.response,r.archive from turns t join rooms r on r.id=t.room '
@@ -237,7 +245,10 @@ class Store:
                 continue
             for original in (question, response):
                 text = unicodedata.normalize('NFC', original or '')
-                folded = text.casefold()
+                if word not in text.casefold():
+                    continue
+                text = line(text)
+                folded = fold(text)
                 at = folded.find(needle)
                 if at < 0:
                     continue
@@ -251,7 +262,7 @@ class Store:
                             if offset > at:
                                 at = pos
                                 break
-                    snippet = ' '.join(text[max(0, at - 24):at + max(70, len(needle))].split())
+                    snippet = text[max(0, at - 24):at + max(70, len(needle))].strip()
                     matches.append([room, turn, ('…' if at > 24 else '') + snippet])
                 break
         return dict(hits=[[room] for room in hits], matches=matches, term=term)
@@ -625,7 +636,7 @@ p{white-space:pre-wrap}aside{border:2px solid #888;border-radius:8px;padding:.6r
                 return None
             self.go(x['id'])
         elif a == 'new':
-            project = str(x.get('project', ''))[:50]
+            project = str(x.get('project', ''))[:64]   # as long as a name can be in 'update'
             title = project[6:].strip() if project.startswith('Case: ') else ''
             helper = self.assistant(x.get('assistant')) if not x.get('temp') and not project.startswith('Case: ') else None
             # A character is asked for by name; without a word about it, the owner's choice for new chats applies.
@@ -698,11 +709,11 @@ p{white-space:pre-wrap}aside{border:2px solid #888;border-radius:8px;padding:.6r
                 return None
             self.remove_turns([r[0] for r in db.execute('select id from turns where room=? and slot=?', row).fetchall()])
         elif a == 'trash':
-            db.executemany('update rooms set trashed=?,pin=0 where id=? and temp=0', [(time.time(), i) for i in ids])
+            db.executemany('update rooms set trashed=? where id=? and temp=0', [(time.time(), i) for i in ids])
             self.purge([i for i in ids if db.execute('select 1 from rooms where id=? and temp=1', (i,)).fetchone()])
             self.ensure_current()
         elif a == 'trashAll':
-            db.execute('update rooms set trashed=?,pin=0 where trashed=0 and temp=0', (time.time(),))
+            db.execute('update rooms set trashed=? where trashed=0 and temp=0', (time.time(),))
             self.ensure_current()
         elif a == 'restore':
             db.executemany('update rooms set trashed=0 where id=?', [(i,) for i in ids])

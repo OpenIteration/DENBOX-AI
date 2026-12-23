@@ -55,6 +55,7 @@ for f in "$A/Contents/Resources/runtime/bin"/*; do
 done
 rm -rf "$A/Contents/Resources/runtime/lib/python3.12/site-packages/bin"   # two more such scripts (mlx.launch, mlx.distributed_config)
 cp -Rp donate "$R/donate"
+mkdir -p "$R/shared/perf"; cp -p shared/schema.py "$R/shared/"; cp -p shared/perf/{check.py,schema.json,prompts.json} "$R/shared/perf/"   # the rules bench.py measures by
 cp -Rp samples "$R/samples"
 for h in browser control microphone; do
   mkdir "$R/$h"; ditto "$h/DENBOX ${(C)h}.app" "$R/$h/DENBOX ${(C)h}.app"

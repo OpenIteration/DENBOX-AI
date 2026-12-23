@@ -131,7 +131,7 @@ class Backend:
             self.cooled += 1
         self.ns = g = dict(
             json=json, pathlib=pathlib, shutil=shutil, sys=sys, os=Os(), signal=signal, time=time, tempfile=tempfile, base64=base64, uuid=uuid,
-            store=store, db=store.db, job=None, background=None, voice=None, talk=None, warm=None, said_boot=True, STYLES={}, speech={},
+            store=store, db=store.db, job=None, background=None, voice=None, talk=None, measuring={}, warm=None, said_boot=True, STYLES={}, speech={},
             typed={}, stopped=set(), lastline=[0.0], answered_by={},
             send=lambda data: self.sent.append(json.loads(json.dumps(data))),
             traceback=ns(print_exc=lambda: self.errors.append(sys.exc_info()[1])),

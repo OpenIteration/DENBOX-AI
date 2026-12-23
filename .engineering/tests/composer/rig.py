@@ -173,10 +173,10 @@ class Backend:
                 outer.terminated = True
         self.ns = g = dict(
             json=json, pathlib=pathlib, shutil=shutil, sys=sys, os=os, tempfile=tempfile, base64=base64, uuid=uuid, time=time,
-            store=store, db=store.db, job=None, background=None, voice=None, talk=None, warm=None, said_boot=True, STYLES={}, speech={},
+            store=store, db=store.db, job=None, background=None, voice=None, talk=None, measuring={}, warm=None, said_boot=True, STYLES={}, speech={},
             send=lambda data: self.sent.append(json.loads(json.dumps(dict(data, route=self.ns['routes'].view(store.current, active() if not isinstance(self.model, Exception) else None)) if 'rows' in data else data))),
             traceback=ns(print_exc=lambda: self.errors.append(sys.exc_info()[1])),
-            threading=ns(Thread=Thread), giveway=lambda: None, endtest=lambda: None, subprocess=ns(Popen=popen),
+            threading=ns(Thread=Thread), giveway=lambda: None, endtest=lambda: None, endmeasure=lambda: None, subprocess=ns(Popen=popen),
             attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10, stage=stage, Refused=Refused),
             outgoing=ns(**runpy.run_path(str(PROJECT / 'outgoing.py'))), hub=ns(active=active, trouble=lambda: "", ENGINE=dict(own=lambda r: r != 'cloud'), SERVER=dict(KINDS={}), TESTED=dict(coded=lambda e: False, look=lambda k, e: dict(can={})), installed=lambda: dict(self.installed), _record=lambda k, e: dict(e, key=k), fits=lambda *a: dict(self.fits)), agent=ns(busy=lambda: False, stop=nothing, sweep=nothing), chatting=lambda: False, link=ns(born=lambda kind, process: None, close=nothing), tuned=lambda: dict(HARBOR_POWER='Balanced'), powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None),
             leaving=False, begun=lambda: None, health=ns(end=nothing), quitting=ns(set=nothing), talkstop=nothing, webwin=ns(close=nothing), appwin=ns(close=nothing),

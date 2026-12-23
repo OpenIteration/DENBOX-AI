@@ -27,6 +27,7 @@ PY
 "$P" -I tests/test_tested.py
 "$P" -I tests/test_adapters.py
 "$P" -I tests/test_probes.py
+"$P" -I tests/test_bench.py
 "$P" -I tests/test_catalog.py
 "$P" -I tests/test_variants.py
 "$P" -I tests/test_downloads.py
@@ -61,6 +62,7 @@ PY
 "$P" -I tests/test_voice.py
 "$P" -I tests/test_interrupted.py
 "$P" -I tests/test_together.py
+"$P" -I tests/test_upgrade.py
 "$P" -I tests/test_extend.py
 "$P" -I tests/test_cloud.py
 "$P" -I tests/test_routing.py
