@@ -1,6 +1,6 @@
 """MLX models behind the interface every engine has (docs/RUNTIMES.md): text models run with mlx_lm, picture models with mlx_vlm.
 What the model reads is made here and nowhere else: the model's own chat template, then its own tokenizer or picture processor."""
-import json, os, pathlib
+import json, os, pathlib, runpy
 
 
 class Step:
@@ -72,10 +72,7 @@ class Model:
 
 def load(folder, vision, sees=None, **more):
     """A model folder. sees=False: a picture model that failed its picture test, for text only. Code that comes with a model is never run (more: only the owner's own checkpoint in their oMLX asks for it)."""
-    try: asks = json.loads((pathlib.Path(folder) / 'config.json').read_text())
-    except (OSError, ValueError): asks = {}   # the library says what is wrong
-    if not more.get('trust_remote_code') and isinstance(asks, dict) and asks.get('model_file'):   # mlx_vlm would run that file without asking
-        raise ValueError('This model asks for its own program code, which DENBOX AI does not run. Choose another model in Preferences, Models.')
+    if not more.get('trust_remote_code'): runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('doctor.py')))['safe_to_load'](folder)   # before the libraries see it: mlx_vlm runs a model_file without asking
     if vision:
         import mlx_vlm
         return Model(*mlx_vlm.load(folder, **{'trust_remote_code': False, **more}), True, sees)

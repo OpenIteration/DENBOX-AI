@@ -183,7 +183,7 @@ class Backend:
             dev=ns(shut=nothing, terms={}, unsaved=0), app=ns(terminate_=terminate),
             A=ns(NSTerminateNow=1, NSTerminateCancel=0, NSAlertSecondButtonReturn=1001, NSAlert=Alert),
             extend=ns(skill=lambda name: {'text': ''}), Trouble=type('Trouble', (Exception,), {}),
-            onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f: f()), cool=lambda: None, stop=lambda: None, knowstop=lambda: None, answered_by={}, run=lambda *a: None, converse=lambda *a: None)
+            onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f: f()), cool=lambda: None, stop=lambda: None, knowstop=lambda: None, answered_by={}, stayed={}, heard=[], run=lambda *a: None, converse=lambda *a: None)
         g['routes'] = runpy.run_path(str(PROJECT / 'routing.py'))['Routes'](store.db, g['hub'], lambda: store.prefs)
         tree = ast.parse(pathlib.Path(release_py).read_text())
         for node in tree.body:

@@ -1,0 +1,16 @@
+<script>
+const log=[],wait=ms=>new Promise(r=>setTimeout(r,ms))
+const until=async(f,what,ms=15000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what);await wait(60)}await wait(150)}
+const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,600)])
+const snap=async f=>{await wait(300);post('snapshot',{file:f});await wait(900)}
+async function run(){
+ await until(()=>document.readyState==='complete'&&rows.length===2,'load');await wait(1200);modal.open&&modal.close()
+ q.value='HELLO';q.oninput();go.click();await until(()=>modal.open&&modal.textContent.includes('HELLO'),'the question before sending')
+ let t=modal.textContent;check('the question shows what goes along, without older text',t.includes('CLOUD-Q')&&!t.includes('PRIVATE')&&!t.includes('witness'),t);check('and says what stays',t.includes('These stay on this Mac: 1 earlier message of this chat.'),t)
+ let l=[...modal.querySelectorAll('p')].find(p=>p.textContent.startsWith('These stay'));l&&l.scrollIntoView({block:'center'});await snap('older-question')
+ let n=rows.length,yes=[...modal.querySelectorAll('button')].find(b=>/^Send/.test(b.textContent.trim()));yes.click();await until(()=>rows.length>n&&!busy,'answer')
+ let a=rows.at(-1)[2];check('the answer was given only that, and says what stayed',a.startsWith('Given CLOUD-Q=CLOUD-A\n')&&a.includes('Stayed on this Mac: 1 earlier message')&&!a.includes('PRIVATE'),a);await snap('older-answer')
+ post('ask',{q:rows[0][1],replace:rows[0][0]});await until(()=>notice.textContent.includes('This message was not sent'),'refusal');check('Regenerate of the older message: refused',rows.length===n+1&&!modal.open,notice.textContent)
+}
+setTimeout(async()=>{try{await run()}catch(e){check('RUN',false,e.message+' '+notice.textContent+' '+(modal.open?modal.textContent.slice(0,400):''))}post('test',{result:JSON.stringify(log)})},700)
+</script>

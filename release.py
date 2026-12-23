@@ -723,8 +723,9 @@ def perform(task,early=False):
   was=db.execute('select project from rooms where id=?',(room,)).fetchone()   # a new chat stays in the project of the one in the trash, so its model stays too
   room=db.execute('insert into rooms(title,updated,project) values(?,?,?)',(title,__import__('time').time(),was[0] if was else '')).lastrowid
  plans.started(n,room,early=early)
- past=db.execute("select question,response,files from turns where room=? and active=1 order by slot desc limit 2",(room,)).fetchall()[::-1]
- route=routes.decide(room,'chat',hub.active(),anyway=True);i=store.insert(prompt,room=room)
+ route=routes.decide(room,'chat',hub.active(),anyway=True);away=outgoing.program(route['model'] or {})
+ past,kept=store.past_away(limit=2,room=room) if away else (db.execute("select question,response,files from turns where room=? and active=1 order by slot desc limit 2",(room,)).fetchall()[::-1],0);i=store.insert(prompt,room=room)
+ if away:stayed[i]=outgoing.stays(kept)
  if route['why']:   # nobody is asked here, and no other model steps in: the chat says it instead of an answer
   db.execute('update turns set response=? where id=?',('This scheduled task was not done. '+route['why'],i));db.commit()
   history();return send({'schedules':routes.planned(plans.view(),hub.active()),'notice':'“%s” was not done. %s'%(title,route['why'])})
@@ -826,6 +827,7 @@ def talkstart():
  session['live']=speech['Voice'](tell,talkready);talk=session;talkstate('starting');heat()
 # Only with a pause after the first word, which Whisper writes as punctuation, so that "Computer science is ..." stays a question.
 TASK=__import__('re').compile(r'\W*(?:(?:hey|ok|okay)[\s,]+)?(computer|agent|browser|web)\s*[,.:;!\u2026-]+\s*(\S.{4,})',2|16)
+heard=[]   # spoken words that were put into the message box: they stay on this Mac in every chat
 def talkheard(session,v):
  if talk is not session:return
  if 'ended' in v:return talkstop(v['ended'])
@@ -836,7 +838,7 @@ def talkheard(session,v):
    # An explicit call ("Computer, ...") is a task for the agent. Voice ends first: both need the model. Every step is still asked on screen.
    auto=store.prefs.get('talksend')!='Let me check first';talkstop('task')
    return send({'talk':{'task':{'mode':'Browse' if spoken[1].lower() in ('browser','web') else 'Computer','text':spoken[2].strip(),'send':auto}}})
-  if store.prefs.get('talksend')=='Let me check first':store.keep_local('voice');send({'talk':{'draft':text}});return talkstate('listening')
+  if store.prefs.get('talksend')=='Let me check first':store.keep_local('voice');heard.append(text.strip());send({'talk':{'draft':text}});return talkstate('listening')
   talk['hold']=True;talkstate('thinking');delegate.act({'action':'ask','q':text,'style':'Spoken'})
   if job:talk['turn']=store.prefs.get('lastturn')
   else:talk['hold']=False;talkstate('listening')
@@ -940,6 +942,7 @@ def about():
  emit({'about':dict(version=VERSION,folder=str(pathlib.Path('.').resolve()),model=dict(id=a.get('repo') or a.get('model') or 'No model chosen',revision=str(a.get('commit') or '')[:12],bytes=a.get('size') or 0 if a.get('runtime')=='llama' else size(a['path']) if a.get('path') else 0,where='Cloud · '+a.get('provider','') if a.get('runtime')=='cloud' else hub.ENGINE['ENGINES'][a['runtime']]['name']+' at '+a['address'].split('://')[1] if a.get('address') else 'On this Mac'),packs=[[n,u,size(n)] for n,u in packs if pathlib.Path(n).exists()],
   stored=[[label,size(p)] for label,p in (('Chats, notes and settings','history.db'),('Files made in chats','artifacts'),('Legal cases','cases'),('Knowledge (your documents)','knowledge'),('Dropped files','imports'),('Agent undo copies','checkpoints'),('Copy from an earlier upgrade','history.before-v2.db'))])})
 answered_by={}   # turn → the model asked for it, recorded with its answer
+stayed={}   # turn → what a cloud model or another program was not given, said below its answer
 def finish(p,i,result):
  global job,background
  if job!=p:return
@@ -959,6 +962,10 @@ def finish(p,i,result):
  by=answered_by.pop(i,'')
  if by and isinstance(result.get('stats'),dict):result['stats']['model']=by   # which model wrote it, for versions and side by side
  elif by and not result.get('stats'):result['stats']=dict(model=by)
+ left=stayed.pop(i,None)
+ if left is not None:
+  result['stats']=dict(result.get('stats') or {},away=1)   # see Store.outside
+  if left:result['answer']+=store.KEPT+left+'*'
  there=db.execute('update turns set partial=null,response=?,files=?,stats=? where id=?',(result['answer'],json.dumps(kept+[f for f in result.get('files',[]) if f not in kept]),json.dumps(result['stats']) if result.get('stats') else '',i)).rowcount;db.commit()
  if not there:   # deleted for good while a scheduled task wrote it: what was made for it goes as well
   for f in result.get('files',[]):
@@ -1393,8 +1400,9 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    away=not hub.ENGINE['own'](model['runtime']);asks=outgoing.asks(model)   # a cloud model or another program answers; the owner is asked each time
    if x.get('_yes') and not asks:return retry('The model that answers changed after you were asked, so nothing was sent. Send the message again.')
    if away and not cloud and (useknow or caseenv().get('HARBOR_CASE')):return retry(hub.SERVER['PRIVATE'],needModel=1)
-   why=outgoing.blocked(db,store.current,chosen,spoken=bool(talk) or x.get('style')=='Spoken',other=outgoing.program(model)) if away else ''
+   why=outgoing.blocked(db,store.current,chosen,spoken=bool(talk) or x.get('style')=='Spoken' or any(h and (h==q or len(h)>11 and h in q) for h in heard),other=outgoing.program(model)) if away else ''
    if why:return retry(why)
+   if away and x.get('replace') and store.older(int(x['replace'])):return retry('This message was not sent. An older version of DENBOX AI wrote it, so it could hold private text. To ask this model, write a new message, or choose a model on this Mac in Preferences, Models.')
    if cloud and (store.prefs.get('cloud.consent')!='1' or not hubvault.get('huggingface')):return retry('Cloud answers are not set up. Open Preferences, Models.',needModel=1)
    skill=''
    if x.get('skill'):
@@ -1408,9 +1416,10 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     if not original:return retry('That message changed. Open the version you want and try again.')
     if not chosen:reused=[a for a in store.records(original[0]) if isinstance(a,dict)]
    if not q and not chosen and not reused:return
+   kept=0   # earlier messages that stay here, because the chat holds some of an older version
    def guide():
     """The instructions for the model, and what the companion shows."""
-    instructions=db.execute('select instructions from rooms where id=?',(store.current,)).fetchone()[0]
+    instructions=db.execute('select instructions from rooms where id=?',(store.current,)).fetchone()[0] if not kept else ''   # written for a chat that was not meant for another model
     if helper:instructions=('You are the owner\'s assistant named "%s". Its instructions, written by the owner:\n%s'%(helper['name'],helper['instructions'] or '(none)'))+('\nFor this chat also: '+instructions if instructions else '')
     who=store.character() if not helper and not caseenv().get('HARBOR_CASE') else ''
     if not who:return instructions,None
@@ -1419,10 +1428,11 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    grant=given(model) if away and not asks else None
    if asks:
     # Nothing is stored or started before the owner has seen the text and said yes to it.
-    told=dict(instructions=guide()[0],notes=store.notes(),style=STYLES.get(x.get('style'),''),skill=skill)
-    earlier=store.past(original[2]);yes=x.get('_yes');files=chosen or reused;origin_=dict(x)
+    earlier,kept=store.past_away(original[2]);told=dict(instructions=guide()[0],notes=store.notes(),style=STYLES.get(x.get('style'),''),skill=skill)
+    yes=x.get('_yes');files=chosen or reused;origin_=dict(x)
     def show(block):
      v=outgoing.preview(model,q,earlier,block,files,**told);origin_.pop('_yes',None)
+     if kept:v['left'].insert(0,'These stay on this Mac: '+outgoing.stays(kept))
      asked[0]=dict(mark=v['mark'],room=origin,x=origin_,block=block)
      send(dict(cloudAsk=v,skill=x.get('skill'),**(dict(keep=x.get('q',''),retryRoom=x.get('room'),retryEdit=x.get('replace'),retryModel=x.get('model')) if not x.get('replace') or x.get('edit') else {})))
     if yes:
@@ -1447,12 +1457,14 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
       AppHelper.callAfter(ready)
      threading.Thread(target=reading,daemon=True).start();return
    slot=store.replacing(x['replace']) if x.get('replace') else None
-   past=earlier if asks else store.past(slot)
+   if not asks:earlier,kept=store.past_away(slot) if away else (store.past(slot),0)
+   past=earlier
    instructions,companion=guide()
    if companion:send({'companion':dict(room=store.current,**companion)})
    env=caseenv({**tuned(),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**routes.env(route)})
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin,typed=not x.get('replace') or bool(x.get('edit')))
    answered_by[i]=route['name']
+   if away:stayed[i]=outgoing.stays(kept)
    if route['source']=='once':db.execute('update turns set pick=? where id=?',(route['key'],i));db.commit()   # the choice belongs to this message, so retrying it asks the same model
    x['_stored']=i
    if useknow or x.get('style')=='Spoken':store.keep_local('knowledge' if useknow else 'voice')   # later answers here can repeat it, so this chat never goes to a cloud model or another program

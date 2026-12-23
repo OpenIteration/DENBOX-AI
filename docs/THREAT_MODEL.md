@@ -31,7 +31,7 @@ Every way data can leave the app, with its question and its refusal: [DATA_PATHS
 | Modifying the signed app | All Python compiled at build time; verified with `codesign --verify --strict --deep` after a real session |
 | Hardened-runtime entitlements too broad | Only `allow-unsigned-executable-memory` (libffi); library validation stays on. Untested until a Developer ID build exists |
 
-## PerfLimiter companion (0.16.1)
+## PerfLimiter companion (0.17.0)
 | Threat | Control |
 |---|---|
 | Another program is put where `plctl` is expected | File and every folder above must belong to root or the owner, be no link and not be writable by others; signature intact and named `com.perflimiter.plctl`; checked again when anything changed. The ad hoc signature does not prove who made it (open until PerfLimiter has a developer certificate) |

@@ -51,7 +51,7 @@ Limitations:
 - Assistants (0.13.0): chat exports do not include assistants or which chat belongs to one, so an imported chat is an ordinary chat. An assistant cannot choose its own model, starter questions or picture. Following instructions was observed for made-up instructions with Qwen4, not measured over many.
 - Comparing models (0.14.0): only models listed in Preferences, Models are offered. Each version loads its model afresh (Qwen4 about 5 s, Gemma 3 about 2–3 s here). Nothing judges which answer is better.
 - Pages the model writes (games, quizzes) are the model's code: the snake game made in testing played but left its title drawn over the board.
-- Not tried: the owner's own checkpoint in oMLX since 0.16.1 development. It now goes through `mlxengine.py` like the built-in MLX models; the code was compared with stand-ins and tiny models only, because oMLX was not to be used for the work.
+- Not tried: the owner's own checkpoint in oMLX since the work on the next version. It now goes through `mlxengine.py` like the built-in MLX models; the code was compared with stand-ins and tiny models only, because oMLX was not to be used for the work.
 - Models are loaded twice for the tests after a download or import (more often if a test breaks off), so with a large model the last results come some time later.
 - Downloading a GGUF variant was tested with a stand-in for Hugging Face only, never from the real site. A download needs a published SHA-256 for every file. Access to models that need approval is not supported, with or without a token. Pictures with GGUF models were never tried with a real picture model.
 - The catalogue with GGUF, filters and the saved copy was tested against a stand-in for Hugging Face only. The filters except use, format and order look at the loaded pages only.
@@ -90,7 +90,7 @@ Limitations:
 - If the app itself is ended by force during a call, a connected program that ignores the end of its input can go on running.
 
 ## 2026-12-23 · what a cloud model or another program gets (cards P17, M28)
-- **0.16.0 (fixed in 0.16.1): private text can reach a cloud model through the chat history.** 0.16.0 checks only whether the chat is in a legal case and whether Knowledge is on at the moment of sending. The last messages go along, so text from a chat that was moved out of a case, earlier answers from Knowledge, agent reports and spoken words can be sent to the cloud model you chose. Case and Knowledge files attached to an ordinary chat are sent as well. Only people who switched cloud answers on are affected. **What to do in 0.16.0: start a new chat for a cloud model, and attach no case or Knowledge files to it.** What was already sent cannot be called back; ask the provider named in your Hugging Face account about deletion.
+- **0.16.0 (corrected in 0.16.1 and in this version): private text can reach a cloud model through the chat history.** 0.16.0 checks only whether the chat is in a legal case and whether Knowledge is on at the moment of sending. The last messages go along, so text from a chat that was moved out of a case, earlier answers from Knowledge, agent reports and spoken words can be sent to the cloud model you chose. Case and Knowledge files attached to an ordinary chat are sent as well. Only people who switched cloud answers on are affected. **What to do in 0.16.0: start a new chat for a cloud model, and attach no case or Knowledge files to it.** What was already sent cannot be called back; ask the provider named in your Hugging Face account about deletion.
 - With LM Link on, LM Studio can run a model on another of your devices and does not tell DENBOX AI. Switch LM Link off if the text must stay on this Mac. The same goes for a tunnel or proxy behind 127.0.0.1.
 - Whether a model of Ollama runs online is known only from what Ollama says. Neither Ollama nor LM Studio was run for the tests.
 - Keys and passwords are recognized by their shape. At an address on this Mac they are not asked about.
@@ -110,15 +110,18 @@ Limitations:
 - Tested with stand-ins for the models. Changing between two real models inside one project was not measured.
 
 ## 2026-12-23 · parts that meet (card P-review-2)
-- **0.16.0: "Remove data from this Mac" leaves agent undo copies (`checkpoints`), skills, plugins and `tooldata` in the data folder.** Fixed in 0.16.1. In 0.16.0, delete these folders in Finder yourself (Preferences, Privacy, "Show the data folder").
+- **0.16.0: "Remove data from this Mac" leaves agent undo copies (`checkpoints`), skills, plugins and `tooldata` in the data folder.** Corrected in 0.16.1 and in this version. In 0.16.0, delete these folders in Finder yourself (Preferences, Privacy, "Show the data folder").
 - Before going back to 0.16.0, choose an MLX model that DENBOX AI downloaded. 0.16.0 knows neither GGUF models nor Ollama and LM Studio: a chosen GGUF model is shown as in use, but its answers fail, or your own oMLX answers if it is installed. A scheduled task also fails, or runs with oMLX.
-- Answers from Knowledge written with 0.16.0 in between are marked as private when this version starts again. Spoken words written with 0.16.0 cannot be recognized: do not use such a chat with a cloud model.
+- Answers from Knowledge written with 0.16.0 in between are marked as private when this version starts again. Spoken words and chats that left a legal case cannot be recognized by their text, but no message of 0.16.0 or 0.16.1 goes to a cloud model or another program unless 0.16.1 noted that a cloud model was asked it.
+- That rule leaves out harmless messages too: a cloud model does not know what was said earlier in an old chat, and an old message cannot be asked again there. Start a new chat, or write what it needs to know. A chat imported from a file of an older version counts as old.
+- Not caught in an old chat: private text in its instructions, if all its messages were deleted before a cloud model is asked. You see the instructions in the question before sending; Ollama and LM Studio on this Mac get them without a question.
+- What this version asks a cloud model stays on the Mac when you go back to 0.16.1: it sends again only what it marked itself. 0.16.0 has no such rule and sends the last messages of any chat, so do not use a cloud model there.
 - While a model gets its first test (text and pictures, before it shows Ready), answers from another model wait. The later tests for answers as data and tools end when you ask a question and run again after the answer; then the model is loaded once more. A scheduled task waits for them.
 
 ## 2026-12-23 · adding a model from a folder (card M25)
 
 - The check compares sizes and structure, not checksums: a folder has none to compare with. A file with changed numbers but the right size passes, and only the test answer can show it.
-- A file that is changed after the model was added is not noticed until the next test or answer.
+- A file that is changed after the model was added is not noticed until the next test or answer. A request for program code put in later is refused then; the model shows Ready until that moment.
 - A folder in which files are links to another disk or folder is refused, also when you made the links yourself. Choose the folder with the real files.
-- Version 0.16.0 runs the file that `model_file` names in a folder with a picture model. Tried with its source and mlx-vlm 0.8.1, which it pins too, not with the released app itself.
+- Version 0.16.0 (corrected in 0.16.1 and in this version) runs the file that `model_file` names in a folder with a picture model. Tried with its source and mlx-vlm 0.8.1, which it pins too, not with the released app itself.
 - Tested with made-up folders. In the window test the check of the files is real and the test answer of the model is a stand-in.
