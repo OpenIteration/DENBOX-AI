@@ -6,6 +6,9 @@
 - After a download the model shows Ready while DENBOX still tests answers as data and tools. A question no longer waits for these tests: they end, and run again after the answer.
 - A model download stops before it takes the last free space, which your chats need.
 - **Fixed:** now and then a task in a Mac app ended with "That app is no longer running" although the app was open. DENBOX now asks again before it says so.
+- **What the agent really did stands under its report.** The report is written by the AI model and can be wrong. Under it, in a frame of its own, DENBOX now lists what it recorded: files changed, the last command and its exit code, whether a test was seen, steps that failed or were declined, or that the task stopped before the end. It goes along when you copy, read aloud, save or export a report, and is there after a crash. The model cannot write into it.
+- Before a coding task, DENBOX says so if the chosen model has not completed one in our tests. You can start it anyway.
+- **Fixed:** text written by a model could take on the look of parts of the app, such as a card.
 - **GGUF models.** Preferences → Models → "Use a model folder already on this Mac" also takes a GGUF file, or a folder with all parts of a split one. It runs with a packaged llama.cpp on the graphics chip, in a sandbox without internet access. Text only for now.
 - **Cloud answers ask first, every time.** Before anything is sent you see the exact text (message, earlier messages, instructions, notes, text from files), the model and the provider, and decide. Things that look like keys or passwords are named and need their own yes.
 - **What stays on this Mac:** a chat with a legal case, answers from Knowledge, an agent report or spoken words is never used with a cloud model, Ollama or LM Studio, also after it was copied, moved, branched or imported.

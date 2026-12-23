@@ -31,7 +31,7 @@ f = noted('Agent', 'done', ran('pytest', 0, state='declined'), []); assert 'No c
 # ---- files: written back to what they were is no change; new, undone; what else could have changed files is said
 s = lambda **k: dict(dict(path='a.py', copy='000', existed=True, before='1', after='2'), **k); edit = [dict(n=1, name='edit_file', target='a.py', state='done', detail='')]
 assert texts(noted('Edit', 'done', edit, [s()]))[0] == '1 file changed' and noted('Edit', 'done', edit, [s(existed=False, before=None)])[0]['names'] == [['a.py', 'new']] and noted('Edit', 'done', edit, [s(undone=True)])[0] == dict(text='1 file changed', names=[['a.py', 'undone since']])
-assert texts(noted('Edit', 'done', edit, [s(after='1')]))[0] == 'No file was changed' and 'by its own edits' in texts(noted('Agent', 'done', ran('ls'), []))[0] and 'commands are not counted' in texts(noted('Agent', 'done', ran('ls'), []))[0]
+assert texts(noted('Edit', 'done', edit, [s(after='1')]))[0] == 'No file was changed' and 'by edits' in texts(noted('Agent', 'done', ran('ls'), []))[0] and 'made by commands are not counted' in texts(noted('Agent', 'done', ran('ls'), []))[0]
 assert any('1 connected tool was used' in t for t in texts(noted('Agent', 'done', [dict(n=1, name='mcp__x', outside='Notes', target='add', state='done', detail='')], [])))
 # ---- an early end, a step under way, a record that is missing or damaged
 for state in ('stopped', 'failed', 'interrupted'): assert texts(noted('Agent', state, [], []))[0] == 'Stopped before the end'
@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory() as t:
             if w and w['ask'] != last: last = w['ask']; agent.decide(w['ask'], yes)
             if until and until(v): return
         r = agent.view()['runs'][-1]; return texts(r['noted']), r
-    got, r = go([EDIT, CHECK]); assert got == ['1 file changed by its own edits. Changes by commands are not counted', 'Last command: exit code 3', 'A test command was seen: exit code 3', '1 step failed'] and r['answer'] == fake and names(r['noted']) == ['a.py', CHECK[1]['command'], CHECK[1]['command'], CHECK[1]['command']], (got, r['noted'])
+    got, r = go([EDIT, CHECK]); assert got == ['1 file changed by edits. Changes made by commands are not counted', 'Last command: exit code 3', 'A test command was seen: exit code 3', '1 step failed'] and r['answer'] == fake and names(r['noted']) == ['a.py', CHECK[1]['command'], CHECK[1]['command'], CHECK[1]['command']], (got, r['noted'])
     assert agent.one(r['id'])['noted'] == r['noted'] and not (P('checkpoints') / str(r['id']) / 'steps.json').exists(); agent.undo(r['id']); assert agent.view()['runs'][-1]['noted'][0]['names'] == [['a.py', 'undone since']]
     P('seen.txt').unlink(missing_ok=True); P('worker.py').write_text(SCRIPT.replace('json.loads(sys.stdin.readline())', "open('seen.txt','w').write(sys.stdin.readline())", 1)); go([]); told = json.loads(P('seen.txt').read_text())['task']; assert 'Recorded by DENBOX AI' in told and 'exit code 3' in told, told   # the next task learns what was recorded, not only what was claimed
     got, r = go([CHECK], yes=False); assert got[-1] == '1 step was declined' and 'No command was run, so no test was seen' in got, got
@@ -106,11 +106,22 @@ with tempfile.TemporaryDirectory() as t:
         while not out.empty(): out.get()
         if break_: break_(f)
         return new()
-    agent = crash(); r = agent.view()['runs'][-1]; assert r['state'] == 'interrupted' and texts(r['noted']) == ['Stopped before the end', *['1 file changed by its own edits. Changes by commands are not counted', 'Last command: exit code 3', 'A test command was seen: exit code 3', '1 step failed']] and len(r['steps']) == 2, r
+    agent = crash(); r = agent.view()['runs'][-1]; assert r['state'] == 'interrupted' and texts(r['noted']) == ['Stopped before the end', *['1 file changed by edits. Changes made by commands are not counted', 'Last command: exit code 3', 'A test command was seen: exit code 3', '1 step failed']] and len(r['steps']) == 2, r
     again = new().view()['runs'][-1]; assert again == r   # and still so after the next start
     for break_ in (lambda f: f.unlink(), lambda f: f.write_text('{"x'), lambda f: f.write_text('[1]')):
         agent = crash(break_); r = agent.view()['runs'][-1]; assert texts(r['noted']) == ['Stopped before the end', 'The record of the steps is missing, so it is not known what else was done', '1 file changed'] and r['steps'] == [], r['noted']; assert agent.one(r['id'])['noted'] == r['noted']
     db.execute("update agent_runs set steps='{\"x',saved='[' where id=?", (r['id'],)); assert 'missing' in ''.join(texts(agent.view()['runs'][-1]['noted']))   # one damaged row does not hide the others
     os.chdir(here)
 print('ok   kept while a task runs: an ended model, Stop, a crash of the app; a missing record is said')
+# ---- before the start: one sentence for a model that has not completed a coding task in our tests. It never stops the task
+T = runpy.run_path('tested.py'); R = runpy.run_path('routing.py'); done = json.loads(P('tested.json').read_text())['coding']; assert len(done) == 1 and done[0]['test']
+q4 = dict(runtime=done[0]['runtime'], repo='someone/' + done[0]['name']); weak = dict(runtime='llama', kind='text', repo='Qwen/Qwen3-0.6B-GGUF')
+assert T['coded'](q4) and not any(T['coded'](m) for m in (weak, dict(q4, runtime='bundled'), dict(runtime='omlx', repo='x/Other-8B'), dict(runtime='omlx'), {}))
+routes = R['Routes'](sqlite3.connect(':memory:'), type('Hub', (), dict(TESTED=dict(T, look=lambda k, e: dict(can=dict(tools=True))))))
+says = routes.doubt('coding', weak); assert says.count('.') == 1 and 'has not completed a coding task in the tests of DENBOX AI' in says and routes.able(dict(weak, key='k')) == '', says   # said, and it may start
+assert [routes.doubt(*a) for a in (('coding', q4), ('chat', weak), ('documents', weak), ('coding', None))] == [''] * 4
+with tempfile.TemporaryDirectory() as t:   # a missing or damaged file: the sentence is shown, and the page still opens
+    shutil.copy('tested.py', t); lost = runpy.run_path(t + '/tested.py')['coded']; assert lost(q4) is False
+    for junk in ('{', '[]', '{}', '{"coding": 5}', '{"coding": [1]}', '{"coding": [{}]}'): (P(t) / 'tested.json').write_text(junk); assert lost(q4) is False, junk
+print('ok   one sentence before the start for a model that has not completed a coding task in tests, and no block')
 print('PASS the record under a report')

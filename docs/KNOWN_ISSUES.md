@@ -14,7 +14,11 @@ Limitations:
   of starting. Picture descriptions in dropped files need a model that reads pictures too.
 - The tool test is one short question. A model can pass it and still be too weak for real coding work. Tried on 2026-12-23: Qwen3-0.6B (GGUF)
   passed the test and then did 0 of 6 small tasks (correct one line, run the check). In 3 of them its report claimed a success that did not
-  happen. The report of a coding task is the model's own claim; the steps and changes listed with it are what DENBOX AI recorded.
+  happen. The report of a task is the model's own claim. Under it stands what DENBOX AI recorded: files changed, the last command and its exit
+  code, tests seen or not, steps failed or declined. That record does not say whether the work is any good.
+- The record of a task counts files changed by edits, not by commands. A test command is recognised by its name (such as `pytest`, `npm test`,
+  `check.py`); one with another name counts as "no test seen", and an exit code can come from something other than the tests. Tasks that were
+  interrupted before 0.16.1 have no steps; the record says that they are missing.
 - With an MLX text model the coding agent reads the whole conversation again at each step, so long tasks get slow, and the text of a step
   appears only when it is complete. GGUF models show it when complete too.
 - Cloud answers are text only and never used in legal cases or voice.

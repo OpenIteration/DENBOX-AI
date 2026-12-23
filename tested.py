@@ -142,6 +142,13 @@ def _look(key, entry):
     return say('untested', 'Not tested in this form. An earlier test answer did not record the engine version.' if entry.get('check') else 'Not tested.', True)
 
 
+def coded(entry):
+    """Whether this model completed a coding task in our tests (tested.json, "coding"). A passed tool test is not that. Asked each time
+    the page is drawn, so a missing or damaged file means no, and never an error."""
+    try: rows = json.loads(SHIPPED.read_text())['coding']; return any((entry.get('runtime'), str(entry.get('repo')).split('/')[-1]) == (r['runtime'], r['name']) for r in rows)
+    except (OSError, ValueError, KeyError, TypeError, RecursionError): return False
+
+
 def table():
     """The tested combinations that come with DENBOX AI, for docs/MODEL_COMPATIBILITY.md."""
     out = ['| Model | Revision | Engine | Settings | Test | Result | Mac, date |', '|---|---|---|---|---|---|---|']

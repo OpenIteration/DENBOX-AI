@@ -61,6 +61,7 @@ SUITES = [
     ('Performance page with real readings, and what each mode starts a message with', ['/bin/zsh','-f','.engineering/tests/power.zsh']),
     ('PerfLimiter in the window with a made-up plctl: missing, reconnected, adapting, quitting; every started program is allowed', ['/bin/zsh','-f','.engineering/tests/perflimiter.zsh']),
     ('WebKit long chat list', ['/bin/zsh','-f','.engineering/tests/longlist.zsh']),
+    ('What DENBOX AI records under the report of a coding task: a false claim, an imitation, Stop, a killed app', ['/bin/zsh','-f','.engineering/tests/recordwin.zsh']),
     ('Help with no model and no network', ['/bin/zsh','-f','.engineering/tests/helpwin.zsh']),
     ('WebKit settings search', ['/bin/zsh','-f','.engineering/tests/settingsfind.zsh']),
     ('WebKit accessible names and announcements', ['/bin/zsh','-f','.engineering/tests/a11y.zsh']),

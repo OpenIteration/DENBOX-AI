@@ -153,7 +153,7 @@ def noted(mode, state, steps, saved):
     if not whole: add(MISSING % ('else ' if files else ''))
     ran = [s for s in steps if s['name'] == 'run_command' and s['state'] != 'declined' and not str(s.get('detail')).startswith('Send one command')] if whole else []
     if mode in MODES and (whole or files):
-        also = ' by its own edits. Changes by commands are not counted' if ran else ''
+        also = ' by edits. Changes made by commands are not counted' if ran else ''
         add((many(len(files), 'file changed', 'files changed') if files else 'No file was changed') + also, [(x.get('path'), 'undone since' if x.get('undone') else '' if x.get('existed') else 'new') for x in files])
     if not whole: return out
     if mode in MODES:

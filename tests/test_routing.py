@@ -129,7 +129,7 @@ def _(d):
 
 @case('the agent: the project of the chat, the open folder, or everywhere; told to its process and shown before')
 def _(d):
-    ask = lambda **a: d.g['agentask'](dict(op='start', args=dict(task='x', **a))); d.g['hub'].TESTED = dict(look=lambda k, e: dict(can={A: dict(tools=False), B: dict(tools=True), V: dict(tools=True)}.get(k, {})))
+    ask = lambda **a: d.g['agentask'](dict(op='start', args=dict(task='x', **a))); d.g['hub'].TESTED = dict(coded=lambda e: False, look=lambda k, e: dict(can={A: dict(tools=False), B: dict(tools=True), V: dict(tools=True)}.get(k, {})))
     d.g['agentchat'] = lambda room, start: start(); d.project('Taxes'); d.routes.set('Taxes', 'coding', V)
     ask(room=d.store.current, mode='Browse'); assert d.told() == V and d.g['agent'].model['key'] == V
     d.g['dev'].root = pathlib.Path('/tmp/made-up/site'); assert d.g['shownroute']()['folder']['key'] == A and d.g['shownroute']()['coding']['key'] == V
@@ -249,7 +249,7 @@ def _(d):
 
 @case('the page with the choices lists projects, folders and choices for projects that are gone')
 def _(d):
-    d.g['hub'].TESTED = dict(look=lambda k, e: dict(can=dict(tools=True) if k == V else {})); d.project('Taxes'); d.routes.set('Old', 'chat', B); d.b.installed.pop(B); v = d.routes.all('/tmp/made-up/site'); names = {s['id']: s for s in v['scopes']}
+    d.g['hub'].TESTED = dict(coded=lambda e: False, look=lambda k, e: dict(can=dict(tools=True) if k == V else {})); d.project('Taxes'); d.routes.set('Old', 'chat', B); d.b.installed.pop(B); v = d.routes.all('/tmp/made-up/site'); names = {s['id']: s for s in v['scopes']}
     assert list(names) == ['', 'Taxes', 'folder:/tmp/made-up/site', 'Old'] and names['Old']['set']['chat']['bad'] and names['Taxes']['name'] == 'Project “Taxes”' and 'made-up' not in names['folder:/tmp/made-up/site']['name'], names
     assert {m['key']: m['tasks'] for m in v['models']} == {A: ['chat', 'documents'], V: ['chat', 'documents', 'coding']}
 

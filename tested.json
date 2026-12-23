@@ -54,6 +54,7 @@
    "peak_gb": 4.7
   }
  ],
+ "coding": [{"runtime": "omlx", "name": "Qwen4-35B-A3B-Uncensored-MLX-oQ4e-MTP", "test": "tests/agent.html (stage.command agent): find the mistake in a made-up project, correct it, run its tests"}],
  "untested": [
   "GGUF models with a picture part: tested only with a stand-in and with a picture part of random numbers, never with a real one.",
   "MLX picture models in the built-in engine: tested only with a stand-in and with a tiny model of random numbers, never with a real one."
