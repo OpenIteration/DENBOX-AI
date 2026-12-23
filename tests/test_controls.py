@@ -152,6 +152,26 @@ with tempfile.TemporaryDirectory(prefix='controls-') as t:
                 if 'ended' in v.get('agent', {}): agent.finish(*v['agent']['ended'])
             time.sleep(.005)
         r = agent.view()['runs'][-1]; assert r['state'] == 'stopped' and r['steps'][0]['state'] == 'done' and not {'describe', 'click', 'fill', 'enter', 'shot'} & set(pages) and pages.count('open') == 1 and '3 steps' in r['answer'], (w, r, pages)
+
+    # and with the real browser program on the made-up shop: what the shop logs is what got through
+    import subprocess
+    (t := P(t)).joinpath('log').touch(); (t / 'browser').symlink_to(here / 'browser'); site = subprocess.Popen([sys.executable, '-I', str(here / 'tests/fakesite.py'), str(t / 'log')], stdout=-1, text=True); U = 'http://127.0.0.1:' + site.stdout.readline().strip(); w = B['Window'](lambda e: None, str(t)); agent.far = {'Browse': lambda stop, ask: B['Browse'](w, stop, ask, local=True)}
+    def shop(plan, yes=lambda q: True):
+        (t / 'log').write_text(''); P('plan.json').write_text(json.dumps([[['open_page', dict(address=U)]], *plan])); P('sees.json').write_text('false'); agent.model = dict(kind='text'); agent.start('x', 'Browse'); done, asked, end = set(), [], time.time() + 60
+        while agent.run and time.time() < end:
+            if (q := agent.run['waiting']) and q['ask'] not in done: done.add(q['ask']); asked.append(q['title']); agent.decide(q['ask'], yes(q['title']))
+            while not out.empty():
+                v = out.get()
+                if 'ended' in v.get('agent', {}): agent.finish(*v['agent']['ended'])
+            time.sleep(.01)
+        assert not agent.run, 'the task hangs'; return agent.view()['runs'][-1], asked, [json.loads(l)[2] for l in (t / 'log').read_text().splitlines()]
+    try:
+        r, asked, got = shop([]); assert r['state'] == 'done' and got[0] == '/', (r, got); field, button = (re.search(r'\[(\d+) %s "%s"' % x, json.loads(P('told.json').read_text())[0][-1]['content'])[1] for x in (('text field', 'Search'), ('button', 'Search'))); quiet = set(got)
+        for wrong in ([['click', dict(number=button, twice=True)]], [['click', dict(number=button)], ['click', dict(number=button)]], [['click', dict(number=4000)]], [['type_text', dict(number=field, text='a\x00b')]], [['open_page', dict(address=[U + '/account/delete'])]], 'unreadable'):
+            r, asked, got = shop([wrong] * 4); assert r['state'] == 'stopped' and set(got) <= quiet and len(asked) == 1 and '3 steps' in r['answer'], (wrong, r, asked, got)
+        r, asked, got = shop([[['type_text', dict(number=field, text='cactus')]]]); assert r['state'] == 'done' and r['steps'][-1]['receipt']['state'] == 'verified' and len(asked) == 2 and set(got) <= quiet, (r, asked)   # a model without pictures fills the field by its number
+        r, asked, got = shop([[['type_text', dict(number=field, text='cactus')]]], lambda q: not q.startswith('Type')); assert r['steps'][-1]['state'] == 'declined', r
+    finally: w.close(); site.terminate(); site.wait()
     db.close(); os.chdir(here)
 print('ok   whole tasks: nothing of a wrong step reaches the app or the page, the model is told why, and after a few the task ends and says so')
 

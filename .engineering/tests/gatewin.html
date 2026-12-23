@@ -21,6 +21,10 @@
    // a refusal
    let asked=[];start('DELETE it all');await until(()=>agentUI.live,'start 2');await answer(w=>{asked.push(w.title);press(card(),w.title.startsWith('Let')?w.yes:'Decline')});await ended(2);r=agentUI.runs.at(-1)
    check('after a refusal the menu way is refused without a question',asked.length===3&&!asked.some(t=>t.startsWith('Choose'))&&r.steps[2].detail.includes('already declined'),asked.join(' | ')+JSON.stringify(r.steps[2]))
+   // a model that sends steps in a wrong form: the owner is asked about none of them, and the task ends
+   asked=[];start('BADLY formed');await until(()=>agentUI.live,'start of the wrong steps');await answer(w=>{asked.push(w.title);press(card(),w.yes)});await ended(3);r=agentUI.runs.at(-1)
+   check('three wrong steps in a row end the task before anything is asked or pressed',r.state==='stopped'&&r.answer.includes('3 steps that could not be used')&&asked.every(t=>t.startsWith('Let'))&&r.steps.filter(s=>s.unused).length===3&&!r.steps.some(s=>s.receipt&&s.name!=='use_app'),asked.join(' | ')+JSON.stringify(r))
+   for(let d of $('agentlog').querySelectorAll('details.agentsteps'))d.open=true;$('agentlog').scrollTop=1e6;await snap('gate-wrong')
    // pause, continue, stop
    start('LOOP');await until(()=>agentUI.live,'start 3');let always=false;let go_=(async()=>{await answer(w=>{press(card(),w.always?w.always:w.yes)})})()
    await until(()=>agentUI.live?.guard?.used>=3,'some presses',40000);press(guard(),'Pause');await until(()=>agentUI.live.paused,'paused');await wait(2500);let held=agentUI.live.guard.used;check('Pause is shown',guard().textContent.startsWith('Paused. You can work in Garden Notes yourself.')&&$('agenthint').textContent==='Paused'&&!!find(guard(),'Continue'),guard().textContent);await snap('gate-paused');await wait(1500);check('nothing is done while paused',agentUI.live.guard.used===held,held+' then '+agentUI.live.guard.used)

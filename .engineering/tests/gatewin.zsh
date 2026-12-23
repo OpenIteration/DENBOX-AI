@@ -29,6 +29,11 @@ def at(text,label):
 r=do('use_app',app='Garden Notes')
 if 'TIDY' in task:
     r=do('type_text',number=at(r,'Title'),text='Tulips');r=do('type_text',number=at(r,'Note'),text='Plant in October');r=do('press',number=at(r,'Show details'));do('press',number=at(r,'Add note'))
+if 'BADLY' in task:
+    n=at(r,'Delete all')
+    for call in (dict(name='press',args=dict(number=n,sure=True)),dict(name='press',args=dict(number=n),count=2),dict(name='press',args=dict(number=99999)),dict(name='press',args=dict(number=n))):
+        print(json.dumps(dict(call=call)),flush=True)
+        if not sys.stdin.readline():sys.exit()
 if 'LOOP' in task:
     for i in range(300):r=do('read_app');do('press',number=at(r,'Remind me'))
 if 'DELETE' in task:
