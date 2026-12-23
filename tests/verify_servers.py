@@ -24,7 +24,7 @@ import tested
 made = {}; P = pathlib.Path; P('models').mkdir(exist_ok=True)
 for n, c in (('Proven', 'a'), ('Stale', 'b')):
     k = 'made__%s@%s' % (n, c * 12); (P('models') / k).mkdir(); (P('models') / k / 'config.json').write_text('{"model_type": "nothing"}')
-    made[k] = dict(repo='made/' + n, commit=c * 40, path='models/' + k, runtime='bundled', kind='text', size=1000, state='READY'); assert tested.record(k, made[k], tested.identity(k, made[k]), dict(ok=True, load_s=1, tokens_per_s=1, peak_gb=1))
+    made[k] = dict(repo='made/' + n, commit=c * 40, path='models/' + k, runtime='bundled', kind='text', size=1000, state='READY', unpaired='The picture part x.gguf is not used. It was a test.' if n == 'Stale' else None); assert tested.record(k, made[k], tested.identity(k, made[k]), dict(ok=True, load_s=1, tokens_per_s=1, peak_gb=1))
 P('models/registry.json').write_text(json.dumps(made)); v = json.loads(tested.FILE.read_text()); v['rows'][1]['version'] = 'mlx 0.1, mlx-lm 0.1, transformers 0.1'; tested.FILE.write_text(json.dumps(v))
 fakes = [Fake(k) for k in servers.KINDS]; model = dict(ollama='llama3.2:latest', lmstudio='qwen/qwen3-8b')
 keys = dict(lmstudio='lm-test-key-1'); fakes[1].token = keys['lmstudio']

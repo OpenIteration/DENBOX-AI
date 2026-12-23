@@ -143,3 +143,12 @@ def gate(entry, grant, turn, mark):
     if not room: raise Refused('Nothing was sent. This message is in no chat, so it could not be checked for what has to stay on this Mac.')
     if why: raise Refused('Nothing was sent. ' + why)
     if asks(entry) and grant.get('mark') != mark: raise Refused('Nothing was sent. What would be sent is not what you were shown. Send the message again to see it.' if grant.get('mark') else 'Nothing was sent. This model is not on this Mac, and each of its answers needs your yes in the chat.')
+
+
+def before(yes, entry, texts):
+    """Directly before each request of cloud.py and servers.py; one answer can take several. `yes` is what their allow() was given: the
+    check above, made again because the chat may have become private meanwhile, and the secrets the owner decided about."""
+    if not yes.get('check') or target(yes) != target(dict(yes, **entry)): raise Refused('Nothing was sent. Only an answer in a chat goes to a model that DENBOX AI does not run itself.')
+    yes['check']()
+    for s in (s for t in texts for s in secrets(t)) if asks(entry) else ():
+        if s['id'] not in yes.get('secrets', ()): raise Refused('Nothing was sent. The text holds something that looks like a %s (%s), and you have not decided about it.' % (s['kind'], s['hint']))

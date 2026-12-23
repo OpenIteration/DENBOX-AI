@@ -376,6 +376,22 @@ for kind in ('ollama', 'lmstudio'):
         c = d.attach('plan.txt', 'The boat leaves at nine.'); view = d.ask(files=[c['id']]); assert view and any('leaves at nine' in p['text'] for p in view['parts']) and not d.got(); d.yes(view); assert len(d.got()) == 1, d.answers
 
 
+@case('a chat that becomes private during an answer: the next request of that answer is not made')
+def _(d):
+    def mark():
+        with contextlib.closing(sqlite3.connect('history.db')) as db: db.execute("update rooms set local='case'"); db.commit()
+    for kind in ('ollama', 'lmstudio', 'cloud'):
+        d.store.db.execute("update rooms set local=''"); d.store.db.commit(); d.answers.clear(); q = 'Create a pdf about tides'
+        if kind == 'cloud':
+            real = Service.do_POST; d.fake.close(); d.fake = None; d.token = TOKEN; d.choose(CLOUD); Service.do_POST = lambda s: (mark(), real(s))
+            try: d.yes(d.ask(q))
+            finally: Service.do_POST = real
+            sent = len(Service.seen)
+        else:
+            f = d.connect(kind); talk = f.talk; f.talk = lambda *a: (mark(), talk(*a))[1]; d.ask(q); sent = len(d.got())
+        assert sent == 1 and 'legal case' in d.last(), (kind, sent, d.answers)
+
+
 @case('the key of LM Studio goes through the pipe and nowhere else')
 def _(d):
     key = 'lm-' + 'MadeUpKey0123456789'

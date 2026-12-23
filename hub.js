@@ -79,6 +79,7 @@ PAGES['Model']=async()=>{
  el(pane,'h3','On this Mac');let list=el(pane,'div','','checks')
  if(!v.installed.length)el(list,'p','No models yet.','muted')
  for(let m of v.installed){let r=el(list,'div','','check model');r.dataset.model=m.key;icon(r,m.state==='READY'?'circle-check':m.state==='FAILED'?'circle-x':'loader');let t=el(r,'div');el(t,'b',modelName(m));el(t,'span',' · '+gb(m.size)+' · '+(m.kind==='vision'?'text and pictures':'text')+(m.runtime==='omlx'?' · runs with your oMLX':m.runtime==='llama'?' · GGUF':''));el(t,'small',progressText(hubProgress[m.key]||{state:m.state,message:m.error,check:m.check}),'mstate');drawFit(t,m.key)
+  if(m.unpaired)el(t,'small',m.unpaired).dataset.unpaired=1
   if(m.state==='READY'&&m.tested)el(t,'small',m.tested.text).dataset.tested=m.tested.state
   let b=el(t,'div','','row');if(m.state==='READY'&&v.active?.key!==m.key)btn(b,'check','Use this model',()=>act('use',{key:m.key}));if(v.active?.key===m.key)el(b,'span','In use','pill granted')
   if(m.state!=='READY'&&m.runtime!=='omlx'||m.tested?.again)btn(b,'refresh-cw',m.state==='READY'?'Test on this Mac':'Check again',()=>act('check',{key:m.key}))

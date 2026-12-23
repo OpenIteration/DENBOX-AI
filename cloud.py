@@ -24,16 +24,8 @@ class CloudError(Exception):
     pass
 
 
-class Processor:
-    cloud = True
-    tokenizer = None
-
-    def __init__(self, a): self.model = a.get('model')
-
-
 class Chunk:
-    def __init__(self, text, tps, prompt_tokens=0):
-        self.text, self.generation_tps, self.prompt_tokens = text, tps, prompt_tokens
+    def __init__(self, text, count, tps, cut): self.text, self.count, self.generation_tps, self.prompt_tokens, self.cut = text, count, tps, 0, cut
 
 
 def _text(content):
@@ -44,11 +36,12 @@ def _text(content):
 _yes = {}   # what the owner allowed for this one worker
 
 
-def allow(grant, mark):
-    """Opens the way for one answer. `mark` is computed by the worker from what it is about to send."""
+def allow(grant, mark, check=None):
+    """Opens the way for one answer. `mark` is computed by the worker from what it is about to send; `check` looks into the history again
+    before every single request (outgoing.before)."""
     if not isinstance(grant, dict) or grant.get('mark') != mark:
         raise CloudError('What would be sent is not what you were shown, so nothing was sent. Send the message again to see it.')
-    _yes.clear(); _yes.update(grant)
+    _yes.clear(); _yes.update(grant, check=check)
 
 
 def request(model, messages, limit, temperature, token, stream=True):
@@ -77,10 +70,13 @@ class Model:
         if _yes.get('model') != self.model: raise CloudError('Nothing was sent. A cloud answer needs your yes after you have seen what would be sent to this model.')
         if not self.token: raise CloudError('No Hugging Face token is stored. Add one in Preferences, Models.')
 
-    def stream(self, messages, limit, temperature=0.0):
-        for m in messages:
-            for s in outgoing.secrets(_text(m['content'])):
-                if s['id'] not in _yes.get('secrets', ()): raise CloudError('Nothing was sent. The text holds something that looks like a %s (%s), and you have not decided about it.' % (s['kind'], s['hint']))
+    sees = False   # pictures are never sent
+
+    def close(self): pass
+
+    def stream(self, messages, limit, temperature=0.0, think=False, images=()):
+        if images: raise CloudError('Pictures are not sent to a cloud model.')
+        outgoing.before(_yes, dict(runtime='cloud', model=self.model), [_text(m['content']) for m in messages])
         start = time.time(); n = 0
         with request(self.model, messages, min(limit, 4096), temperature, self.token) as r:
             for raw in r:
@@ -91,4 +87,4 @@ class Model:
                 try: delta = json.loads(data)['choices'][0].get('delta', {}).get('content') or ''
                 except (ValueError, KeyError, IndexError): continue
                 if delta:
-                    n += 1; yield Chunk(delta, n / max(0.01, time.time() - start))
+                    n += 1; yield Chunk(delta, n, n / max(0.01, time.time() - start), n >= limit)

@@ -146,7 +146,9 @@ def cloud():
     sys.path.insert(0, str(here)); g = load('cloud.py', _open=closed()); a = dict(runtime='cloud', model='made/up'); hi = [dict(role='user', content='hello')]
     says('Nothing was sent', g['Model'], a); says('nothing was sent', g['allow'], None, 'm'); says('nothing was sent', g['allow'], dict(mark='other', model='made/up', token='t'), 'm')
     g['allow'](dict(mark='m', model='made/other', token='t', secrets=[]), 'm'); says('Nothing was sent', g['Model'], a)
-    g['allow'](dict(mark='m', model='made/up', token='t', secrets=[]), 'm'); m = g['Model'](a); says('Nothing was sent', lambda: list(m.stream([dict(role='user', content='password: ' + 'made-up-1')], 9)))
+    g['allow'](dict(runtime='cloud', mark='m', model='made/up', token='t', secrets=[]), 'm'); m = g['Model'](a); says('Nothing was sent', lambda: list(m.stream(hi, 9)))   # without the look into the history
+    private = lambda: (_ for _ in ()).throw(ValueError('private now')); g['allow'](dict(runtime='cloud', mark='m', model='made/up', token='t', secrets=[]), 'm', private); m = g['Model'](a); says('private now', lambda: list(m.stream(hi, 9)))
+    g['allow'](dict(runtime='cloud', mark='m', model='made/up', token='t', secrets=[]), 'm', lambda: None); m = g['Model'](a); says('Nothing was sent', lambda: list(m.stream([dict(role='user', content='password: ' + 'made-up-1')], 9)))
     for k in ('HARBOR_CASE', 'HARBOR_KNOWLEDGE'):
         os.environ[k] = 'x'
         try: says('nothing was sent', g['Model'], a)

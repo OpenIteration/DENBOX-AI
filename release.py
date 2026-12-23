@@ -232,8 +232,11 @@ def smoke(key):
  except subprocess.TimeoutExpired:v=dict(ok=False,error='The test answer took longer than 15 minutes. This Mac may not have enough memory for this model.')
  except OSError as err:v=dict(ok=False,error='The built-in runtime could not start (%s). Download DENBOX AI again.'%(err.strerror or err))
  except (ValueError,IndexError):v=dict(ok=False,error='The model check stopped unexpectedly.')
+ if v.get('unpaired'):hub.unpair(key,v['unpaired']);return smoke(key)   # once more, for text only
  if v.get('ok'):
-  hub.update(key,state='READY',kind=v['kind'],check=v,error=None);health.record('model_ready',key.split('@')[0])
+  hub.update(key,state='READY',kind=v['kind'],check=v,error=None)
+  if e['runtime']=='llama' and (hub.active() or {}).get('key')==key:hub.set_active(key)   # the workers read whether it takes pictures
+  health.record('model_ready',key.split('@')[0])
  else:
   hub.update(key,state='FAILED',error=v.get('error') or 'It loaded but did not give a usable answer: %r'%v.get('answer'),check=v);health.record('model_failed',key.split('@')[0])
  AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=(now:=hub.installed().get(key,{})).get('state'),message=now.get('error'),check=v)})

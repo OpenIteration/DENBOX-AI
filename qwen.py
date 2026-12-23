@@ -1,23 +1,19 @@
 import os,time,json,hashlib,pathlib,sys
 os.environ.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',HF_HUB_DISABLE_TELEMETRY='1',HF_HOME=os.path.abspath('hf-local'))
 import mlx.core as mx
-class _Text:
- """Gives a text-only model's tokenizer the same shape as a picture model's processor."""
- def __init__(self,tok):self.tokenizer=tok;self.text_only=True
 def load4():
- """Loads the model chosen in the app. The owner's oMLX checkpoint keeps its original, verified path."""
+ """Loads the model chosen in the app: (the engine, its MLX processor or None). Every engine has the same interface (docs/RUNTIMES.md):
+ sees, stream(messages,limit,temperature,think,images) and close(). The owner's oMLX checkpoint keeps its original, verified path."""
+ import mlxengine
  from backends import chosen;a=chosen()
  if a.get('runtime')=='cloud':
-  import cloud;return cloud.Model(a),cloud.Processor(a)
+  import cloud;return cloud.Model(a),None
  if a.get('runtime') in ('ollama','lmstudio'):
-  import servers;return servers.Model(a),servers.Processor()
+  import servers;return servers.Model(a),None
  if a.get('runtime')=='llama':
-  import llamacpp;return llamacpp.Model(a),llamacpp.Processor()
+  import llamacpp;return llamacpp.Model(a),None
  if a.get('runtime')=='bundled':
-  root=str(pathlib.Path(a['path']).resolve())
-  if a.get('kind')=='vision':
-   import mlx_vlm;return mlx_vlm.load(root,trust_remote_code=False)
-  import mlx_lm;m,tok=mlx_lm.load(root);return m,_Text(tok)
+  m=mlxengine.load(str(pathlib.Path(a['path']).resolve()),a.get('kind')=='vision');return m,m.processor
  m=json.load(open('q4.json'))
  root=pathlib.Path(m['id'].split('/')[-1]).resolve()
  for x in m['siblings']:
@@ -28,40 +24,18 @@ def load4():
  from omlx.utils.model_loading import maybe_apply_pre_load_patches
  from omlx.model_settings import ModelSettings
  maybe_apply_pre_load_patches(str(root),ModelSettings(qwen4_ple_ssd_offload=True,trust_remote_code=True),for_vlm=True)
- import mlx_vlm
- model,processor=mlx_vlm.load(str(root),trust_remote_code=True)
- return model,processor
-def token_ids(x):
- """Token ids from apply_chat_template(tokenize=True): a plain list, or (transformers 5) a BatchEncoding holding input_ids."""
- if hasattr(x,'keys') and 'input_ids' in x.keys():x=x['input_ids']
- if hasattr(x,'tolist'):x=x.tolist()
- if x and isinstance(x[0],list):x=x[0]
- return list(x)
-def predict(m,t,messages,limit,think=False,temperature=0.0):
- if getattr(t,'cloud',False):return m.stream(messages,limit,temperature)
- if getattr(t,'served',False):return m.stream(messages,limit,temperature,think)
- ids=token_ids(t.tokenizer.apply_chat_template(messages,tokenize=True,add_generation_prompt=True,enable_thinking=think))
- if len(ids)>int(os.environ.get("HARBOR_BENCH_LIMIT","32768")):raise ValueError('Request too long')
- if getattr(t,'text_only',False):
-  import mlx_lm
-  from mlx_lm.sample_utils import make_sampler
-  return mlx_lm.stream_generate(m,t.tokenizer,ids,max_tokens=limit,sampler=make_sampler(temp=temperature))
- import mlx_vlm
- return mlx_vlm.stream_generate(m,t,'',input_ids=mx.array([ids]),max_tokens=limit,temperature=temperature)
-def sees_pictures(t):
- """True only when the loaded model itself receives pictures (not text read out of them)."""
- return not getattr(t,'text_only',False) and not getattr(t,'cloud',False)
+ m=mlxengine.load(str(root),True,trust_remote_code=True);return m,m.processor
+def predict(m,t,messages,limit,think=False,temperature=0.0):return m.stream(messages,limit,temperature,think)
+def pictures(paths,side=None):
+ """Opens attached pictures in the size a model gets: a sheet of video stills larger than one picture."""
+ from PIL import Image
+ out=[]
+ for p in paths[:4]:
+  im=Image.open(p).convert('RGB');size=side or (1536 if os.path.basename(p).startswith('sheet-') else 1024);im.thumbnail((size,size));out.append(im)
+ return out
 def predict_images(m,t,messages,images,limit,think=False,temperature=0.0):
  """Like predict, with pictures the owner attached placed before the last message, so the model sees them."""
- import mlx_vlm
- from PIL import Image
- pics=[]
- for p in images[:4]:
-  im=Image.open(p).convert('RGB');size=1536 if os.path.basename(p).startswith('sheet-') else 1024;im.thumbnail((size,size));pics.append(im)
- last=messages[-1]
- messages=messages[:-1]+[dict(role='user',content=[*({'type':'image','image':im} for im in pics),{'type':'text','text':last['content']}])]
- prompt=t.tokenizer.apply_chat_template(messages,tokenize=False,add_generation_prompt=True,enable_thinking=think)
- return mlx_vlm.stream_generate(m,t,prompt,image=pics,max_tokens=limit,temperature=temperature)
+ return m.stream(messages,limit,temperature,think,pictures(images))
 if __name__=='__main__':
  import fcntl
  gate=open('gpu.lock','w');fcntl.flock(gate,fcntl.LOCK_EX)

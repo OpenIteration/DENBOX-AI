@@ -29,8 +29,8 @@ def main():
  if int(subprocess.check_output(['sysctl','-n','kern.memorystatus_vm_pressure_level']))>1:raise ValueError('Memory pressure is elevated. Close unused applications and retry.')
  from backends import ENGINES,chosen,own;entry=chosen();engine=entry['runtime']
  if not own(engine):
-  mark=outgoing.mark(entry,q,past,attached_text,**told);outgoing.gate(entry,grant,i,mark)
-  import cloud,servers;cloud.allow(grant,mark) if engine=='cloud' else servers.allow(grant)
+  mark=outgoing.mark(entry,q,past,attached_text,**told);check=lambda:outgoing.gate(entry,grant,i,mark);check()
+  import cloud,servers;cloud.allow(grant,mark,check) if engine=='cloud' else servers.allow(grant,check)
  emit(status='Loading Qwen4 · Metal' if own(engine) else 'Waiting for '+ENGINES[engine]['name'])
  import mlx.core as mx
  from qwen import load4,predict,predict_images
@@ -55,7 +55,7 @@ def main():
    out+=r.text
    if chat and j%12==0 and (not think or '</think>' in out):emit(stream=out.split('</think>')[-1].strip())
    if j%32==0:emit(status=f'Generating · {j+1} tokens')
-  n=getattr(r,'count',j+1);ended['cut']=getattr(r,'cut',n>=(room if think else limit))   # a GGUF step can hold more than one token
+  n=r.count;ended['cut']=r.cut
   if chat:stats.update(tokens=n,speed=round(r.generation_tps,1),read=r.prompt_tokens,load=loaded,cut=ended['cut'])
   if think and '</think>' not in out:return 'The reasoning budget was reached. Try a narrower question or Quick mode.'
   return out.split('</think>')[-1].strip()
@@ -155,7 +155,7 @@ def main():
  if "mp4" in tools and "png" not in tools:
   if data["_source"] and re.search(r"\b(animate|previous image|this image|that image|last image|this photo)\b",q,re.I):data["_still"]=data["_source"]
   else:tools.insert(0,"png")
- del m,t
+ m.close();del m,t
  mx.clear_cache()
  emit(status='Rendering files')
  emit(plan=[tools,data])

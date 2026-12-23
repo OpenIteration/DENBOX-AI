@@ -292,17 +292,13 @@ class Step:
     def __init__(self, text, n, speed=0.0, read=0): self.text, self.count, self.generation_tps, self.prompt_tokens = text, n, speed, read
 
 
-class Processor:
-    served = text_only = True
-    tokenizer = None
-
-
 _yes = {}   # what came through the pipe of this one worker: where to, the key, and for what the owner said yes
 
 
-def allow(grant):
-    """Opens the way for one answer, after outgoing.gate() found nothing against it. Without it no worker sends anything."""
-    _yes.clear(); _yes.update(grant)
+def allow(grant, check=None):
+    """Opens the way for one answer. `check` looks into the history again before every single request (outgoing.before). Without both no
+    worker sends anything."""
+    _yes.clear(); _yes.update(grant, check=check)
 
 
 class Model:
@@ -312,14 +308,15 @@ class Model:
         if os.environ.get('HARBOR_CASE') or os.environ.get('HARBOR_KNOWLEDGE') == '1': raise ServerError(PRIVATE)
         if bad: raise ServerError(bad)
         if [_yes.get(k) for k in ('runtime', 'address', 'model')] != [entry['runtime'], entry['address'], entry['model']]: raise ServerError('Nothing was sent. Only an answer in a chat goes to %s.' % KINDS[entry['runtime']]['name'])
-        self.asked = None if address(entry['address'], 1)[1] else _yes.get('secrets', ())   # another computer: only the secrets the owner decided about
         self.link = link(entry['runtime'], entry['address'], _yes.get('token') or ''); self.entry = dict(entry, **self.link.look(entry['model']))
 
-    def stream(self, messages, limit, temperature=0.0, think=False):
-        if self.asked is not None:
-            import outgoing
-            for s in outgoing.secrets('\n'.join(m['content'] for m in messages)):
-                if s['id'] not in self.asked: raise ServerError('Nothing was sent. The text holds something that looks like a %s (%s), and you have not decided about it.' % (s['kind'], s['hint']))
+    sees = False   # pictures are not sent
+
+    def close(self): pass   # the model is in the other program
+
+    def stream(self, messages, limit, temperature=0.0, think=False, images=()):
+        if images: raise ServerError('Pictures are not sent to other programs. Choose a model on this Mac that reads pictures in Preferences, Models.')
+        import outgoing; outgoing.before(_yes, self.entry, [m['content'] for m in messages])
         limit = int(limit); n, size, said, open_, end, last = 0, 0, False, bool(think), None, {}; began = first = None
         steps = self.link.steps(self.entry, messages, limit, float(temperature), bool(think)); split = Inline()
         try:

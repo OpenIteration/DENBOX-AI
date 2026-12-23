@@ -64,5 +64,5 @@ def chosen():
                           'This copy of DENBOX AI is missing %s. Download the app again.' % ENGINES[r]['name'])
     if r in ('ollama', 'lmstudio') and not all(isinstance(entry.get(k), str) and entry[k] for k in ('model', 'address')): raise EngineError(DAMAGED)
     if own(r) and r != 'omlx' and not (isinstance(entry.get('path'), str) and entry['path']): raise EngineError(DAMAGED)
-    if r == 'llama' and not (isinstance(entry.get('file'), str) and entry['file'] and '/' not in entry['file']): raise EngineError(DAMAGED)
+    if r == 'llama' and not all(isinstance(n, str) and n and '/' not in n for n in (entry.get('file'), entry.get('mmproj') or 'none')): raise EngineError(DAMAGED)
     return entry

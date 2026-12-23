@@ -27,9 +27,17 @@ with tempfile.TemporaryDirectory() as t:
         if code not in known: print('not tested, this macOS does not read', code); continue
         text = seen(page([line])); assert words in text, (code, text)
     assert seen(Image.new('RGB', (1240, 1000), 'white')) == ''
-    # A dense page is read to its end; how much of it is passed on is decided, and said, by whoever uses it.
+    # Small print: read whole, Vision loses most of these 200 lines without a word. How much text is passed on is decided, and said, by its user.
+    line = 'Entry %d of the made-up harbour ledger lists ropes, timber and lamp oil'
     im = Image.new('RGB', (4400, 5400), 'white'); d = ImageDraw.Draw(im)
-    for n in range(200): d.text((60 + 2200 * (n // 100), 50 + 53 * (n % 100)), 'Entry %d of the made-up harbour ledger lists ropes, timber and lamp oil.' % (n + 1), fill='black', font=FONT)
-    text = seen(im); assert len(text) > 10000 and 'Entry 200 of' in text, (len(text), text[-200:])
+    for n in range(200): d.text((60 + 2200 * (n // 100), 50 + 53 * (n % 100)), line % (n + 1) + '.', fill='black', font=FONT)
+    for angle in (0, 90, 180, 270):
+        text = seen(im.rotate(angle, expand=True)); there = [n for n in range(1, 201) if line % n in text]
+        assert len(there) >= 180 and len(text) < 16000, (angle, len(there), len(text), text[-200:])
+        at = [text.index(line % n) for n in there]; assert at == sorted(at), ('the first column comes before the second', angle)
+    # Cells of a table are short: they are not taken for columns of text, and none is lost.
+    im = Image.new('RGB', (4400, 5400), 'white'); d = ImageDraw.Draw(im); cells = [c % (n + 101) for n in range(100) for c in ('Berth %d', 'rope %d', '%d euros')]
+    for k, cell in enumerate(cells): d.text((200 + 1400 * (k % 3), 50 + 53 * (k // 3)), cell, fill='black', font=FONT)
+    text = seen(im).split('\n'); assert len(set(cells) & set(text)) >= 270, (len(set(cells) & set(text)), text[:9])
     p.write_bytes(b'\x89PNG\r\n\x1a\nnot a picture'); assert read(p) == ''
-print('PASS text recognition: English, German, French, Russian, Chinese and Japanese, turned pages, empty and broken pictures')
+print('PASS text recognition: English, German, French, Russian, Chinese and Japanese, turned pages, small print, empty and broken pictures')
