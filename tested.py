@@ -8,6 +8,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 SHIPPED, FILE = HERE / 'tested.json', pathlib.Path('models/tested.json')
 PROBE = 'text-1'   # modelcheck.py asks for one word and looks for it. Raise the number when that test changes.
 SITE = 'denbox-runtime/lib/python3.12/site-packages'
+PICTURE = 'picture-1'   # as text-1, and then it must name the colours of two made-up pictures (a GGUF model with its picture part)
 PARTS = ('revision', 'runtime', 'version', 'config', 'probe')
 _lock = threading.Lock(); _llama = {}
 
@@ -51,7 +52,7 @@ def version(entry):
 def config(entry):
     """The settings that a test answer depends on. For MLX the context is not reserved when a model starts, so nothing is said about it."""
     if entry.get('runtime') != 'llama': return dict(kind=entry.get('kind') or 'text')
-    return dict(kind='text', context=llama()['window'](entry), options=' '.join(llama()['OPTIONS']))
+    return dict(kind='vision' if entry.get('mmproj') else 'text', context=llama()['window'](entry), options=' '.join(llama()['OPTIONS']))
 
 
 def _files(entry):
@@ -83,7 +84,7 @@ def revision(key, entry, read=False):
 
 
 def identity(key, entry, read=False):
-    return dict(revision=revision(key, entry, read), runtime=entry.get('runtime'), version=version(entry), config=config(entry), probe=PROBE)
+    return dict(revision=revision(key, entry, read), runtime=entry.get('runtime'), version=version(entry), config=config(entry), probe=PICTURE if entry.get('mmproj') else PROBE)
 
 
 def _sysctl(n): return subprocess.run(['/usr/sbin/sysctl', '-n', n], capture_output=True, text=True).stdout.strip()
@@ -116,7 +117,7 @@ def _look(key, entry):
     if runtime not in ('bundled', 'llama'): return say('untested', 'Not tested: DENBOX AI cannot see the exact version of the engine that runs it.')
     now = identity(key, entry); here = _read(FILE)['rows'][::-1]
     if not now['version']: return say('untested', 'Not tested: the version of the built-in engine is unknown.')
-    what = 'text only' + (', not pictures' if now['config']['kind'] == 'vision' else '')
+    what = 'text and two test pictures' if now['probe'] == PICTURE else 'text only' + (', not pictures' if now['config']['kind'] == 'vision' else '')
     if now['revision']:
         for rows, where in ((here, 'on this Mac'), (_read(SHIPPED)['rows'][::-1], '')):
             for r in rows:
@@ -133,7 +134,7 @@ def table():
     for r in _read(SHIPPED)['rows']:
         out.append('| %s | `%s` | %s | %s | %s | %s | %s, %s |' % (r['name'], r['revision'], r['version'].split(', llama-')[0], r['config']['kind'] + (', context %d' % r['config']['context'] if 'context' in r['config'] else ''), r['probe'],
                    ('passed: %s tokens/s, %s GB, loaded in %s s' % (r['tokens_per_s'], r['peak_gb'], r['load_s'])) if r['ok'] else 'failed', r['mac'], r['date']))
-    return '\n'.join(out)
+    return '\n'.join(out + [''] + ['- Not tested: ' + t for t in json.loads(SHIPPED.read_text()).get('untested', [])])
 
 
 if __name__ == '__main__': print(table())

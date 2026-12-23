@@ -13,12 +13,28 @@ def supported():
     return dict(lm=sorted(lm), vlm=sorted(vlm))
 
 
+def told_apart(m):
+    """Whether a model with its picture part recognises two made-up pictures. With a part of another model it sees noise."""
+    from PIL import Image, ImageDraw
+    for colour, draw in (('red', 'ellipse'), ('blue', 'rectangle')):
+        im = Image.new('RGB', (448, 448), 'white'); getattr(ImageDraw.Draw(im), draw)((90, 90, 358, 358), fill=colour); out = ''
+        for r in m.stream([dict(role='user', content='What colour is the shape in this picture? Answer with one word.')], 24, images=[im]): out += r.text
+        if [c for c in ('red', 'blue', 'green', 'yellow', 'black', 'white', 'orange', 'purple') if c in out.lower().replace('colored', '').replace('coloured', '')] != [colour]: return False
+    return True
+
+
 def smoke_gguf(entry):
-    M = runpy.run_path(str(HERE / 'llamacpp.py')); t = time.time(); m = M['Model'](entry); load = time.time() - t
+    M = runpy.run_path(str(HERE / 'llamacpp.py')); t = time.time()
+    try: m = M['Model'](entry)
+    except ValueError as e:
+        if not entry.get('mmproj'): raise
+        return dict(ok=False, unpaired=str(e))   # tried again without the picture part
+    load = time.time() - t
     try:
         out = ''
         for r in m.stream([dict(role='user', content='Reply with exactly the word: ready')], 24): out += r.text
-        return dict(ok='ready' in out.lower(), answer=out.strip()[:80], load_s=round(load, 1), tokens_per_s=round(r.generation_tps, 1), peak_gb=round((M['footprint'](m.pid) + entry['size']) / 1e9, 1), kind='text')
+        if entry.get('mmproj') and 'ready' in out.lower() and not told_apart(m): return dict(ok=False, unpaired='The model did not recognise two plain test pictures.')
+        return dict(ok='ready' in out.lower(), answer=out.strip()[:80], load_s=round(load, 1), tokens_per_s=round(r.generation_tps, 1), peak_gb=round((M['footprint'](m.pid) + entry['size']) / 1e9, 1), kind='vision' if entry.get('mmproj') else 'text')
     finally: m.close()
 
 

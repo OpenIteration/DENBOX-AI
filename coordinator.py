@@ -28,7 +28,7 @@ if attached:
  if chosen.get('runtime')=='omlx':
   try:vision='vision_config' in json.load(open(pathlib.Path(json.load(open('q4.json'))['id'].split('/')[-1])/'config.json'))
   except (OSError,ValueError,KeyError):vision=False
- else:vision=chosen.get('kind')=='vision' and chosen.get('runtime')=='bundled'
+ else:vision=chosen.get('kind')=='vision' and chosen.get('runtime') in ('bundled','llama')
  more={};viewer=reader['viewer']();viewer['clear']()   # pictures of an earlier video that was stopped half way
  import atexit;atexit.register(viewer['clear'])
  def tell(s):signal.alarm(720);print(json.dumps(dict(status=s)),flush=True)   # a long recording may take its time as long as it moves on

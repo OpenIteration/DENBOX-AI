@@ -27,6 +27,7 @@ import http.server, json, os, pathlib, signal, sys, time
 a = sys.argv; model = a[a.index('--model') + 1]
 pathlib.Path('seen.json').write_text(json.dumps(dict(argv=a, env=dict(os.environ), pid=os.getpid())))
 if 'stubborn' in model: signal.signal(signal.SIGTERM, signal.SIG_IGN)
+if 'strange' in ' '.join(a): print('E srv load_model: mismatch between text model (n_embd = 64) and mmproj (n_embd = 65)', file=sys.stderr); sys.exit(1)
 if 'broken' in model: print("E srv load_model: error loading model: unknown model architecture: 'x' in %s" % model, file=sys.stderr); sys.exit(1)
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *x): pass
@@ -34,6 +35,14 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         if self.headers.get('Authorization') != 'Bearer ' + os.environ['LLAMA_API_KEY']: return self.say(401, dict(error=dict(message='Invalid API Key', type='authentication_error')))
         v = json.loads(self.rfile.read(int(self.headers['Content-Length']))); ask = v['messages'][-1]['content']; pathlib.Path('asked.json').write_text(json.dumps(v))
+        if isinstance(ask, list):   # pictures come as data in the message, in front of its text; this stand-in looks at the middle of each
+            import base64, io; from PIL import Image
+            if '--mmproj' not in a: return self.say(500, dict(error=dict(message='image input is not supported', type='server_error')))
+            assert ask[-1]['type'] == 'text' and all(x['image_url']['url'].startswith('data:image/png;base64,') for x in ask[:-1])
+            look = lambda im: {(255, 0, 0): 'Red', (0, 0, 255): 'Blue'}.get(im.getpixel((im.width // 2, im.height // 2)), 'Something')
+            seen = [look(Image.open(io.BytesIO(base64.b64decode(x['image_url']['url'].split(',')[1]))).convert('RGB')) for x in ask[:-1]]
+            ask = ask[-1]['text']; words = ['Swirls and noise'] if 'noise' in a[a.index('--mmproj') + 1] else [' and '.join(seen)]
+        else: words = ['ready'] if 'exactly the word' in ask else ['Hel', 'lo ', 'there.']
         if 'too long' in ask: return self.say(400, dict(error=dict(message='exceeds', type='exceed_context_size_error')))
         if 'odd' in ask: return self.say(500, dict(error=dict(message='template failed', type='server_error')))
         self.send_response(200); self.end_headers(); n = 0
@@ -42,7 +51,7 @@ class H(http.server.BaseHTTPRequestHandler):
             self.wfile.write(b'data: ' + json.dumps(dict(choices=[dict(delta=d, finish_reason=end)], timings=dict(predicted_n=n * 2, predicted_per_second=50.0, prompt_n=7, cache_n=3))).encode() + b'\n\n'); self.wfile.flush()
         if v['chat_template_kwargs']['enable_thinking'] or 'always reasons' in ask: step(reasoning_content='Let me '); step(reasoning_content='see.')
         if 'only reasons' in ask: step(reasoning_content='hmm'); step('length'); return
-        for w in ('Hel', 'lo ', 'there.'): step(content=w)
+        for w in words: step(content=w)
         if 'crash' in ask: os._exit(9)
         while 'forever' in ask: step(content='.'); time.sleep(.02)
         step('length' if 'cut' in ask else 'stop'); self.wfile.write(b'data: [DONE]\n\n')
@@ -158,8 +167,35 @@ try:
     server.rename('away'); refused('missing the built-in llama.cpp engine', entry); P('away').rename(server)
     print('ok   a model that cannot start, changed files and a missing engine are explained without private paths')
 
+    # ---- a picture part: linked with its model, counted, tried, and only then used
+    from PIL import Image
+    def pair(name, eye='mmproj.gguf', **more):
+        d = home / name; d.mkdir(); gguf(d / 'see.gguf', arch='qwen3vl', more={k.replace('llama.', 'qwen3vl.'): v for k, v in NUMBERS.items()}); gguf(d / eye, arch='clip', more={'general.type': 'mmproj', 'clip.has_vision_encoder': True, 'clip.projector_type': 'qwen3vl_merger', 'clip.vision.projection_dim': 64, **more}, drop=['tokenizer.ggml.model', 'tokenizer.chat_template'])
+        k = hub.import_folder(d, SUP); return k, hub.registry()[k], d
+    k, v, d = pair('sees'); one, two = (d / 'see.gguf').stat().st_size, (d / 'mmproj.gguf').stat().st_size
+    assert v['mmproj'] == 'mmproj.gguf' and v['kind'] == 'text' and v['size'] == one + two and [f['name'] for f in v['files']] == ['see.gguf', 'mmproj.gguf'] and not v['unpaired']   # not a picture model before its test
+    rec = hub._record(k, v); assert round(llamacpp.need(rec) - llamacpp.need(dict(rec, mmproj=None)), 2) == 1.0 and next(x for x in hub.fits()[k]['parts'] if x['name'] == 'picture')['high'] == llamacpp.PICTURE
+    for bad in ('../x.gguf', 7):
+        os.environ['HARBOR_MODEL'] = json.dumps(dict(rec, mmproj=bad))
+        try: B['chosen'](); raise SystemExit('accepted')
+        except ValueError as x: assert str(x) == B['DAMAGED']
+    del os.environ['HARBOR_MODEL']
+    m = llamacpp.Model(rec); argv = json.loads(P('seen.json').read_text())['argv']; assert m.sees and argv[argv.index('--mmproj') + 1] == str(d / 'mmproj.gguf') and '--media-path' not in argv
+    pics = [Image.new('RGB', (30, 20), c) for c in ('red', 'blue')]; assert ''.join(x.text for x in m.stream(ask('What is there?'), 300, images=pics)) == 'Red and Blue'
+    got = json.loads(P('asked.json').read_text())['messages']; assert got[0] == dict(role='system', content='Be brief.') and [x['type'] for x in got[1]['content']] == ['image_url', 'image_url', 'text'] and got[1]['content'][2]['text'] == 'What is there?'
+    assert ''.join(x.text for x in m.stream(ask('x'), 300)) == 'Hello there.' and json.loads(P('asked.json').read_text())['messages'][-1]['content'] == 'x'; m.close()   # without a picture: as before
+    C = runpy.run_path('modelcheck.py'); C['smoke_gguf'].__globals__['runpy'] = type('R', (), dict(run_path=staticmethod(lambda p: vars(llamacpp))))   # the opened sandbox rules, as above
+    v = C['smoke_gguf'](rec); assert v['ok'] and v['kind'] == 'vision', v; plain = C['smoke_gguf'](hub._record(key, hub.registry()[key])); assert plain['ok'] and plain['kind'] == 'text'
+    for name, eye, why in (('noisy', 'mmproj-noise.gguf', 'did not recognise two plain test pictures'), ('odd', 'mmproj-strange.gguf', 'does not belong to this model')):   # right on paper, wrong in truth
+        k2, v2, d2 = pair(name, eye); r = C['smoke_gguf'](hub._record(k2, v2)); assert not r['ok'] and why in r['unpaired'], r
+        hub.unpair(k2, r['unpaired']); v2 = hub.registry()[k2]; assert v2['mmproj'] is None and v2['kind'] == 'text' and v2['size'] == one and eye in v2['unpaired'] and why in v2['unpaired']
+        r = C['smoke_gguf'](hub._record(k2, v2)); assert r['ok'] and r['kind'] == 'text' and hub.import_folder(d2, SUP) == k2 and hub.registry()[k2]['mmproj'] == eye and not hub.registry()[k2]['unpaired']   # added again: tried again
+    k3, v3, _ = pair('other', **{'clip.vision.projection_dim': 65}); assert v3['mmproj'] is None and v3['size'] == one and 'another size' in v3['unpaired'] and hub.registry()[key]['unpaired'] is None   # refused by the doctor
+    before = hub.TESTED['identity'](k, rec, True); assert before['probe'] == 'picture-1' and before['config']['kind'] == 'vision' and before['revision'] != hub.TESTED['identity'](k + 'x', dict(rec, mmproj=None), True)['revision']
+    print('ok   a picture part is linked, counted and tried with two pictures; one that fails is left out with the reason, and text goes on')
+
     # ---- the real worker, started as the app starts it: a group of its own, reached through one leader
-    (data / 'go.py').write_text(OPEN + "sys.argv = ['worker4.py']; runpy.run_path('worker4.py', run_name='__main__')")
+    (data / 'go.py').write_text(OPEN + 'sys.path.append(%r)\n' % str(P(__import__('PIL').__file__).parents[1]) + "sys.argv = ['worker4.py']; runpy.run_path('worker4.py', run_name='__main__')")
     (data / 'lead.py').write_text("import subprocess, sys\nwith subprocess.Popen(['./q4run', 'go.py'], stdin=-1, stdout=-1, text=True) as p:\n p.stdin.write(sys.stdin.readline()); p.stdin.close()\n print(p.pid, flush=True)\n for l in p.stdout: print(l.strip(), flush=True)\n")
 
     def answer(text, **env):
@@ -170,6 +206,9 @@ try:
     assert last['answer'] == 'Hello there.' and last['stats']['tokens'] == 6 and last['stats']['speed'] == 50.0 and last['stats']['read'] == 10 and last['stats']['cut'] is False and [l for l in lines if 'stream' in l], lines
     assert gone(json.loads(P('seen.json').read_text())['pid'])
     p, _ = answer('this one is cut', HARBOR_DEPTH='Deep'); last = [json.loads(l) for l in p.stdout][-1]; assert last['answer'] == 'Hello there.' and last['stats']['cut'] is True and json.loads(P('asked.json').read_text())['chat_template_kwargs'] == dict(enable_thinking=True)
+    (data / 'red.png').write_bytes(b''); Image.new('RGB', (1500, 900), 'red').save(data / 'red.png')
+    p, _ = answer('Which colour?', HARBOR_MODEL=json.dumps(dict(rec, kind='vision')), HARBOR_IMAGES='["red.png"]'); last = [json.loads(l) for l in p.stdout][-1]; assert last['answer'] == 'Red', last
+    p, _ = answer('Which colour?', HARBOR_IMAGES='["red.png"]'); assert 'reads text only' in [json.loads(l) for l in p.stdout][-1]['answer']
     p, _ = answer('crash now'); assert 'Could not finish: The GGUF engine stopped' in [json.loads(l) for l in p.stdout][-1]['answer']; p.wait(10)
     print('ok   the worker streams, counts and ends as with an MLX model')
 

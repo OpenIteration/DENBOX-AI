@@ -40,6 +40,7 @@ def gguf(path, tensors=1, kvs=None, arch='llama', claim_tensors=None, claim_kvs=
     s = lambda x: struct.pack('<Q', len(x.encode())) + x.encode()
     def value(v):
         if isinstance(v, str): return struct.pack('<I', 8) + s(v)
+        if isinstance(v, bool): return struct.pack('<I?', 7, v)
         if isinstance(v, list): return struct.pack('<IIQ', 9, 8 if isinstance(v[0], str) else 5, len(v)) + b''.join(s(x) if isinstance(x, str) else struct.pack('<i', x) for x in v)
         return struct.pack('<II', 4, v)
     meta = {'general.architecture': arch, 'general.alignment': 32, 'general.file_type': 0, 'tokenizer.ggml.model': 'gpt2', 'tokenizer.ggml.tokens': ['a', 'b', 'c'],
@@ -168,6 +169,25 @@ with tempfile.TemporaryDirectory() as t:
     (many / 'a-Q4.gguf').unlink(); gguf(many / 'mmproj.gguf', arch='clip', more={'general.type': 'mmproj'})
     r = D['inspect'](many, SUP, 64); assert r['verdict'] == 'passed' and r['facts']['file'] == 'b-Q8.gguf' and r['capabilities']['pictures']['status'] == 'unsupported'
     ok('a folder with several models asks for one file; a picture part beside a model is named and not used')
+
+    # A picture part: recognised by what is inside it, paired only by kind and width, refused with the reason otherwise
+    pair = T / 'pair'; pair.mkdir(); QWEN = {'general.architecture': 'qwen3vl', 'qwen3vl.embedding_length': 2560}; EYE = {'general.type': 'mmproj', 'general.name': 'Q', 'clip.has_vision_encoder': True, 'clip.projector_type': 'qwen3vl_merger', 'clip.vision.projection_dim': 2560}
+    def eye(name='mmproj-F16.gguf', kind=1, **change): gguf(pair / name, arch='clip', kind=kind, more={**EYE, **change}, drop=['tokenizer.ggml.model', 'tokenizer.chat_template'])
+    def pictures(at=pair): r = D['inspect'](at, SUP, 64); assert r['verdict'] == 'passed' and r['capabilities']['text']['status'] == 'declared', r['findings']; return r['capabilities'].get('pictures'), r['facts'].get('projector'), r
+    gguf(pair / 'model-Q4.gguf', arch='qwen3vl', more=QWEN); c, p, _ = pictures(); assert c['status'] == 'unsupported' and 'none is beside it' in c['why'] and p is None
+    alone = _['facts']['weights_bytes']; eye(); size = (pair / 'mmproj-F16.gguf').stat().st_size
+    for at in (pair, pair / 'model-Q4.gguf'):   # the folder, or the model file alone
+        c, p, r = pictures(at); assert c['status'] == 'declared' and 'only if the model then recognises' in c['why'] and 'not been tested with a real' in c['why'] and p == dict(file='mmproj-F16.gguf', kind='qwen3vl_merger', bytes=size) and r['facts']['weights_bytes'] == alone + size
+    for change, says in (({'clip.projector_type': 'gemma3'}, 'another kind of model (it is of type "gemma3", and this model needs qwen3vl_merger)'), ({'clip.vision.projection_dim': 4096}, 'another size (its width is 4096, that of this model is 2560)'), ({'clip.vision.projection_dim': None}, 'do not say which size'),
+                         ({'clip.has_vision_encoder': None}, 'not for pictures'), ({'clip.projector_type': None}, 'type "unknown"')):
+        eye(**change); c, p, r = pictures(); assert c['status'] == 'unsupported' and says in c['why'] and p is None and 'PROJECTOR_REFUSED' in codes(r) and r['facts']['weights_bytes'] == alone, (says, c)
+    eye(); whole = (pair / 'mmproj-F16.gguf').read_bytes(); (pair / 'mmproj-F16.gguf').write_bytes(whole[:-28])
+    for at in (pair, pair / 'model-Q4.gguf'): c, p, r = pictures(at); assert c['status'] == 'unsupported' and 'cut off' in c['why'] and p is None
+    eye(); eye('full-mmproj.gguf', 0); assert pictures()[1]['file'] == 'mmproj-F16.gguf'   # the same part in two number formats: the smaller usual one
+    eye('full-mmproj.gguf', 0, **{'general.name': 'Another model'}); c, p, _ = pictures(); assert 'not certain which one' in c['why'] and p is None
+    (pair / 'full-mmproj.gguf').unlink(); eye('eyes.gguf'); (pair / 'mmproj-F16.gguf').unlink(); assert pictures()[1]['file'] == 'eyes.gguf' and pictures(pair / 'model-Q4.gguf')[1] is None   # beside a single file only one that is named so
+    (pair / 'eyes.gguf').unlink(); eye(); (pair / 'model-Q4.gguf').unlink(); gguf(pair / 'model-Q4.gguf', more={'llama.embedding_length': 2560}); c, p, _ = pictures(); assert 'knows no picture part for models of type "llama"' in c['why'] and p is None
+    ok('a picture part is paired by kind and width; a wrong, missing, damaged or uncertain one is refused with the reason, and text still works')
 
     # FLEX-02-R02: an index naming a missing shard; a numbered shard set with a gap
     s = good(T / 'shards'); (s / 'model.safetensors').unlink()

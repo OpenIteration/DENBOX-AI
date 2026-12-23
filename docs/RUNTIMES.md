@@ -4,7 +4,7 @@ Traced on 2026-12-22 at `cf333f0`, then corrected. `tests/test_runtimes.py` hold
 
 ## The record
 
-`active-model.json` (data folder) names the model chosen in the app: `key`, `runtime` (the engine), `path`, `kind`, `repo`, `commit`; for a GGUF model also `file`, `size`, `context`, `kv` (`models.RECORD`).
+`active-model.json` (data folder) names the model chosen in the app: `key`, `runtime` (the engine), `path`, `kind`, `repo`, `commit`; for a GGUF model also `file`, `size`, `context`, `kv`, `mmproj` (`models.RECORD`).
 `models.set_active()` is the only writer. For one answer, the same fields travel in the environment variable `HARBOR_MODEL` of
 that answer's process, and win over the file. `q4run` reads `runtime` to pick the interpreter; `qwen.load4()` reads the whole record to load the model.
 
@@ -79,7 +79,10 @@ model: worker → guard → `llama-server`, all in the process group of the answ
   worker ends when what started it is gone, and ends the server if the guard is gone.
 - **Context.** 32,768 tokens for conversation and answer together, or `HARBOR_CONTEXT`; never more than the model was made for, and less
   if memory is short. All of it is reserved at the start (`kv` is the bytes for one token), and counted before the model is loaded.
-- **Not yet.** Pictures (a `mmproj` file is named but not used), coding agent tasks, GGUF downloads from the catalogue. Like every
+- **Pictures** go to a model with a picture part that passed its test (`mmproj` in the record; docs/MODEL_COMPATIBILITY.md). They are sent as data
+  inside the request; the server may not open files or addresses named in a message (`--media-path` is not set, and the sandbox allows neither).
+  Not tested with a real picture model.
+- **Not yet.** Coding agent tasks, GGUF downloads from the catalogue. Like every
   model it is loaded again for each answer; voice chat keeps it loaded.
 
 ## Other AI programs (`servers.py`)

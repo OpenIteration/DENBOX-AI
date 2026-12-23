@@ -57,6 +57,11 @@ GGUF_NOT_CHAT = set('''
     wavtokenizer-dec gemma4-assistant eagle3 dflash cohere_asr_v2 qwen3tts pockettts moshi zonos3 kokoro tiny-voca clef clef-omni clef2 vllm-decision2
 '''.split())
 
+# Picture parts (projectors, "mmproj" files): the kinds that belong to an architecture, by the engine's own conversion scripts
+# (conversion/*.py at v1.2.0). The engine itself compares only the width, and models of different kinds can have the same one.
+PROJECTORS = {'qwen2vl': {'qwen2vl_merger', 'qwen2.5vl_merger'}, 'gemma3': {'gemma3'}, 'gemma4': {'gemma4v'}, 'llama4': {'llama4'},
+              **dict.fromkeys(('qwen3vl', 'qwen3vlmoe', 'qwen35', 'qwen35moe'), {'qwen3vl_merger'})}
+
 # What each code means for the owner, and what to do. The text is fixed here; findings only add names and numbers.
 ACTIONS = {
     'WEIGHTS_MISPLACED': 'Choose the folder that holds model.safetensors (or model-00001-of-…) directly. Adapter-only folders and weights in subfolders are not loaded.',
@@ -79,6 +84,7 @@ ACTIONS = {
     'PICKLE_IGNORED': 'Nothing to do: the safetensors files are used and the pickle files are never opened.',
     'NOT_A_MODEL': 'Choose the GGUF file of a chat model. Its name often ends in Instruct or Chat and the compression, for example Q4_K_M.',
     'SEVERAL_MODELS': 'Choose the one .gguf file you want to use instead of the folder. For a model in parts, choose its first part.',
+    'PROJECTOR_REFUSED': 'Text works without it. For pictures, put the mmproj file from the page of this same model beside it, and add the model again.',
     'TOO_MANY_FILES': 'Choose the model folder itself rather than a folder that holds many models.',
 }
 
@@ -187,7 +193,8 @@ def _gguf_value(rd, t, keep):
 
 
 _GGUF_KEEP = {'general.architecture', 'general.type', 'general.name', 'general.license', 'general.alignment', 'general.file_type',
-              'tokenizer.ggml.model', 'tokenizer.chat_template', 'split.no', 'split.count', 'split.tensors.count'}
+              'tokenizer.ggml.model', 'tokenizer.chat_template', 'split.no', 'split.count', 'split.tensors.count',
+              'clip.projector_type', 'clip.vision.projector_type', 'clip.has_vision_encoder', 'clip.vision.projection_dim'}
 _GGUF_NUMBERS = {'layers': 'block_count', 'embedding': 'embedding_length', 'heads': 'attention.head_count', 'kv_heads': 'attention.head_count_kv',
                  'head_size': 'attention.key_length', 'context': 'context_length'}
 
@@ -251,13 +258,44 @@ def gguf_header(p):
         n['head_size'] = n['head_size'] or (n['embedding'] or 0) // n['heads'] or None
     main = max(types, key=types.get) if types else None   # what most of the weights are stored as; the label in the file is only a claim
     return dict(version=version, tensors=tensors, names=names, architecture=arch, type=text('general.type'), name=text('general.name'),
+                projector=dict(kind=text('clip.vision.projector_type') or text('clip.projector_type'), sees=meta.get('clip.has_vision_encoder') is True, width=meta['clip.vision.projection_dim'] if type(meta.get('clip.vision.projection_dim')) is int else None),
                 license=text('general.license'), tokenizer=text('tokenizer.ggml.model'), template=bool(meta.get('tokenizer.chat_template')),
                 quantization=GGUF_FILES.get(meta.get('general.file_type')) if isinstance(meta.get('general.file_type'), int) else None, stored=main, numbers=n,
                 split=tuple(meta.get(k) if type(meta.get(k)) is int else None for k in ('split.no', 'split.count', 'split.tensors.count'))), None
 
 
-def _gguf_model(folder, names, facts, caps, add):
-    """Finds the one model among GGUF files and checks it. Reads headers only; `add` takes a finding."""
+def _projector_fault(h, model):
+    """Why a picture part does not belong to a model, or ''. Both are headers."""
+    p, arch, g = h['projector'], model['architecture'], model['numbers']
+    if not p['sees']: return 'is not for pictures'
+    if arch not in PROJECTORS: return 'was not used: DENBOX AI knows no picture part for models of type "%s"' % _safe(arch, 40)
+    if p['kind'] not in PROJECTORS[arch]: return 'belongs to another kind of model (it is of type "%s", and this model needs %s)' % (_safe(p['kind'] or 'unknown', 40), ' or '.join(sorted(PROJECTORS[arch])))
+    if not p['width'] or not g.get('embedding'): return 'cannot be matched: the files do not say which size belongs together'
+    if p['width'] != g['embedding']: return 'belongs to a model of another size (its width is %d, that of this model is %d)' % (p['width'], g['embedding'])
+    return ''
+
+
+def _pictures(folder, side, model, facts, caps, add):
+    """Pairs the model with its picture part. side: {file name: gguf_header()}. Whether the pair really works is decided by a test."""
+    off = lambda why: caps.update(pictures=dict(status='unsupported', why=why)); good = {}
+    if not side:
+        if model['architecture'] in PROJECTORS: off('This kind of model can read pictures with its picture part (an mmproj file), but none is beside it.')
+        return
+    for n, (h, bad) in sorted(side.items()):
+        why = bad or ('is split, which is not supported' if GGUF_SHARD.match(n) else _projector_fault(h, model))
+        if why: add('PROJECTOR_REFUSED', 'note', 'Picture part %s %s.' % (_safe(n), why), file=n); off('The picture part %s %s.' % (_safe(n), why))
+        else: good[n] = h
+    if not good: return
+    if len({(h['name'], h['projector']['kind'], frozenset(h['names'])) for h in good.values()}) > 1:   # one part in several number formats is normal; parts of several models are not
+        return off('Several picture parts are there (%s) and it is not certain which one belongs to this model. Keep only the right one.' % ', '.join(_safe(n, 60) for n in sorted(good)))
+    order = ['F16', 'BF16', 'F32']; n = min(good, key=lambda n: (order.index(good[n]['stored']) if good[n]['stored'] in order else 9, n)); size = (folder / n).stat().st_size
+    facts['projector'] = dict(file=n, kind=good[n]['projector']['kind'], bytes=size); facts['weights_bytes'] += size
+    caps['pictures'] = dict(status='declared', why='The picture part %s fits by kind and size. Pictures are switched on only if the model then recognises two test pictures on this Mac. DENBOX AI itself has not been tested with a real GGUF picture model yet.' % _safe(n))
+
+
+def _gguf_model(folder, names, facts, caps, add, beside=()):
+    """Finds the one model among GGUF files and checks it. Reads headers only; `add` takes a finding. beside: files next to a file that
+    was chosen alone, of which only a picture part is used."""
     sets = {}
     for n in names:
         m = GGUF_SHARD.match(n)
@@ -266,8 +304,13 @@ def _gguf_model(folder, names, facts, caps, add):
     heads = {k: gguf_header(folder / parts[min(parts)]) for k, parts in sets.items()}
     side = {k: h[0] for k, h in heads.items() if h[0] and (h[0]['type'] in ('mmproj', 'adapter', 'imatrix') or h[0]['architecture'] == 'clip')}
     models = [k for k in sets if k not in side]
-    pictures = [sets[k][min(sets[k])] for k, h in side.items() if h['type'] == 'mmproj' or h['architecture'] == 'clip']
-    if pictures: caps['pictures'] = dict(status='unsupported', why='A picture part is there (%s), but pictures with GGUF models are not supported yet.' % _safe(pictures[0]))
+    sees = lambda h: h['type'] == 'mmproj' or h['architecture'] == 'clip'
+    pictures = {sets[k][min(sets[k])]: heads[k] for k, h in side.items() if sees(h)}
+    broken = [k for k in models if heads[k][1] and 'mmproj' in sets[k][min(sets[k])].lower()]
+    if len(broken) < len(models): pictures.update({sets[k][min(sets[k])]: heads[k] for k in broken}); models = [k for k in models if k not in broken]
+    for n in beside[:64]:
+        h = gguf_header(folder / n)
+        if h[1] or sees(h[0]): pictures[n] = h
     if not models: return add('NOT_A_MODEL', 'blocker', 'This is an addition to a model (%s), not a model that can answer.' % ', '.join(sorted({h['type'] or 'picture part' for h in side.values()})))
     if len(models) > 1:
         return add('SEVERAL_MODELS', 'blocker', 'The folder holds %d GGUF models (%s).' % (len(models), ', '.join(_safe(sets[k][min(sets[k])], 60) for k in sorted(models)[:4]) + ('…' if len(models) > 4 else '')))
@@ -311,6 +354,7 @@ def _gguf_model(folder, names, facts, caps, add):
     elif g['architecture'] not in GGUF_ARCHS: add('ARCH_UNRECOGNIZED', 'blocker', 'Architecture "%s" is not supported by the built-in llama.cpp engine.' % arch, key=arch)
     if not g['tokenizer']: add('INTEGRITY_FAILED', 'blocker', '%s holds no tokenizer.' % _safe(facts['file']), file=facts['file'])
     if not g['template']: add('TEMPLATE_MISSING', 'warning', 'No chat template was found.')
+    _pictures(folder, pictures, g, facts, caps, add)
 
 
 def _parts(name):
@@ -364,7 +408,7 @@ def inspect(folder, supported=None, memory_gb=None):
 
     try:
         if not folder.is_dir(): raise OSError
-        names = [] if not one else [n for n in _parts(one) if (folder / n).is_file()]   # nothing else in that folder is looked at
+        names = [] if not one else [n for n in _parts(one) if (folder / n).is_file()]   # nothing else in that folder is looked at, except files named as a picture part
         for root, dirs, files in os.walk(folder) if not one else ():
             dirs[:] = [d for d in dirs if not d.startswith('.')]
             for f in files:
@@ -392,6 +436,8 @@ def inspect(folder, supported=None, memory_gb=None):
         findings.append(_f('CARD_COMMANDS', 'note', 'The model card contains commands to run. They were treated as text.'))
     facts['license'] = _safe(_license(card), 60) if _license(card) else None
 
+    try: beside = sorted(p.name for p in folder.iterdir() if one and 'mmproj' in p.name.lower() and p.suffix.lower() == '.gguf' and not p.name.startswith('.') and p.name not in names and p.is_file())
+    except OSError: beside = []
     st = sorted(n for n in names if n.endswith('.safetensors'))
     gg = sorted(n for n in names if n.lower().endswith('.gguf'))
     pk = sorted(n for n in names if n.lower().endswith(PICKLES))
@@ -399,7 +445,7 @@ def inspect(folder, supported=None, memory_gb=None):
     # ---- GGUF: one file, or numbered parts, that hold everything ----
     if gg and not st:
         facts.update(format='GGUF', kind='text'); report['scope'] = 'built-in llama.cpp engine of DENBOX AI on this Mac'
-        _gguf_model(folder, gg, facts, caps, lambda code, level, text, **extra: findings.append(_f(code, level, text, **extra)))
+        _gguf_model(folder, gg, facts, caps, lambda code, level, text, **extra: findings.append(_f(code, level, text, **extra)), beside)
         if (supported or {}).get('gguf') is False:
             findings.append(_f('ENGINE_MISSING', 'blocker', 'This copy of DENBOX AI came without the engine for GGUF models.'))
         memory()

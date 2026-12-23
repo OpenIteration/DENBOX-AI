@@ -12,6 +12,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 SERVER = pathlib.Path('denbox-runtime/llama/llama-server')   # in the data folder, like the rest of the runtime
 WINDOW = 32768     # tokens of conversation and answer together, unless set otherwise
 GB = 2 ** 30
+PICTURE = GB       # an estimate, not measured: what reading a picture takes besides the picture part itself
 CACHE = 'com.denbox.ai.llama'
 OPTIONS = ('--parallel', '1', '--cache-ram', '0', '--no-ui', '--no-slots', '--offline', '--no-warmup', '--cors-origins', 'localhost', '--no-cors-credentials', '--log-colors', 'off', '--log-verbosity', '3')   # a test result counts only for these (tested.py)
 
@@ -21,9 +22,9 @@ class EngineError(ValueError):
 
 
 def files(entry):
-    """The .gguf file of a record, or all parts of a split model."""
+    """The .gguf file of a record, or all parts of a split model; and last the picture part, if it has one."""
     folder = pathlib.Path(entry['path'])
-    return [folder / n for n in runpy.run_path(str(HERE / 'doctor.py'))['_parts'](str(entry.get('file') or ''))]
+    return [folder / n for n in runpy.run_path(str(HERE / 'doctor.py'))['_parts'](str(entry.get('file') or '')) + ([entry['mmproj']] if entry.get('mmproj') else [])]
 
 
 def window(entry, total=None):
@@ -33,13 +34,13 @@ def window(entry, total=None):
     except ValueError: want = WINDOW
     want = max(512, min(want, entry.get('context') or want))
     total = total or os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE'); each = entry.get('kv') or 0
-    if each: want = min(want, max(4096, int((total * .75 - (entry.get('size') or 0) * 1.05 - GB) / each)))
+    if each: want = min(want, max(4096, int((total * .75 - (entry.get('size') or 0) * 1.05 - GB - (PICTURE if entry.get('mmproj') else 0)) / each)))
     return want // 256 * 256
 
 
 def need(entry):
-    """GB of memory this model takes while answering: weights and a margin as everywhere, and its context."""
-    return (entry.get('size') or 0) * 1.15 / GB + 1.5 + (entry.get('kv') or 0) * window(entry) / GB
+    """GB of memory this model takes while answering: weights (with the picture part) and a margin as everywhere, and its context."""
+    return (entry.get('size') or 0) * 1.15 / GB + 1.5 + bool(entry.get('mmproj')) * PICTURE / GB + (entry.get('kv') or 0) * window(entry) / GB
 
 
 def shaders():
@@ -93,6 +94,7 @@ def why(log, code):
     """One sentence for the owner from the last lines of a server that did not start."""
     text = '\n'.join(log)
     if re.search(r'failed to allocate|out of memory|OutOfMemory|insufficient memory', text, re.I): return 'There is not enough free memory for this model. Close unused applications, or choose a smaller model.'
+    if re.search(r'mismatch between .*mmproj|unknown projector type', text): return 'The picture part (mmproj) does not belong to this model.'
     if 'unknown model architecture' in text: return 'The built-in llama.cpp engine does not support this kind of model.'
     said = next((re.sub(r'/\S+/', '', re.sub(r'^.*?(?:error|failed)', lambda m: m[0][-6:].strip(), l, flags=re.I)) for l in reversed(log) if re.search(r'error|failed', l, re.I)), '')
     return 'The GGUF engine could not load this model (%s).' % (said[:110] or 'ended with code %s' % code)
@@ -106,8 +108,13 @@ class Chunk:
     def __init__(self, text, count, tps=0.0, prompt_tokens=0): self.text, self.count, self.generation_tps, self.prompt_tokens = text, count, tps, prompt_tokens
 
 
+def png(im):
+    import base64, io
+    b = io.BytesIO(); im.save(b, 'PNG'); return base64.b64encode(b.getvalue()).decode()
+
+
 class Model:
-    sees = False   # pictures do not reach the server
+    sees = False   # until it is started with a picture part
 
     def __init__(self, entry):
         parts = files(entry); server = SERVER.resolve()
@@ -115,8 +122,8 @@ class Model:
         if not parts or not all(p.is_file() for p in parts): raise EngineError('The files of this model are not where they were. Open Preferences, Models and add it again.')
         if entry.get('size') and sum(p.stat().st_size for p in parts) != entry['size']: raise EngineError('The files of this model changed since they were checked. Open Preferences, Models and add it again.')
         if not os.access('/usr/bin/sandbox-exec', os.X_OK): raise EngineError('The macOS sandbox is not available, so the model was not started.')
-        self.context = window(entry); self.key = secrets.token_urlsafe(32); self.pid = self.port = None
-        command = [str(server), '--model', str(parts[0]), '--host', '127.0.0.1', '--port', '0', '--ctx-size', str(self.context), *OPTIONS]
+        self.context = window(entry); self.key = secrets.token_urlsafe(32); self.sees = bool(entry.get('mmproj')); self.pid = self.port = None
+        command = [str(server), '--model', str(parts[0]), '--host', '127.0.0.1', '--port', '0', '--ctx-size', str(self.context), *OPTIONS, *(['--mmproj', str(parts[-1])] if self.sees else [])]
         self.guard = subprocess.Popen([sys.executable, '-I', str(HERE / 'llamacpp.py'), 'guard'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         atexit.register(self.close)
         threading.Thread(target=self._orphan, args=(os.getppid(),), daemon=True).start()
@@ -162,7 +169,9 @@ class Model:
     def stream(self, messages, limit, temperature=0.0, think=False, images=()):
         """The answer, step by step. Reasoning comes first and ends with </think>, as with the other engines; when it was not
         asked for it is left out. The last step has no text, only the final numbers."""
-        if images: raise EngineError('This model reads text only. Choose a model that reads pictures in Preferences, Models.')
+        if images:   # only as data in this request: the server may not open files or addresses named in a message
+            if not self.sees: raise EngineError('This model reads text only. Choose a model that reads pictures in Preferences, Models.')
+            messages = messages[:-1] + [dict(role='user', content=[*(dict(type='image_url', image_url=dict(url='data:image/png;base64,' + png(im))) for im in images), dict(type='text', text=messages[-1]['content'])])]
         body = dict(messages=messages, max_tokens=int(limit), temperature=float(temperature), stream=True, timings_per_token=True, chat_template_kwargs=dict(enable_thinking=bool(think)))
         count = 0; open_, said, reasoned, end, t = bool(think), False, False, None, {}; c = None
         try:

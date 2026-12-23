@@ -326,17 +326,18 @@ def room(ceiling=None):
     return total * 0.8 if not ceiling else min(ceiling * 2**20, total - max(4 * 2**30, total * 0.1))
 
 
-def fit(size, config=None, context=8192, ceiling=None, peak_gb=None, offload=False, held=None):
+def fit(size, config=None, context=8192, ceiling=None, peak_gb=None, offload=False, held=None, seeing=None):
     """Whether a model fits, as a range with every part and where it comes from: measured, file (its size on disk), estimate or unknown.
     size: bytes of the weights. peak_gb: what the test answer on this Mac really used, in units of 1,000,000,000 bytes (modelcheck.py);
     it was a very short conversation, so the memory of a longer one is added. offload: the runtime leaves part of the model on disk.
+    seeing: ((bytes from, to), tokens) for reading a picture, where config does not say it.
     held: bytes the engine takes for `context` tokens when it loads the model, however short the conversation is (GGUF).
     verdict: fits (also the upper end), tight (only the lower end), over (not even that), unknown (the upper end is not known)."""
     G = 2**30; parts = []; c, n = _shape(config)
     add = lambda name, source, low, high: parts.append(dict(name=name, source=source, low=low, high=high))
     size = size if type(size) in (int, float) and size > 0 else None
     context = min(context, n('max_position_embeddings') or context)
-    picture = picture_range(config)
+    picture = seeing or picture_range(config)
     if type(peak_gb) in (int, float) and peak_gb > 0:
         add('model', 'measured', (peak_gb - 0.05) * 1e9, (peak_gb + 0.05) * 1e9)    # written down with one decimal
         add('work', 'estimate', 0, G)
@@ -344,7 +345,7 @@ def fit(size, config=None, context=8192, ceiling=None, peak_gb=None, offload=Fal
         add('model', 'file', 0 if offload else size, size)
         add('work', 'estimate', 0.2 * G, 0.08 * size + G)                           # measured for two small models (docs/BENCHMARKS.md): 0.2 GB
     else: add('model', 'unknown', 0, None)
-    talk, more = (held, held) if held else cache_range(config, context), cache_range(config, context + (picture[1] if picture else 0))
+    talk, more = (held, held) if held else cache_range(config, context), (held, held) if held else cache_range(config, context + (picture[1] if picture else 0))
     add('talk', 'estimate', *talk) if talk else add('talk', 'unknown', 0, None)
     if picture: add('picture', 'estimate', picture[0][0], picture[0][1] + (more[1] - talk[1] if talk else 0))
     elif picture is None: add('picture', 'unknown', 0, None)
@@ -367,7 +368,7 @@ def fits(context=8192, ceiling=None):
     for k, e in installed().items():
         check = e.get('check') if isinstance(e.get('check'), dict) else {}
         if e.get('runtime') == 'llama':    # it takes its whole context at once, so the length planned on the page changes nothing
-            whole = llama()['window'](e); out[k] = fit(e.get('size'), None, whole, ceiling, held=(e.get('kv') or 0) * whole or None); continue
+            whole = llama()['window'](e); out[k] = fit(e.get('size'), None, whole, ceiling, held=(e.get('kv') or 0) * whole or None, seeing=((0, llama()['PICTURE']), 0) if e.get('mmproj') else None); continue
         out[k] = fit(e.get('size'), config_of(e), context, ceiling, check.get('peak_gb') if check.get('ok') else None, offload=e.get('runtime') == 'omlx')
     return out
 
@@ -468,7 +469,7 @@ def _adopt():
     for k, e in local_entries().items(): return _write_active(_record(k, e))
 
 
-RECORD = ('runtime', 'path', 'kind', 'repo', 'commit', 'file', 'size', 'context', 'kv')   # the last four are for GGUF models
+RECORD = ('runtime', 'path', 'kind', 'repo', 'commit', 'file', 'size', 'context', 'kv', 'mmproj')   # the last five are for GGUF models
 
 
 def _record(key, e):
@@ -774,13 +775,19 @@ class DoctorBlocked(HubError):
 def _import_gguf(at, report):
     """Links a GGUF file, or all parts of a split one, that the doctor passed. at: the folder or the file that was chosen."""
     folder = at if at.is_dir() else at.parent; f = report['facts']; n = f['gguf']; first = f['file']
-    parts = [folder / x for x in doctor()['_parts'](first)]
+    eye = f.get('projector'); parts = [folder / x for x in doctor()['_parts'](first)] + ([folder / eye['file']] if eye else [])   # with its picture part, if that fits
     # memory of one token of context: a key and a value for every layer, 16-bit numbers. None if the file does not say.
     kv = 4 * n['layers'] * n['kv_heads'] * n['head_size'] if n.get('layers') and n.get('kv_heads') and n.get('head_size') else None
     key = 'import:' + hashlib.sha256(str(folder / first).encode()).hexdigest()[:12]
     update(key, repo='local/' + re.sub(r'[^A-Za-z0-9._-]', '-', re.sub(r'(-00001-of-\d{5})?\.gguf$', '', first, flags=re.I))[:90], commit=None, path=str(folder), file=first, runtime='llama', kind='text',
-           size=sum(p.stat().st_size for p in parts), files=[dict(name=p.name, size=p.stat().st_size, sha256=None) for p in parts], context=n.get('context'), kv=kv, state='INSTALLED', imported=True)
+           size=sum(p.stat().st_size for p in parts), files=[dict(name=p.name, size=p.stat().st_size, sha256=None) for p in parts], context=n.get('context'), kv=kv, mmproj=eye['file'] if eye else None, unpaired=None if eye else report['capabilities'].get('pictures', {}).get('why'), state='INSTALLED', imported=True)
     return key
+
+
+def unpair(key, why):
+    """The picture part did not pass its test: the model goes on without it, for text, and the reason is kept."""
+    e = registry()[key]; keep = [f for f in e['files'] if f['name'] != e['mmproj']]
+    update(key, kind='text', mmproj=None, files=keep, size=sum(f['size'] for f in keep), unpaired='The picture part %s is not used. %s' % (e['mmproj'], why))
 
 
 def import_folder(folder, supported):
