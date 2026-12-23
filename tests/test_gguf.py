@@ -117,12 +117,15 @@ try:
     hub.update(key, runtime='gone'); hub.repair(key); assert hub.registry()[key]['runtime'] == 'llama'
     H = runpy.run_path('health.py'); label, root, listed, kind = H['model_root'](); assert [n for n, *_ in listed] == [e['file']] and H['model_quick']()['status'] == 'OK'   # other files in that folder are not listed
     # Unloading, limits: the context is what is set, never more than the model's own, and less when memory is short
-    w = llamacpp.window; big = dict(entry, context=131072, kv=100_000, size=4 * 2**30)
+    real = llamacpp.window; w = llamacpp.window = lambda e, total=48 * 2**30: real(e, total)   # a Mac with 48 GB, whatever this one has
+    big = dict(entry, context=131072, kv=100_000, size=4 * 2**30)
     assert w(entry) == 8192 and w(dict(entry, context=None)) == 32768 and w(big, 64 * 2**30) == 32768 and 4096 <= w(big, 8 * 2**30) < 15000
     for name, value, want in (('HARBOR_CONTEXT', '4096', 4096), ('HARBOR_BENCH_LIMIT', '2048', 2048), ('HARBOR_CONTEXT', 'x', 8192), ('HARBOR_CONTEXT', '999999', 8192)):
         os.environ[name] = value; assert w(entry) == want, (name, value, w(entry)); del os.environ[name]
     assert 1.5 < llamacpp.need(entry) < 1.6 and round(llamacpp.need(dict(entry, size=8 * 2**30, kv=2**17, context=32768)), 1) == 14.7
     print('ok   the record reaches every worker, damaged ones load nothing, and the context follows the setting, the model and the memory')
+
+    llamacpp.window = real
 
     # ---- answers
     ask = lambda text: [dict(role='system', content='Be brief.'), dict(role='user', content=text)]

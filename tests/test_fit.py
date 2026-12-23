@@ -55,7 +55,7 @@ assert fit(GB, dict(BASE, max_position_embeddings=2048), 32768)['context'] == 20
 assert fit(GB, BASE, 32768)['high'] - fit(GB, BASE, 8192)['high'] == 3 * 1207959552
 # A GGUF model takes its whole context when it loads, whatever length is planned: 28 layers x 8 heads x 128 wide x 4 bytes = 114,688 bytes a token
 gguf = dict(runtime='llama', path='/nowhere', file='a.gguf', size=639446688, context=40960, kv=114688); real, G['installed'] = G['installed'], lambda: {'g': gguf, 'h': dict(gguf, kv=None)}
-os.environ.pop('HARBOR_CONTEXT', None); os.environ.pop('HARBOR_BENCH_LIMIT', None); f = M['fits'](4096); x = f['g']; talk = x['parts'][-1]
+os.environ.pop('HARBOR_CONTEXT', None); os.environ.pop('HARBOR_BENCH_LIMIT', None); L = M['llama'](); full = L['window']; L['window'] = lambda e: full(e, 48 * GB); f = M['fits'](4096); x = f['g']; talk = x['parts'][-1]
 assert x['context'] == 32768 and talk == dict(name='talk', source='estimate', low=114688 * 32768, high=114688 * 32768) and [q['name'] for q in x['parts']] == ['model', 'work', 'talk'] and x == M['fits'](32768)['g']
 assert x['low'] < 4.03e9 + 639446688 < x['high']                                             # what this model really took on an M4 Max: 4.03 thousand million bytes beside its file
 assert f['h']['verdict'] == 'unknown' and f['h']['high'] is None                                 # a file that does not say how it is built

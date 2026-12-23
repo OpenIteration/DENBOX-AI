@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory() as t:
     d.open(str(root)); os.environ['HARBOR_CASE'] = 'private'
     n = d.terminal(91, 33)['term']; key = lambda s: d.handle(dict(op='keys', term=n, data=s))
     key('stty size; pwd; tty; echo "case=[$HARBOR_CASE]" ok$((40+2))\r'); got = until('ok42', n); assert '33 91' in got and str(root) in got and '/dev/ttys' in got and 'case=[]' in got, got
-    d.handle(dict(op='size', term=n, cols=70, rows=20)); key('stty size; echo re$((1+1))\r'); assert '20 70' in until('re2', n)
+    d.handle(dict(op='size', term=n, cols=70, rows=20)); key('stty size; echo re$((1+1))\r'); got = until('re2', n); assert '20 70' in got, got
     time.sleep(.5); assert not d.terms[n].running(); key('sleep 30\r'); time.sleep(1); assert d.terms[n].running(); key('\x03'); time.sleep(.5); assert not d.terms[n].running()
     key('yes flood\r'); time.sleep(2); size = 0
     while not out.empty(): size += len(out.get().get('tty', {}).get('data', ''))
