@@ -54,10 +54,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: package/runtime-requirements.txt
+          cache-dependency-path: package/*.lock
       - name: Install the pinned runtime packages
         run: |
-          python -m pip install --disable-pip-version-check --only-binary=:all: -r package/runtime-requirements.txt
+          python -m pip install --disable-pip-version-check --require-hashes --no-deps --only-binary=:all: -r package/runtime.lock -r package/runtime-macos14.lock
       - name: Run check.command
         env:
           DENBOX_PY: ${{ env.pythonLocation }}/bin/python3

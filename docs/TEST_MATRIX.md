@@ -144,3 +144,11 @@ Data of 0.16.0 in this version, and back (card M54, same day, same Mac). The dat
 | `tests/qualify_mlx.py`, on the processor and with `--gpu` | 20 of 20 lines. Before the corrections 6 failed: two only because of the check itself, four because of the app (thinking, limit with a picture, narrow picture, one token counted too many) | real libraries, tiny models of random numbers |
 | `tests/qualify_mlx.py --text Qwen3-0.6B-Q8_0.gguf --rounds 20` | 7 of 7 lines; text 20, long conversation 20, data 20 and tools 19 of 20 | real libraries, real small model packed for MLX from a GGUF file |
 | `tests/qualify_mlx.py --pictures …` | not run: no picture model on this Mac, and none was to be downloaded | open |
+
+2026-12-23, the lists of Python packages (runtime lock):
+
+| What | Result | How real |
+|---|---|---|
+| `tests/test_lock.py` (in check.command) | PASS | the real lists and the real pip; packages, finished runtime and PyPI's answers are made up |
+| `package/lock.py renew`, kept versions and `--newest` | the same 87 and 3 packages as the development runtime | real descriptions from PyPI; no package downloaded |
+| `package/runtime.command`, `package/build.command`, `check.yml` with the lists | not run | open |
