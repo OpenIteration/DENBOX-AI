@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as t:
         line = next(l for l in text.splitlines() if l.startswith('[[ -z "$(print -r -- "$%s"/' % var)); stop = lambda d: subprocess.run(['/bin/zsh', '-f', '-c', 'set -eu; %s=$1\n%s\n:' % (var, line), 'guard', str(d)], capture_output=True, text=True)
         clean = t / name; (clean / sub / 'mlx_vlm/models/lfm3_vl').mkdir(parents=True); (clean / sub / 'transformers/models/dpt').mkdir(parents=True); a = stop(clean); check(name + ' goes on without the parts', a.returncode == 0 and not a.stderr or a.stderr)
         missed = []
-        for x in ('cv2', 'opencv_python-5.dist-info', 'reportlab/fonts', 'mlx_audio/ui', 'mlx_vlm/models/d1_lfm3_vl', 'mlx_vlm/models/d1_lfm3_omni', 'mlx_vlm/models/sapiens2', 'transformers/models/sapiens2', 'transformers/models/tipsv2_dpt'):
+        for x in ('cv2', 'opencv_python-5.dist-info', 'reportlab/fonts', 'mlx_audio/ui', 'scipy/odr', 'scipy/.dylibs', 'mlx_vlm/models/d1_lfm3_vl', 'mlx_vlm/models/d1_lfm3_omni', 'mlx_vlm/models/sapiens2', 'transformers/models/sapiens2', 'transformers/models/tipsv2_dpt'):
             d = t / (name + '-' + x.replace('/', '-')); (d / sub / x).mkdir(parents=True); missed += [x] * (stop(d).returncode != 1)
         check(name + ' stops for each part that must be left out', not missed or missed)
 print('PASS nothing under the GPL gets into the app unnoticed' if not failed else '%d FAILED' % failed); sys.exit(bool(failed))

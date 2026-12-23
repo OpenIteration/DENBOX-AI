@@ -59,7 +59,7 @@ for h in browser control microphone; do
   codesign --verify --strict "$R/$h/DENBOX ${(C)h}.app"
 done
 # The parts package/runtime.command leaves out must not come back, for example from a runtime that was built before 0.16.3.
-[[ -z "$(print -r -- "$A"/Contents/Resources/runtime/lib/python3.12/site-packages/{cv2,opencv*,reportlab/fonts,mlx_audio/ui,mlx_vlm/models/d1_lfm3*,*/models/sapiens2,*/models/tipsv2_dpt}(N))" ]] || { echo "The runtime is from before 0.16.3. Run package/runtime.command again."; exit 1 }
+[[ -z "$(print -r -- "$A"/Contents/Resources/runtime/lib/python3.12/site-packages/{cv2,opencv*,reportlab/fonts,mlx_audio/ui,scipy/odr,scipy/.dylibs,mlx_vlm/models/d1_lfm3*,*/models/sapiens2,*/models/tipsv2_dpt}(N))" ]] || { echo "The runtime is from before 0.16.3. Run package/runtime.command again."; exit 1 }
 "$PY" -I package/gpl.py "$A" || { echo "The app would hold something under the GPL (above); nothing built"; exit 1 }
 # Compile everything ahead of time so Python never writes inside the signed app.
 # -f: compiled files copied from the build runtime record that folder's full path, so all are made again here;
