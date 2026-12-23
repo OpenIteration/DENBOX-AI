@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory(prefix='textagent-') as t:
         (t / name).parent.mkdir(parents=True, exist_ok=True); (t / name).write_text(text)
     (t / 'denbox-runtime/llama').mkdir(parents=True); (t / 'denbox-runtime/bin').mkdir(); (t / 'denbox-runtime/bin/python3').touch(); (t / 'model').mkdir(); (t / 'model/tiny.gguf').write_bytes(b'x'); (t / 'binned').mkdir()
     s = t / 'denbox-runtime/llama/llama-server'; s.write_text('#!/bin/sh\nexec "%s" -s "%s" "$@"\n' % (sys.executable, t / 'server.py')); s.chmod(0o755)
-    LLAMA = dict(runtime='llama', key='k', kind='text', path=str(t / 'model'), file='tiny.gguf', size=1, context=32768); MLX = dict(runtime='bundled', key='k', kind='text', path=str(t / 'model'))
+    LLAMA = dict(runtime='llama', key='k', kind='text', path=str(t / 'model'), file='tiny.gguf', size=1, context=32768, kv=1000); MLX = dict(runtime='bundled', key='k', kind='text', path=str(t / 'model'))
     D = runpy.run_path('devspace.py'); out = queue.Queue(); db = sqlite3.connect('h.db', check_same_thread=False)
     dev = D['Dev'](db, out.put, lambda p: shutil.move(str(p), str(t / 'binned' / p.name))); root = t / 'shop'; root.mkdir(); (t / 'outside.txt').write_text('a')
     START = {'prices.py': 'def gross(net):\n    return net * 0.19\n', 'check.py': 'from prices import gross\nassert round(gross(100), 2) == 119.0, gross(100)\nprint("all good")\n', '.env': 'TOKEN=hunter2\n'}
