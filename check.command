@@ -78,6 +78,7 @@ PY
 "$P" -I tests/test_older.py
 "$P" -I tests/test_routing.py
 "$P" -I tests/test_datapaths.py
+"$P" -I tests/test_boundaries.py
 "$P" -I tests/test_compat.py
 "$P" -I tests/test_connect.py
 "$P" -I tests/test_import.py

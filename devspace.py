@@ -397,7 +397,7 @@ class Dev:
             raise Problem('Trust this folder first to use Git in it.')
         env = {**os.environ, 'GIT_TERMINAL_PROMPT': '0', 'GIT_EDITOR': 'true', 'GIT_OPTIONAL_LOCKS': '0' if args[0] in ('status', 'diff', 'log', 'for-each-ref') else '1', 'LC_ALL': 'en_US.UTF-8'}
         try:
-            r = subprocess.run(['/usr/bin/git', '-C', str(root), '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', *args], input=text.encode() if text is not None else None, stdin=subprocess.DEVNULL if text is None else None, capture_output=True, env=env, timeout=timeout)
+            r = subprocess.run(['/usr/bin/git', '-C', str(root), '-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit', '-c', 'core.quotepath=false', *args], input=text.encode() if text is not None else None, stdin=subprocess.DEVNULL if text is None else None, capture_output=True, env=env, timeout=timeout)
         except subprocess.TimeoutExpired:
             raise Problem('Git took too long and was stopped.')
         if r.returncode not in ok:
