@@ -185,10 +185,20 @@ with tempfile.TemporaryDirectory() as folder:
     P('resources.py').write_text('def admit(*a):pass\ndef sample(*a):pass\n'); P('active-model.json').write_text('{"runtime":"bundled","kind":"text","path":"made-up"}')
     P('denbox-runtime/bin').mkdir(parents=True); P('denbox-runtime/bin/python3').touch()   # the engine only has to be there: q4run above answers
     ask = lambda q, **env: run('coordinator.py', [1, q, []], HARBOR_KNOWLEDGE='1', **env)
-    check('asked: the answer names the lost document, and the model never saw it', lambda: 'quay.docx' in (a := ask('When does the Granite quay close?')) and 'changed' in a and 'closes at nine' not in P('given.txt').read_text() or a)
-    P('given.txt').unlink(missing_ok=True)
-    quayid = k.connect().execute("select id from docs where name='quay.docx'").fetchone()[0]
-    check('asked: with only a lost document there is no answer from it', lambda: 'quay.docx' in (a := ask('When does the Granite quay close?', HARBOR_KNOWLEDGE_DOCS='[%d]' % quayid)) and not P('given.txt').exists() or a)
+    # With the macOS sentence model other passages are near every question; without it (a Mac that lacks it, such as GitHub's) only passages with its words are found.
+    P('knowledge.py').write_text(P('knowledge.py').read_text() + "\n\nif os.environ.get('WORDS_ONLY'): _model.append(None)   # a stand-in for a Mac without the sentence model\n")
+    quayid = k.connect().execute("select id from docs where name='quay.docx'").fetchone()[0]; near = k._embedder() is not None
+    print('macOS sentence model:', 'available' if near else 'NOT available, both rounds search by words only')
+    def asked(q, **env):
+        P('given.txt').unlink(missing_ok=True); a = ask(q, **env)
+        return a, P('given.txt').read_text() if P('given.txt').exists() else None   # None: no model was started
+    told = lambda a: '“quay.docx”, because its copy in DENBOX is changed' in a
+    nothing = lambda r: r[1] is None and r[0].startswith('Nothing could be answered from your documents.') and told(r[0])
+    unseen = lambda r: r[1] is not None and r[0].startswith('Painted in 1987') and told(r[0]) and 'closes at nine' not in r[1]
+    for how, env, others in (('asked', {}, near), ('asked by words only', dict(WORDS_ONLY='1'), False)):
+        check(how + ': the answer names the lost document, and the model never saw it', lambda: unseen(r := asked('Who painted the boat shed, and when does the Granite quay close?', **env)) and 'Ansel Virtanen' in r[1] or r)
+        check(how + ': a question only the lost document has the words of ' + ('is answered from the others' if others else 'starts no model'), lambda: (unseen if others else nothing)(r := asked('When does the Granite quay close?', **env)) or r)
+        check(how + ': with only a lost document there is no answer from it', lambda: nothing(r := asked('When does the Granite quay close?', HARBOR_KNOWLEDGE_DOCS='[%d]' % quayid, **env)) or r)
 
     # ---- a file of a message that was replaced or removed afterwards
     card = A.stage(own / 'quay.docx', 'quay.docx'); path = A.DRAFTS / card['file']; item = dict(path=str(path), name='quay.docx', kind=card['kind'], sha256=card['sha256'])
