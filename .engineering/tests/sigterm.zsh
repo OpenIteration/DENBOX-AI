@@ -23,7 +23,7 @@ PY
 "$PY" -IB - <<'PY'
 # The app is told to end by a terminate signal (as "kill", a forced log-out or an updater would do) a moment
 # after typing. Nothing typed may be lost, the ending must count as clean, and a temporary chat must be gone.
-import subprocess,sys,pathlib,json,os,signal,time,runpy,sqlite3
+import subprocess,sys,pathlib,json,os,signal,threading,time,runpy,sqlite3
 st=runpy.run_path('store.py')['Store']();st.setting('setup.done','1');st.db.close()
 p=pathlib.Path('stageapp.py');s=p.read_text()
 needle="downloads={};download_gate="
@@ -39,13 +39,16 @@ def check(name,ok,detail=''):
  global bad;print(('PASS ' if ok else 'FAIL ')+name+('' if ok else ' | '+str(detail)[:400]));bad+=not ok
 def run(mode,sig=None):
  proc=subprocess.Popen([sys.executable,'-IB','stageapp.py','sigterm.html',mode],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
- lines=[];t=time.time();sent=None
+ # However the page fares, the app never outlives this: a run that never got its signal once stayed open for an hour.
+ late=threading.Timer(60,proc.kill);late.daemon=True;late.start();lines=[];sent=None
  for line in proc.stdout:
   lines.append(line.strip())
   if 'TYPED-NOW' in line and sig:
    sent=time.time();proc.send_signal(sig);break
+  if 'NOT-BUSY' in line or 'NO-TEMP-CHAT' in line:proc.kill();lines.append('no signal was sent: the page never got that far');break
  try:code=proc.wait(timeout=15)
  except subprocess.TimeoutExpired:proc.kill();code='did not end in 15 s'
+ late.cancel()
  lines+= [l.strip() for l in proc.stdout.read().splitlines()]
  return code,lines,(time.time()-sent if sent else None),proc.stderr.read()
 code,lines,took,err=run('write',signal.SIGTERM)
