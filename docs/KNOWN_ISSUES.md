@@ -24,6 +24,7 @@ Limitations:
   cannot be worked out, and your own oMLX, still ask for 25 GB. A very large model that 0.16.0 tried to load can now be refused.
 - Open in 0.16.0 and 0.16.1: the test answer after a download is not preceded by a check of free memory.
 - Open in 0.16.0 and 0.16.1: Quit and "Restart AI Engine" do not end a model test that is running; it goes on until it is done.
+- Open in 0.16.0 and 0.16.1: if two apps with the same name are installed, a task can take the one that is open instead of the usual one. The question before each task shows where the app lies; decline if it is the wrong one.
 - Open in 0.16.0 and 0.16.1: a model deleted while it is tested can show up again in the list. Delete it once more.
 - Open in 0.16.0 and 0.16.1: a second click on "Check again" starts a second test after the first.
 - Open in 0.16.0 and 0.16.1: a model test, or "Run now" of a scheduled task, during voice chat loads a second model beside the one of voice chat. End voice chat first.
