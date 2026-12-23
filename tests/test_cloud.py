@@ -61,7 +61,7 @@ class Desk:
             g['job'] = None; self.answers.append(result['answer']); self.store.db.execute('update turns set response=? where id=?', (result['answer'], i)); self.store.db.commit()
         def progress(v, *a):
             if 'extract' in v: self.store.db.execute('update turns set extract=? where id=?', (v['extract'], v['turn'])); self.store.db.commit()
-        hub = types.SimpleNamespace(active=lambda: json.loads(P('active-model.json').read_text()), trouble=lambda: '', installed=lambda: {}, _record=lambda k, e: e)
+        hub = types.SimpleNamespace(active=lambda: json.loads(P('active-model.json').read_text()), trouble=lambda: '', installed=lambda: {}, _record=lambda k, e: e, ENGINE=runpy.run_path(str(here / 'backends.py')), SERVER=runpy.run_path(str(here / 'servers.py')))
         g.update(re=__import__('re'), subprocess=types.SimpleNamespace(Popen=popen, TimeoutExpired=subprocess.TimeoutExpired), hub=hub, finish=finish, progress=progress, lastline=[0], asked=[None], signal=__import__('signal'),
                  hubvault=types.SimpleNamespace(get=lambda name: self.token), AppHelper=types.SimpleNamespace(callAfter=lambda f, *a: f(*a)), STYLES={'Spoken': 'Short.'},
                  perf=types.SimpleNamespace(awake=lambda pid: None), cast=types.SimpleNamespace(), attachments=types.SimpleNamespace(**runpy.run_path(str(here / 'attachments.py'))),

@@ -9,6 +9,19 @@ cs = types.SimpleNamespace(**runpy.run_path('casestore.py'))
 QUOTED = re.compile(r'[“"]([^”"\n]{25,600})[”"]')
 
 
+def warning(case):
+    """A paragraph naming the originals of the case that are missing or were changed; '' when all are intact."""
+    db = cs.connect()
+    try:
+        cid = cs.case_id(db, case, create=False)
+        gone = cs.lost(db, cid) if cid else {}
+    finally:
+        db.close()
+    return ('⚠️ **Originals that can no longer be checked.** What is cited from them rests only on the text stored earlier. '
+            'Import the same file again to put it back.\n\n' +
+            '\n'.join(f'- {label} ({name}): its original is {what}' for label, name, what in gone.values()) + '\n\n') if gone else ''
+
+
 def verify_quotes(case, question, past):
     """Deterministic check: does each quoted passage appear word-for-word in the case documents?"""
     db = cs.connect()
@@ -31,9 +44,15 @@ def verify_quotes(case, question, past):
         if not quotes:
             return f'No quotation of 25 characters or more was found in {subject}.'
         lines, found = [], 0
+        gone = {label: what for label, _, what in cs.lost(db, cid).values()}
         for quote in quotes[:80]:
-            hits = cs.find_quote(db, cid, quote, exclude)
+            every = cs.find_quote(db, cid, quote, exclude)
+            hits = [h for h in every if h.split()[0] not in gone]
             found += bool(hits)
+            if every and not hits:
+                lines.append('- ⚠️ **Not confirmed:** “' + quote[:140] + ('…' if len(quote) > 140 else '') + '” — only in ' +
+                             ', '.join(f'{h} (its original is {gone[h.split()[0]]})' for h in every[:4]))
+                continue
             lines.append(('- ✅ ' if hits else '- ⚠️ **Not found in any other case document:** ') + '“' + quote[:140] +
                          ('…' if len(quote) > 140 else '') + '”' + (' — ' + ', '.join(hits[:4]) if hits else ''))
         return (f'**Quotation check · {subject}**\n\n{found} of {len(quotes[:80])} quotation(s) match a case document word for word '
@@ -44,6 +63,13 @@ def verify_quotes(case, question, past):
 
 
 def run(turn_id, request, question, past, case, resources):
+    result = _run(turn_id, request, question, past, case, resources)
+    if result and result.get('answer'):
+        result['answer'] = warning(case) + result['answer']
+    return result
+
+
+def _run(turn_id, request, question, past, case, resources):
     signal.alarm(3600)  # case indexing is long but resumable; the worker's own alarm fires first
     db = cs.connect()
     try:

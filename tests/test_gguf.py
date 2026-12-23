@@ -68,10 +68,10 @@ def gone(pid, seconds=3):
     return False
 
 
-def wait(test, seconds=10):
+def wait(test, seconds=60, seen=lambda: ''):   # long, because GitHub's Macs are slow
     end = time.time() + seconds
     while not test():
-        assert time.time() < end, 'waited too long'
+        assert time.time() < end, 'waited too long: %s' % (seen(),)
         time.sleep(.02)
 
 
@@ -178,7 +178,7 @@ try:
     group = lambda g: [int(x.split()[0]) for x in subprocess.run(['/bin/ps', '-axo', 'pid=,pgid=,stat='], capture_output=True, text=True).stdout.splitlines() if x.split()[1] == str(g) and not x.split()[2].startswith('Z')]
     for how in ('stop', 'stubborn stop', 'worker killed', 'leader killed', 'guard killed'):
         P('asked.json').unlink(missing_ok=True); p, worker = answer('forever', HARBOR_MODEL=hard)
-        wait(lambda: P('asked.json').exists() and len(group(p.pid)) == 4); pid = json.loads(P('seen.json').read_text())['pid']; other = set(group(p.pid)) - {p.pid, worker, pid}
+        wait(lambda: P('asked.json').exists() and len(group(p.pid)) == 4, seen=lambda: (how, P('asked.json').exists(), subprocess.run(['/bin/ps', '-axo', 'pid,ppid,pgid,stat,command'], capture_output=True, text=True).stdout[-3000:] if not P('asked.json').exists() else group(p.pid))); pid = json.loads(P('seen.json').read_text())['pid']; other = set(group(p.pid)) - {p.pid, worker, pid}
         began = time.time()
         if how == 'stop': os.killpg(p.pid, signal.SIGTERM); p.wait(2)
         elif how == 'stubborn stop': os.kill(other.pop(), signal.SIGTERM)

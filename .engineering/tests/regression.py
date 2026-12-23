@@ -59,6 +59,7 @@ SUITES = [
     ('Computer mode in the window with the real helper, a made-up app and a scripted model; repeated without a model', ['/bin/zsh','-f','.engineering/tests/gatewin.zsh']),
     ('Agent tasks started from the chat box, with refusals, a crash and no model', ['/bin/zsh','-f','.engineering/tests/chatagent.zsh']),
     ('Performance page with real readings, and what each mode starts a message with', ['/bin/zsh','-f','.engineering/tests/power.zsh']),
+    ('PerfLimiter in the window with a made-up plctl: missing, reconnected, adapting, quitting; every started program is allowed', ['/bin/zsh','-f','.engineering/tests/perflimiter.zsh']),
     ('WebKit long chat list', ['/bin/zsh','-f','.engineering/tests/longlist.zsh']),
     ('WebKit settings search', ['/bin/zsh','-f','.engineering/tests/settingsfind.zsh']),
     ('WebKit accessible names and announcements', ['/bin/zsh','-f','.engineering/tests/a11y.zsh']),

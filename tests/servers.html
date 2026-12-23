@@ -1,0 +1,43 @@
+<script>
+const log=[],wait=ms=>new Promise(r=>setTimeout(r,ms))
+const until=async(f,what,ms=30000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what);await wait(60)}await wait(120)}
+const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,300)])
+const snap=async f=>{await wait(300);post('snapshot',{file:f});await wait(900)}
+const card=k=>modal.querySelector(`[data-server="${k}"]`),press=(k,t)=>{let b=[...card(k).querySelectorAll('button')].find(b=>b.textContent.trim()===t);if(!b)throw Error('no button '+t);b.click()}
+const alertOf=k=>[...card(k).querySelectorAll('[role=alert]')].filter(x=>!x.hidden).map(x=>x.textContent).join(' ')
+const SERVERS=REQUEST_JSON
+async function one({kind,name,at,model,closed,key}){
+ settings('Model');await until(()=>modal.open&&card(kind),'card '+name)
+ let c=card(kind),t=c.textContent
+ check(name+': the page says who sees the conversation and whose memory is used',t.includes(name+' then sees your message')&&t.includes('cannot count or free')&&t.includes('never switches to another engine'),t)
+ let field=c.querySelector('input');check(name+': an address is suggested, nothing is connected',/^127\.0\.0\.1:\d+$/.test(field.value)&&!hubState.servers.find(s=>s.kind===kind).address,field.value)
+ field.value='http://user:x@127.0.0.1';press(kind,'Connect');await until(()=>alertOf(kind),'refusal');check(name+': a wrong address is refused in words',alertOf(kind).includes('not an address'),alertOf(kind))
+ field.value=closed;press(kind,'Connect');await until(()=>alertOf(kind).includes('does not answer'),'not running');check(name+': a program that is not running is named',alertOf(kind).includes(name+' does not answer at '+closed),alertOf(kind))
+ field.value='192.0.2.7';press(kind,'Connect');await until(()=>alertOf(kind).includes('is not this Mac'),'other computer')
+ check(name+': another computer needs a second yes, and No has the focus',document.activeElement.textContent.trim()==='Do not connect',document.activeElement.textContent);await snap('servers-'+kind+'-confirm');press(kind,'Do not connect')
+ check(name+': No leaves nothing connected',!(await hubAsk('list')).servers.find(s=>s.kind===kind).address)
+ field.value=at;if(key){press(kind,'Connect');await until(()=>alertOf(kind).includes('asks for a key'),'key wanted');let f=c.querySelector('[type=password]');check(name+': it asks for a key only when the program does',!!f&&!f.value);f.value=key}
+ press(kind,'Connect');await until(()=>card(kind)?.textContent.includes(model),'list');t=card(kind).textContent
+ check(name+': connected, with its version or “unknown”',t.includes('Connected to '+at)&&/version (\d|unknown)/.test(t),t)
+ if(key)check(name+': the key is in the Keychain and not on the page',t.includes('key saved in your Keychain')&&!modal.innerHTML.includes(key))
+ let rows=[...card(kind).querySelectorAll('.check')],off=rows.filter(r=>r.classList.contains('warn'))
+ check(name+': what cannot answer here is listed with the reason and no button',off.length>0&&off.every(r=>r.querySelector('small')&&!r.querySelector('button')),off.length)
+ await snap('servers-'+kind)
+ ;[...rows.find(r=>r.textContent.includes(model)).querySelectorAll('button')][0].click();await until(()=>hubState?.active?.runtime===kind,'chosen')
+ check(name+': the message box and the page name the program',modelLabel().includes(name+' at '+at)&&modal.textContent.includes('that program sees your messages'),modelLabel())
+ modal.close();q.value='Hello from the test';q.dispatchEvent(new Event('input'));await until(()=>!go.disabled,'send ready');go.click()
+ await until(()=>document.body.textContent.includes('Hello there.'),'answer');check(name+': its answer appears in the chat',true);await until(()=>!busy,'idle')
+ settings('Model');await until(()=>card(kind)?.textContent.includes('In use'),'in use');press(kind,'Disconnect');await until(()=>card(kind)?.querySelector('input'),'disconnected')
+ check(name+': disconnecting leaves no model chosen and no other one in its place',!(await hubAsk('list')).active);modal.close()
+}
+async function tested(){
+ settings('Model');let row=n=>[...modal.querySelectorAll('.check.model')].find(r=>r.textContent.includes(n)),line=n=>row(n)?.querySelector('[data-tested]'),again=n=>[...row(n).querySelectorAll('button')].find(b=>b.textContent.trim()==='Test on this Mac')
+ await until(()=>line('Proven')&&line('Stale'),'the tested lines')
+ check('a tested model names its engine version and what the test proves',line('Proven').dataset.tested==='passed'&&/Tested on this Mac on .* with mlx .*text only/.test(line('Proven').textContent)&&!again('Proven'),line('Proven').textContent)
+ check('a model tested with another engine version is “not tested” and offers a test',line('Stale').dataset.tested==='untested'&&line('Stale').textContent.includes('the engine has another version now')&&!!again('Stale'),line('Stale').textContent)
+ row('Proven').scrollIntoView({block:'center'});await snap('tested');again('Stale').click();await until(()=>row('Stale')?.textContent.includes('Failed')&&!line('Stale'),'the new test',90000)
+ check('a new test that fails replaces the old result and says why',row('Stale').querySelector('.mstate').textContent.length>12,row('Stale').querySelector('.mstate').textContent);modal.close()
+}
+async function run(){await until(()=>all.length!==undefined&&hubState,'load');await tested();for(let s of SERVERS)await one(s)}
+run().catch(e=>check('script',false,e.message+' · '+(modal.open?modal.textContent.slice(-200):''))).finally(()=>post('test',{result:JSON.stringify(log)}))
+</script>

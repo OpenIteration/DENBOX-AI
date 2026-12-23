@@ -145,8 +145,9 @@ def model_root():
     import runpy
     if P('q4.json').exists(): json.loads(P('q4.json').read_text())   # a damaged record is reported, not silently skipped
     a = runpy.run_path('models.py')['active']()
-    if not a or a.get('runtime') == 'cloud':
-        return None if not a else ('cloud', None, [], 'cloud')
+    own = runpy.run_path('backends.py')['own']
+    if not a or not own(a.get('runtime')):   # files somewhere else, so nothing to check here
+        return None if not a else (a.get('address', '').split('://')[-1], None, [], 'cloud')
     if a['runtime'] == 'omlx':
         q4 = json.loads(P('q4.json').read_text())
         files = [(x['rfilename'], x['size'], (x.get('lfs') or {}).get('sha256')) for x in q4['siblings'] if x['rfilename'].endswith(('.safetensors', '.json', '.py'))]
@@ -240,7 +241,7 @@ def model_quick():
             return item('model', 'AI model', 'WARN', 'No model chosen yet', 'Open Preferences, Models to download one or choose cloud AI.')
         label, root, files, kind = m
         if kind == 'cloud':
-            return item('model', 'AI model', 'OK', 'Cloud model chosen (Hugging Face Inference Providers); nothing to check on this Mac')
+            return item('model', 'AI model', 'OK', 'Answers come from another program you connected, at %s; its files are not checked here' % label if label else 'Cloud model chosen (Hugging Face Inference Providers); nothing to check on this Mac')
         bad = [n for n, size, _ in files if not (root / n).is_file() or (size is not None and (root / n).stat().st_size != size)]
         if bad:
             return item('model', 'AI model files', 'FAIL', '%s: %d of %d files missing or the wrong size (%s)' % (label, len(bad), len(files), ', '.join(bad[:3])),

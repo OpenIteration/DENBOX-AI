@@ -1,0 +1,216 @@
+"""From a document to a citation, with documents made here: the right page, slide or sheet is named, a missing or
+replaced file is reported instead of cited, and text that was cut off is announced. No model is loaded."""
+import csv, hashlib, io, json, os, pathlib, re, runpy, shutil, subprocess, sys, tempfile, types, zipfile
+from PIL import Image, ImageDraw, ImageFont
+source = pathlib.Path.cwd(); P = pathlib.Path; bad = 0
+FONT = '/System/Library/Fonts/Supplemental/Arial Unicode.ttf'
+
+
+def check(name, test):
+    global bad
+    try: got = test(); ok = got is True
+    except Exception as e: got, ok = '%s: %s' % (type(e).__name__, e), False
+    bad += not ok; print(('PASS ' if ok else 'FAIL ') + name + ('' if ok else ' | ' + str(got)[:500]))
+
+
+def picture(lines, size=(1240, 900)):
+    im = Image.new('RGB', size, 'white'); d = ImageDraw.Draw(im); f = ImageFont.truetype(FONT, 42)
+    for k, line in enumerate(lines): d.text((80, 100 + k * 80), line, fill='black', font=f)
+    return im
+
+
+def pdf(path, pages):
+    """Each page is (text lines, picture lines or None, degrees the page is turned)."""
+    from reportlab.pdfgen import canvas
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    pdfmetrics.registerFont(TTFont('Test', FONT)); c = canvas.Canvas(str(path), pagesize=(595, 842))
+    for text, scan, turn in pages:
+        c.setFont('Test', 12)
+        if scan: c.drawImage(ImageReader(picture(scan)), 0, 300, 595, 432)
+        for k, line in enumerate(text): c.drawString(60, 780 - 18 * k, line)
+        c.showPage()
+    c.save()
+    from pypdf import PdfReader, PdfWriter
+    w = PdfWriter(clone_from=PdfReader(path)); [page.rotate(turn) for page, (_, _, turn) in zip(w.pages, pages)]; w.write(path)
+
+
+PAGES = [(['The boat shed was painted by Ansel Virtanen in 1987.'], None, 0),
+         ([], ['The winch was repaired by Odile Marchetti', 'and cost 4,310 euros.'], 0),
+         ([], None, 0),
+         (['The lighthouse stairs have 212 steps and one landing.'], None, 90),
+         (['Der Schlüssel für die Räucherkammer hängt über dem Türrahmen.', 'Ключ от маяка хранится у смотрителя.'], None, 0),
+         ([], ['The ferry licence expires on 9 May 2031.'], 90),
+         (['EX-0007'], ['The anchor chain weighs 640 kilograms.'], 0)]
+FACTS = [('Virtanen', 1), ('Marchetti', 2), ('212 steps', 4), ('Räucherkammer', 5), ('смотрителя', 5), ('9 May 2031', 6), ('640 kilograms', 7)]
+
+
+def word(path):
+    import docx
+    from docx.oxml import OxmlElement
+    d = docx.Document(); p = d.add_paragraph('The Gran'); p.add_run('ite quay').bold = True; p.add_run(' closes at nine.')
+    p = d.add_paragraph('The toll is 12 euros.'); gone = OxmlElement('w:del'); r = OxmlElement('w:r'); t = OxmlElement('w:delText'); t.text = 'The toll is 99 euros.'
+    r.append(t); gone.append(r); p._p.append(gone)
+    t = d.add_table(2, 2)
+    for cell, text in zip([c for r in t.rows for c in r.cells], ('Berth', 'Depth', 'North', '7.4 m')): cell.text = text
+    d.save(path)
+
+
+def sheets(path):
+    import openpyxl
+    w = openpyxl.Workbook(); w.active.title = 'Rates'
+    for row in (('Berth', 'Euros'), ('North', 61), ('South', 47)): w.active.append(row)
+    w.create_sheet('Empty'); s = w.create_sheet('Staff')
+    for row in (('Name', 'Shift'), ('Ilse Brandt', 'night')): s.append(row)
+    b = io.BytesIO(); w.save(b)
+    with zipfile.ZipFile(b) as z, zipfile.ZipFile(path, 'w') as o:   # some programs write a wrong size of the sheet
+        for i in z.infolist(): o.writestr(i, re.sub(rb'<dimension ref="[^"]*"', b'<dimension ref="A1"', z.read(i)))
+
+
+def slides(path):
+    """Twelve slides. The third has no text, and the one made last is shown second."""
+    from pptx import Presentation
+    p = Presentation()
+    for n in range(1, 13):
+        s = p.slides.add_slide(p.slide_layouts[5 if n != 4 else 6])
+        if n != 4:
+            r = s.shapes.title.text_frame.paragraphs[0]
+            for part in ('Slide made as num', 'ber %d about harbour topic %s' % (n, 'ABCDEFGHIJKL'[n - 1])): r.add_run().text = part
+    order = p.slides._sldIdLst; last = order[-1]; order.remove(last); order.insert(1, last); p.save(path)
+
+
+SHOWN = {1: 1, 2: 12, 3: 2, 4: 3, 6: 5, 11: 10, 12: 11}   # place in the presentation: number the slide was made as
+
+with tempfile.TemporaryDirectory() as folder:
+    for name in ('knowledge.py', 'caseingest.py', 'casestore.py', 'ocr.py', 'attachments.py', 'importfile.py', 'legalflow.py', 'authority.py', 'store.py', 'characters.py', 'coordinator.py', 'research.py', 'resources.py', 'backends.py'):
+        shutil.copy(source / name, folder)
+    os.chdir(folder); P('own').mkdir(); own = P('own')
+    pdf(own / 'yard.pdf', PAGES); word(own / 'quay.docx'); sheets(own / 'rates.xlsx'); slides(own / 'talk.pptx')
+    (own / 'berths.csv').write_text('berth,owner,metres\nNorth,"Quist, Ada",14\nSouth,Ravel,9\n')
+    (own / 'utf16.csv').write_bytes('berth;owner\nWest;Żółkiewska\n'.encode('utf-16'))
+    (own / 'bom.txt').write_bytes('﻿Tide tables are kept by Oona Falk.'.encode())
+    pdf(own / 'scans.pdf', [([], ['Sheet %d names the code Q%d%d.' % (n, n, n)], 0) for n in range(1, 10)])
+    load = lambda n: types.SimpleNamespace(**runpy.run_path(n))
+    A, R, k, cs = load('attachments.py'), load('caseingest.py'), load('knowledge.py'), load('casestore.py')
+
+    def run(program, request, **env):
+        r = subprocess.run([sys.executable, '-I', program], input=json.dumps(request) + '\n', capture_output=True, text=True, timeout=60, env=dict(os.environ, **env))
+        return next((json.loads(l)['answer'] for l in reversed(r.stdout.splitlines()) if '"answer"' in l), r.stderr)
+
+    # ---- a file attached to a message
+    def part(text, label, n): return re.split(r'(?m)^%s \d+[^:\n]*: ' % label, text)[[int(m) for m in re.findall(r'(?m)^%s (\d+)[^:\n]*: ' % label, text)].index(n) + 1]
+    text, cut = A.extracted(own / 'yard.pdf')
+    for fact, n in FACTS: check('attached PDF: “%s” is under page %d' % (fact, n), lambda: fact in part(text, 'Page', n) or text)
+    check('attached PDF: pages read by text recognition say so', lambda: all('Apple Vision' in part(text, 'Page', n) for n in (2, 6, 7)) and 'Apple Vision' not in part(text, 'Page', 1))
+    check('attached PDF: everything was read, so nothing is announced', lambda: cut == '' or cut)
+    text9, cut9 = A.extracted(own / 'scans.pdf')
+    check('attached scan of nine pages: what was not read is announced', lambda: all('Q%d%d' % (n, n) in text9 or str(n) in cut9 for n in range(1, 10)) or (text9[-200:], cut9))
+    A.extracted.__globals__['SCANS'] = 7
+    check('attached scan: the pages left out are named', lambda: A.extracted(own / 'scans.pdf')[1] == 'Pages 8, 9 of this document are pictures and were not read.' or A.extracted(own / 'scans.pdf')[1])
+    check('attached Word: a word in two styles stays one word, deleted text is not read', lambda: 'Granite quay closes at nine.' in (w := A.extract(own / 'quay.docx')) and '99 euros' not in w and '7.4 m' in w or w)
+    x = A.extract(own / 'rates.xlsx')
+    check('attached Excel: a value stays beside its label, under its sheet', lambda: 'North | 61' in part(x, 'Sheet', 1) and 'Ilse Brandt | night' in part(x, 'Sheet', 3) or x)
+    check('attached Excel: no internal numbers are read as values', lambda: sorted(set(re.findall(r'(?<![\w.])\d+', re.sub(r'(?m)^Sheet \d+', '', x)))) == ['47', '61'] or x)
+    y = A.extract(own / 'talk.pptx')
+    for n, made in SHOWN.items(): check('attached PowerPoint: slide %d is the one shown %d.' % (n, n), lambda: 'made as number %d about' % made in part(y, 'Slide', n) or y[:400])
+
+    # ---- cut-off text is announced
+    def dense(path, lines): picture(lines, (1500, 180 + 80 * len(lines))).save(path); return path
+    long = dense(own / 'dense.png', ['Line %d of the made-up harbour ledger lists ropes and timber.' % n for n in range(1, 81)])
+    block = lambda **a: A.read_all([dict(dict(name='f', kind='image'), **a)], vision=False)[0]
+    check('picture with much text: the model is told where it stops', lambda: 'Line 80 of' in (b := block(path=str(long))) or 'Only the first 4,000 characters' in b or b[-200:])
+    store = load('store.py').Store(); turn = store.insert('What is in it?')
+    store.db.execute('update turns set response=?,extract=? where id=?', ('A list.', 'START ' + 'x' * 9000 + ' END', turn)); store.db.commit()
+    check('a later question: the shortened text of an earlier file says so', lambda: 'START' in (q := store.past()[-1][0]) and ' END' not in q and 'only the first 6,000 characters' in q.lower() or q[-200:])
+    store.db.execute('update turns set extract=? where id=?', ('START short END', turn))
+    check('a later question: text given whole says nothing of the kind', lambda: 'characters' not in store.past()[-1][0]); store.db.close()
+    (own / 'long.txt').write_text('First words. ' + 'filler ' * 4000 + 'Last words.')
+    check('imported file: a cut text says so', lambda: 'Only the first 18,000 characters' in (t := run('importfile.py', [1, str(own / 'long.txt'), 'long.txt'])) and 'Last words' not in t or t[-200:])
+    check('case file: pages left without text recognition are named as such', lambda: 'not read' in (n := R.read_pages.__globals__.update(MAX_OCR_PAGES=2) or R.read_pages(own / 'scans.pdf')[1]) and '7 page' in n or n)
+    R.read_pages.__globals__.update(MAX_OCR_PAGES=60)
+
+    # ---- Knowledge: search finds the fact in the right document and place, and the citation names it
+    db = k.connect(); files = ('yard.pdf', 'quay.docx', 'rates.xlsx', 'talk.pptx', 'berths.csv', 'utf16.csv', 'bom.txt')
+    for n in files: k.add(db, own / n)
+    def cites(query, words, where):
+        hits = k.search(db, query); n = next((i for i, h in enumerate(hits, 1) if words in h['text']), None)
+        if n is None: return 'not found: %s' % [h['text'][:60] for h in hits]
+        lines = k.finished('It says so [%d].' % n, hits); return '- [%d] %s\n' % (n, where) in lines + '\n' or lines
+    for fact, n in FACTS: check('Knowledge cites “%s” as yard.pdf, page %d' % (fact, n), lambda: cites(fact, fact, 'yard.pdf, page %d' % n))
+    for n, made in SHOWN.items(): check('Knowledge cites slide %d of the presentation' % n, lambda: cites('harbour topic %s number %d' % ('ABCDEFGHIJKL'[made - 1], made), 'made as number %d about' % made, 'talk.pptx, slide %d' % n))
+    check('Knowledge cites the third sheet', lambda: cites('Ilse Brandt', 'Ilse Brandt | night', 'rates.xlsx, sheet 3'))
+    check('Knowledge cites the Word file without a made-up page', lambda: cites('Granite quay', 'Granite quay closes', 'quay.docx'))
+    check('Knowledge keeps the rows of a CSV file apart', lambda: cites('Quist', 'North,"Quist, Ada",14\nSouth,Ravel,9', 'berths.csv'))
+    check('Knowledge reads UTF-16 text', lambda: cites('Żółkiewska', 'West;Żółkiewska', 'utf16.csv'))
+    check('Knowledge reads text that starts with a byte mark', lambda: '﻿' not in db.execute("select text from chunks where text like '%Oona Falk%'").fetchone()[0])
+
+    # ---- quotations: from the passage cited beside them, or it is said where they are
+    found = [dict(name='yard.pdf', ext='.pdf', page=1, text="The boat shed's roof was painted by Ansel Virtanen, in 1987."), dict(name='yard.pdf', ext='.pdf', page=4, text='The lighthouse stairs have 212 steps and one landing.'),
+             dict(name='quay.docx', ext='.docx', page=1, text='The Granite quay closes at nine.')]
+    check('a right quotation with other quote marks is not questioned', lambda: 'heck' not in (c := k.checked('It says “the boat shed’s roof was painted by Ansel Virtanen.” [1]', found)) or c)
+    check('a quotation cited to the wrong page is reported with the right one', lambda: '“the lighthouse stairs have 212 steps” is in [2] yard.pdf, page 4, not in [1]' in (c := k.checked('It says “the lighthouse stairs have 212 steps” [1], and the quay closes at nine [2][3].', found)) or c)
+    check('a quotation cited to the wrong document is reported', lambda: 'is in [3] quay.docx, not in [2]' in (c := k.checked('The rule is "The Granite quay closes at nine" [2].', found)) or c)
+    check('an invented quotation is still reported', lambda: 'Not found in the cited passages: “the quay never closes at all”' in (c := k.checked('“the quay never closes at all” [3]', found)) or c)
+    # ---- the number of the page is in the answer, but on no page as text
+    deck = found + [dict(name='plan 2027.pptx', ext='.pptx', page=3, text='The date moved to 26 March.')]
+    said = lambda t: (re.findall('Not found in the cited passages: ([^.]*)', k.checked(t, deck)) or [''])[0]
+    for text, extra in (('Page 4 says the stairs have 212 steps [2].', ''), ('It is on pages 1 and 4: painted in 1987, and 212 steps [1][2].', ''), ('Slide 3 moved it to 26 March [4].', ''),
+                        ('“plan 2027.pptx” moved it to 26 March [4].', ''), ('Page 5 says the stairs have 212 steps [2].', '5'), ('Pages 4 and 5 say 212 steps [2].', '5'), ('Page 3 moved it to 26 March [4].', '3'),
+                        ('Page 4 names 4 landings [2].', '4'), ('Page 4 is right [1].', '4'), ('The quay is on page 1 [3].', '1'), ('Page 4,000 of 212 [2].', '4,000'), ('Page 4 says 213 steps [2].', '213')):
+        check('page in an answer: ' + text, lambda: said(text) == extra or said(text))
+    check('a citation at the end of the sentence covers its quotation', lambda: 'not in' not in (c := k.checked('“The Granite quay closes at nine”, while the stairs have 212 steps [2][3].', found)) or c)
+
+    # ---- the kept copy of a document is missing or was replaced
+    copy = lambda n: P('knowledge/originals') / db.execute('select stored from docs where name=?', (n,)).fetchone()[0]
+    yard, quay = copy('yard.pdf'), copy('quay.docx'); whole = yard.read_bytes()
+    names = lambda q, **a: {h['name'] for h in k.search(db, q, **a)}
+    os.chmod(yard, 0o600); yard.unlink(); lost = {}
+    check('missing: not cited any more, and reported', lambda: 'yard.pdf' not in names('Ansel Virtanen boat shed', lost=lost) and lost == {'yard.pdf': 'missing'} or lost)
+    check('missing: the owner is told what to do', lambda: 'yard.pdf' in (m := k.absent(lost)) and 'missing' in m and 'add' in m.lower() or m)
+    check('missing: the list of documents shows it', lambda: 'missing' in next(d for d in k.listing(db)['docs'] if d['name'] == 'yard.pdf')['note'])
+    def opens(n):
+        try: return k.original(db, db.execute('select id from docs where name=?', (n,)).fetchone()[0])
+        except k.Refused as e: return str(e)
+    check('missing: opening it says so', lambda: 'missing' in str(opens('yard.pdf')))
+    check('missing: adding the same file again repairs it', lambda: k.add(db, own / 'yard.pdf')[1] is False and yard.read_bytes() == whole and not yard.stat().st_mode & 0o222 and 'yard.pdf' in names('Ansel Virtanen boat shed'))
+    os.chmod(quay, 0o600); quay.write_bytes(whole); lost = {}
+    check('replaced: not cited any more, and reported', lambda: 'quay.docx' not in names('Granite quay closes', lost=lost) and lost == {'quay.docx': 'changed'} or lost)
+    check('replaced: opening it says so', lambda: 'changed' in str(opens('quay.docx')))
+    check('intact documents open', lambda: opens('yard.pdf') == yard or opens('yard.pdf'))
+    db.close()
+
+    # ---- the whole way of a question, with a stand-in for the model
+    P('q4run').write_text('#!%s\nimport json,sys\nr=json.loads(sys.stdin.readline());open("given.txt","w").write(r[3]);print(json.dumps(dict(answer="Painted in 1987 [1].")))\n' % sys.executable); os.chmod('q4run', 0o755)
+    P('resources.py').write_text('def admit(*a):pass\ndef sample(*a):pass\n'); P('active-model.json').write_text('{"runtime":"bundled","kind":"text","path":"made-up"}')
+    P('denbox-runtime/bin').mkdir(parents=True); P('denbox-runtime/bin/python3').touch()   # the engine only has to be there: q4run above answers
+    ask = lambda q, **env: run('coordinator.py', [1, q, []], HARBOR_KNOWLEDGE='1', **env)
+    check('asked: the answer names the lost document, and the model never saw it', lambda: 'quay.docx' in (a := ask('When does the Granite quay close?')) and 'changed' in a and 'closes at nine' not in P('given.txt').read_text() or a)
+    P('given.txt').unlink(missing_ok=True)
+    quayid = k.connect().execute("select id from docs where name='quay.docx'").fetchone()[0]
+    check('asked: with only a lost document there is no answer from it', lambda: 'quay.docx' in (a := ask('When does the Granite quay close?', HARBOR_KNOWLEDGE_DOCS='[%d]' % quayid)) and not P('given.txt').exists() or a)
+
+    # ---- a file of a message that was replaced or removed afterwards
+    card = A.stage(own / 'quay.docx', 'quay.docx'); path = A.DRAFTS / card['file']; item = dict(path=str(path), name='quay.docx', kind=card['kind'], sha256=card['sha256'])
+    check('attached: an unchanged file is read', lambda: 'Granite quay' in A.read_all([item])[0])
+    word(path); swapped = path.read_bytes() + b' '; path.write_bytes(swapped)
+    check('attached: a replaced file is reported, not read', lambda: 'Granite' not in (b := A.read_all([item]))[0] and 'changed' in b[0] and 'changed' in b[2][0] or b)
+    path.unlink()
+    check('attached: a missing file is reported', lambda: 'could not be read' in (b := A.read_all([item]))[0] and 'could not be read' in b[2][0] or b)
+
+    # ---- legal cases
+    for n in ('yard.pdf', 'quay.docx', 'berths.csv', 'talk.pptx'): R.ingest('Harbour', own / n, n)
+    db = cs.connect(); cid = cs.case_id(db, 'Harbour', create=False)
+    ref = lambda q: [h.split(' ¶')[0] for h in cs.find_quote(db, cid, q)]
+    for fact, n in FACTS[:4] + FACTS[5:]: check('case: “%s” is quoted from D1 p.%d' % (fact, n), lambda: ref(fact) == ['D1 p.%d' % n] or ref(fact))
+    check('case: rows of a CSV file are passages of their own', lambda: cs.find_quote(db, cid, 'South,Ravel,9') == ['D3 p.1 ¶3'] or cs.find_quote(db, cid, 'South,Ravel,9'))
+    check('case: a slide is quoted by its place in the presentation', lambda: ref('made as number 11 about') == ['D4 p.12'] or ref('made as number 11 about'))
+    verify = load('legalflow.py').verify_quotes; said = [['q', 'It says "The boat shed was painted by Ansel Virtanen in 1987." and "The Granite quay closes at nine."', '[]']]
+    check('case: quotations with intact originals are confirmed', lambda: '2 of 2' in (v := verify('Harbour', 'verify quotes', said)) and 'D1 p.1' in v and 'D2 p.1' in v or v)
+    stored = [P(d['stored']) for d in cs.documents(db, cid)]
+    os.chmod(stored[0], 0o600); stored[0].unlink(); os.chmod(stored[1], 0o600); stored[1].write_bytes(b'something else')
+    check('case: a quotation from a missing or replaced original is not confirmed', lambda: '0 of 2' in (v := verify('Harbour', 'verify quotes', said)) and 'missing' in v and 'changed' in v or v)
+    check('case: every answer says which originals are missing or changed', lambda: (w := load('legalflow.py').warning('Harbour')).count('- D') == 2 and 'yard.pdf' in w and 'quay.docx' in w or w)
+    check('case: adding the same file again repairs the original', lambda: 'original' in (a := R.ingest('Harbour', own / 'yard.pdf', 'yard.pdf')) and stored[0].read_bytes() == whole and not stored[0].stat().st_mode & 0o222 or a)
+    db.close(); os.chdir(source)
+print('%s documents and citations' % ('PASS' if not bad else 'FAIL (%d)' % bad)); sys.exit(1 if bad else 0)

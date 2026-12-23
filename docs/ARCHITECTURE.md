@@ -15,6 +15,7 @@ Data added: `turns.attached`, `turns.extract`, table `staged`; files `drafts/`, 
 Composer states: EMPTY, DRAFT, PREPARING, READY, SUBMITTING, GENERATING, STOPPING, ERROR (`composerState()` in studio.html); Send is enabled only in READY.
 
 - `companion_perf.py` — optional link to PerfLimiter (docs/PERFLIMITER.md): `Link` in `release.py`, `health` {op: companion, do: connect|read|disconnect} and {op: reload}, `models` {op: fit, context, read}; settings `perflimiter` and `hub.context`.
+- `perf.py` `Policy` — optional adaptation (docs/PERFORMANCE.md): `policy` in `release.py`, asked by `powermode()` and every 20 seconds by `tick()`; `health` {op: adapt, do: on|off|hold|resume}; settings `adaptive` and `adaptive.hold`.
 
 ## Reviewed against the code, 2026-12-15 (branch claude/sup-01)
 Checked and still true: the eight composer states, the `health` operations listed, the attachment messages, the data added, the modules above.

@@ -35,10 +35,21 @@ def send(data):
   data['votes']=store.feedback(data['current'])
  view.evaluateJavaScript_completionHandler_('receive('+json.dumps(data)+')',None)
 def powermode():
- """The performance mode that applies now, and why if it is not the chosen one. Two quick readings, no measuring of load."""
+ """The performance mode that applies now, and why if it is not the chosen one. Quick readings, no measuring of load."""
+ if policy.on:
+  chosen=store.prefs.get('power')
+  if policy.live:policy.see(perf.sense(),chosen)
+  return policy.effect(chosen)[0],policy.why()
  return perf.effective(store.prefs.get('power'),perf.heat(),**perf.power())
+def announce():
+ """Tells every change the policy made, and lets go of an idle voice model when it begins to save power. An answer is never touched."""
+ for t in policy.news():send({'notice':t})
+ if policy.live and policy.active and not job:cool()
+def modenow():
+ mode,why=powermode();announce();return dict(mode=mode,why=why,adapt=policy.view())
 def tuned():
  mode,why=powermode()
+ if policy.on:announce();why=''
  if why and not toldpower[0]:send({'notice':why})
  toldpower[0]=bool(why)
  return dict(perf.settings(mode,store.prefs.get('depth','Auto'),store.prefs.get('video','Balanced')),HARBOR_POWER=mode)
@@ -83,6 +94,7 @@ def onmain(f):
  return out[0][0]
 perf=__import__('types').SimpleNamespace(**runpy.run_path('perf.py'));gate=runpy.run_path('gate.py');browse=runpy.run_path('browse.py');control=runpy.run_path('control.py')
 companion_perf=runpy.run_path('companion_perf.py');link=companion_perf['Link'](store.prefs.get('perflimiter')=='1')   # PerfLimiter, only if the owner connected it
+policy=perf.Policy(store.prefs.get('adaptive')=='1',store.prefs.get('adaptive.hold')=='1')   # DENBOX adapts to this Mac; off until the owner turns it on
 def outsidenews(e):
  if e=='stop':agent.stopping.set();AppHelper.callAfter(agent.stop)   # refused from this moment, even if the window is busy
 webwin=browse['Window'](outsidenews);appwin=control['Window'](outsidenews)
@@ -140,7 +152,15 @@ def diagnose(x):
      onmain(lambda:store.setting('health.last',str(time.time())));health.record('diagnostics','%d checks, %d not OK'%(len(checks),sum(c['status']!='OK' for c in checks)))
     reply(dict(state(),checks=checks,last=float(store.prefs.get('health.last',0))))
    elif op=='load':
-    mode,why=onmain(powermode);reply(dict(perf.measure(),mode=mode,why=why,speeds=perf.speeds()[-20:]))
+    now=onmain(modenow);reply(dict(perf.measure(),**now,speeds=perf.speeds()[-20:]))
+   elif op=='adapt':
+    # on, off, and hold (the owner's own mode stays) or resume. It changes DENBOX only.
+    def turn():
+     do=x.get('do')
+     if do in('on','off'):policy.switch(do=='on')
+     elif do in('hold','resume') and policy.on:policy.hold(do=='hold')
+     store.setting('adaptive',int(policy.on));store.setting('adaptive.hold',int(policy.held));return modenow()
+    reply(onmain(turn))
    elif op=='companion':
     do=x.get('do')
     if do in ('connect','disconnect'):onmain(lambda:store.setting('perflimiter','1' if do=='connect' else '0'));link.switch(do=='connect')
@@ -201,13 +221,14 @@ def smoke(key):
  """LOADING, SMOKE TEST, then READY only after the model really answered on this Mac."""
  hub.repair(key);e=hub.installed().get(key)
  if not e:return
- hub.update(key,state='LOADING');AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='LOADING')})
+ e=dict(e,key=key);hub.update(key,state='LOADING');AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='LOADING')})
  try:
+  before=hub.TESTED['identity'](key,e,True)   # reads the owner's own model files once, before the engine is taken
   with open('gpu.lock','a') as gate:
    fcntl.flock(gate,fcntl.LOCK_EX)
    hub.update(key,state='SMOKE TEST');AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='SMOKE TEST')})
    r=subprocess.run([RUNTIME,'-I','modelcheck.py','smoke',e['path'],*([json.dumps(hub._record(key,e))] if e['runtime']=='llama' else [])],capture_output=True,text=True,timeout=900)
-  v=json.loads(r.stdout.strip().splitlines()[-1])
+  v=json.loads(r.stdout.strip().splitlines()[-1]);hub.TESTED['record'](key,dict(e,kind=v.get('kind') or e.get('kind')),before,v)
  except subprocess.TimeoutExpired:v=dict(ok=False,error='The test answer took longer than 15 minutes. This Mac may not have enough memory for this model.')
  except OSError as err:v=dict(ok=False,error='The built-in runtime could not start (%s). Download DENBOX AI again.'%(err.strerror or err))
  except (ValueError,IndexError):v=dict(ok=False,error='The model check stopped unexpectedly.')
@@ -215,8 +236,12 @@ def smoke(key):
   hub.update(key,state='READY',kind=v['kind'],check=v,error=None);health.record('model_ready',key.split('@')[0])
  else:
   hub.update(key,state='FAILED',error=v.get('error') or 'It loaded but did not give a usable answer: %r'%v.get('answer'),check=v);health.record('model_failed',key.split('@')[0])
- AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=hub.installed().get(key,{}).get('state'),check=v)})
+ AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=(now:=hub.installed().get(key,{})).get('state'),message=now.get('error'),check=v)})
 suggested=[]   # the recommended models as last checked, so a new memory limit needs no new request
+def servertoken(kind):
+ """The key of another AI program, if the owner gave one. It is kept in the Keychain."""
+ try:return hubvault.get('server.'+kind) or ''
+ except Exception:return ''
 def modelhub(x):
  """Preferences, Models and the first-run setup. Network and disk work runs off the main thread."""
  op=x.get('op');rid=x.get('id')
@@ -229,8 +254,8 @@ def modelhub(x):
   have=hub.installed();a=hub.active()
   if not machine_info:
    machine_info.update(chip=health.sysctl('machdep.cpu.brand_string'),architecture=os.uname().machine)
-  return dict(machine_info,installed=[dict(v,key=k) for k,v in have.items()],active=a,trouble=hub.trouble(),downloads=[dict(key=k,state='DOWNLOADING',done=d.done,total=d.total) for k,d in list(downloads.items()) if d],
-              memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/2**30),token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
+  return dict(machine_info,installed=[dict(v,key=k,tested=hub.TESTED['look'](k,v)) for k,v in have.items()],active=a,trouble=hub.trouble(),downloads=[dict(key=k,state='DOWNLOADING',done=d.done,total=d.total) for k,d in list(downloads.items()) if d],
+              memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/2**30),servers=[dict(s,token=bool(s['key'] and s['address'] and servertoken(s['kind']))) for s in map(hub.SERVER['state'],hub.SERVER['KINDS'])],token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
               paused=[dict(v,key=k) for k,v in hub.registry().items() if isinstance(v,dict) and v.get('state') in ('PAUSED','FAILED') and not (hub._folder(v) and hub._folder(v).is_dir())])
  def fitted(context=None):
   """The memory every known model needs against the limit that applies now, also noted on the recommended ones."""
@@ -361,12 +386,32 @@ def modelhub(x):
     m=str(x.get('model',''))
     if not re.fullmatch(r'[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(:[a-z0-9-]+)?',m):return fail('Not a model name.')
     hub.set_active(cloud=dict(model=m,provider='Hugging Face Inference Providers'));onmain(cool);reply(listing())
+   elif op=='serverconnect':   # only after the owner pressed Connect, and only the address they typed
+    kind=str(x.get('kind'))
+    given=str(x.get('token') or '').strip()
+    try:
+     v=hub.SERVER['connect'](kind,x.get('address'),x.get('confirm') is True,given)
+     try:hubvault.put('server.'+kind,given) if given else hubvault.drop('server.'+kind)   # a key belongs to the connection it was entered for, never to another address
+     except Exception:hub.SERVER['forget'](kind);return fail('The key could not be saved in your Keychain, so the connection was not made.')
+     reply(v)
+    except hub.SERVER['Elsewhere'] as e:reply(dict(confirm=str(e)))
+   elif op=='servermodels':
+    c=hub.SERVER['connections']().get(x.get('kind'))
+    if not c:return fail('Connect to the program first.')
+    l=hub.SERVER['link'](x['kind'],c['address'],servertoken(x['kind']));reply(dict(version=l.version(),models=l.models()))
+   elif op=='serverforget':
+    if job:return fail('Wait until the current answer has finished.')
+    if x.get('kind') not in hub.SERVER['KINDS']:return fail('Unknown program.')
+    was=hub.forget_server(x['kind']);hubvault.drop('server.'+x['kind']);reply(dict(listing(),notice='That program was answering. No model is chosen now: pick another before sending a message.' if was else None))
+   elif op=='useserver':
+    if job:return fail('Wait until the current answer has finished.')
+    kind=str(x.get('kind'));hub.set_active(server=hub.SERVER['choose'](kind,x.get('model'),servertoken(kind)));onmain(cool);reply(listing())
    elif op=='source':
     i=hub.details(str(x.get('repo','')),token=token())
     onmain(lambda:A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.URLWithString_(i['source'])));reply({})
    elif op=='consent':onmain(lambda:store.setting('cloud.consent','1' if x.get('on') else '0'));reply(listing())
    else:fail('Unknown request')
-  except hub.HubError as e:fail(e)
+  except (hub.HubError,hub.SERVER['ServerError']) as e:fail(e)
   except Exception as e:fail('%s: %s'%(type(e).__name__,str(e)[:200]))
  threading.Thread(target=work,daemon=True).start()
 doctorlast=[None]   # the last compatibility report shown, for Save report
@@ -472,10 +517,8 @@ def knowledge(x):
    return knowview()
   if op=='open':
    kdb=know.connect()
-   try:row=kdb.execute('select stored from docs where id=?',(int(a['doc']),)).fetchone()
+   try:f=know.original(kdb,a['doc'])   # refused when the copy is missing or was replaced
    finally:kdb.close()
-   f=know.ROOT/'originals'/row['stored'] if row else None
-   if not f or not f.is_file() or f.is_symlink():raise Problem('That document is no longer in Knowledge.')
    A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.fileURLWithPath_(str(f.resolve())));return True
   if op=='search':
    kdb=know.connect()
@@ -561,8 +604,19 @@ def perform(task,early=False):
  launch('coordinator.py',i,[i,prompt,past],env);history();send({'schedules':plans.view(),'notice':'“%s” started in its own chat'%title})
 def tick():
  AppHelper.callLater(20,tick)
+ if policy.live:threading.Thread(target=lambda:AppHelper.callAfter(due,perf.sense()),daemon=True).start()
+ else:due()
+held=None   # the scheduled task that waits, told once
+def due(now=None):
+ """Starts the scheduled task whose time has come, unless the policy lets it wait."""
+ global held
+ if now:policy.see(now,store.prefs.get('power'));announce()
  if job or talk or agent.busy() or boot['safe']:return
  task=plans.due()
+ if task and policy.waits():
+  if held!=task[0] and policy.why():held=task[0];send({'notice':'“%s” waits. %s Run it now in Preferences, Schedule.'%(task[1],policy.why())})
+  return
+ held=None
  if task:perform(task)
 speech=runpy.run_path('voice.py')
 cast=__import__('types').SimpleNamespace(**runpy.run_path('characters.py'))
@@ -622,6 +676,7 @@ def talkstart():
  if agent.busy():return send({'notice':'The agent is using the model. Stop it or wait for it to finish.'})
  if not(pathlib.Path('speech/bin/python').exists() and pathlib.Path('whisper').exists()):return send({'notice':'Live voice needs the optional speech engine (Whisper on this Mac), which is not installed in this copy of DENBOX AI. Typing works as usual.'})
  if (hub.active() or {}).get('runtime')=='cloud':return send({'notice':'Live voice works only with a model on this Mac. Your spoken words are not sent to the cloud.'})
+ if hub.active() and not hub.ENGINE['own'](hub.active()['runtime']):return send({'notice':'Live voice works only with a model that DENBOX AI runs itself. Your spoken words are not given to another program.'})
  session=dict(room=store.current,hold=False,reading=False,state='starting',turn=0)
  def tell(v):AppHelper.callAfter(talkheard,session,v)
  session['live']=speech['Voice'](tell,talkready);talk=session;talkstate('starting');heat()
@@ -732,7 +787,7 @@ def about():
   return sum(os.lstat(os.path.join(d,f)).st_size for d,_,fs in os.walk(p.resolve()) for f in fs) if p.exists() else 0
  a=hub.active() or {}
  packs=[('image','Pictures'),('flux','Picture editing'),('video','Video'),('ltx','Video'),('gemma','Video prompts'),('speech','Speech'),('whisper','Transcription')]
- emit({'about':dict(version=VERSION,folder=str(pathlib.Path('.').resolve()),model=dict(id=a.get('repo') or a.get('model') or 'No model chosen',revision=str(a.get('commit') or '')[:12],bytes=a.get('size') or 0 if a.get('runtime')=='llama' else size(a['path']) if a.get('path') else 0,where='Cloud · '+a.get('provider','') if a.get('runtime')=='cloud' else 'On this Mac'),packs=[[n,u,size(n)] for n,u in packs if pathlib.Path(n).exists()],
+ emit({'about':dict(version=VERSION,folder=str(pathlib.Path('.').resolve()),model=dict(id=a.get('repo') or a.get('model') or 'No model chosen',revision=str(a.get('commit') or '')[:12],bytes=a.get('size') or 0 if a.get('runtime')=='llama' else size(a['path']) if a.get('path') else 0,where='Cloud · '+a.get('provider','') if a.get('runtime')=='cloud' else hub.ENGINE['ENGINES'][a['runtime']]['name']+' at '+a['address'].split('://')[1] if a.get('address') else 'On this Mac'),packs=[[n,u,size(n)] for n,u in packs if pathlib.Path(n).exists()],
   stored=[[label,size(p)] for label,p in (('Chats, notes and settings','history.db'),('Files made in chats','artifacts'),('Legal cases','cases'),('Knowledge (your documents)','knowledge'),('Dropped files','imports'),('Agent undo copies','checkpoints'),('Copy from an earlier upgrade','history.before-v2.db'))])})
 answered_by={}   # turn → the model asked for it, recorded with its answer
 def finish(p,i,result):
@@ -1172,6 +1227,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if useknow and model['runtime']=='cloud':return retry(('This assistant answers from your documents, and they stay on this Mac. Choose a model on this Mac in Preferences, Models.' if helper and helper['docs'] else 'Knowledge answers stay on this Mac. Switch Knowledge off below the message box, or choose a model on this Mac in Preferences, Models.'),needModel=1)
    cloud=model['runtime']=='cloud'
    if cloud and caseenv().get('HARBOR_CASE'):return retry('Legal cases stay on this Mac, so cloud answers are not used here. Choose a model on this Mac in Preferences, Models.',needModel=1)
+   if not hub.ENGINE['own'](model['runtime']) and not cloud and (useknow or caseenv().get('HARBOR_CASE')):return retry(hub.SERVER['PRIVATE'],needModel=1)
    why=outgoing.blocked(db,store.current,chosen,spoken=bool(talk) or x.get('style')=='Spoken') if cloud else ''
    if why:return retry(why)
    if cloud and (store.prefs.get('cloud.consent')!='1' or not hubvault.get('huggingface')):return retry('Cloud answers are not set up. Open Preferences, Models.',needModel=1)
@@ -1230,6 +1286,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    instructions,companion=guide()
    if companion:send({'companion':dict(room=store.current,**companion)})
    env=caseenv({**tuned(),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**({'HARBOR_MODEL':json.dumps(hub._record(model.get('key'),model))} if x.get('model') is not None else {})})
+   if model['runtime'] in hub.SERVER['KINDS']:env['HARBOR_SERVER_TOKEN']=servertoken(model['runtime'])
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin)
    answered_by[i]=str(model.get('repo') or model.get('model') or model.get('key') or '').split('/')[-1][:80]
    x['_stored']=i
@@ -1237,7 +1294,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    # Only a committed message supersedes pending input. Regeneration has no composer room.
    if type(x.get('room')) is int:typed.pop(x['room'],None)
    if attached:
-    env['HARBOR_ATTACH']=json.dumps([dict(path='artifacts/'+a['file'],name=a['name'],kind=a['kind']) for a in attached])
+    env['HARBOR_ATTACH']=json.dumps([dict(path='artifacts/'+a['file'],name=a['name'],kind=a['kind'],sha256=a.get('sha256','')) for a in attached])
    history()
    # Files, search, sums and deep thinking take the normal route, after the voice model has been unloaded.
    if talk and not attached and not useknow and warm and warm.poll() is None and x.get('style')=='Spoken' and not skill and not caseenv().get('HARBOR_CASE') and speech['plain'](q):
@@ -1251,6 +1308,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if action=='promptSave' and x.get('id') and not db.execute('select 1 from prompts where id=?',(x['id'],)).fetchone():
     return send({'promptResult':x.get('request'),'promptError':'This prompt was removed. Save again to make a new copy.','missingPrompt':True})
    result=store.manage(x)
+   if action=='pref' and x.get('key')=='power' and policy.on:policy.hold(True);store.setting('adaptive.hold','1')   # a mode chosen by hand stays
    if action=='characterReset' or action=='pref' and str(x.get('key')).partition('.')[0] in cast.CHARACTERS:onscreen()
    if action not in ('pref','find','draft','library','feedback'):agent.sweep(store.runs())
    if action=='feedback':result['feedbackRoom']=store.current
@@ -1273,7 +1331,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     db.commit();typed.clear()
    except Exception:
     traceback.print_exc();db.rollback()
-  health.end();quitting.set();talkstop();agent.stop();webwin.close();appwin.close();stop();knowstop();cool();dev.shut()
+  link.close();health.end();quitting.set();talkstop();agent.stop();webwin.close();appwin.close();stop();knowstop();cool();dev.shut()
   if voice and voice.poll() is None:voice.terminate()
   store.current=-1;store.drop_temporary();db.commit();db.close()
  def windowWillClose_(self,n):stop();app.terminate_(None)

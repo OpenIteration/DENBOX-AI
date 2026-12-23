@@ -1,0 +1,139 @@
+"""What was really tested. A result belongs to one exact combination: the revision of the model, the engine, the version of the engine,
+the settings and the kind of test. If any of them is different now, the old result does not count and the model is shown as “not tested”.
+Results from this Mac are in models/tested.json; the ones that come with DENBOX AI, from the Mac named in them, in tested.json beside
+this file. A listing, a finished download or an estimate is never a result. `python3 tested.py` prints the table for the documentation."""
+import datetime, hashlib, importlib.metadata, json, os, pathlib, platform, re, runpy, subprocess, threading
+
+HERE = pathlib.Path(__file__).resolve().parent
+SHIPPED, FILE = HERE / 'tested.json', pathlib.Path('models/tested.json')
+PROBE = 'text-1'   # modelcheck.py asks for one word and looks for it. Raise the number when that test changes.
+SITE = 'denbox-runtime/lib/python3.12/site-packages'
+PARTS = ('revision', 'runtime', 'version', 'config', 'probe')
+_lock = threading.Lock(); _llama = {}
+
+
+def llama():
+    if not _llama: _llama.update(runpy.run_path(str(HERE / 'llamacpp.py')))
+    return _llama
+
+
+def _read(path):
+    try: v = json.loads(path.read_text())
+    except (OSError, ValueError, RecursionError): return dict(rows=[], prints={})
+    v = v if isinstance(v, dict) else {}
+    return dict(rows=[r for r in v['rows'] if isinstance(r, dict) and isinstance(r.get('ok'), bool) and all(r.get(k) for k in PARTS)] if isinstance(v.get('rows'), list) else [],
+                prints=v['prints'] if isinstance(v.get('prints'), dict) else {})
+
+
+def _write(v):
+    FILE.parent.mkdir(exist_ok=True); tmp = FILE.with_name('.tested.tmp'); tmp.write_text(json.dumps(v, indent=1)); tmp.replace(FILE)
+
+
+def _keep(v):
+    try: _write(v)
+    except OSError: pass   # a full disk: the model stays “not tested”, which is true for the next start
+
+
+def version(entry):
+    """The exact engine that would run this model now, from its files, or None if that cannot be known."""
+    if entry.get('runtime') == 'llama':
+        try: return pathlib.Path('denbox-runtime/llama/VERSION').read_text().strip()[:300] or None
+        except (OSError, ValueError): return None
+    if entry.get('runtime') != 'bundled': return None   # the owner's oMLX, a cloud provider or a connected program: not ours to know
+    out = []
+    for n in ('mlx', 'mlx-vlm' if entry.get('kind') == 'vision' else 'mlx-lm', 'transformers'):
+        d = next(iter(importlib.metadata.distributions(name=n, path=[SITE])), None)
+        if not d: return None
+        out.append('%s %s' % (n, d.version))
+    return ', '.join(out)
+
+
+def config(entry):
+    """The settings that a test answer depends on. For MLX the context is not reserved when a model starts, so nothing is said about it."""
+    if entry.get('runtime') != 'llama': return dict(kind=entry.get('kind') or 'text')
+    return dict(kind='text', context=llama()['window'](entry), options=' '.join(llama()['OPTIONS']))
+
+
+def _files(entry):
+    if entry.get('runtime') == 'llama': return llama()['files'](entry)
+    return sorted(p for p in pathlib.Path(entry['path']).rglob('*') if p.is_file() and not any(x.startswith('.') for x in p.relative_to(entry['path']).parts))
+
+
+def _stamp(entry): return [[p.name, s.st_size, s.st_mtime_ns, s.st_ino] for p in _files(entry) for s in [p.stat()]]
+
+
+def revision(key, entry, read=False):
+    """The commit of a download, whose files were checked against it. For the owner's own files the SHA-256 of their content (of a list of
+    such sums if there is more than one file): it is made when a test starts (read=True) and holds until a file changes."""
+    c = entry.get('commit')
+    if isinstance(c, str) and re.fullmatch('[0-9a-f]{40}', c) and not entry.get('imported'): return 'commit ' + c
+    if not entry.get('path'): return None
+    try:
+        stamp = _stamp(entry); had = _read(FILE)['prints'].get(key)
+        if isinstance(had, dict) and had.get('stamp') == stamp and isinstance(had.get('revision'), str): return had['revision']
+        if not read or not stamp: return None
+        sums = []
+        for p in _files(entry):
+            with open(p, 'rb') as f: sums.append((hashlib.file_digest(f, 'sha256').hexdigest(), p.name if entry['runtime'] == 'llama' else str(p.relative_to(entry['path']))))
+        if _stamp(entry) != stamp: return None   # changed while it was read
+    except OSError: return None
+    r = 'sha256 ' + (sums[0][0] if len(sums) == 1 else hashlib.sha256(''.join('%s  %s\n' % s for s in sums).encode()).hexdigest())
+    with _lock: v = _read(FILE); v['prints'][key] = dict(stamp=stamp, revision=r); _keep(v)
+    return r
+
+
+def identity(key, entry, read=False):
+    return dict(revision=revision(key, entry, read), runtime=entry.get('runtime'), version=version(entry), config=config(entry), probe=PROBE)
+
+
+def _sysctl(n): return subprocess.run(['/usr/sbin/sysctl', '-n', n], capture_output=True, text=True).stdout.strip()
+
+
+def record(key, entry, before, result):
+    """Keeps the result of a test answer. before: identity() from before the test. If the model or the engine is another one now, it is
+    not known what was tested, and nothing is kept. Returns the row, or None."""
+    now = identity(key, entry)
+    if any(before[k] != now[k] for k in ('revision', 'runtime', 'version')) or not all(now.values()): return None
+    row = dict(now, ok=result.get('ok') is True, key=key, name=str(entry.get('repo') or '').split('/')[-1], date=datetime.date.today().isoformat(),
+               mac='%s, %d GB, macOS %s' % (_sysctl('machdep.cpu.brand_string'), round(int(_sysctl('hw.memsize') or 0) / 2 ** 30), platform.mac_ver()[0]), **{k: result.get(k) for k in ('load_s', 'tokens_per_s', 'peak_gb')})
+    with _lock:
+        v = _read(FILE); v['rows'] = [r for r in v['rows'] if any(r[k] != row[k] for k in PARTS)][-199:] + [row]; _keep(v)
+    return row
+
+
+CHANGED = [('version', 'the engine has another version now'), ('config', 'it would run with other settings now'), ('probe', 'the test has changed since'), ('runtime', 'another engine runs it now')]
+
+
+def look(key, entry):
+    """_look(), but a damaged record of one model never empties the whole page."""
+    try: return _look(key, entry)
+    except Exception: return dict(state='untested', text='Not tested: the record of this model is damaged.', again=False)
+
+
+def _look(key, entry):
+    """What is known about this model as it would run now: dict(state 'passed', 'failed' or 'untested', text, again: whether a test here would help)."""
+    runtime = entry.get('runtime'); say = lambda state, text, again=False: dict(state=state, text=text, again=again)
+    if runtime not in ('bundled', 'llama'): return say('untested', 'Not tested: DENBOX AI cannot see the exact version of the engine that runs it.')
+    now = identity(key, entry); here = _read(FILE)['rows'][::-1]
+    if not now['version']: return say('untested', 'Not tested: the version of the built-in engine is unknown.')
+    what = 'text only' + (', not pictures' if now['config']['kind'] == 'vision' else '')
+    if now['revision']:
+        for rows, where in ((here, 'on this Mac'), (_read(SHIPPED)['rows'][::-1], '')):
+            for r in rows:
+                if all(r[k] == now[k] for k in PARTS):
+                    return say('passed' if r['ok'] else 'failed', '%s %s on %s with %s (%s).' % ('Tested' if r['ok'] else 'Failed its test', where or 'by DENBOX AI on another Mac (%s)' % r.get('mac'), r.get('date'), r['version'].split(', llama-')[0], what), not where)
+    old = next((r for r in here if r.get('key') == key), None)
+    if old: return say('untested', 'Not tested as it is now: %s. The result of %s no longer counts.' % ('its files are different now' if old['revision'] != now['revision'] else next(t for k, t in CHANGED if old[k] != now[k]), old.get('date')), True)
+    return say('untested', 'Not tested in this form. An earlier test answer did not record the engine version.' if entry.get('check') else 'Not tested.', True)
+
+
+def table():
+    """The tested combinations that come with DENBOX AI, for docs/MODEL_COMPATIBILITY.md."""
+    out = ['| Model | Revision | Engine | Settings | Test | Result | Mac, date |', '|---|---|---|---|---|---|---|']
+    for r in _read(SHIPPED)['rows']:
+        out.append('| %s | `%s` | %s | %s | %s | %s | %s, %s |' % (r['name'], r['revision'], r['version'].split(', llama-')[0], r['config']['kind'] + (', context %d' % r['config']['context'] if 'context' in r['config'] else ''), r['probe'],
+                   ('passed: %s tokens/s, %s GB, loaded in %s s' % (r['tokens_per_s'], r['peak_gb'], r['load_s'])) if r['ok'] else 'failed', r['mac'], r['date']))
+    return '\n'.join(out)
+
+
+if __name__ == '__main__': print(table())

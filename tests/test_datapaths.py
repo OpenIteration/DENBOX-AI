@@ -255,7 +255,7 @@ def link():
 @way('D18')
 def saved():
     with contextlib.chdir(tempfile.mkdtemp()):
-        B = load('backup.py'); assert set(B['FILES']) == {'history.db', 'session.json'} and set(B['DIRS']) == {'artifacts', 'cases', 'knowledge'}, 'a backup holds more than the table says'
+        B = load('backup.py'); assert set(B['FILES']) == {'history.db', 'session.json'} and set(B['DIRS']) == {'artifacts', 'cases', 'knowledge', 'drafts', 'skills'}, 'a backup holds more than the table says'
         key = 'hf_' + 'MadeUp0123456789abcdefgh'; H = load('health.py'); H['record']('test', 'failed with ' + key + ' at ' + str(P.home() / 'x')); text = H['report']('1', [], 'OK'); assert 'failed with' in text and key not in text and str(P.home()) not in text
 
 

@@ -80,16 +80,32 @@ function drawLink(here){
 }
 // Performance: the mode, how closely videos are looked at, and what this Mac is doing now. Nothing is estimated: what cannot be read is left out.
 const POWER_TEXT={'Balanced':'Normal settings. DENBOX saves power by itself while this Mac is hot or the battery is at 20% or less.','Maximum performance':'More room for deep thinking, more pictures of a video, and this Mac stays awake while an answer is written. It uses more power.','Battery saver':'No automatic deep thinking, fewer pictures of a video, and live voice loads its model anew for each turn, so it answers later.'}
+// DENBOX adapts to this Mac: off until chosen. A mode chosen by hand stays until the owner gives it back. Every change DENBOX made is listed with its reason.
+function drawAdapt(here,done){
+ el(pane,'h3','Adapt to this Mac');let about=el(pane,'p','','muted'),acts=el(pane,'div','','healthacts'),list=el(pane,'div','','adapted'),turn=0;about.id='adaptabout';about.setAttribute('role','status')
+ const say=(n,t)=>{if(n.textContent!==t)n.textContent=t}
+ const show=v=>{let a=v.adapt;prefs.adaptive=a.on?'1':'0';prefs['adaptive.hold']=a.held?'1':'0'
+  say(about,!a.on?'DENBOX can save power while this Mac is hot, memory is short, the battery is low or Low Power Mode is on, and let scheduled tasks wait meanwhile. It only changes how DENBOX itself works, never a setting of your Mac or of another app, and it tells you each time.':a.held?'You decide: DENBOX keeps the mode you chose and changes nothing by itself.':v.why||'DENBOX adapts when it has to. At the moment nothing is changed.')
+  start.hidden=a.on;keep.hidden=!a.on||a.held;back.hidden=!a.held;off.hidden=!a.on
+  let mark=JSON.stringify(a.log);if(list.mark!==mark){list.mark=mark;list.replaceChildren();el(list,'small','Changed by DENBOX itself','muted');for(let c of a.log){let r=el(list,'div','','shortcut');el(r,'span',c.text);el(r,'small',new Date(c.at*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))}}list.hidden=!a.on||!a.log.length}
+ const act=(what,next)=>async()=>{let mine=++turn;try{let v=await healthAsk('adapt',{do:what});if(mine!==turn||!here.isConnected||pane!==here)return;show(v);done(v);next().focus()}catch(e){if(here.isConnected)say(about,e.message)}}
+ const start=btn(acts,'gauge','Let DENBOX adapt',act('on',()=>keep)),keep=btn(acts,'hand','Keep my mode',act('hold',()=>back)),back=btn(acts,'rotate-ccw','Let DENBOX adapt again',act('resume',()=>keep)),off=btn(acts,'x','Turn off',act('off',()=>start))
+ off.setAttribute('aria-label','Turn off: DENBOX adapts by itself');list.setAttribute('role','group');list.setAttribute('aria-label','What DENBOX changed by itself')
+ show({adapt:{on:prefs.adaptive==='1',held:prefs['adaptive.hold']==='1',log:[]}});return{turn:()=>turn,show:(v,mine)=>{if(mine===turn&&v.adapt)show(v)}}
+}
 PAGES['Performance']=()=>{
  const here=pane;paneDropdown('Performance mode','power',Object.keys(POWER_TEXT));let mode=pane.lastChild,about=el(pane,'p','','muted');about.setAttribute('role','status')
  paneDropdown('Look at videos','video',['Balanced','Quick','Thorough']);el(pane,'p','Quick: up to 12 pictures and 15 minutes of sound. Balanced: 36 pictures and 1 hour. Thorough: 108 pictures and 3 hours, which can take many minutes. Each answer says what was covered.','muted')
+ const adapt=drawAdapt(here,v=>told(v))
  el(pane,'h3','This Mac now');let now=el(pane,'div','','healthtop load'),err=el(pane,'p','','toolerror');err.hidden=true;err.setAttribute('role','alert')
  el(pane,'h3','Last answers');let last=el(pane,'div','','healthtop')
  const line=(box,a,b)=>{let r=el(box,'div','','shortcut');el(r,'span',a);el(r,'small',b)},size=b=>(b/2**30).toFixed(b<2**34?1:0)+' GB',middle=a=>a.slice().sort((x,y)=>x-y)[a.length>>1]
- const say=()=>about.textContent=POWER_TEXT[mode.value],change=mode.onchange;mode.onchange=()=>{change();say();setTimeout(look,300)};say()
- const look=async()=>{try{let v=await healthAsk('load');if(!here.isConnected||pane!==here)return;err.hidden=true;about.textContent=v.why||POWER_TEXT[mode.value];now.replaceChildren()
+ const text=m=>m==='Balanced'&&prefs.adaptive==='1'?'Normal settings.':POWER_TEXT[m]
+ function told(v){let other=v.mode&&v.mode!==mode.value,t=(other?'In use now: '+v.mode+'. ':'')+(!v.adapt?.on&&v.why||text(other?v.mode:mode.value));if(about.textContent!==t)about.textContent=t}
+ const change=mode.onchange;mode.onchange=()=>{change();told({});setTimeout(look,300)};told({})
+ const look=async()=>{try{let mine=adapt.turn(),v=await healthAsk('load');if(!here.isConnected||pane!==here)return;err.hidden=true;if(mine===adapt.turn()){adapt.show(v,mine);told(v)}now.replaceChildren()
    if(v.cpu!==null)line(now,'Processor',v.cpu+'%');if(v.gpu!==null)line(now,'Graphics',v.gpu+'%');if(v.memory!==null)line(now,'Memory in use',size(v.memory)+' of '+size(v.total));if(v.pressure)line(now,'Memory pressure',v.pressure+(v.swap?' · '+Math.round(v.swap)+' MB swapped':''))
-   if(v.heat!==null)line(now,'Temperature',['normal','warm','hot','too hot'][v.heat]??'unknown');line(now,'Power',v.battery===null?'No battery':v.battery+'%'+(v.plugged?', plugged in':', on battery'));line(now,'Free disk space',size(v.free)+' of '+size(v.disk))
+   if(v.heat!==null)line(now,'Temperature',['normal','warm','hot','too hot'][v.heat]??'unknown');line(now,'Power',v.battery===null?'No battery':v.battery+'%'+(v.plugged?', plugged in':', on battery'));if(v.low!==null)line(now,'Low Power Mode',v.low?'on':'off');line(now,'Free disk space',size(v.free)+' of '+size(v.disk))
    last.replaceChildren();if(!v.speeds.length)el(last,'p','No answers measured yet.','muted');else{let s=v.speeds,load=s.map(x=>x.load).filter(x=>typeof x==='number');line(last,'Latest',s.at(-1).speed+' tokens a second · '+s.at(-1).tokens+' tokens');line(last,'Middle of the last '+s.length,middle(s.map(x=>x.speed))+' tokens a second');if(load.length)line(last,'Loading the model',middle(load)+' s')}
   }catch(e){if(pane===here){err.textContent=e.message;err.hidden=false}}}
  const link=drawLink(here),again=async()=>{await look();if(pane===here&&here.isConnected&&modal.open){link();setTimeout(again,3000)}};again()

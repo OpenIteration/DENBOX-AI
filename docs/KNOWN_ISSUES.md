@@ -61,3 +61,17 @@ Limitations:
 - After the engine dies in the middle of an answer the partial answer says "Stopped before this answer was finished", the same words as after pressing Stop.
 - Fixed 2026-12-15 on claude/sup-01 (tests only): test windows opened at the size the last test window was left at. At 960 points the sidebar is hidden by design, and two search suites failed. Test copies now always open at the standard size.
 - Browse mode cannot be tested with the network blocked by `sandbox-exec`: WebKit does not run inside it. It needs a person to switch the network off.
+
+## 2026-12-23 · documents (card M51)
+- Presentations and spreadsheets added to Knowledge or a case before this version keep their old numbering. Remove and add them again (Knowledge) to get the right slide or sheet numbers; a case keeps its passages.
+- Excel cells with a formula and no saved result, speaker notes, footnotes, headers and text inside pictures of Office files are not read.
+- Arabic text recognition was tried only with a picture drawn without joined letters; its order and quality are not verified. Chinese and Japanese text recognition is tested, searching such text in Knowledge finds whole phrases only.
+- The check of a quotation compares words. A citation that is right for the words but wrong for the meaning is not noticed.
+
+## 2026-12-23 · backup, restore and versions (card M53)
+- A backup does not hold plugins, the private folders of connections (`tooldata`), agent undo copies, downloaded models or passwords. After a restore on another Mac, plugins show as blocked until they are added again.
+- Going back to 0.16.0 with data of this version was tested: it opens and writes the history, and characters are still set afterwards. The history file has no version number, so a later version that changes it in another way could not be refused by an older app.
+- The interrupted restore was tested by killing the process at every step, not by cutting the power: files are not forced to the disk one by one.
+
+## 2026-12-23 · connections and plugins (card M46)
+- The current MCP version, 2026-07-28, is not supported: it works without the greeting that DENBOX AI starts with. Servers that also accept older versions work. The full table and the open points for cards M47 to M49 are in docs/MCP_COMPATIBILITY.md.
