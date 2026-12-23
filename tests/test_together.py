@@ -39,7 +39,7 @@ def place(takes):
         P('denbox-runtime/bin/python3').touch()
         hub = types.SimpleNamespace(**runpy.run_path('models.py')); at = P('models', KEY); at.mkdir(parents=True); (at / 'm').write_bytes(b'1' * 9)
         hub.update(KEY, repo='a/B', commit='c' * 40, path=str(P(t, at)), kind='text', runtime='bundled', size=9, state='READY'); hub.set_active(KEY); time.sleep(.01)
-        try: yield hub, app(*PARTS, hub=hub, firstrun=types.SimpleNamespace(**runpy.run_path(str(here / 'firstrun.py'))), store=types.SimpleNamespace(prefs={}, setting=lambda *a: None, drop_temporary=lambda: None, current=1), db=types.SimpleNamespace(commit=lambda: None, close=lambda: None))
+        try: yield hub, app(*PARTS, hub=hub, admit=lambda *a: None, firstrun=types.SimpleNamespace(**runpy.run_path(str(here / 'firstrun.py'))), store=types.SimpleNamespace(prefs={}, setting=lambda *a: None, drop_temporary=lambda: None, current=1), db=types.SimpleNamespace(commit=lambda: None, close=lambda: None))
         finally:
             for r in runs():
                 with contextlib.suppress(OSError): os.kill(int(r[0]), signal.SIGKILL)
@@ -112,7 +112,7 @@ with measured(30) as (hub, e, pid):
     e.update(breaker=types.SimpleNamespace(restarting=lambda: None, state='HEALTHY'), boot=dict(safe=False)); e['health'].events = lambda n: []; exec(code['diagnose'], e); e['diagnose'](dict(op='restart', id=1))
     check('Restart AI Engine ends a measurement', until(lambda: not alive(pid) and not e['measuring'], 4) and 'Stopped' in told(e)[-1]['error'], told(e)); r = ask(e, 'measure', keys=[KEY, OTHER])(); check('and it can be started again', r and 'ok' in r, r); e['endmeasure']()
 with measured(30) as (hub, e, pid):
-    check('the two models that were chosen are measured, with the memory the app counts for an answer', json.loads(P('asked').read_text()) == [[k, hub.ENGINE['need'](hub.installed()[k]) * 2**30] for k in (OTHER, KEY)], P('asked').read_text()); check('the model for everything and the ones for projects stay as they are and have no say here', hub.active()['key'] == KEY and P('models/routes-seen').read_text() == '')
+    check('the two models that were chosen are measured, with the memory the app counts for an answer', json.loads(P('asked').read_text()) == [[k, hub.ENGINE['need'](dict(hub.installed()[k], key=k), 8192)[1] * 2**30] for k in (OTHER, KEY)], P('asked').read_text()); check('the model for everything and the ones for projects stay as they are and have no say here', hub.active()['key'] == KEY and P('models/routes-seen').read_text() == '')
     n = len(runs()); got = [ask(e, op, key=KEY)() for op in ('check', 'remove', 'download')]; check('no model is tested, deleted or downloaded meanwhile', all('being measured' in r.get('error', '') for r in got) and len(runs()) == n and KEY in hub.installed(), got)
     t = threading.Thread(target=e['smoke'], args=(KEY,), daemon=True); t.start(); time.sleep(.6); check('a test that a finished download starts now waits for the engine', len(runs()) == n and alive(pid)); P('takes').write_text('0'); ask(e, 'measureStop')(); t.join(10); check('and runs after the measurement', [r[1] for r in runs()][n:] == ['text,picture', 'structured,tools'] and hub.installed()[KEY]['state'] == 'READY', runs())
 with place(.6) as (hub, e):   # the other way round: a test runs already

@@ -216,6 +216,7 @@ machine_info={}
 downloads={};download_gate=threading.Lock();hubvault=extends['Vault']();hub.recover()
 outgoing=__import__('types').SimpleNamespace(**runpy.run_path('outgoing.py'));asked=[None]   # the cloud answer the owner is being asked about: its words, files and chat
 RUNTIME='denbox-runtime/bin/python3'
+admit=runpy.run_path('resources.py')['admit']   # the safety limit before a model is loaded
 bench=__import__('types').SimpleNamespace(**runpy.run_path('bench.py'))
 measuring={}   # while two models are measured: stop (an event), text (what it does now), thread
 MEASURES='Two models are being measured. Wait until that has finished, or stop it in Preferences, Models.'
@@ -231,11 +232,12 @@ def pair(keys,quick,stop):
    def one(k):
     e=have.get(k) or {};mine=e.get('state')=='READY' and e.get('runtime') in ('bundled','llama')
     if not mine:return bench.chosen(k,e,None,None,[],{})
-    window=hub.llama()['window'](e) if e['runtime']=='llama' else None   # the memory is what an answer of this model asks for, with the context it gets here
-    return bench.chosen(k,e,hub.ENGINE['need'](dict(e,context=min(window,bench.CONTEXT)) if window else e)*2**30,T['version'](e),T['_files'](e),hub.config_of(e),window)
+    window=hub.llama()['window'](e) if e['runtime']=='llama' else None
+    who,gb=hub.ENGINE['need'](dict(e,key=k,**(dict(context=min(window,bench.CONTEXT)) if window else {})),bench.CONTEXT)   # the figure of the check before an answer, for the context it gets here
+    return dict(bench.chosen(k,e,gb*2**30,T['version'](e),T['_files'](e),hub.config_of(e),window),who=who,known=not who.startswith(hub.UNKNOWN))
    models=[one(k) for k in keys];now=perf.measure()
    if None in (now['total'],now['memory']):raise bench.BenchError('The free memory of this Mac could not be read, so nothing was loaded.')
-   v=bench.measure(models,bench.machine(VERSION,modenow()['mode']),bench.QUICK if quick else bench.FULL,hub.room(mb),now['total']-now['memory'],perf.measure,tell,RUNTIME,stop=stop,**(dict(pause=2,patience=20) if quick else {}))
+   v=bench.measure(models,bench.machine(VERSION,modenow()['mode']),bench.QUICK if quick else bench.FULL,hub.room(mb),now['total']-now['memory'],perf.measure,tell,RUNTIME,stop=stop,admit=admit,**(dict(pause=2,patience=20) if quick else {}))
   bench.keep(v);end=dict(done=True)
  except Exception as e:end=dict(error=str(e) if isinstance(e,bench.BenchError) else 'The measurement ended early (%s). Nothing was kept.'%type(e).__name__)
  finally:
@@ -270,6 +272,8 @@ def probe(key,e,tests):
     if quitting.is_set() or not hub.installed().get(key):break   # it may have waited for a long answer
     if mine[1] and job:continue
     if warm:onmain(lambda:job is warm or cool())   # voice chat keeps a model loaded: never two at once
+    try:admit(*hub.ENGINE['need'](hub._record(key,e),4096,'picture' in left))   # the same limit as before an answer; the tests are short
+    except RuntimeError as err:got[first]=dict(ok=False,short=True,error=str(err));break
     say(first)
     p=mine[0]=subprocess.Popen([RUNTIME,'-I','modelcheck.py','probe',','.join(left),e['path'],*([json.dumps(hub._record(key,e))] if e['runtime']=='llama' else [])],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
     if quitting.is_set() or mine[1]=='gave way':p.kill()
@@ -329,6 +333,9 @@ def trial(key):
  if not e:return
  e=dict(e,key=key);hub.update(key,state='LOADING');AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='LOADING')})
  got=probe(key,e,('text','picture'));v=got.get('text') or dict(ok=False);eye=got.get('picture')
+ if short:=next((r['error'] for r in got.values() if r.get('short')),''):   # not tested is not failed: it can be tried again when there is room
+  state='READY' if e.get('state')=='READY' else 'INSTALLED';hub.update(key,state=state,error=None if state=='READY' else short)
+  return AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=state,message=short)})
  if quitting.is_set() or not hub.installed().get(key):return   # ended by Quit, or deleted meanwhile: that says nothing about the model
  off=v.get('unpaired') or eye and not eye.get('ok') and (eye.get('why') or eye.get('error') or eye.get('unpaired') or 'The picture test did not finish.')
  if off:

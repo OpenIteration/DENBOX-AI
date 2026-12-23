@@ -141,6 +141,11 @@ def verdict(text):
         return dict(met='unclear', missing='', evidence='')
 
 
+def memory(need, entry, mode):
+    """(who, GB) asked for before the model is loaded: a task can fill the whole conversation, and only one outside the project looks at pictures."""
+    return need(entry, ROOM, int(mode in FAR and entry.get('kind') == 'vision'))
+
+
 def main():
     job = json.loads(sys.stdin.readline())
     emit(status='Waiting for the model')
@@ -149,7 +154,7 @@ def main():
     signal.alarm(240)
     from backends import chosen, need
     entry = chosen()
-    runpy.run_path('resources.py')['admit']('Qwen4' if entry['runtime'] == 'omlx' else 'this model', need(entry))
+    runpy.run_path('resources.py')['admit'](*memory(need, entry, job['mode']))
     emit(status='Loading the model')
     from qwen import load4
     model, _ = load4()

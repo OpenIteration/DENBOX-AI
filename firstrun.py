@@ -5,17 +5,17 @@ huggingface.co is asked only after “Download and set up” was pressed. The re
 GB = 2 ** 30
 RESERVE = 2 * GB   # what a download leaves free (models.py, download_space)
 # about: bytes of the download, rounded (docs/BENCHMARKS.md, docs/MODEL_HUB.md). need: GB while answering, by models.py estimate() from the
-# published config; an estimate that is on the safe side. why: the reason for each purpose, or what speaks against it.
+# published config, for 8,192 tokens and one picture: the figure of the check before an answer. why: the reason for each purpose, or what speaks against it.
 FACTS = {
-    'mlx-community/Qwen3-VL-4B-Instruct-4bit': dict(about=3.1e9, need=5.3, kind='vision', why=dict(
+    'mlx-community/Qwen3-VL-4B-Instruct-4bit': dict(about=3.1e9, need=7.2, kind='vision', why=dict(
         everyday='Answers questions, and reads pictures too.',
         documents='Reads your text, and also the pictures and charts in it.',
         coding='The only one of the three that also reads pictures, which the agent needs for tasks in Mac apps and on the web.')),
-    'mlx-community/Qwen3-8B-4bit': dict(about=4.6e9, need=6.8, kind='text', why=dict(
+    'mlx-community/Qwen3-8B-4bit': dict(about=4.6e9, need=7.5, kind='text', why=dict(
         everyday='A larger model for writing and reasoning. Text only.',
         documents='The largest of the three, for writing and reasoning about long text. Text only; DENBOX AI reads the text in scans itself.',
         coding='Explains and writes code in the chat. The coding agent can use it only if it passes the tool test on this Mac, and it has not done a coding task in our tests.')),
-    'mlx-community/Qwen3-1.7B-4bit': dict(about=1.0e9, need=2.9, kind='text', why=dict(
+    'mlx-community/Qwen3-1.7B-4bit': dict(about=1.0e9, need=3.6, kind='text', why=dict(
         everyday='The smallest download. Quick, but it knows less and makes more mistakes.',
         documents='For short texts. It misses more in long ones.',
         coding='For short pieces of code in the chat. The coding agent can use it only if it passes the tool test on this Mac, and it has not done a coding task in our tests.')),

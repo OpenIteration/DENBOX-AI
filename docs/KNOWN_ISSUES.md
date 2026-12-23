@@ -125,6 +125,17 @@ Limitations:
 - Answers from Knowledge written with 0.16.0 in between are marked as private when this version starts again. Spoken words written with 0.16.0 cannot be recognized: do not use such a chat with a cloud model.
 - While a model gets its first test (text and pictures, before it shows Ready), answers from another model wait. The later tests for answers as data and tools end when you ask a question and run again after the answer; then the model is loaded once more. A scheduled task waits for them.
 
+## 2026-12-23 · memory before an answer (card memory-rule)
+- **0.16.0: no answer from a model on this Mac with 8, 16 or 24 GB of memory, and hardly ever with 32 GB.** It wants 25 GB of free memory for every model. Fixed in 0.16.1.
+- Not verified, needs a real Mac with 8 or 16 GB: how much memory macOS leaves free there in daily use, whether an answer that passes the check stays free of swapping, and how fast it is. The check was tested with made-up readings for 8, 16, 24, 32 and 48 GB; real memory was measured only on an M4 Max with 48 GB, with small models: MLX with made-up weights, GGUF with one real model (docs/BENCHMARKS.md). Other chips can need another amount for reading the prompt.
+- "Free" counts inactive memory as free, as before. macOS may first have to write part of it to the disk.
+- A model whose config does not say how it is built (for example a compressed or another kind of attention) counts as 25 GB, so on a small Mac it is still refused, before the download too, also if it is small. The same goes for a picture model whose config does not describe its picture part.
+- On a Mac with 8 GB the recommended Qwen3-1.7B-4bit wants about 3.8 GB free for a short question and 6.2 GB for voice in a long chat, a legal case or 32,768 tokens; the second will hardly ever be free. With 16 GB, Qwen3-VL-4B wants about 6.2 GB for a short question and 9.4 GB for a coding or app task.
+- The estimate is careful: an answer can be refused that would just have fitted. Four pictures at once count four times, although most models look at them one after the other.
+- Whisper is not counted. In voice chat it is in memory beside the model, without the limit for what MLX holds back; how much it takes was not measured. The check before the model sees it only if it was loaded earlier.
+- Comparing two models: the limits were tested with stand-ins. Whether two real models that pass the check stay free of swapping on a Mac with less than 48 GB is not known.
+- The limits for making pictures (13 GB) and videos (24 GB) are fixed numbers for these engines, as before; a video therefore needs a Mac with 32 GB or more.
+
 ## 2026-12-23 · from 0.16.0 and back (card M54)
 - 0.16.0 opens the data of this version and shows every chat, version, branch, file, prompt and assistant. It does not know the model chosen for a project or a message: the model chosen for everything answers there, also when that is a cloud model. These choices are still set when you come back, but not in branches and copies made with 0.16.0.
 - A chat that must stay on this Mac loses that mark when you **duplicate** it with 0.16.0, unless its text shows why. A branch keeps it, also one made with 0.16.0, once this version has opened the data.

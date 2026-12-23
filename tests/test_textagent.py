@@ -80,7 +80,7 @@ OPEN = "import sys, runpy; sys.path.insert(0, '.'); import llamacpp; llamacpp.pr
 with tempfile.TemporaryDirectory(prefix='textagent-') as t:
     t = P(t).resolve(); os.chdir(t)
     for f in here.glob('*.py'): shutil.copy(f, t)
-    for name, text in {'player.py': PLAYER, 'server.py': SERVER, 'scripted.py': SCRIPTED, 'mlx/__init__.py': '', 'mlx/core.py': '', 'mlx_lm/__init__.py': LM, 'mlx_lm/sample_utils.py': 'def make_sampler(**k): return k\n',
+    for name, text in {'player.py': PLAYER, 'server.py': SERVER, 'scripted.py': SCRIPTED, 'mlx/__init__.py': '', 'mlx/core.py': 'def set_cache_limit(n): pass\n', 'mlx_lm/__init__.py': LM, 'mlx_lm/sample_utils.py': 'def make_sampler(**k): return k\n',
                        'mlx_lm/tokenizer_utils.py': 'def _infer_tool_parser(tok): return "plain"\n', 'mlx_lm/tool_parsers/__init__.py': '', 'mlx_lm/tool_parsers/plain.py': 'import json\ntool_call_start, tool_call_end = "<tool_call>", "</tool_call>"\ndef parse_tool_call(text, tools): return json.loads(text)\n',
                        'mlx_vlm/__init__.py': 'open("pictures-imported", "a").write("x")\nraise ImportError("no picture support here")\n', 'resources.py': 'def admit(name, gb): open("admitted", "w").write("%s %s" % (name, gb))\n'}.items():
         (t / name).parent.mkdir(parents=True, exist_ok=True); (t / name).write_text(text)
@@ -121,7 +121,7 @@ with tempfile.TemporaryDirectory(prefix='textagent-') as t:
         assert (t / 'outside.txt').read_text() == 'a' and not any('Qwen4' in str(x) for x in got[6]) and any(str(x).startswith('Step ') for x in got[6]), got[6]
         agent.undo(agent.view()['runs'][-1]['id']); assert (root / 'prices.py').read_text() == START['prices.py']
         if entry is LLAMA: assert server_gone()
-    L = runpy.run_path('llamacpp.py'); assert P('admitted').read_text().endswith(' 25'); play(LLAMA, 'JUST TALK'); assert float(P('admitted').read_text().split()[-1]) == L['need'](LLAMA) < 25   # what the model needs, not what the big one needs
+    L = runpy.run_path('llamacpp.py'); big = P('admitted').read_text(); assert 'is not known' in big and float(big.split()[-1]) >= 25, big; play(LLAMA, 'JUST TALK'); assert float(P('admitted').read_text().split()[-1]) == runpy.run_path('backends.py')['need'](LLAMA, 32700, 0)[1] < 25, P('admitted').read_text()   # what the model needs, not what the big one needs
     print('ok   an edit and a test run in a project by a GGUF model and by an MLX text model: the same questions, sandbox, steps, saved copies and record as before, and no picture support was imported')
 
     # ---- the reading modes stay reading modes; a plain answer ends the task; a call that cannot be read is asked for again, three times at most
@@ -144,4 +144,6 @@ with tempfile.TemporaryDirectory(prefix='textagent-') as t:
     got = play(dict(MLX, kind='vision')); assert P('pictures-imported').exists() and 'no picture support here' in got[4], got
     os.chdir(here)
 print('ok   reading modes, plain answers, unreadable calls, small contexts, a crash and Stop')
+# ---- the memory asked for before the start is that of the chosen model, by the rule for every answer (backends.py need())
+W = runpy.run_path('agentworker.py'); said = []; W['memory'](lambda *a: said.append(a), dict(kind='text'), 'Agent'); W['memory'](lambda *a: said.append(a), dict(kind='vision'), 'Edit'); W['memory'](lambda *a: said.append(a), dict(kind='vision'), 'Browse'); assert [x[1:] for x in said] == [(32700, 0), (32700, 0), (32700, 1)], said
 print('PASS coding tasks with a text model')

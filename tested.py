@@ -112,6 +112,15 @@ def record(key, entry, before, result):
     return row
 
 
+def peak(key, entry):
+    """The most memory a test on this Mac used with exactly this revision, engine, version and settings, in 1,000,000,000 bytes, or None."""
+    if entry.get('runtime') != 'bundled': return None
+    try: now = identity(key, entry)
+    except Exception: return None   # a damaged record
+    same = [r for r in _read(FILE)['rows'] if now['revision'] and now['version'] and r['ok'] and all(r[k] == now[k] for k in PARTS[:-1])]
+    return max((r['peak_gb'] for r in same if type(r.get('peak_gb')) in (int, float) and r['peak_gb'] > 0), default=None)
+
+
 CHANGED = [('version', 'the engine has another version now'), ('config', 'it would run with other settings now'), ('probe', 'the test has changed since'), ('runtime', 'another engine runs it now')]
 
 

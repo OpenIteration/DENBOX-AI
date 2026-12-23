@@ -190,7 +190,7 @@ with tempfile.TemporaryDirectory() as d:
     sys.path.pop(0)
     # what is missing is said before a model is loaded
     shutil.rmtree('image'); (d / 'active-model.json').write_text('{}'); q = d / 'q4run'; q.write_text('#!/bin/sh\ntouch loaded\n'); q.chmod(0o755); (d / 'research.py').write_text('def search(q,*a):return None\n')
-    (d / 'backends.py').write_text('def chosen():return dict(runtime="bundled",kind="text")\ndef need(e):return 1\ndef own(r):return True\n')
+    (d / 'backends.py').write_text('def chosen():return dict(runtime="bundled",kind="text")\ndef need(e,*a):return "a model",1\nLONGEST=32768\ndef tokens(*t):return 1\ndef own(r):return True\n')
     if (here / 'outgoing.py').exists(): shutil.copy(here / 'outgoing.py', d / 'outgoing.py')
     def ask(q, past=()):
         (d / 'loaded').unlink(missing_ok=True); r = subprocess.run([sys.executable, '-I', 'coordinator.py'], input=json.dumps([7, q, past]) + '\n', capture_output=True, text=True, timeout=30, env={k: v for k, v in os.environ.items() if not k.startswith('HARBOR')})

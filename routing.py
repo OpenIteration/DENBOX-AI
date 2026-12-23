@@ -95,7 +95,8 @@ class Routes:
         if not anyway and key not in self.tried:
             f = (fits or self.fits)().get(key)
             if f and f['verdict'] == 'over':
-                return dict(out, fit=dict(needs=f['low'], room=f['room']), why='“%s”, %s, does not fit now: it needs at least %.1f GB of memory and may use %.1f GB. Nothing was asked, and no other model was used instead.' % (said, about, f['low'] / 2**30, f['room'] / 2**30))
+                needs = f['high'] or max(25 * 2**30, f['low'])   # as the check before an answer counts (need() in models.py), for the length planned on the page
+                return dict(out, fit=dict(needs=needs, room=f['room']), why='“%s”, %s, does not fit now: it needs about %.1f GB of memory and may use %.1f GB. Nothing was asked, and no other model was used instead.' % (said, about, needs / 2**30, f['room'] / 2**30))
         return dict(out, model=dict(e, key=key))
 
     def fits(self):

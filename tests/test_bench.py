@@ -71,6 +71,31 @@ with tempfile.TemporaryDirectory(prefix='bench-') as t:
     for need, room, free, said in ((20 * GB, 38 * GB, 60 * GB, 'they need about 40.0 GB together, and DENBOX plans with 38.0 GB'), (10 * GB, 38 * GB, 15 * GB, 'they need about 20.0 GB together, and 15.0 GB are free now'), (None, 38 * GB, 60 * GB, 'is not known')):
         v, log, page = run(model('Alpha', need), model('Beta', need), rounds=2, room=room, free=free); assert v['mode'] == 'sequential' and all(not l[2] for l in log if l[0] == 'load') and said in v['mode_why'] and any('One after the other' in l and said in l for l in page['lines']), page['lines']
         assert [l[1] for l in log if l[0] == 'ask'] == ['Alpha', 'Alpha', 'Beta', 'Beta', 'Beta', 'Beta', 'Alpha', 'Alpha']
+    # The part of macOS is kept from both together, not from each: two of 6 GB fit where macOS keeps its part besides them, and not where only one does
+    M = runpy.run_path(str(here / 'models.py')); size = [0]; M['room'].__globals__['memory_gb'] = lambda: size[0]; six = [model('Alpha', 6 * GB), model('Beta', 6 * GB)]
+    for total, both in ((14, False), (16, True), (24, True), (48, True)): size[0] = total; assert (B['together'](six, M['room'](), 99 * GB) == '') == both and (12 * GB <= M['room']()) == both, total
+    size[0] = 14; assert 'they need about 12.0 GB together, and DENBOX plans with 10.0 GB' == B['together'](six, M['room'](1 << 30), 99 * GB)   # a raised limit still leaves macOS 4 GB
+    # Not known counts as large (25 GB), alone too, and is never loaded beside another one, however much there is
+    odd = dict(model('Alpha', 25 * GB), known=False, who='How much memory Alpha takes is not known, so it counts as a large model and'); assert 'Alpha needs is not known' in B['together']([odd, model('Beta')], 100 * GB, 100 * GB)
+    for lost in (odd, model('Alpha', None)):
+        try: B['together']([lost, model('Beta')], 19 * GB, 99 * GB); raise SystemExit('an unknown need was let through')
+        except B['BenchError'] as e: assert '25.0 GB' in str(e)
+    # The safety limit before an answer is asked before every load, for the second model too while the first is in memory
+    asked = []
+    def admit(who, gb): asked.append((who, gb, sorted(p.name for p in P('.').glob('loaded-*'))))
+    run(model('Alpha', 3 * GB), model('Beta', 4 * GB), rounds=2, admit=admit); assert asked == [('Alpha', 3.0, []), ('Beta', 4.0, ['loaded-Alpha'])] * 2 + [('Beta', 4.0, []), ('Alpha', 3.0, ['loaded-Beta'])], asked
+    def short(who, gb):
+        if list(P('.').glob('loaded-*')): raise RuntimeError(who + ' needs about 5.0 GB of free memory, and 2.0 GB is free now.')
+    v = run(model('Alpha'), model('Beta'), rounds=2, admit=short)[0]; assert v['mode'] == 'sequential' and 'could not be loaded beside' in v['mode_why']
+    def never(who, gb): raise RuntimeError(who + ' needs about 5.0 GB of memory, and macOS reports that memory is short now.' + ' More.' * 40)
+    P('engine.log').unlink(missing_ok=True)
+    try: B['measure']([model('Alpha'), model('Beta')], MAC, rounds=1, room=38 * GB, free=30 * GB, sample=lambda: CALM, tell=lambda t: None, python=sys.executable, pause=0, settle=0, patience=0, admit=never); raise SystemExit('loaded under pressure')
+    except B['BenchError'] as e: assert str(e).startswith('Alpha needs about') and 'memory is short' in str(e) and not P('engine.log').exists()
+    late = []
+    def later(who, gb):
+        late.append(who)
+        if len(late) == 4: raise RuntimeError(who + ' needs more. ' * 30)
+    v = run(model('Alpha'), model('Beta'), rounds=2, admit=later)[0]; assert v['mode'] == 'changed' and v['records'][1]['runs'][0]['why'] == ['failed'] and len(v['records'][1]['runs'][0]['error']) == 200
     v, log, page = run(model('Alpha'), model('Beta', alone=1), rounds=2); assert v['mode'] == 'sequential' and 'could not be loaded beside' in v['mode_why'] and not any(r['why'] for x in v['records'] for r in x['runs']) and any('One after the other' in l for l in page['lines'])
     v, log, page = run(model('Alpha'), model('Beta', alone=2), rounds=2); assert v['mode'] == 'changed' and 'could not be loaded beside' in v['mode_why'] and [r['error'] for r in v['records'][1]['runs']].count(None) == 4 and v['records'][1]['runs'][0]['why'] == ['failed'] and not v['records'][0]['runs'][0]['why']
     v, log, page = run(model('Alpha'), model('Beta'), {4: dict(pressure='raised')}, rounds=3); assert v['mode'] == 'changed' and 'memory became short' in v['mode_why'] and [bool(l[2]) for l in log if l[0] == 'load'] == [False, True, False, False, False, False]

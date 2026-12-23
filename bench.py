@@ -9,6 +9,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 FILE = pathlib.Path('models/measured.json')      # the last results, without anything personal: the question is always the same public one
 FULL, QUICK = 6, 2                               # rounds: every round is one first answer and one following answer of each model
 LIMIT, CONTEXT, GB = 1024, 8192, 2 ** 30
+LARGE = 25 * GB                                  # what a model counts whose need is not known (LARGE in models.py)
 HEAT = ('normal', 'warm', 'hot', 'too hot')
 NOT_HERE = {'incomplete', 'changed_app'}         # they matter to anybody else who reads a record, not between two models measured by one and the same app
 _rules = {}
@@ -122,17 +123,20 @@ def chosen(key, e, need, version, files, config, window=None):
 
 
 def together(models, room, free):
-    """'' if both models can be in memory at once, else why not. A model that does not even fit alone ends it here."""
+    """'' if both models can be in memory at once, else why not. A model that does not even fit alone ends it here. Both are counted with all
+    their parts, and room leaves the part of macOS out (room() in models.py). A model whose need is not known is never loaded beside another one."""
     g = lambda n: '%.1f GB' % (n / GB)
     for m in models:
-        if m['need'] is not None and m['need'] > min(room, free): raise BenchError('%s needs about %s, and %s. Close other apps or choose a smaller model.' % (m['name'], g(m['need']), 'DENBOX plans with %s' % g(room) if m['need'] > room else '%s are free now' % g(free)))
-    if any(m['need'] is None for m in models): return 'how much memory %s needs is not known' % ' and '.join(m['name'] for m in models if m['need'] is None)
+        if (n := m['need'] or LARGE) > min(room, free): raise BenchError('%s needs about %s, and %s. Close other apps or choose a smaller model.' % (m.get('who') or m['name'], g(n), 'DENBOX plans with %s' % g(room) if n > room else '%s are free now' % g(free)))
+    unknown = [m['name'] for m in models if m['need'] is None or not m.get('known', True)]
+    if unknown: return 'how much memory %s needs is not known' % ' and '.join(unknown)
     both = sum(m['need'] for m in models)
     return 'they need about %s together, and DENBOX plans with %s' % (g(both), g(room)) if both > room else 'they need about %s together, and %s are free now' % (g(both), g(free)) if both > free else ''
 
 
-def measure(models, mac, rounds, room, free, sample, tell, python, pause=30, settle=5, patience=300, stop=None):
-    """models: two dicts (name, repository, revision, format, quantization, files, version, runtime, need in bytes or None, entry).
+def measure(models, mac, rounds, room, free, sample, tell, python, pause=30, settle=5, patience=300, stop=None, admit=lambda who, gb: None):
+    """models: two dicts (name, repository, revision, format, quantization, files, version, runtime, need in bytes or None, entry;
+    who, known: how need() names it, and whether it knew). admit: the safety limit of resources.py, asked before every load: also beside the first model.
     mac: what the record says about this Mac and the app. room, free: bytes a model may use, and bytes free now. sample: perf.measure.
     Waits up to `patience` seconds for a quiet Mac before each run, reads the load again `settle` seconds after it, then rests `pause` seconds."""
     stop = stop or threading.Event(); C = rules(); asked = next(p for p in C['load']('prompts.json')['prompts'] if p['id'] == 'short'); message = C['message'](asked)
@@ -164,12 +168,20 @@ def measure(models, mac, rounds, room, free, sample, tell, python, pause=30, set
         """One run of model i, whatever comes of it."""
         nonlocal n
         before = quiet(); n += 1; tell('Round %d of %d: %s, %s' % (len(began), rounds, models[i]['name'], 'loading and first answer' if kind == 'warm' else 'following answer'))
-        if kind == 'warm': live[i] = Engine(models[i], message, context, python)
-        v = live[i].ask(); halt(); rest(settle); after = look(); bad = v.get('error')
-        if not bad: checked(i, v)
+        v = kind == 'warm' and load(i) or live[i].ask(); halt(); rest(settle); after = look(); wrong = v.get('error')
+        if not wrong: checked(i, v)
         r = dict(n=len(runs[i]) + 1, kind=kind, read_before=True, ms=v.get('ms') or dict(load=None, first_token=None, first_text=None, total=None), tokens=v.get('tokens') or dict(reasoning=0, answer=0), tokens_per_s=dict(read=None, write=v.get('write')),
-                 peak_memory=[dict(how='footprint', size=dict(value=round(v['footprint'] / 1e9, 3), unit='GB'))] if v.get('footprint') else [], cut=bool(v.get('cut')), before=before, after=after, error=bad, why=[])
+                 peak_memory=[dict(how='footprint', size=dict(value=round(v['footprint'] / 1e9, 3), unit='GB'))] if v.get('footprint') else [], cut=bool(v.get('cut')), before=before, after=after, error=wrong and wrong[:200], why=[])
         r['why'] = C['run_faults'](r); runs[i].append(r); order.append([i, r['n']]); rest(pause); return v
+
+    def load(i):
+        """Starts the engine of model i, or says why there is no memory for it now."""
+        m = models[i]
+        try: admit(m.get('who') or m['name'], (m['need'] or LARGE) / GB)
+        except RuntimeError as e: return dict(error=str(e), loading=True, memory=True)
+        halt(); live[i] = Engine(m, message, context, python)
+
+    def bad(i, v): return BenchError(v['error'] if v.get('memory') else '%s: %s' % (models[i]['name'], v['error']))
 
     def close(*which):
         for i in which or list(live):
@@ -177,7 +189,7 @@ def measure(models, mac, rounds, room, free, sample, tell, python, pause=30, set
 
     def alone(i):
         v = one(i, 'warm')
-        if v.get('loading'): raise BenchError('%s: %s' % (models[i]['name'], v['error']))
+        if v.get('loading'): raise bad(i, v)
         one(i, 'kept'); close(i)
 
     watch = threading.Event()
@@ -194,23 +206,23 @@ def measure(models, mac, rounds, room, free, sample, tell, python, pause=30, set
                 with open(f, 'rb') as x: rows.append(dict(name=pathlib.Path(f).name[:120], bytes=f.stat().st_size, sha256=hashlib.file_digest(x, 'sha256').hexdigest()))
             files.append(rows)
         def warm(i, m):
-            tell('Loading %s once before the first round' % m['name']); live[i] = Engine(m, message, context, python); v = live[i].ask(); halt()
+            tell('Loading %s once before the first round' % m['name']); v = load(i) or live[i].ask(); halt()
             if not v.get('error'): checked(i, v); warmup.append(dict(load=v['ms']['load'], total=v['ms']['total']))
             return v
 
-        def must(m, v):
-            if v.get('error'): raise BenchError('%s: %s' % (m['name'], v['error']))
+        def must(i, v):
+            if v.get('error'): raise bad(i, v)
 
-        x, y = models; must(x, warm(0, x))   # in the same way as in the rounds: the first load beside another engine can take far longer than the next ones
+        x, y = models; must(0, warm(0, x))   # in the same way as in the rounds: the first load beside another engine can take far longer than the next ones
         if mode != 'together': close()
         v = warm(1, y)
         if mode == 'together' and v.get('loading'): mode, why = 'sequential', '%s could not be loaded beside %s' % (y['name'], x['name']); close(); v = warm(1, y)
-        must(y, v); close(); rest(settle)
+        must(1, v); close(); rest(settle)
         for number in range(rounds):
             x, y = (0, 1) if number % 2 == 0 else (1, 0); began.append(x)
             if mode != 'together': alone(x); alone(y); continue
             v = one(x, 'warm')
-            if v.get('loading'): raise BenchError('%s: %s' % (models[x]['name'], v['error']))
+            if v.get('loading'): raise bad(x, v)
             v = one(y, 'warm')
             if v.get('loading'):
                 mode, why = 'changed', '%s could not be loaded beside %s, so from round %d on one was unloaded before the other was loaded' % (models[y]['name'], models[x]['name'], number + 1)

@@ -44,7 +44,7 @@ class Model:   # stand-in: nothing is loaded
     def close(self): pass
 ''')
  swap("bench.keep(v);end=","v['rounds']==bench.FULL or time.sleep(.5);bench.keep(v);end=")
- swap("perf.measure,tell,RUNTIME,stop=stop,**(dict(pause=2,patience=20) if quick else {}))","calm,tell,RUNTIME,stop=stop,settle=0,pause=.05,patience=0)")
+ swap("perf.measure,tell,RUNTIME,stop=stop,admit=admit,**(dict(pause=2,patience=20) if quick else {}))","calm,tell,RUNTIME,stop=stop,admit=admit,settle=0,pause=.05,patience=0)")
  swap("def pair(keys,quick,stop):","""looks=[0]
 def calm():
  looks[0]+=1;return dict(cpu=3,gpu=0,pressure='normal',swap=0.0,heat=2 if looks[0]==4 else 0,low=False,plugged=True)
