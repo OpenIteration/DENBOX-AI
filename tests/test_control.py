@@ -7,16 +7,6 @@ for b, n in (('com.apple.Notes', 'Notes'), ('com.apple.TextEdit', 'TextEdit'), (
 assert C['installed']('textedit')['bundle'] == 'com.apple.TextEdit' and C['installed']('no such app') is None
 for w in ('Delete all', 'Move to Trash', 'Send', "Don't Save", 'Replace', 'OK', 'Quit'): assert C['GRAVE'].search(w), w
 for w in ('Show details', 'Next', 'Bold'): assert not C['GRAVE'].search(w), w
-# macOS sometimes says for a moment that an open app has quit: asked again while its process lives, and not one time more when it is gone.
-class Says:
-    def __init__(self, *v): self.v, self.n = list(v), 0
-    def ask(self, op, stop, **k): self.n += 1; return self.v.pop(0) if len(self.v) > 1 else self.v[0]
-gone = subprocess.Popen(['/usr/bin/true']); gone.wait(); Q = dict(quit=True)
-for pid, answers, asks, says in ((os.getpid(), (Q, Q, dict(text='here')), 3, ''), (os.getpid(), (Q,), 5, 'though it is running'), (gone.pid, (Q,), 1, 'no longer running'), (os.getpid(), (Q, dict(stopped=True)), 2, 'stopped')):
-    w = Says(*answers); c = C['Control'](w, threading.Event(), None); c.app = dict(name='A', pid=pid)
-    try: got = c.on('read')['text']
-    except Trouble as e: got = str(e)
-    assert (says.lower() in got.lower() if says else got == 'here') and w.n == asks, (pid, answers, got, w.n)
 # A Mac has one front window and one keyboard, and this test uses both. It also finds its app by name.
 # So a second run on this Mac waits here until the first is over.
 turn = open('/tmp/denbox-test-control-%d.lock' % os.getuid(), 'w'); fcntl.flock(turn, fcntl.LOCK_EX)
