@@ -469,12 +469,12 @@ def _adopt():
     for k, e in local_entries().items(): return _write_active(_record(k, e))
 
 
-RECORD = ('runtime', 'path', 'kind', 'repo', 'commit', 'file', 'size', 'context', 'kv', 'mmproj')   # the last five are for GGUF models
+RECORD = ('runtime', 'path', 'kind', 'repo', 'commit', 'blind', 'file', 'size', 'context', 'kv', 'mmproj')   # the last five are for GGUF models
 
 
 def _record(key, e):
     """What the workers are told about a model."""
-    return dict(key=key, **{k: e.get(k) for k in (RECORD if e.get('runtime') == 'llama' else RECORD[:5])})
+    return dict(key=key, **{k: e.get(k) for k in (RECORD if e.get('runtime') == 'llama' else RECORD[:6])})
 
 
 def _choice():
@@ -785,8 +785,11 @@ def _import_gguf(at, report):
 
 
 def unpair(key, why):
-    """The picture part did not pass its test: the model goes on without it, for text, and the reason is kept."""
-    e = registry()[key]; keep = [f for f in e['files'] if f['name'] != e['mmproj']]
+    """The picture test was not passed: the model goes on for text, and the reason is kept. A GGUF model runs without its picture part
+    from now on. An MLX model is one piece: it is loaded as before, but is given no pictures (blind)."""
+    e = registry()[key]
+    if e['runtime'] != 'llama': return update(key, kind='text', blind=True, unpaired='Pictures are switched off for this model. ' + why)
+    keep = [f for f in e['files'] if f['name'] != e['mmproj']]
     update(key, kind='text', mmproj=None, files=keep, size=sum(f['size'] for f in keep), unpaired='The picture part %s is not used. %s' % (e['mmproj'], why))
 
 

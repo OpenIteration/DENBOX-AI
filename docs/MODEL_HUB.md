@@ -1,7 +1,7 @@
 # Model hub
 
 How DENBOX AI finds, downloads, checks and runs AI models. Code: `models.py` (catalog, downloads, registry),
-`modelcheck.py` (runs inside the bundled runtime), `cloud.py` (opt-in cloud), `hub.js` (Preferences → Models and
+`modelcheck.py` and `probes.py` (tests, inside the bundled runtime), `cloud.py` (opt-in cloud), `hub.js` (Preferences → Models and
 the first-run screen), and `modelhub()`/`smoke()` in `release.py`.
 
 ## Where things live (data folder, `~/Library/Application Support/DENBOX AI`)
@@ -21,7 +21,8 @@ the first-run screen), and `modelhub()`/`smoke()` in `release.py`.
 `CONSENT` (the customer presses Download after seeing size, memory, licence) → `DOWNLOADING` → `VERIFYING` →
 `INSTALLED` → `LOADING` → `SMOKE TEST` → `READY`. Side states: `PAUSED`, `CANCELED`, `FAILED` (with the reason),
 `GATED` (needs approval on huggingface.co), `UNSUPPORTED` (shown with reasons; the Download button is not offered).
-Only a `READY` model can be chosen. A model that fails its test answer stays `FAILED` and can be checked again or deleted.
+Only a `READY` model can be chosen. A model that fails its text test stays `FAILED` and can be checked again or deleted; failing the
+test of pictures, data or tools takes away that ability only (docs/MODEL_COMPATIBILITY.md).
 
 ## Runtimes
 

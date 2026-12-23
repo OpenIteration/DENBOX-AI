@@ -4,7 +4,7 @@ here = pathlib.Path.cwd(); P = pathlib.Path; T = runpy.run_path('tested.py')
 look, identity, record = T['look'], T['identity'], T['record']; GOOD = dict(ok=True, answer='ready', load_s=.4, tokens_per_s=300.0, peak_gb=1.2)
 
 
-def test(key, e, result=GOOD): return record(key, e, identity(key, e, True), result)
+def test(key, e, result=GOOD, what='text'): return record(key, e, identity(key, e, True, what), result)
 
 
 def engine(name, version, site=P(T['SITE'])):
@@ -21,13 +21,16 @@ with tempfile.TemporaryDirectory() as t:
     # A download: commit, engine, engine version, settings, kind of test. Each one alone makes the old result count no more
     down = dict(runtime='bundled', repo='a/Down', commit='a' * 40, path='models/x', kind='text', state='READY'); K = 'a__Down@' + 'a' * 12
     assert look(K, down)['state'] == 'untested' and look(K, down)['again'] and 'did not record' in look(K, dict(down, check=GOOD))['text']   # a listing or an old check is no result
-    row = test(K, down); v = look(K, down); assert (v['state'], v['again']) == ('passed', False) and 'mlx 1.0, mlx-lm 2.0, transformers 4.0' in v['text'] and 'text only' in v['text'] and row['revision'] == 'commit ' + 'a' * 40, v
+    row = test(K, down); v = look(K, down); assert (v['state'], v['again']) == ('passed', True) and 'mlx 1.0, mlx-lm 2.0, transformers 4.0' in v['text'] and 'Passed: text. Not tested: answers as data (JSON), tools.' in v['text'] and v['can'] == dict(text=True, structured=None, tools=None) and row['revision'] == 'commit ' + 'a' * 40, v
     def lost(why, key=K, e=down): v = look(key, e); assert v['state'] == 'untested' and v['again'] and why in v['text'] and 'Not tested' in v['text'], (why, v)
     lost('files are different', e=dict(down, commit='b' * 40)); lost('other settings', e=dict(down, kind='text2')); assert look(K, dict(down, kind='vision'))['state'] == 'untested'
     for n, a, b in (('mlx', '1.0', '1.1'), ('mlx-lm', '2.0', '2.1'), ('transformers', '4.0', '4.1')):
         engine(n, b); lost('another version'); engine(n, a); assert look(K, down)['state'] == 'passed'   # the same combination again: the result is true again
-    T['look'].__globals__['PROBE'] = 'text-2'; lost('test has changed'); T['look'].__globals__['PROBE'] = 'text-1'
-    see = dict(down, kind='vision', commit='c' * 40); test('v', see); assert 'not pictures' in look('v', see)['text'] and 'mlx-vlm 3.0' in look('v', see)['text']
+    ids = T['PROBE']; ids['text'] = 'text-9'; lost('test has changed'); ids['text'] = 'text-2'
+    # Each ability has a result of its own: one does not stand for another, and a failed or outdated one takes nothing else away
+    test(K, down, what='structured'); test(K, down, dict(ok=False, why='It only talked.'), 'tools'); v = look(K, down); assert v['state'] == 'passed' and v['can'] == dict(text=True, structured=True, tools=False) and v['text'].endswith('Passed: text, answers as data (JSON). Failed: tools (It only talked).') and v['again']
+    ids['tools'] = 'tools-9'; assert look(K, down)['can'] == dict(text=True, structured=True, tools=None); ids['tools'] = 'tools-1'; test(K, down, what='tools'); v = look(K, down); assert all(v['can'].values()) and not v['again'] and 'ailed' not in v['text']
+    see = dict(down, kind='vision', commit='c' * 40); test('v', see); v = look('v', see); assert 'Not tested: pictures,' in v['text'] and v['can']['picture'] is None and 'mlx-vlm 3.0' in v['text']; test('v', see, dict(ok=False), 'picture'); v = look('v', dict(see, kind='text', blind=True)); assert v['state'] == 'passed' and v['can']['picture'] is False   # the same model with pictures switched off
     bad = dict(down, commit='d' * 40); test('d', bad, dict(ok=False)); assert look('d', bad)['state'] == 'failed'; test('d', bad); assert look('d', bad)['state'] == 'passed' and sum(r['key'] == 'd' for r in json.loads(P('models/tested.json').read_text())['rows']) == 1
     print('ok   another commit, engine, engine version, setting or kind of test: the old result does not count and the page says why')
 
@@ -53,9 +56,9 @@ with tempfile.TemporaryDirectory() as t:
     print('ok   changes during a test, engines DENBOX AI cannot see into, damaged records')
 
 # The results that come with DENBOX AI: complete, about combinations it has, and the same in the documentation
-os.chdir(here); shipped = json.loads(P('tested.json').read_text())['rows']; assert shipped and T['table']() in P('docs/MODEL_COMPATIBILITY.md').read_text()
-for r in shipped: assert all(r[k] for k in T['PARTS'] + ('name', 'date', 'mac', 'tokens_per_s', 'peak_gb')) and r['ok'] is True and 'key' not in r and str(P.home()) not in json.dumps(r), r
-assert not any(r['probe'] == T['PICTURE'] or r['config']['kind'] == 'vision' for r in shipped) and any('GGUF models with a picture part' in u for u in json.loads(P('tested.json').read_text())['untested'])   # until a real picture was tried
+os.chdir(here); shipped = json.loads(P('tested.json').read_text())['rows']; assert {r['probe'] for r in shipped} == {T['PROBE'][w] for w in ('text', 'structured', 'tools')} and T['table']() in P('docs/MODEL_COMPATIBILITY.md').read_text()
+for r in shipped: assert all(r[k] for k in T['PARTS'] + ('name', 'date', 'mac', 'peak_gb')) and r['ok'] is True and 'key' not in r and str(P.home()) not in json.dumps(r), r
+assert not any(r['probe'].startswith('picture') or r['config']['kind'] == 'vision' for r in shipped) and any('GGUF models with a picture part' in u for u in json.loads(P('tested.json').read_text())['untested'])   # until a real picture was tried
 with tempfile.TemporaryDirectory() as t:   # on another Mac with the same model, engine and settings it is shown, but as another Mac's result
     r = next(r for r in shipped if r['runtime'] == 'llama'); os.chdir(t); P('denbox-runtime/llama').mkdir(parents=True); P('denbox-runtime/llama/VERSION').write_text(r['version']); P('m.gguf').write_bytes(b'x'); s = P('m.gguf').stat(); P('models').mkdir()
     P('models/tested.json').write_text(json.dumps(dict(rows=[], prints=dict(k=dict(stamp=[['m.gguf', s.st_size, s.st_mtime_ns, s.st_ino]], revision=r['revision'])))))

@@ -56,7 +56,7 @@ A GGUF picture model is two files: the model and its picture part (projector, us
    (`qwen3vl_merger`), `gemma3`, `gemma4` (`gemma4v`), `llama4`. This list is from the conversion scripts of the pinned llama.cpp (`conversion/*.py`,
    read 2026-12-23). Other kinds, for example LLaVA, SmolVLM, InternVL and Pixtral, are refused as unknown to DENBOX AI, also where llama.cpp runs them.
 3. Its width (`clip.vision.projection_dim`) is that of the model (`embedding_length`). The engine checks only this.
-4. On this Mac the model names the colours of two made-up pictures (`picture-1` below). If not, or if the engine refuses the part, the model is
+4. On this Mac the model names the shapes and colours in three made-up pictures (`picture-2` below). If not, or if the engine refuses the part, the model is
    tested again without it and stays a text model; the page says why. Adding the model again tries again.
 
 The metadata cannot tell a part of Qwen2-VL from one of Qwen2.5-VL with the same width; for that there is step 4. The size of the part is in the
@@ -67,24 +67,45 @@ memory estimate, with 1 GB more for reading a picture (an estimate, not measured
 Four different things, never mixed up in the app: a model in a catalog, files on this Mac, an estimate (the rules above), and a result.
 Only the last one says that a model works, and only for what was tried.
 
-A result (`tested.py`) belongs to one combination of model revision, engine, engine version, settings and kind of test. If one of them
+A result (`tested.py`) belongs to one combination of model revision, engine, engine version, settings and test. If one of them
 is different now, the page says "Not tested as it is now" with the reason, and offers a new test. The model can still be used.
 
 - Revision: the commit of a download; for the owner's own files the SHA-256 of their content, made when a test starts.
 - Engine version: the packages `mlx`, `mlx-lm` or `mlx-vlm`, and `transformers`; for GGUF the record of the packaged llama.cpp.
 - Settings: text or pictures; for GGUF also the context and the fixed options of `llama-server`.
-- `text-1`: the model is loaded, asked for one word, and gives it. This proves text output and nothing else: not pictures, tools,
-  long conversations or the quality of answers.
-- `picture-1`: as `text-1`, and then the model names the colour of a shape in two made-up pictures. For GGUF models with a picture part.
 - Models run by oMLX, a cloud provider, Ollama or LM Studio are always "not tested": the app cannot see their exact version.
 - Results from this Mac are in `models/tested.json`. A result of another Mac is shown as such, and testing here stays on offer.
 
+### Four tests, four results
+
+`probes.py`. Each runs in a process of its own, with the model loaded for it alone, and each result is kept by itself. What is asked is made
+up at random each time, and the question never holds the answer to a picture or a tool.
+
+| Test | The model must | If it fails |
+|---|---|---|
+| `text-2` | repeat three random words | the model is `FAILED` and cannot be chosen |
+| `picture-2` | name the colour and the shape in three pictures, whose colours differ (1 chance in 3,240) | it goes on with text; GGUF without its picture part, MLX loaded as before but given no pictures |
+| `structured-1` | turn a note into a JSON object with given keys and types, with nothing around it | only the record says so |
+| `tools-1` | call the right one of two tools with the right number, and answer with what only that call told it | no coding, app or web tasks with this model |
+
+- The words "I will use the tool", or a call written as an example, are not a call. A call counts in the form of the model's own chat template (read
+  by `mlx_lm`, or by llama.cpp for GGUF).
+- A test that ends without a verdict (a crash, 15 minutes) leaves "not tested". Pictures stay off then too.
+- The model can be used once text and pictures are tested; answers as data and tools follow while it is in use, and wait for an answer
+  being written. Loading a large model four times takes a while.
+- None of this says how good answers are, or that a long conversation or a task of many steps works.
+
+Tried for real on 2026-12-23 with Qwen3-0.6B (a text model): 12 of 12 rounds of text, 20 of 20 of data and 12 of 12 of tools passed. Told it
+could see, it answered "red circle" and failed 20 of 20; told of the tools only in words, it explained how it would use them and failed 20 of 20.
+
 Combinations tested for this version of DENBOX AI (`python3 tested.py` prints this table from `tested.json`; the load time is that of a
-first start, which includes preparing the engine for the graphics chip):
+start with the engine already prepared for the graphics chip and the file in memory; the first one takes seconds longer):
 
 | Model | Revision | Engine | Settings | Test | Result | Mac, date |
 |---|---|---|---|---|---|---|
-| Qwen3-0.6B-Q8_0 (GGUF) | `sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | llama.cpp 1.2.0 (b13368) | text, context 32768 | text-1 | passed: 292.1 tokens/s, 4.7 GB, loaded in 4.9 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-22 |
+| Qwen3-0.6B-Q8_0 (GGUF) | `sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | llama.cpp 1.2.0 (b13368) | text, context 32768 | text-2 | passed: 263.0 tokens/s, 4.7 GB, loaded in 0.5 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
+| Qwen3-0.6B-Q8_0 (GGUF) | `sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | llama.cpp 1.2.0 (b13368) | text, context 32768 | structured-1 | passed: 336.8 tokens/s, 4.7 GB, loaded in 0.5 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
+| Qwen3-0.6B-Q8_0 (GGUF) | `sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | llama.cpp 1.2.0 (b13368) | text, context 32768 | tools-1 | passed: 4.7 GB, loaded in 0.5 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
 
 - Not tested: GGUF models with a picture part: tested only with a stand-in and with a picture part of random numbers, never with a real one.
 - Not tested: MLX picture models in the built-in engine: tested only with a stand-in and with a tiny model of random numbers, never with a real one.

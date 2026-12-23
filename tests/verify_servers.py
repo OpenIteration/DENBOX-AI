@@ -6,12 +6,13 @@ app = pathlib.Path('stageapp.py'); src = app.read_text(); assert src.count("   e
 src = src.replace("hubvault=extends['Vault']()", "hubvault=extends['Vault'](str(pathlib.Path('servers.keychain').resolve()))"); assert 'servers.keychain' in src   # never the owner's Keychain
 app.write_text(src.replace("   elif op=='recommend':", "   elif op=='recommend':reply(dict(listing(),recommended=[]))\n   elif op=='search':reply(dict(rows=[]))\n   elif False:"))
 import servers
-# Two made-up models: one with a result for the engine as it is, one with a result of an older engine. Their files hold no model.
+# Three made-up models: all tests passed, a result of an older engine, and a failed tool test. Their files hold no model.
 import tested
 made = {}; P = pathlib.Path; P('models').mkdir(exist_ok=True)
-for n, c in (('Proven', 'a'), ('Stale', 'b')):
+for n, c in (('Proven', 'a'), ('Stale', 'b'), ('Partial', 'c')):
     k = 'made__%s@%s' % (n, c * 12); (P('models') / k).mkdir(); (P('models') / k / 'config.json').write_text('{"model_type": "nothing"}')
     made[k] = dict(repo='made/' + n, commit=c * 40, path='models/' + k, runtime='bundled', kind='text', size=1000, state='READY', unpaired='The picture part x.gguf is not used. It was a test.' if n == 'Stale' else None); assert tested.record(k, made[k], tested.identity(k, made[k]), dict(ok=True, load_s=1, tokens_per_s=1, peak_gb=1))
+for n, w, ok in (('Proven', 'structured', True), ('Proven', 'tools', True), ('Partial', 'tools', False)): k = next(k for k in made if n in k); assert tested.record(k, made[k], tested.identity(k, made[k], what=w), dict(ok=ok, why='' if ok else 'It wrote about the tool instead of calling it.'))
 P('models/registry.json').write_text(json.dumps(made)); v = json.loads(tested.FILE.read_text()); v['rows'][1]['version'] = 'mlx 0.1, mlx-lm 0.1, transformers 0.1'; tested.FILE.write_text(json.dumps(v))
 fakes = [Fake(k) for k in servers.KINDS]; model = dict(ollama='llama3.2:latest', lmstudio='qwen/qwen3-8b')
 keys = dict(lmstudio='lm-test-key-1'); fakes[1].token = keys['lmstudio']
