@@ -111,6 +111,76 @@ agent.command_(run, {}, 'echo "grün 日本"\n\tls'); assert [s['command'] for s
 assert A['clear']('a\u202eb\nc') == 'a\\u202eb\nc' and json.loads(A['clear'](json.dumps(dict(x='a\u202eb'), ensure_ascii=False))) == dict(x='a\u202eb')
 print('ok   a command or an input with invisible characters cannot look like another one')
 
+# ---- a connected tool: the owner reads the question, and meanwhile something changes. Then the yes was for something else, and nothing is started
+db = sqlite3.connect(':memory:', check_same_thread=False); keep = {}; x = E['Extend'](db, None, type('V', (), dict(find=lambda s, a: (None, None), put=lambda s, *a: keep.__setitem__(*a), drop=lambda s, a: keep.pop(a, None), get=lambda s, a: keep.get(a)))()); started = []
+TOOL = dict(name='order', hash='h1', on=True, about='', schema=dict(type='object', properties=dict(what=dict(type='string')))); link = x.save(dict(name='Shop', kind='program', target=['/usr/bin/true']))
+def start(*a, **k): started.append(a); raise E['Trouble']('started')
+agent.module, agent.extend, agent.onmain, agent.push = {**E, 'connect': start}, x, lambda f: f(), lambda r: None
+def call(meanwhile, what='tea', always=False):
+    db.execute('update links set isOn=1,net=0,folder="No",scope="",plugin="",tools=? where id=?', (json.dumps([TOOL]), link)); db.commit(); shown.clear(); started.clear(); step = {}
+    def ask(run, step, kind, **k): shown.append(k); meanwhile(); return True, always, ''
+    agent.question = ask; r = dict(allowed=set(), refused=[], open={}, root=T, status='', steps=[]); t = dict(link=link, tool='order', label='Shop', where='true', about='', schema=TOOL['schema'], hash='h1', net=0, folder='No')
+    try: return agent.outside(r, step, t, dict(what=what))[0]
+    except Problem as e: return str(e)
+change = lambda sql, *v: lambda: (db.execute('update links set ' + sql, v), db.commit())
+assert 'started' in call(lambda: None) and started, 'nothing is started even with a yes, so the next lines would prove nothing'
+for says, meanwhile in (('switched off', change('isOn=0')), ('switched off', change("plugin='gone'")), ('not allowed in this project', change('scope=?', json.dumps([str(T / 'other')]))), ('may reach was changed', change('net=1')), ('may reach was changed', change('folder="Yes"')),
+        ('switched off or changed', change('tools=?', json.dumps([dict(TOOL, hash='h2')]))), ('switched off or changed', change('tools=?', json.dumps([dict(TOOL, on=False)]))), ('switched off or changed', change('tools="[]"'))):
+    said = call(meanwhile); assert says in said and not started and len(shown) == 1, (says, said)
+call(lambda: None, 'a\u202eb'); assert '\\u202e' in shown[0]['sent'] and '\u202e' not in shown[0]['sent'], shown
+for target in (['/usr/bin/true', '--api-key', 'abcd1234'], ['/usr/bin/true', '--token=abcd1234'], ['/usr/bin/true', 'hf_' + 'MadeUp0123456789abcdefgh']):   # every program on the Mac can read a command line
+    try: x.save(dict(name='Keys', kind='program', target=target)); raise AssertionError(target)
+    except E['Trouble'] as e: assert 'holds a key or password' in str(e), e
+print('ok   a connection that was changed during the question is not used, and a password in its command is refused')
+
+# ---- a file that was changed during the question is not overwritten
+real = D['Dev'](sqlite3.connect(':memory:', check_same_thread=False), lambda v: None, lambda p: None); r = project('edit'); real.open(r); real.trust(); os.makedirs(T / 'w', exist_ok=True); os.chdir(T / 'w'); far = A['Agent'](sqlite3.connect(':memory:', check_same_thread=False), real, lambda v: None, D['Problem'])
+def edit(meanwhile, path='a.txt', name='edit_file', **v):
+    far.question = lambda run, step, kind, **k: (shown.append(k), meanwhile(), (True, False, ''))[2]; shown.clear()
+    try: return far.change(dict(id=1, root=r, mode='Edit', saved=[], steps=[]), {}, name, path, v)[0]
+    except D['Problem'] as e: return str(e)
+assert edit(lambda: None, old='1', new='2') == 'Written: a.txt' and (r / 'a.txt').read_text() == '2\n'
+said = edit(lambda: (r / 'a.txt').write_text('mine\n'), old='2', new='3'); assert 'changed on disk' in said and (r / 'a.txt').read_text() == 'mine\n', said
+said = edit(lambda: (r / 'new.txt').write_text('mine\n'), 'new.txt', 'create_file', content='x'); assert (r / 'new.txt').read_text() == 'mine\n', said
+edit(lambda: None, old='mine', new='a\u202eb'); assert '\\u202e' in shown[0]['diff'] and '\u202e' not in shown[0]['diff']; os.chdir(HERE)
+print('ok   a file that was changed during the question is not overwritten')
+
+# ---- which apps the agent may ask for, whatever the owner would answer
+C = runpy.run_path('control.py'); apps = [dict(name=n, bundle=b, path='', pid=1) for n, b in (('Garden Notes', 'org.example.garden'), ('Terminal', 'com.apple.Terminal'), ('Keychain Access', 'com.apple.keychainaccess'), ('Safari', 'com.apple.Safari'), ('System Settings', 'com.apple.systempreferences'), ('DENBOX AI', 'local.denbox.ai'))]
+class Apps:
+    def ask(self, op, stop, **k): return dict(apps=apps, text='', windows=1, ok=True)
+asked = []; c = C['Control'](Apps(), never, lambda **k: (asked.append(k), (True, True, ''))[1])
+for a in apps[1:]:
+    try: c.act('use_app', dict(app=a['name'])); raise AssertionError(a['name'])
+    except C['Trouble']: assert not asked and not c.app, a['name']
+c.act('use_app', dict(app='Garden Notes')); assert len(asked) == 1 and c.app
+print('ok   apps that are off limits are not even asked about')
+
+# ---- which files the page gets, and where no task is started
+def part(start): at = src.index(start); return src[at:min(i for i in (src.find('\ndef ', at + 5), src.find('\nclass ', at + 5)) if i > 0)]
+os.chdir(T); os.makedirs('artifacts', exist_ok=True); [P('artifacts', n).write_text('x') for n in ('mine.html', 'other.html')]; os.symlink(T / 'made.html', 'artifacts/link.html'); P('history.db').write_text('x')
+db = sqlite3.connect(':memory:'); db.execute('create table turns(files text)'); db.execute('insert into turns values(?)', (json.dumps(['mine.html', 'link.html', '../history.db', 'gone.html']),)); g = dict(pathlib=pathlib, db=db, store=type('S', (), dict(records=staticmethod(json.loads)))); exec(part('def artifact(n):'), g)
+assert g['artifact']('mine.html') and not any(g['artifact'](n) for n in ('other.html', 'link.html', '../history.db', 'gone.html', str(T / 'history.db'), '..', ''))
+db.execute('create table rooms(id integer primary key,project text,temp int)'); db.executemany('insert into rooms values(?,?,?)', [(1, 'Case: Alder', 0), (2, '', 1), (3, '', 0)]); db.execute('create table t(x)'); db.execute('drop table turns'); db.execute('create table turns(id integer primary key,room int,response text)')
+g = dict(os=os, db=db, Problem=Problem, store=type('S', (), dict(current=1, db=db))); exec(part('def caseenv('), g); exec(part('def agentchat('), g)
+for room, says in ((1, 'legal case'), (2, 'temporary chat')):
+    g['store'].current = room; begun = []
+    try: g['agentchat'](room, lambda: begun.append(1)); raise AssertionError(room)
+    except Problem as e: assert says in str(e) and not begun, e
+os.chdir(HERE); H = runpy.run_path('health.py'); key = 'hf_' + 'MadeUp0123456789abcdefgh'; H['events'].__globals__['events'] = lambda n: []
+text = H['report']('1', [dict(status='BAD', label='Model', detail='refused %s for ann@example.invalid in %s/x' % (key, P.home()), fix='')], 'OK'); assert 'refused' in text and not any(w in text for w in (key, 'ann@example', str(P.home()))), text
+print('ok   only files of a chat are shown, no task in a legal case or temporary chat, and the report names nobody')
+
+# ---- Stop: nothing is sent any more, whether it comes before the step or in the moment between the permission and the sending
+Gt = runpy.run_path('gate.py')
+for early in (True, False):
+    stop, j, sent = threading.Event(), Gt['Journal'](str(T / ('journal%d' % early))), []; g = Gt['Gate'](stop, j, 1); g.permit('press', 'Send', 'App', ref=1); note = g.note
+    if early: stop.set()
+    else: g.note = lambda **k: (note(**k), stop.set())   # the intention is written down, then Stop comes
+    try: g.effect('press', dict(ref=1), lambda: sent.append(1)); raise AssertionError('sent after Stop')
+    except Gt['Refused'] as e: assert str(e) == 'Stopped.' and not sent and len(j.steps(1)) == (not early) and not g.used, (early, e, j.steps(1))
+print('ok   after Stop nothing is sent, also between the permission and the sending')
+
 # ---- a legal search with a name from the case
 os.chdir(T); [os.symlink(f, T / f.name) for f in HERE.glob('*.py')]; au = runpy.run_path('authority.py'); cs = au['cs']; db = cs.connect(); cid = cs.case_id(db, 'T'); f = T / 's.txt'; f.write_text('x')
 cs.add_document(db, cid, f, 's.txt', [['DECLARATION OF MIRA KESTREL.', 'Tomasz Brandt attacked me near Vellmar. She told Ali. When the officer came, they refused to help. The court did not answer.']]); db.commit(); held = lambda q: au['private_terms'](db, cid, q)
@@ -118,4 +188,4 @@ for q in ('asylum for kestrel', 'KESTREL credibility', 'attack by Tomasz', 'pers
 for q in ('corroboration requirement for asylum', 'when the officer refused to help', 'one year filing deadline', 'the declaration of an applicant'): assert not held(q), (q, held(q))
 sent = []; au['handle'].__globals__['get'] = lambda url, post=None: sent.append(url) or '{}'; au['set_online'](db, cid, True); said = au['handle'](db, cid, 'search regulations about KESTREL credibility'); assert 'Nothing was sent' in said and not sent, said
 print('ok   a name from the case is held back however it is written there')
-os.chdir(HERE); import shutil; shutil.rmtree(T); print('PASS boundaries')
+os.chdir(HERE); import shutil; shutil.rmtree(T); print('PASS boundaries: Git and the sandbox, the window, pages, addresses, what is shown, names of a case')
