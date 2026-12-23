@@ -7,7 +7,7 @@
 - Files that usually hold passwords or keys are never shown to the model.
 - Tools from connections (extend.py) exist only in Agent mode. Each call is shown with everything it would send, and waits for approval.
 """
-import contextlib, difflib, fnmatch, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, threading, time
+import contextlib, difflib, fnmatch, hashlib, json, os, pathlib, re, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, unicodedata
 
 P = pathlib.Path
 MODES = ('Ask', 'Plan', 'Edit', 'Agent')
@@ -93,6 +93,104 @@ def sandboxed(command, root, stop, seconds=180):
         return (None if note else code), re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', text) + note
 
 
+# ---- what DENBOX AI puts under the report of a task. The report is the model's own claim; this comes from the record of the steps alone.
+NOTED, CLAIM = 'Recorded by DENBOX AI, not written by the AI model:', 'The AI model wrote:'
+MISSING = 'The record of the steps is missing, so it is not known what %swas done'
+RUNNERS = r'(pytest|py\.test|tox|nox|jest|vitest|mocha|rspec|phpunit|ctest)'
+SUITE = r'(.*[/_.-])?(tests?|checks?|specs?|verify)([_.-].*|\d*)?'
+
+
+def tidy(name):
+    """A name the model chose (a command, a file), so that it cannot pass for words of DENBOX: one line, nothing invisible, no closing quote."""
+    name = ' '.join(''.join(' ' if unicodedata.category(c)[0] in 'CZ' else c for c in str(name).replace('”', '"').replace('“', '"')).split())
+    return name[:200] + '…' * (len(name) > 200)
+
+
+def tests(command):
+    """Whether this command runs tests and its exit code is theirs: True, False, or None if a test may be in it but the code does not show its result."""
+    try:
+        words = shlex.shlex(command, posix=True, punctuation_chars=';&|()<>\n'); words.whitespace, words.whitespace_split, words.commenters = ' \t', True, ''; words = list(words)
+    except ValueError:
+        return None if re.search(r'test|check|spec', command) else False
+    def one(w):
+        while w and re.fullmatch(r'\w+=.*|env|time|nice|command|exec|!|if|then|do|while|uv|run|npx|poetry|bundle', w[0]): w = w[1:]
+        if not w or {'--version', '--help', '-h', '--collect-only', '--co', '--list', '--listTests', '--dry-run'} & set(w): return False
+        tool, rest = w[0].rsplit('/', 1)[-1], w[1:]
+        if re.fullmatch(RUNNERS, tool): return True
+        if re.fullmatch(r'python[\d.]*|node|deno|ruby|perl|php|bash|sh|zsh|swift|tsx|ts-node', tool):
+            if '-m' in rest[:-1] and re.fullmatch(RUNNERS + '|unittest|doctest', rest[rest.index('-m') + 1]): return True
+            if '--test' in rest: return True
+            if {'-c', '-e', '-m', '--eval'} & set(rest): return False
+            file = next((x for x in rest if not x.startswith('-')), '')
+            return bool(re.fullmatch(SUITE, file.rsplit('/', 1)[-1], re.I))
+        if re.fullmatch(r'npm|yarn|pnpm|bun|make|cargo|go|dotnet|gradlew?|mvn|xcodebuild|just|rake', tool): return any(re.fullmatch(r'(tests?|checks?|specs?|verify|nextest)([:_-].*)?', x) for x in rest[:3])
+        return '/' in w[0] and bool(re.fullmatch(SUITE, tool, re.I))
+    parts, joins = [[]], set()
+    for x in words:
+        if x and set(x) <= set(';&|()<>\n'): joins.add(x); parts.append([])
+        else: parts[-1].append(x)
+    seen, inside = any(one(p) for p in parts), re.search(r'(\$\(|`)[^)`]*(test|check|spec)', command)
+    if not seen: return None if inside else False
+    return None if joins - {'&&', '>', '>>', '<', '>&'} or any(p[:1] and p[0] in ('!', 'if', 'while') for p in parts) else True
+
+
+def stored(text):
+    """The stored steps or files of a task, or None if they are missing or damaged."""
+    try: v = json.loads(text)
+    except (TypeError, ValueError): return None
+    return v if isinstance(v, list) and all(isinstance(x, dict) for x in v) else None
+
+
+def noted(mode, state, steps, saved):
+    """[dict(text, names)] for the owner: text is only fixed words and numbers; names are what the model or the owner chose, as [name, note], and are
+    shown apart from it. Says what was recorded and nothing about whether it is any good."""
+    out, add = [], lambda text, names=(): out.append(dict(text=text, names=[[tidy(n) or '?', note] for n, note in list(names)[:500]]))
+    many = lambda n, one, more: '1 ' + one if n == 1 else '%d %s' % (n, more)
+    title = lambda s: s.get('title') or ' '.join(x for x in (s['name'].replace('_', ' ') if s['name'] != 'run_command' else '', s.get('target')) if x)
+    if state != 'done': add('Stopped before the end')
+    whole = isinstance(steps, list) and all(isinstance(s, dict) and isinstance(s.get('name'), str) and isinstance(s.get('state'), str) for s in steps)
+    files = [x for x in saved or [] if isinstance(x, dict) and x.get('after') != x.get('before')]
+    if not whole: add(MISSING % ('else ' if files else ''))
+    ran = [s for s in steps if s['name'] == 'run_command' and s['state'] != 'declined' and not str(s.get('detail')).startswith('Send one command')] if whole else []
+    if mode in MODES and (whole or files):
+        also = ' by its own edits. Changes by commands are not counted' if ran else ''
+        add((many(len(files), 'file changed', 'files changed') if files else 'No file was changed') + also, [(x.get('path'), 'undone since' if x.get('undone') else '' if x.get('existed') else 'new') for x in files])
+    if not whole: return out
+    if mode in MODES:
+        def code(s): m = re.match(r'Exit code (-?\d+)\.', str(s.get('detail'))); return 'exit code ' + m[1] if m else 'it is not known how it ended' if s['state'] == 'working' else 'it did not finish'
+        if not ran: add('No command was run, so no test was seen')
+        else:
+            add('Last command: ' + code(ran[-1]), [(ran[-1].get('target'), '')]); kinds = [(s, tests(str(s.get('target')))) for s in ran]
+            last = next((s for s, k in kinds[::-1] if k), None); maybe = next((s for s, k in kinds[::-1] if k is None), None)
+            if last:
+                later = any(s['name'] in CHANGES and s['state'] == 'done' for s in steps[steps.index(last) + 1:])
+                add('A test command was seen: ' + code(last) + ('. Files were changed after it' if later else ''), [(last.get('target'), '')])
+            elif maybe: add('A test may have run, but the exit code of the command does not show its result', [(maybe.get('target'), '')])
+            else: add('No test command was seen')
+        tools = [s for s in steps if s.get('outside') and s['state'] == 'done']
+        if tools: add(many(len(tools), 'connected tool was used', 'uses of connected tools') + '. What it changed is not in this record', [(s['outside'], '') for s in tools])
+    else:
+        came = [(s, (s.get('receipt') or {}).get('state')) for s in steps]
+        for what, text in (('verified', ('action confirmed by the window', 'actions confirmed by the window')), ('unknown', ('action not confirmed', 'actions not confirmed'))):
+            hit = [s for s, c in came if c == what]
+            if hit: add(many(len(hit), *text), [(title(s), '') for s in hit])
+        if not any(c for _, c in came): add('No action was recorded')
+    for what, text in (('failed', ('step failed', 'steps failed')), ('declined', ('step was declined', 'steps were declined')), ('working', ('step was under way at the end. It is not known whether it happened', 'steps were under way at the end. It is not known whether they happened'))):
+        hit = [s for s in steps if s['state'] == what]
+        if hit: add(many(len(hit), *text), [(title(s), '') for s in hit])
+    return out
+
+
+def plain(facts, head=NOTED):
+    """The record as text, one line for each fact."""
+    return '\n'.join([head, *('- ' + f['text'] + (': ' + ', '.join('“%s”%s' % (n, note and ' (%s)' % note) for n, note in f['names'][:20]) if f['names'] else '') for f in facts)])
+
+
+def spoken(report, facts):
+    """To read aloud or copy. The record comes first, because then everything after CLAIM is the model's, whatever it says."""
+    return plain(facts) + '\n\n' + CLAIM + '\n\n' + report
+
+
 class Agent:
     """One task at a time. `dev` is the workspace engine, whose path rules every file operation goes through."""
 
@@ -105,6 +203,9 @@ class Agent:
         self.db, self.dev, self.emit, self.Problem, self.command = db, dev, emit, problem, command
         db.execute('create table if not exists agent_runs(id integer primary key autoincrement,folder text,task text,mode text,state text,started real,ended real,answer text default "",steps text default "[]",saved text default "[]")')
         # A task cannot outlive the app, so one still marked running was cut short.
+        if 'noted' not in [c[1] for c in db.execute('pragma table_info(agent_runs)')]:
+            db.execute('alter table agent_runs add column noted integer default 0')   # 1: its steps are kept while it runs. Before that, a crash lost them
+            db.execute("update agent_runs set steps='null' where state='interrupted' and steps='[]'")
         for i, mode in db.execute("select id,mode from agent_runs where state='running'").fetchall():
             try:
                 saved = json.dumps(json.loads((P('checkpoints') / str(i) / 'list.json').read_text())['files'])
@@ -112,7 +213,13 @@ class Agent:
                 saved = '[]'
             end = journal and journal.open_end(i)
             says = 'The app closed before this task finished.' + (' What it had already done there stays.' if mode in self.far else ' Changes made until then are listed.') + (' The last step was: %s. It may or may not have happened, so look before you start again.' % end['title'].rstrip('?') if end else '')
-            db.execute("update agent_runs set state='interrupted',ended=started,saved=?,answer=? where id=?", (saved, says, i))
+            try:
+                steps = stored((P('checkpoints') / str(i) / 'steps.json').read_text())
+            except (OSError, ValueError):
+                steps = None
+            if steps is None and mode in self.far and journal:   # the record of far modes is the journal of their gate
+                steps = [dict(n=n, name='step', title=s['title'], target='', said='', detail='', state={'declined': 'declined', 'failed': 'failed'}.get(s['state'], 'done'), receipt=dict(state=s['state'], evidence='')) for n, s in enumerate(journal.steps(i), 1)] or None
+            db.execute("update agent_runs set state='interrupted',ended=started,saved=?,answer=?,steps=? where id=?", (saved, says, json.dumps(steps), i))
         if 'chat' not in [c[1] for c in db.execute('pragma table_info(agent_runs)')]:
             db.execute('alter table agent_runs add column chat integer default 0')   # 1: started in a chat, and erased with it
         db.execute('create table if not exists agent_kept(id integer primary key autoincrement,name text,mode text,made real,steps text)')
@@ -147,10 +254,10 @@ class Agent:
             if unsaved:
                 raise self.Problem('Save your open files first, so the agent works on the same text you see.')
         where = str(root or mode)
-        past = self.db.execute("select task,answer from agent_runs where folder=? and state='done' order by id desc limit 2", (where,)).fetchall()
-        cursor = self.db.execute("insert into agent_runs(folder,task,mode,state,started) values(?,?,?,'running',?)", (where, task, mode, time.time()))
+        past = self.db.execute("select task,answer,mode,steps,saved from agent_runs where folder=? and state='done' order by id desc limit 2", (where,)).fetchall()
+        cursor = self.db.execute("insert into agent_runs(folder,task,mode,state,started,noted) values(?,?,?,'running',?,1)", (where, task, mode, time.time()))
         self.db.commit()
-        context = ''.join('Earlier task: %s\nResult: %s\n\n' % (t[:400], a[:900]) for t, a in reversed(past))
+        context = ''.join('Earlier task: %s\nWhat the AI model reported: %s\n%s\n\n' % (t[:400], a[:900], plain(noted(m, 'done', stored(st), stored(sv)))[:900]) for t, a, m, st, sv in reversed(past))
         if resume and mode in self.far:
             context = self.before(int(resume), mode)
         self.stopping.clear()
@@ -165,6 +272,7 @@ class Agent:
             if left:
                 run['steps'].append(dict(n=1, name='tools', target='%d tools' % len(left), said='', state='failed', detail='Too many tools are switched on for the model’s memory. Left out: ' + ', '.join(left)[:3000]))
             job.update(skills=[[s['name'], s['about']] for s in run['skills']], tools=[[n, '%s (%s). %s' % (t['label'], t['where'], t['about'][:700]), self.module['brief'](t['schema'])] for n, t in run['tools'].items()])
+        self.note(self.run)
         self.proc = subprocess.Popen(list(self.command), stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
         self.born(self.proc)
         threading.Thread(target=self.work, args=(self.run, self.proc, job), daemon=True).start()
@@ -203,7 +311,7 @@ class Agent:
     def view(self):
         root = str(self.dev.root) if self.dev.root else ''
         far = [*self.far] + [''] * (4 - len(self.far))
-        runs = [dict(id=i, task=t, mode=m, state=s, started=b, answer=a, steps=json.loads(st), saved=[[x['path'], x['existed'], x.get('undone', False)] for x in json.loads(sv)]) for i, t, m, s, b, a, st, sv in self.db.execute('select id,task,mode,state,started,answer,steps,saved from agent_runs where folder in (?,?,?,?,?) order by id desc limit 20', (root, *far))]
+        runs = [dict(id=i, task=t, mode=m, state=s, started=b, answer=a, steps=stored(st) or [], saved=[[x['path'], x['existed'], x.get('undone', False)] for x in stored(sv) or [] if x.get('after') != x.get('before')], noted=noted(m, s, stored(st), stored(sv))) for i, t, m, s, b, a, st, sv in self.db.execute('select id,task,mode,state,started,answer,steps,saved from agent_runs where folder in (?,?,?,?,?) order by id desc limit 20', (root, *far))]
         live = None
         if self.run:
             r = self.run
@@ -242,8 +350,8 @@ class Agent:
         self.db.commit()
 
     def one(self, run):
-        row = self.db.execute("select mode,state,steps,answer from agent_runs where id=? and state!='running'", (run,)).fetchone()
-        return row and dict(id=run, mode=row[0], state=row[1], steps=json.loads(row[2]), answer=row[3])
+        row = self.db.execute("select mode,state,steps,answer,saved from agent_runs where id=? and state!='running'", (run,)).fetchone()
+        return row and dict(id=run, mode=row[0], state=row[1], steps=stored(row[2]) or [], answer=row[3], noted=noted(row[0], row[1], stored(row[2]), stored(row[4])))
 
     def sweep(self, still):
         """Erases tasks whose chat messages are gone. `still` are the tasks that messages refer to."""
@@ -275,7 +383,7 @@ class Agent:
         if not row or row[1] not in self.far:
             raise self.Problem('Those steps are no longer there.')
         task = 'Repeat “%s”' % row[0]
-        cursor = self.db.execute("insert into agent_runs(folder,task,mode,state,started) values(?,?,?,'running',?)", (row[1], task, row[1], time.time()))
+        cursor = self.db.execute("insert into agent_runs(folder,task,mode,state,started,noted) values(?,?,?,'running',?,1)", (row[1], task, row[1], time.time()))
         self.db.commit()
         self.stopping.clear()
         self.holding.clear()
@@ -331,6 +439,7 @@ class Agent:
     def finish(self, run, answer, state):
         self.db.execute('update agent_runs set state=?,ended=?,answer=?,steps=?,saved=? where id=?', (state, time.time(), answer, json.dumps(run['steps']), json.dumps(run['saved']), run['id']))
         self.db.commit()
+        (P('checkpoints') / str(run['id']) / 'steps.json').unlink(missing_ok=True)   # they are in the history now
         if self.run is run:
             self.run = self.proc = None
         made = getattr(run.get('hand'), 'made', [])
@@ -494,6 +603,7 @@ class Agent:
         name, args = str(call.get('name')), {k: str(v) for k, v in (call.get('args') or {}).items()}
         step = dict(n=len(run['steps']) + 1, name=name, target=(args.get('path') or args.get('text') or args.get('command') or '')[:500], said=str(call.get('said', ''))[:1500], state='working', detail='')
         run['steps'].append(step)
+        self.note(run)
         self.push(run)
         try:
             result, state, detail = self.act(run, step, name, args)
@@ -502,6 +612,7 @@ class Agent:
         except Exception as e:
             result, state, detail = 'Failed: ' + type(e).__name__, 'failed', type(e).__name__
         step['state'], step['detail'] = state, detail[:6000]
+        self.note(run)
         self.push(run)
         return result[:16000]
 
@@ -724,6 +835,18 @@ class Agent:
         digest = hashlib.sha256(raw).hexdigest() if raw is not None else None
         run['saved'].append(dict(path=path, copy=copy, existed=raw is not None, before=digest, after=digest))
         self.record(run)
+
+    def note(self, run):
+        """Keeps the steps of a coding task outside the history while it runs, so that they are not lost if the app ends. Far modes have their journal."""
+        if run['mode'] in self.far:
+            return
+        path = P('checkpoints') / str(run['id']) / 'steps.json'
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.with_suffix('.new').write_text(json.dumps(run['steps']))
+            os.replace(path.with_suffix('.new'), path)
+        except OSError:   # a full disk: rather no record than an old one that looks complete
+            path.unlink(missing_ok=True)
 
     def record(self, run):
         path = P('checkpoints') / str(run['id']) / 'list.json'

@@ -108,7 +108,7 @@ def record():
 for run_,turn_ in store.runs().items():
  # The app closed during a task from a chat: the message gets the task's own account of where it stopped.
  told_=agent.one(run_)
- if told_ and told_['state']=='interrupted':db.execute("update turns set response=?,stats=? where id=? and response like 'Interrupted.%'",(told_['answer'],json.dumps(dict(run=run_,mode=told_['mode'],state='interrupted',steps=len(told_['steps']))),turn_));db.commit()
+ if told_ and told_['state']=='interrupted':db.execute("update turns set response=?,stats=? where id=? and response like 'Interrupted.%'",(told_['answer'],json.dumps(dict(run=run_,mode=told_['mode'],state='interrupted',steps=len(told_['steps']),noted=told_['noted'])),turn_));db.commit()
 def hands(x):
  """The Computer use page: what macOS allows the helper to do. Only the owner can change that, in System Settings."""
  op,a=x.get('op'),x.get('args') or {}
@@ -567,7 +567,7 @@ def agentdone(run,answer,state):
  try:agent.finish(run,answer,state)
  finally:
   if run.get('turn'):
-   db.execute('update turns set response=?,stats=? where id=? and response is null',(answer or 'The task ended without a report.',json.dumps(dict(run=run['id'],mode=run['mode'],state=state,steps=len(run['steps']))),run['turn']));db.commit();history()
+   db.execute('update turns set response=?,stats=? where id=? and response is null',(answer or 'The task ended without a report.',json.dumps(dict(run=run['id'],mode=run['mode'],state=state,steps=len(run['steps']),noted=agents['noted'](run['mode'],state,run['steps'],run['saved']))),run['turn']));db.commit();history()
 def chatting():
  """True while a task that was started in a chat is running. The chat then counts as busy, as it does during an answer."""
  return bool(agent.run and agent.run.get('turn'))

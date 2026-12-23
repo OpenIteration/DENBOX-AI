@@ -7,7 +7,7 @@ world = M['world']()
 asked = {q['id']: q for q in world['questions']}
 flat = lambda t: ' '.join(t.split())
 with tempfile.TemporaryDirectory() as folder:
-    for name in ('attachments.py', 'knowledge.py', 'caseingest.py', 'casestore.py', 'store.py', 'characters.py', 'ocr.py'): shutil.copy(source / name, folder)
+    for name in ('attachments.py', 'knowledge.py', 'caseingest.py', 'casestore.py', 'store.py', 'agent.py', 'characters.py', 'ocr.py'): shutil.copy(source / name, folder)
     os.chdir(folder)
     M['make']('own')
     load = lambda n: types.SimpleNamespace(**runpy.run_path(n))
