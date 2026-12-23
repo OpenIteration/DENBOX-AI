@@ -41,6 +41,15 @@ with tempfile.TemporaryDirectory() as t:
     text = seen(im).split('\n'); handler = V.VNImageRequestHandler.alloc().initWithURL_options_(F.NSURL.fileURLWithPath_(str(p.resolve())), F.NSDictionary.dictionary())
     how = {guess: (len(l), round(sum(len(x[0]) * x[6] for x in l) / max(1, sum(len(x[0]) for x in l)), 2)) for guess in (True, False) for l in [O['_read'](handler, p, guess)]}
     assert len(set(cells) & set(text)) >= 270, (len(set(cells) & set(text)), 'lines and confidence with and without guessing the language', how, text[:9])
+    # The same when the page as a whole gives nothing, or two lines of nonsense, as on macOS 15: also turned.
+    G = O['read'].__globals__; whole = G['_whole']; many = lambda cells, text: len(set(cells) & set(text.split('\n')))
+    try:
+        for first in ([], [('何他仍似4怎506171879他們但但814' * 20, .1, 0, .1, 1, (.1, 0), .3)] * 2):
+            G['_whole'] = lambda handler, guess: list(first)
+            for angle in (0, 90, 180, 270):
+                there = many(cells, seen(im.rotate(angle, expand=True))); assert there >= 270, ('read in strips only', angle, len(first), there)
+            assert seen(Image.new('RGB', (4400, 5400), 'white')) == '' or first
+    finally: G['_whole'] = whole
     # Nonsense in a wrong language can be longer than the text. What counts is what Vision is sure of. (macOS 15 on GitHub, 23 Dec 2026)
     row = lambda text, sure: (text, 0, 0, .1, .01, (0, -1), sure); right, wrong = [row('Berth 101', 1.0)] * 30, [row('何他仍似4怎506171879他們但但814', .3)] * 30
     assert O['_better'](wrong, right) is right and O['_better'](right, wrong) is right and O['_sure'](right) and not O['_sure'](wrong)

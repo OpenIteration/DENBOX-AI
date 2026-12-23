@@ -54,8 +54,11 @@ Limitations:
 - Not tried: the owner's own checkpoint in oMLX since 0.16.1 development. It now goes through `mlxengine.py` like the built-in MLX models; the code was compared with stand-ins and tiny models only, because oMLX was not to be used for the work.
 - Models are loaded twice for the tests after a download or import (more often if a test breaks off), so with a large model the last results come some time later.
 - Downloading a GGUF variant was tested with a stand-in for Hugging Face only, never from the real site. A download needs a published SHA-256 for every file. Access to models that need approval is not supported, with or without a token. Pictures with GGUF models were never tried with a real picture model.
-- The catalogue with GGUF, filters and the saved copy was tested against a stand-in for Hugging Face only. The filters except use, format and order look at the loaded pages only. The first-run screen still asks huggingface.co about the recommended models when it opens.
-- Not available: routing between models by task, fine-tuning, dragging in other apps. The app does not claim them.
+- The catalogue with GGUF, filters and the saved copy was tested against a stand-in for Hugging Face only. The filters except use, format and order look at the loaded pages only.
+- The first screen (“Get started”) was tested with made-up models and a stand-in for Hugging Face. It suggests one of three models by rule and estimate, from figures that come with the app. None of the three has a passed test with this version in `tested.json`, and the screen says so. The new way with a real download, which `./stage.command fresh` tries, has not been run since it was changed. No Mac with 8 or 16 GB was tried.
+- **Macs with less than about 32 GB of memory:** before each answer DENBOX wants 25 GB of free memory for every MLX model, whatever its size (`need` in `backends.py`). The three recommended models are MLX models that need 3 to 7 GB. On a Mac with 8, 16 or 24 GB such a model would pass its test and then refuse to answer. GGUF models are counted by their real size.
+- Typed text on a full disk: it stays in the message box, and DENBOX asks before it closes. If the Mac switches off or the app is ended by force before there is room again, the text since the last saving is lost.
+- Not available: DENBOX choosing a model by itself for each kind of task (you can choose one for a project or a kind of task), fine-tuning, dragging in other apps. The app does not claim them.
 - Fixed 2026-12-15 on claude/sup-01: a save into a folder that cannot be written was not handled (answer, diagnostic report, made file). Each now says it could not save.
 - Fixed 2026-12-15 on claude/sup-01: Open Logs did nothing when there was no log file yet. It now shows the data folder and says so.
 - Open: the Diagnostics "Export Diagnostic Report" button waits 60 seconds for the save panel; a slower choice shows "The app did not respond in time" although the file is still saved.
@@ -99,11 +102,18 @@ Limitations:
 - If DENBOX AI itself is ended by force, an answer being read aloud goes on to its end, and an engine that is working can go on until it is done.
 - A folder that an interrupted answer of 0.16.0 or earlier left in `artifacts` (its name starts with `tmp`) is not removed.
 
+## 2026-12-23 · which model answers (card M26)
+
+- A cloud model, Ollama or LM Studio cannot be chosen for one project only. This is on purpose for now: a choice made once should not send a project away later.
+- A project is only a name. If you move a chat to another project, the choice of that project applies from the next message; the message box shows it.
+- The model for everything is not checked for its size before a message, as before; its answer then says that memory is short. Models chosen for a project, task or message are.
+- Tested with stand-ins for the models. Changing between two real models inside one project was not measured.
+
 ## 2026-12-23 · parts that meet (card P-review-2)
 - **0.16.0: "Remove data from this Mac" leaves agent undo copies (`checkpoints`), skills, plugins and `tooldata` in the data folder.** Fixed in 0.16.1. In 0.16.0, delete these folders in Finder yourself (Preferences, Privacy, "Show the data folder").
 - Before going back to 0.16.0, choose an MLX model that DENBOX AI downloaded. 0.16.0 knows neither GGUF models nor Ollama and LM Studio: a chosen GGUF model is shown as in use, but its answers fail, or your own oMLX answers if it is installed. A scheduled task also fails, or runs with oMLX.
 - Answers from Knowledge written with 0.16.0 in between are marked as private when this version starts again. Spoken words written with 0.16.0 cannot be recognized: do not use such a chat with a cloud model.
-- While a model is tested, answers wait. The tests for answers as data and tools run after the model shows Ready, so the first answer after a download can start late.
+- While a model gets its first test (text and pictures, before it shows Ready), answers from another model wait. The later tests for answers as data and tools end when you ask a question and run again after the answer; then the model is loaded once more. A scheduled task waits for them.
 
 ## 2026-12-23 · memory before an answer (card memory-rule)
 - **0.16.0: no answer from a model on this Mac with 8, 16 or 24 GB of memory, and hardly ever with 32 GB.** It wants 25 GB of free memory for every model. Fixed in 0.16.1.
@@ -112,4 +122,22 @@ Limitations:
 - A model whose config does not say how it is built (for example a compressed or another kind of attention) counts as 25 GB, so on a small Mac it is still refused, before the download too, also if it is small. The same goes for a picture model whose config does not describe its picture part.
 - On a Mac with 8 GB the recommended Qwen3-1.7B-4bit wants about 3.8 GB free for a short question and 6.2 GB for voice in a long chat, a legal case or 32,768 tokens; the second will hardly ever be free. With 16 GB, Qwen3-VL-4B wants about 6.2 GB for a short question and 9.4 GB for a coding or app task.
 - The estimate is careful: an answer can be refused that would just have fitted. Four pictures at once count four times, although most models look at them one after the other.
+- Whisper is not counted. In voice chat it is in memory beside the model, without the limit for what MLX holds back; how much it takes was not measured. The check before the model sees it only if it was loaded earlier.
+- Comparing two models: the limits were tested with stand-ins. Whether two real models that pass the check stay free of swapping on a Mac with less than 48 GB is not known.
 - The limits for making pictures (13 GB) and videos (24 GB) are fixed numbers for these engines, as before; a video therefore needs a Mac with 32 GB or more.
+
+## 2026-12-23 · from 0.16.0 and back (card M54)
+- 0.16.0 opens the data of this version and shows every chat, version, branch, file, prompt and assistant. It does not know the model chosen for a project or a message: the model chosen for everything answers there, also when that is a cloud model. These choices are still set when you come back, but not in branches and copies made with 0.16.0.
+- A chat that must stay on this Mac loses that mark when you **duplicate** it with 0.16.0, unless its text shows why. A branch keeps it, also one made with 0.16.0, once this version has opened the data.
+- With 0.16.0, a chat of a character is answered without the character, the Lighthouse appearance looks like Light, and a pinned chat is no longer pinned after Undo.
+- Skills of a plugin that was added with 0.16.0 in between wait for your permission in this version (Preferences, Tools).
+- The first start removes the temporary chat that was open when the app was ended by force, and marks an unfinished answer as stopped. 0.16.0 does the same.
+- 0.16.0 recorded only the name of the model that wrote an answer. Trying such an answer again asks the model chosen now; its name is shown beside the button.
+
+## 2026-12-23 · measuring two models (card M27)
+- Really run only with one small GGUF model (Qwen3 0.6B) under two names, and once beside a tiny MLX model of random numbers. One after the other was really run with a limit set too low on purpose. Two different real models were not measured.
+- The full measurement of 6 rounds ran on a Mac that other work kept busy: 14 of 24 runs were marked and no middle values were shown. A comparison with middle values was seen with stand-ins only.
+- One question, short enough that no reading speed is given. No cold runs (they need a restart). The times leave out the way to the window.
+- Another program that works only in the middle of a run is not noticed, because the load is read before and after it.
+- A result cannot be published as a record of docs/PERFORMANCE_PROTOCOL.md, because the app does not know the commit it was built from.
+- Tests of models ask one question for each ability (three for pictures). The page gives the number. Repeated tests with a rate would need more questions.

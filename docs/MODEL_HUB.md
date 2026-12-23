@@ -1,8 +1,8 @@
 # Model hub
 
 How DENBOX AI finds, downloads, checks and runs AI models. Code: `models.py` (catalog, downloads, registry),
-`modelcheck.py` and `probes.py` (tests, inside the bundled runtime), `cloud.py` (opt-in cloud), `hub.js` (Preferences → Models and
-the first-run screen), and `modelhub()`/`smoke()` in `release.py`.
+`modelcheck.py` and `probes.py` (tests, inside the bundled runtime), `cloud.py` (opt-in cloud), `hub.js` (Preferences → Models),
+`firstrun.py` and `firstrun.js` (the first start, docs/ONBOARDING.md), and `modelhub()`/`smoke()` in `release.py`.
 
 ## Where things live (data folder, `~/Library/Application Support/DENBOX AI`)
 
@@ -19,7 +19,7 @@ the first-run screen), and `modelhub()`/`smoke()` in `release.py`.
 ## The catalogue
 
 Preferences, Models, "Browse Hugging Face". Nothing is asked before the owner presses "Open the catalogue"; then the recommended models are
-checked and the first page is loaded. (The first-run screen checks the recommended models by itself.)
+checked and the first page is loaded. The first screen, “Get started”, asks nobody by itself.
 
 - **Requests.** `GET https://huggingface.co/api/models` with the words typed (80 characters at most), `filter=mlx` or `filter=gguf`, order, kind and
   page. "MLX and GGUF" makes one request for each. Opening a model reads its details, `config.json` and model card. No access token is sent with
@@ -65,6 +65,31 @@ test of pictures, data or tools takes away that ability only (docs/MODEL_COMPATI
 `q4run` picks the interpreter from `active-model.json`. With no choice made, an existing installation keeps using
 the owner's checkpoint (`local:` entry), so the owner's setup is unchanged.
 
+## Which model answers
+
+`routing.py` decides, once for every way to ask. The first of these that is set counts:
+
+1. the model for one message ("Only this message", "Answer again with"), kept with that message: Regenerate, Edit, Try again, Continue
+   and a branch that copies it ask the same model; the next message does not
+2. the choice for the project (or legal case; for coding in the Code workspace, the open folder) and the kind of task
+3. the choice for everywhere and the kind of task
+4. the model chosen for everything (`active-model.json`)
+
+| Kind of task | What counts |
+|---|---|
+| Chats | everything else, also scheduled tasks and voice chat |
+| Messages with documents | files with the message (or with the one that is retried), an assistant with documents, Knowledge switched on, a legal case |
+| Coding and agent tasks | the Code workspace, tasks in Mac apps and on the web; only models that read pictures and did not fail the tool test |
+
+- **Only models that DENBOX AI runs itself can be chosen in 1 to 3.** A cloud model, Ollama or LM Studio can only be the model for everything,
+  and the rules of `outgoing.py` then hold for every way to ask: a question before each answer, and never for a chat that stays on this Mac.
+- **No replacement.** A chosen model that is gone, not ready or too large for the memory it may use now is not swapped for another one.
+  The message goes back into the message box and the page offers the other models, trying it anyway (if it is only the size) and
+  the page with the choices. Nobody can be asked in a scheduled task: its chat then says that it was not done, and why. There the size is not a reason to stop.
+- **What is shown is what answers.** The page sends along the model that was on screen. If the decision is another one by then, nothing is asked.
+- The choices are in `history.db` (table `routes`, and `turns.pick` for one message), so they are part of a backup. On another Mac without
+  the model they are shown as not able to answer. A choice for a folder holds the path of that folder.
+
 ## Does a model fit?
 
 `fit()` in `models.py` gives a range and says for every part where it comes from:
@@ -102,14 +127,16 @@ picture. There is no setting to switch it off.
 - **GGUF** reserves its whole context. If that is not free, the context is only as long as this answer can use.
 - **Refused** when macOS reports memory pressure, when less than this is free (free, inactive and speculative pages) after 15 seconds, when it is
   more than 80% of the memory and would leave less than 4 GB or 10% to macOS, and with less than 5 GB of disk space.
-- **One figure.** The page, the check before a download (`estimate()`) and this check use the same `fit()`; only length and pictures differ.
-- **MLX** may hold back at most 128 MB of memory it no longer uses (`mlxengine.KEEP`). The estimate counts on that.
+- **One figure.** The page, the first start, the choice of a model for a project or task, the check before a download (`estimate()`) and this check use the same `fit()`; only length and pictures differ. The check counts the model that will answer, also when it was chosen for a project, a task or one message.
+- **MLX** may hold back at most 128 MB of memory it no longer uses (`mlxengine.KEEP`). The estimate counts on that. `mlxengine.load()` sets it and is the only place that loads a language model: chat, pictures, voice, agent, legal cases, model tests and the comparison of two models. Whisper, FLUX and LTX are programs of their own without this limit.
 - **Unknown** (size, or a config that does not describe the model) counts as at least 25 GB. The owner's own oMLX model keeps its fixed 25 GB.
 
 ## Recommended models
 
 Chosen by installed memory (`sysctl hw.memsize`), all from `mlx-community`, safetensors only, no repository code,
 pinned to the commit the app resolves at download time:
+
+The first screen puts them in another order for each purpose (docs/ONBOARDING.md). Its sizes and memory figures are in `firstrun.py`.
 
 | Tier | Repo | Download | Shown when |
 |---|---|---|---|

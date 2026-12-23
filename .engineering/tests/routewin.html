@@ -1,0 +1,31 @@
+<script>
+const log=[],wait=ms=>new Promise(r=>setTimeout(r,ms))
+const until=async(f,what,ms=15000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what);await wait(60)}await wait(150)}
+const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,500)])
+const press=(root,t)=>{let b=[...root.querySelectorAll('button')].find(b=>b.title===t||b.textContent.trim()===t);if(!b)throw Error('no control: '+t+' in '+root.textContent.slice(0,300));b.click()}
+const snap=async f=>{await wait(300);post('snapshot',{file:f});await wait(900)},says=t=>modal.open&&modal.textContent.includes(t)
+const chip=()=>$('modelChip').textContent.trim(),last=()=>rows.at(-1)[2]
+const send=async t=>{let n=rows.length;q.value=t;q.oninput();go.click();await until(()=>rows.length>n&&!busy,'answer to '+t)}
+const setTo=(label,name)=>{let s=[...modal.querySelectorAll('select')].find(s=>s.getAttribute('aria-label')===label);if(!s)throw Error('no list: '+label);s.value=[...s.options].find(o=>o.textContent===name).value;s.onchange()}
+const inside=(box,root)=>[...root.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>box.getBoundingClientRect().right+1).map(e=>e.textContent.slice(0,40))
+async function run(){
+ await until(()=>document.readyState==='complete'&&rows&&route,'load');await wait(1200);modal.open&&modal.close();newChat('Taxes');await until(()=>all.find(r=>r[0]===current)?.[2]==='Taxes','project');await hubRefresh()
+ check('the name of the model is at the message box',!$('modelChip').hidden&&chip()==='Alpha-8B'&&statusText.textContent.includes('Alpha-8B · On this Mac'),chip()+' | '+statusText.textContent);check('the message box is not wider than its window',!inside(composerBox,composerBox).length,inside(composerBox,composerBox))
+ composerBox.style.width='380px';await wait(200);check('nor in a small window',!inside(composerBox,composerBox).length,inside(composerBox,composerBox));await snap('small');composerBox.style.width=''
+ await send('one');check('the usual model answers',last()==='Asked the usual model.',last())
+ settings('Model');await until(()=>says('Models for projects and tasks')&&modal.querySelector('.routes select'),'choices');setTo('Chats in Project “Taxes”','Beta-4B');await until(()=>route.chat.name==='Beta-4B','saved')
+ check('only a model that can do it is offered for coding',!modal.querySelector('[aria-label="Coding and agent tasks in Project “Taxes”"]').textContent.includes('Beta-4B')&&modal.querySelector('[aria-label="Coding and agent tasks in Project “Taxes”"]').textContent.includes('Vista-4B'))
+ $('routes').scrollIntoView();check('the choices are inside the window',!inside(modal,pane).length,inside(modal,pane));await snap('choices');modal.close()
+ check('the choice is shown before sending',chip()==='Beta-4B'&&statusText.textContent.includes('chosen for chats in the project “Taxes”'),statusText.textContent);let small=thread.querySelector('[data-retry]').textContent.trim();check('Regenerate names the other model',small==='with Beta-4B',small)
+ await snap('chip');await send('two');check('the chosen model answers',last()==='Asked org/Beta-4B.',last())
+ $('modelChip').click();await until(()=>$('menu'),'menu');await snap('menu');press($('menu'),'Only this message: Vista-4B');check('one message only: shown',chip()==='Vista-4B'&&$('modelChip').getAttribute('aria-pressed')==='true',chip())
+ await send('three');check('one message only: used once',last()==='Asked org/Vista-4B.'&&chip()==='Beta-4B',last()+chip());[...thread.querySelectorAll('[data-retry]')].at(-1).click();await until(()=>busy,'retry');await until(()=>!busy,'retried');check('its retry asks the same model',last()==='Asked org/Vista-4B.'&&rows.at(-1)[6]===2,last())
+ press([...thread.children].at(-1),'Branch here');await until(()=>all.find(r=>r[0]===current)?.[1].startsWith('Branch'),'branch');check('a branch keeps both',chip()==='Beta-4B'&&routeNow(rows.at(-1)).name==='Vista-4B',chip())
+ settings('Model');await until(()=>modal.querySelector('.routes select'),'choices 2');setTo('Chats in Project “Taxes”','Whale-900B');await until(()=>route.chat.key.includes('Whale'),'saved 2');modal.close();check('a model that cannot answer now is marked',$('modelChip').classList.contains('failed')&&statusText.textContent.includes('cannot answer now'),statusText.textContent)
+ let n=rows.length;q.value='four';q.oninput();go.click();await until(()=>says('Choose a model for this message')&&says('Only this message: Beta-4B'),'question');check('it says why and how much',says('does not fit now: it needs about 9')&&says('Try Whale-900B anyway')&&rows.length===n,modal.textContent);await snap('question')
+ press(modal,'Only this message: Beta-4B');await until(()=>rows.length>n&&!busy,'answer four');check('the owner’s other choice answers once',last()==='Asked org/Beta-4B.'&&rows.at(-1)[1]==='four'&&chip()==='Whale-900B'&&!q.value,last()+chip()+q.value)
+ post('schedule',{op:'save',title:'News',prompt:'What is new?',every:'Daily',start:Date.now()/1000+3600});settings('Schedule');await until(()=>says('by Alpha-8B'),'schedule');check('a scheduled task names its model',true);modal.close()
+ await agentMode(true);agentUI.mode='Browse';agentBar();check('the agent names its model',$('agenthint').textContent.includes('Alpha-8B'),$('agenthint').textContent);await snap('agent')
+}
+setTimeout(async()=>{try{await run()}catch(e){check('RUN',false,e.message+' '+(modal.open?modal.textContent.slice(0,400):''))}post('test',{result:JSON.stringify(log)})},700)
+</script>

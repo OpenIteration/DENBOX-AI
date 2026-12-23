@@ -106,7 +106,7 @@ src = (here / 'release.py').read_text(); tree = ast.parse(src)
 code = {n.name: ast.get_source_segment(src, n) for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
 def app(folder, *names, **more):
     told = []; env = dict(os=os, signal=signal, subprocess=subprocess, time=time, threading=threading, json=json, pathlib=pathlib, sys=sys, traceback=types.SimpleNamespace(print_exc=lambda: told.append('error')), told=told,
-        send=told.append, AppHelper=types.SimpleNamespace(callAfter=lambda f, *a: f(*a)), store=types.SimpleNamespace(prefs={}, setting=lambda *a: None, current=1, streamed=lambda s: s), job=None, talk=None, voice=None, warm=None, stopped=set(),
+        send=told.append, AppHelper=types.SimpleNamespace(callAfter=lambda f, *a: f(*a)), store=types.SimpleNamespace(prefs={}, setting=lambda *a: None, current=1, streamed=lambda s: s), job=None, talk=None, measuring={}, voice=None, warm=None, stopped=set(),
         chatting=lambda: False, agent=types.SimpleNamespace(stop=lambda: told.append('agent'), busy=lambda: False), adding=[None], lastline=[0]); env.update(more)
     for name in names:
         if name in code: exec(__import__('textwrap').dedent(code[name]), env)
@@ -130,13 +130,13 @@ with tempfile.TemporaryDirectory() as d:
     f = d / 'crash'; p = own(LEADER, f); kids = pids(f); done = []; e = app(d, 'quell', 'run', finish=lambda *a: done.append(a), progress=lambda *a: None)
     os.kill(p.pid, signal.SIGKILL); e['run'](p, 1, [1, 'q', []]); check('an engine does not go on alone when what started it is killed', done and until(lambda: not any(map(alive, kids)), 2), kids)
     # Quit: one step that fails must not keep the rest from ending
-    end = types.SimpleNamespace; e = app(d, 'quell', 'sweep', 'applicationWillTerminate_'); order = []; step = lambda n, fail=False: lambda *a: (order.append(n), 1 / 0 if fail else None)
+    end = types.SimpleNamespace; e = app(d, 'quell', 'sweep', 'keeptyped', 'applicationWillTerminate_'); order = []; step = lambda n, fail=False: lambda *a: (order.append(n), 1 / 0 if fail else None)
     say = own('import time;time.sleep(60)'); started.append(say.pid)
     e.update(typed={}, link=end(close=step('link', True)), health=end(end=step('health')), quitting=threading.Event(), talkstop=step('talk', True), agent=end(stop=step('agent', True)), webwin=end(close=step('web')), appwin=end(close=step('app')), stop=step('stop', True),
-        endtest=step('test'), knowstop=step('know'), cool=step('cool'), dev=end(shut=step('dev')), voice=say, db=end(commit=step('commit'), close=step('close')), store=end(current=1, drop_temporary=step('temporary')))
+        endmeasure=step('measurement', True), endtest=step('test'), knowstop=step('know'), cool=step('cool'), dev=end(shut=step('dev')), voice=say, db=end(commit=step('commit'), close=step('close')), store=end(current=1, drop_temporary=step('temporary')))
     try: e['applicationWillTerminate_'](None, None)
     except ZeroDivisionError: pass
-    check('Quit goes through every step, whatever fails', order == ['link', 'health', 'talk', 'agent', 'web', 'app', 'stop', 'test', 'know', 'cool', 'dev', 'temporary', 'commit', 'close'] and e['quitting'].is_set(), order)
+    check('Quit goes through every step, whatever fails', order == ['measurement', 'link', 'health', 'talk', 'agent', 'web', 'app', 'stop', 'test', 'know', 'cool', 'dev', 'temporary', 'commit', 'close'] and e['quitting'].is_set(), order)
     check('Quit ends the reading aloud', until(lambda: say.poll() is not None, 1)); say.kill(); say.wait()
     # a voice session in the app: how it ends for every reason
     for why in ('ended', 'moved', 'denied', 'restricted', 'nodevice', 'changed', 'lost', 'broken', 'nohelper'):

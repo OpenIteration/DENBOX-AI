@@ -55,6 +55,9 @@ with tempfile.TemporaryDirectory() as t:
     # What MLX may hold back is limited before a model is loaded, by every worker (the estimate of its memory counts on it)
     for script, kind, given in (('worker4.py', 'text', ask), ('worker4.py', 'vision', ask), ('talkworker.py', 'text', ''), ('visual.py', 'vision', '')):
         P('limit').unlink(missing_ok=True); run(script, kind, given, args=['known.png'] if script == 'visual.py' else ()); assert P('limit').read_text() == str(128 * 2**20), (script, kind)
+    P('config.json').write_text('{}'); P('limit').unlink(missing_ok=True); run('modelcheck.py', 'text', args=['probe', 'text', str(d)]); assert P('limit').read_text() == str(128 * 2**20)
+    for kind in ('text', 'vision'):
+        P('limit').unlink(missing_ok=True); out, _, err = run('bench.py', kind, json.dumps(dict(entry=dict(runtime='bundled', path=str(d), kind=kind), message='Hello', context=4096, at=0)) + '\n', ['worker']); assert P('limit').exists() and P('limit').read_text() == str(128 * 2**20), (kind, out, err)
     # Text: the messages go through the template once, as token ids; the most likely word unless another answer is wanted
     out, calls, err = run('worker4.py', 'text', ask); v = last(out); assert [c[0] for c in calls] == ['load lm', 'template', 'lm'], (calls, out, err)
     assert v['answer'] == 'Hello ready' and v['stats'] == dict(tokens=4, speed=50.0, read=9, load=v['stats']['load'], cut=False), v

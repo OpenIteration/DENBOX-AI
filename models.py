@@ -511,6 +511,9 @@ def bare(size):
     return (size * 1.15 + WORK_GGUF) / 2**30
 
 
+UNKNOWN = 'How much memory '   # how need() begins when it does not know
+
+
 def need(entry, context, pictures=0):
     """(who, GB) for admit(): the upper end of fit(), for the length and the pictures of this answer. entry: the record a worker has."""
     k = entry.get('key'); row = registry().get(k); same = isinstance(row, dict) and all(row.get(x) == entry.get(x) for x in ('path', 'commit', 'runtime'))
@@ -519,7 +522,7 @@ def need(entry, context, pictures=0):
         try: e['size'] = sum(p.stat().st_size for p in folder.glob('*.safetensors')) if folder else None
         except OSError: e['size'] = None
     name = (str(e.get('repo') or '').split('/')[-1] or 'The chosen model') + (' · ' + str(e['variant']) if e.get('variant') else ''); f = _fit(k, e, context, None, pictures)
-    if f['high'] is None: return 'How much memory %s takes is not known, so it counts as a large model and' % name, _upper(f)
+    if f['high'] is None: return UNKNOWN + '%s takes is not known, so it counts as a large model and' % name, _upper(f)
     return name, _upper(f)
 
 
@@ -863,7 +866,7 @@ class Download:
 
     def _progress(self):
         if time.time() - getattr(self, '_shown', 0.0) < 0.4: return
-        if shutil.disk_usage(ROOT).free < 2**30: raise HubError(FULL)   # leaves macOS some room
+        if shutil.disk_usage(ROOT).free < 2**30: raise HubError(FULL)   # leaves macOS some room, and the chats and typed text that are saved on the same disk
         self._shown = time.time(); took = max(0.1, time.time() - self.started); speed = (self.done - self.base) / took
         self.emit(dict(key=self.key, state='DOWNLOADING', done=self.done, total=self.total, speed=speed,
                        eta=(self.total - self.done) / speed if speed > 0 else None))

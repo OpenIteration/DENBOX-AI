@@ -83,7 +83,7 @@ class FakeWorker:
 
 
 class Backend:
-    NAMES = ('ours', 'userContentController_didReceiveScriptMessage_', 'act', 'history', 'idle', 'caseenv', 'run', 'progress', 'finish', 'stop')
+    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'history', 'idle', 'caseenv', 'run', 'progress', 'finish', 'stop')
 
     def __init__(self, release_py):
         import runpy, shutil, tempfile, base64, uuid
@@ -109,6 +109,9 @@ class Backend:
         def killpg(pid, sig):                                         # stand-in: nothing is signalled
             for s in outer.started:
                 if s['worker'].pid == pid:
+                    if not sig:                                       # only asks whether it is still there
+                        if s['worker'].poll() is not None: raise ProcessLookupError(pid)
+                        return
                     outer.signals.append((pid, int(sig)))
                     return s['worker'].signal(sig)
             raise AssertionError('a signal was aimed at process %r, which is not one of the fake workers' % pid)
@@ -128,16 +131,17 @@ class Backend:
             self.cooled += 1
         self.ns = g = dict(
             json=json, pathlib=pathlib, shutil=shutil, sys=sys, os=Os(), signal=signal, time=time, tempfile=tempfile, base64=base64, uuid=uuid,
-            store=store, db=store.db, job=None, background=None, voice=None, talk=None, warm=None, said_boot=True, STYLES={}, speech={},
+            store=store, db=store.db, job=None, background=None, voice=None, talk=None, measuring={}, warm=None, said_boot=True, STYLES={}, speech={},
             typed={}, stopped=set(), lastline=[0.0], answered_by={},
             send=lambda data: self.sent.append(json.loads(json.dumps(data))),
             traceback=ns(print_exc=lambda: self.errors.append(sys.exc_info()[1])),
-            threading=ns(Thread=Thread), subprocess=ns(Popen=popen, TimeoutExpired=subprocess.TimeoutExpired),
+            threading=ns(Thread=Thread), giveway=lambda: None, subprocess=ns(Popen=popen, TimeoutExpired=subprocess.TimeoutExpired),
             breaker=ns(worked=count('worked'), failed=count('failed', 'OK')),
-            attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10), outgoing=ns(**runpy.run_path(str(PROJECT / 'outgoing.py'))), hub=ns(active=lambda: {'runtime': 'local', 'key': 'mock'}, ENGINE=dict(own=lambda r: r != 'cloud'), SERVER=dict(KINDS={})),
+            attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10), outgoing=ns(**runpy.run_path(str(PROJECT / 'outgoing.py'))), hub=ns(active=lambda: {'runtime': 'local', 'key': 'mock'}, trouble=lambda: '', ENGINE=dict(own=lambda r: r != 'cloud'), SERVER=dict(KINDS={}), TESTED=dict(look=lambda k, e: dict(can={})), installed=lambda: {}, _record=lambda k, e: dict(e, key=k), fits=lambda *a: {}),
             agent=ns(busy=lambda: False, sweep=lambda still: None), chatting=lambda: False, link=ns(born=lambda kind, process: None, close=lambda: None), tuned=lambda: dict(HARBOR_POWER='Balanced'), powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None), extend=ns(skill=lambda name: {'text': ''}),
             Trouble=type('Trouble', (Exception,), {}), onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f, *a: f(*a)),
             cool=cool, heat=nothing, talkanswer=nothing, companion=nothing, talkstop=nothing)
+        g['routes'] = runpy.run_path(str(PROJECT / 'routing.py'))['Routes'](store.db, g['hub'], lambda: store.prefs)
         tree = ast.parse(pathlib.Path(release_py).read_text())
         wanted = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name in self.NAMES}
         assert set(wanted) == set(self.NAMES), sorted(set(self.NAMES) - set(wanted))

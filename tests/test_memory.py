@@ -1,6 +1,6 @@
 """One rule for memory: what the page shows, the check before an answer, model tests, the agent, voice, legal cases and scheduled tasks. Readings and models are made up:
 no memory is taken and no model is loaded. GB here are 2**30 bytes, as on the page."""
-import json, os, pathlib, re, runpy, shutil, subprocess, sys, tempfile, types
+import json, os, pathlib, re, runpy, shutil, sqlite3, subprocess, sys, tempfile, types
 here = pathlib.Path.cwd(); GB = 2**30; R = runpy.run_path(str(here / 'resources.py')); admit = R['admit']; G = admit.__globals__; now = {}; slept = []
 G['time'] = types.SimpleNamespace(sleep=slept.append, time=lambda: 0.0)
 G['sample'] = lambda label: dict(pressure=now['pressure'], free_inactive_bytes=now['free'] * GB, available_disk=now['disk'] * GB, total=now['total'] * GB)
@@ -95,6 +95,13 @@ said, _ = answer(record('middle'), 16, 3.0); assert 'middle needs about' in said
 gguf = dict(key='g', runtime='llama', kind='text', repo='org/G', path=str(pathlib.Path(start.name, 'models/small')), file='g.gguf', commit=None, size=639446688, kv=114688, context=40960)
 said, whole = answer(gguf, 48, 30); assert said == 'It answered, context ' and whole > 5; said, part = answer(gguf, 16, 4.0); assert re.search(r'context \d{4,5}$', said) and 3 < part < 4, (said, part)   # GGUF: only as much context as this answer can use
 
+# A project with a model of its own: that one is counted, not the one for everything
+_, own = answer(record('large'), 16, 9.0, HARBOR_MODEL=json.dumps(record('small'))); assert abs(own - auto) < 1e-9
+said, _ = answer(record('small'), 48, 3.0, HARBOR_MODEL=json.dumps(record('middle'))); assert 'middle needs about' in said and 'small needs' not in said, said
+# When a chosen model does not fit, the choice of models says the same figure
+pathlib.Path('models/tested.json').unlink(); db = sqlite3.connect(':memory:'); db.execute('create table rooms(id integer primary key,project text,assistant int)'); db.execute("insert into rooms values(1,'',null)"); db.execute('create table turns(id integer,pick text)')
+mac(16, 9); routes = runpy.run_path(str(here / 'routing.py'))['Routes'](db, types.SimpleNamespace(**M)); routes.set('', 'chat', 'large'); r = routes.decide(1, 'chat', None); assert r['fit']['needs'] / GB == need(record('large'), 8192)[1] and '%.1f GB of memory' % need(record('large'), 8192)[1] in r['why'], r
+
 # The check before a download, the page and the check before an answer give one figure
 for name, (size, cfg) in SHAPE.items(): assert M['estimate'](dict(size=int(size * GB)), cfg) == round(need(record(name), 8192)[1], 1), name
 # What the estimate counts on: MLX may not hold back more than this. Without the limit it kept nearly a second copy of a long conversation
@@ -113,6 +120,7 @@ for f in sorted(here.glob('*.py')):
 # Whatever loads a model asks first
 for f in ('worker4.py', 'talkworker.py', 'agentworker.py', 'legalworker.py', 'visual.py'): assert 'load4()' in (here / f).read_text(), f
 for f in ('coordinator.py', 'talkworker.py', 'agentworker.py', 'legalflow.py', 'visual.py'): assert re.search(r"\['admit'\]\(\*", (here / f).read_text()), f
+assert {p.name for p in here.glob('*.py') if re.search(r'mlx_(lm|vlm)\.load\(', p.read_text())} == {'mlxengine.py'}               # one place loads a language model, and it sets MLX's limit
 assert not {p.name for p in here.glob('*.py') if re.search(r'load4\(\)', p.read_text())} - {'worker4.py', 'talkworker.py', 'agentworker.py', 'legalworker.py', 'visual.py', 'qwen.py'}
-assert (here / 'studio.py').read_text().count("admit(*hub.ENGINE['need']") == 1
+studio = (here / 'studio.py').read_text(); assert studio.count("admit(*hub.ENGINE['need']") == 1 and studio.count('stop=stop,admit=admit') == 1   # a model test, and each load of a comparison
 start.cleanup(); print('PASS memory rule: five sizes of Mac, three models, idle and busy; one figure for page and check; unknown counts as large; pressure, disk and the part of macOS still refuse')

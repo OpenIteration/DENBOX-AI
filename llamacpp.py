@@ -74,12 +74,13 @@ def guard():
         while os.read(0, 4096): pass
         end()
     threading.Thread(target=watch, daemon=True).start()
-    told = False; last = []
+    told = False; last = []; layers = None
     for raw in server.stderr:   # read to the end, or the server would block; kept only until it has started
         if told: continue
         line = raw.decode('utf-8', 'replace').strip(); last = (last + [line])[-30:]
+        found = re.search(r'offloaded (\d+)/(\d+) layers to GPU', line); layers = [int(found[1]), int(found[2])] if found else layers
         found = re.search(r'listening on http://127\.0\.0\.1:(\d+)', line)
-        if found: told = True; print(json.dumps(dict(port=int(found[1]), pid=server.pid)), flush=True)
+        if found: told = True; print(json.dumps(dict(port=int(found[1]), pid=server.pid, layers=layers)), flush=True)
     code = server.wait()
     if not told: print(json.dumps(dict(error=why(last, code))), flush=True)
     os._exit(0)   # not through Python's own shutdown, which would wait for the thread that reads the pipe
@@ -98,7 +99,7 @@ def why(log, code):
 class Chunk:
     """One step of an answer, in the shape MLX gives: text, speed and prompt size; and here also the tokens so far and whether
     the answer was cut off, because a step can hold more or less than one token."""
-    cut = False
+    cut = thought = False; cached = 0   # thought: a step of reasoning. cached: tokens of the prompt that were still there from the request before
 
     def __init__(self, text, count, tps=0.0, prompt_tokens=0): self.text, self.count, self.generation_tps, self.prompt_tokens = text, count, tps, prompt_tokens
 
@@ -110,15 +111,17 @@ def png(im):
 
 class Model:
     sees = False   # until it is started with a picture part
+    layers = None  # [on the graphics chip, all], only known with measure
 
-    def __init__(self, entry):
+    def __init__(self, entry, measure=False):
+        """measure: for bench.py. Every request is read afresh, and the server says at its start how much of the model is on the graphics chip."""
         parts = files(entry); server = SERVER.resolve()
         if not server.is_file(): raise EngineError('This copy of DENBOX AI is missing the built-in llama.cpp engine. Download the app again.')
         if not parts or not all(p.is_file() for p in parts): raise EngineError('The files of this model are not where they were. Open Preferences, Models and add it again.')
         if entry.get('size') and sum(p.stat().st_size for p in parts) != entry['size']: raise EngineError('The files of this model changed since they were checked. Open Preferences, Models and add it again.')
         if not os.access('/usr/bin/sandbox-exec', os.X_OK): raise EngineError('The macOS sandbox is not available, so the model was not started.')
-        self.context = window(entry); self.key = secrets.token_urlsafe(32); self.sees = bool(entry.get('mmproj')); self.pid = self.port = None
-        command = [str(server), '--model', str(parts[0]), '--host', '127.0.0.1', '--port', '0', '--ctx-size', str(self.context), *OPTIONS, *(['--mmproj', str(parts[-1])] if self.sees else [])]
+        self.measure = measure; self.context = window(entry); self.key = secrets.token_urlsafe(32); self.sees = bool(entry.get('mmproj')); self.pid = self.port = None
+        command = [str(server), '--model', str(parts[0]), '--host', '127.0.0.1', '--port', '0', '--ctx-size', str(self.context), *(OPTIONS[:-1] + ('4',) if measure else OPTIONS), *(['--mmproj', str(parts[-1])] if self.sees else [])]
         self.guard = subprocess.Popen([sys.executable, '-I', str(HERE / 'llamacpp.py'), 'guard'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         atexit.register(self.close)
         threading.Thread(target=self._orphan, args=(os.getppid(),), daemon=True).start()
@@ -128,7 +131,7 @@ class Model:
         except (OSError, ValueError): said = {}
         if 'port' not in said:
             self.close(); raise EngineError(said.get('error') or 'The GGUF engine did not start.')
-        self.port, self.pid = said['port'], said['pid']
+        self.port, self.pid, self.layers = said['port'], said['pid'], said.get('layers')
 
     def _orphan(self, parent):
         """If what started this worker is gone, nobody will read the answer: end here too, and with it the guard and the server.
@@ -167,7 +170,7 @@ class Model:
         if images:   # only as data in this request: the server may not open files or addresses named in a message
             if not self.sees: raise EngineError('This model reads text only. Choose a model that reads pictures in Preferences, Models.')
             messages = messages[:-1] + [dict(role='user', content=[*(dict(type='image_url', image_url=dict(url='data:image/png;base64,' + png(im))) for im in images), dict(type='text', text=messages[-1]['content'])])]
-        body = dict(messages=messages, max_tokens=int(limit), temperature=float(temperature), stream=True, timings_per_token=True, chat_template_kwargs=dict(enable_thinking=bool(think)))
+        body = dict(messages=messages, max_tokens=int(limit), temperature=float(temperature), stream=True, timings_per_token=True, chat_template_kwargs=dict(enable_thinking=bool(think)), **(dict(cache_prompt=False) if self.measure else {}))
         count = 0; open_, said, reasoned, end, t = bool(think), False, False, None, {}; c = None
         try:
             c, r = self._post('/v1/chat/completions', body)
@@ -183,7 +186,7 @@ class Model:
                 if text:
                     if open_: out += '</think>'; open_ = False
                     out += text; said = True
-                yield Chunk(out, count, t.get('predicted_per_second') or 0.0, (t.get('prompt_n') or 0) + (t.get('cache_n') or 0))
+                step = Chunk(out, count, t.get('predicted_per_second') or 0.0, (t.get('prompt_n') or 0) + (t.get('cache_n') or 0)); step.thought = bool(thought) and not text; yield step
         except (OSError, http.client.HTTPException, ValueError) as e:
             if isinstance(e, EngineError): raise
             raise EngineError('The GGUF engine stopped in the middle of the answer. This Mac may be short of memory: close unused applications and try again.')
@@ -191,7 +194,7 @@ class Model:
             if c: c.close()   # also when the answer is not read to the end: the server then stops writing it
         if end is None: raise EngineError('The GGUF engine stopped in the middle of the answer. Try again.')
         if reasoned and not said and not think and limit >= 1000: raise EngineError('This model used the whole answer for its reasoning. Ask a narrower question, or choose another model.')
-        last = Chunk('', t.get('predicted_n') or count, t.get('predicted_per_second') or 0.0, (t.get('prompt_n') or 0) + (t.get('cache_n') or 0)); last.cut = end == 'length'
+        last = Chunk('', t.get('predicted_n') or count, t.get('predicted_per_second') or 0.0, (t.get('prompt_n') or 0) + (t.get('cache_n') or 0)); last.cut = end == 'length'; last.cached = t.get('cache_n') or 0
         yield last
 
     def call(self, messages, tools, limit):

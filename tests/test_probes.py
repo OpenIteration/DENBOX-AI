@@ -36,6 +36,7 @@ def tried(m): return {w: T[w](m) for w in T}
 
 a = Able(); first = [tried(a) for _ in range(30)]; assert all(v['ok'] and not v['why'] for r in first for v in r.values()), first
 # What is asked is new each time, and the answer to a picture or a tool is nowhere in the question
+for w, n in runpy.run_path('tested.py')['ASKED'].items(): one = Able(); T[w](one); assert n == (len(one.asked) if w != 'tools' else 1), (w, one.asked)   # what the page says about the number of questions (tools: one, with the answer of the tool in between)
 assert len(set(a.asked)) > 85 and len({r['tools']['answer'] for r in first}) > 25 and len({r['structured']['answer'] for r in first}) == 30 and len({t['function']['name'] for t in a.tools}) == 2
 print('ok   a model that really does it passes all four tests, each time with another question')
 
@@ -59,7 +60,7 @@ loses('text', 'did not repeat', word=lambda w: 'ready')
 print('ok   a text model that claims to see, a model that only talks about a tool, and JSON with words around it are found out')
 
 # In the app: a process loads the model for two tests, each result is a row of its own, and only a missing picture ability changes the model
-src = P('studio.py').read_text(); tree = ast.parse(src); code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('probe', 'trial', 'smoke')], []), 'studio.py', 'exec')
+src = P('studio.py').read_text(); tree = ast.parse(src); code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('probe', 'abilities', 'trial', 'smoke')], []), 'studio.py', 'exec')
 CHECK = '''import json, os, pathlib, sys
 what, folder = sys.argv[2:4]; how = json.loads(pathlib.Path('how.json').read_text()); entry = json.loads(sys.argv[4]) if len(sys.argv) > 4 else None
 kind = 'vision' if (entry['mmproj'] if entry else how['kind'] == 'vision') else 'text'
@@ -76,7 +77,7 @@ with tempfile.TemporaryDirectory() as t:
     os.chdir(t); P('tested.json').write_text('{"rows": []}'); P('modelcheck.py').write_text(CHECK); hub = types.SimpleNamespace(**runpy.run_path('models.py')); sent = []
     for n in ('mlx', 'mlx-lm', 'mlx-vlm', 'transformers'): d = P(hub.TESTED['SITE'], n.replace('-', '_') + '-1.0.dist-info'); d.mkdir(parents=True); (d / 'METADATA').write_text('Metadata-Version: 2.1\nName: %s\nVersion: 1.0\n' % n)
     P('denbox-runtime/llama').mkdir(); P('denbox-runtime/llama/VERSION').write_text('llama.cpp 1 (b1)'); P('denbox-runtime/llama/llama-server').touch(); P('denbox-runtime/bin').mkdir(); P('denbox-runtime/bin/python3').touch()
-    app = dict(admit=lambda *a: None, checking={}, warm=None, Trouble=RuntimeError, quitting=__import__('threading').Event(), hub=hub, RUNTIME=sys.executable, json=json, subprocess=subprocess, threading=__import__('threading'), fcntl=__import__('fcntl'), send=None, AppHelper=types.SimpleNamespace(callAfter=lambda f, v: sent.append(v['modelProgress'])), health=types.SimpleNamespace(record=lambda *a: None)); exec(code, app)
+    app = dict(admit=lambda *a: None, checking={}, warm=None, job=None, Trouble=RuntimeError, quitting=__import__('threading').Event(), hub=hub, RUNTIME=sys.executable, json=json, subprocess=subprocess, threading=__import__('threading'), fcntl=__import__('fcntl'), send=None, AppHelper=types.SimpleNamespace(callAfter=lambda f, v: sent.append(v['modelProgress'])), health=types.SimpleNamespace(record=lambda *a: None)); exec(code, app)
 
     loads = []
     def check(kind='text', gguf=False, **how):
@@ -88,7 +89,7 @@ with tempfile.TemporaryDirectory() as t:
         P('runs.jsonl').unlink(missing_ok=True); P('how.json').write_text(json.dumps(dict(how, kind=kind))); app['smoke'](key); e = hub.registry()[key]; runs = [json.loads(l) for l in P('runs.jsonl').read_text().splitlines()]
         loads[:] = [[r[0] for r in runs if r[1] == n] for n in dict.fromkeys(r[1] for r in runs)]   # the tests of each process
         return e, hub.TESTED['look'](key, e), [r[0] for r in runs], json.loads(P('active-model.json').read_text())
-    e, v, runs, now = check(); assert loads == [['text'], ['structured', 'tools']] and e['state'] == 'READY' and v['can'] == dict(text=True, structured=True, tools=True) and v['state'] == 'passed' and not v['again'] and v['text'].endswith('Passed: text, answers as data (JSON), tools.'), v
+    e, v, runs, now = check(); assert loads == [['text'], ['structured', 'tools']] and e['state'] == 'READY' and v['can'] == dict(text=True, structured=True, tools=True) and v['state'] == 'passed' and not v['again'] and 'Passed: text, answers as data (JSON), tools. Number of questions: text 1, answers as data (JSON) 1, tools 1.' in v['text'], v
     assert [r['probe'] for r in json.loads(P('models/tested.json').read_text())['rows']] == ['text-2', 'structured-1', 'tools-1'] and [s.get('testing') for s in sent] == [None, 'text', 'structured', 'tools', None] and [s['state'] for s in sent][-3:] == ['READY'] * 3
     e, v, _, now = check(tools=False); assert e['state'] == 'READY' and v['state'] == 'passed' and v['can'] == dict(text=True, structured=True, tools=False) and 'Failed: tools (It pretended).' in v['text'] and v['again'] and now['kind'] == 'text'
     e, v, _, _ = again(); assert v['can']['tools'] is True and not v['again']   # tested again: the new result counts

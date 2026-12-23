@@ -98,3 +98,41 @@ The check that is missing is for a dialog that comes up between the question abo
 | `.engineering/tests/helpwin.zsh` | passed | real window, no model, network connections refused, faults made up; PerfLimiter, Ollama, the disk and the microphone themselves were not touched |
 
 Not checked: a packaged app, VoiceOver, and the real programs behind the made-up faults.
+
+## The first start (2026-12-23, M4 Max with 48 GB, macOS 27.3)
+
+| Run | Result | Real or simulated |
+|---|---|---|
+| `tests/test_firstrun.py` (in check.command) | PASS. Eight of its guards taken out one at a time in a copy: each was noticed | made-up models |
+| `./stage.command firstrun` | PASS after two failed runs: Regenerate had deleted the saved text of the next message (fixed), and the page did not fit the window | the real window; Hugging Face, the model, its failed load and the full disk are stand-ins |
+| `./stage.command newcomer` | PASS | no connection |
+| `python tests/onboarding_facts.py` | 2 presses from Get started to the first question, 4 before | the page alone, in a test browser |
+| First answer with a model file from this Mac, through “I have a model already” | about 6 s from choosing the file to ready, about 1 s from Send to the end of the answer; one run | real Qwen3 0.6B (GGUF) and llama.cpp; the window had no connection |
+| `keysall.zsh` | 129 checks passed, twice. One run before failed from the middle on, when the test window had lost the keyboard | synthetic profile |
+
+Not run: a first start with a real download, a Mac with 8 or 16 GB, a disk that is really full.
+
+After Help, GGUF variants, a model per project and task, interrupted voice and media, and the review of the parts that meet were added (same day, same Mac):
+
+| Run | Result | Real or simulated |
+|---|---|---|
+| `./check.command`, 16 suites of `.engineering/tests` | PASS | stand-ins |
+| 17 window tests, one after the other: firstrun, helpwin, routewin, variants, catalog, offline, welcome, settingsfind, a11y, toolswin, perflimiter, voicewin, gatewin, chatagent, sigterm, savewin, keysall | PASS; `gatewin` failed in its first run, when its made-up app ended in the middle of a task, and passed twice after that. The reason was not found | real windows, stand-ins for models |
+
+A question that ends the later model tests (`tests/test_together.py`) was tried with made-up test processes only, not with a real model.
+
+Data of 0.16.0 in this version, and back (card M54, same day, same Mac). The data was written by the code of 0.16.0 (chats, versions, branches, projects, assistants, prompts, files, archived, deleted and temporary chats, a plugin, a connection); the words in it are made up:
+
+| Run | Result | Real or simulated |
+|---|---|---|
+| `tests/test_upgrade.py` (in check.command) | PASS. Before the corrections nine of its checks failed. The part that goes back to 0.16.0 runs only where the version history is present | the real history code of both versions |
+| the first start ended by force before each of its 190 database statements, with documents and a legal case, then started again | nothing lost; before the correction, skills of a plugin were no longer allowed after 10 of them | not a power cut |
+| `.engineering/tests/upgradewin.zsh`: the window, with real key and mouse events, after its start was ended by force at 8 moments | PASS | the model and its answers are stand-ins |
+| 0.16.0 in its own window with data this version had used | opens; every chat shows its messages | the Keychain was replaced by a stand-in |
+
+2026-12-23, measuring two models merged with the first start, a model per project and the review (card M27):
+
+| What | Result | How real |
+|---|---|---|
+| `./check.command` | PASS on the second run. The first stopped at `test_firstrun.py`, whose stand-ins did not know the names of the measurement yet | stand-ins |
+| 7 window tests, one after the other: bench, variants, catalog, routewin, sigterm, servers, firstrun | PASS | real windows, stand-ins for models |
