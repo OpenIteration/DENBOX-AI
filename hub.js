@@ -33,7 +33,8 @@ function updateTransferBar(bar,v){
  bar.setAttribute('aria-valuetext',progressText(v))
 }
 function hubReceive(v){hubProgress[v.key]=v;let row=document.querySelector(`[data-model="${CSS.escape(v.key)}"]`);if(row){let s=row.querySelector('.mstate');if(s)s.textContent=progressText(v);updateTransferBar(row.querySelector('progress'),v)}
- if(['READY','FAILED','PAUSED','CANCELED'].includes(v.state)&&!v.testing){hubRefresh().then(()=>{if(pane?.dataset.page==='Model')PAGES.Model()})}
+ if(['READY','FAILED','PAUSED','CANCELED'].includes(v.state)&&(!v.testing||v.state==='READY'&&hubState?.first?.key===v.key)){   // the first model answers from its test answer on, while the tests after it still run
+  hubRefresh().then(()=>{if(pane?.dataset.page==='Model')PAGES.Model()})}
  firstProgress(v)}
 // The model in the owner's oMLX: tested only when somebody presses this.
 let controlTesting=false
