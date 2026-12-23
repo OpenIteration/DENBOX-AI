@@ -1,6 +1,6 @@
-"""The Mac app against the shared world (shared/fixtures): the same files, questions and failures the Windows app is measured with.
+"""The Mac app against shared/: the same files, questions, failures and agent records the Windows app is measured with.
 No model is loaded, so this proves what the model is given and what the app refuses, not how a model words its answer."""
-import json, os, pathlib, runpy, shutil, tempfile, types
+import hashlib, json, os, pathlib, re, runpy, shutil, tempfile, threading, time, types
 source = pathlib.Path.cwd()
 M = runpy.run_path(str(source / 'shared/fixtures/make.py'))
 world = M['world']()
@@ -81,4 +81,46 @@ with tempfile.TemporaryDirectory() as folder:
     assert all(s.prefs.get(x) == old.get(x) for x in world['settings']['ignored']), s.prefs
     s.db.close()
     os.chdir(source)
-print('PASS the Mac app with the shared world: %d questions, %d failures, chats and settings. Known mistake: slide numbers from ten slides on' % (len(world['questions']), len(world['failures'])))
+
+    # The agent records (shared/records) against what the Mac's agent does today. README.md there names the differences.
+    R, W, A, G = (types.SimpleNamespace(**runpy.run_path(n)) for n in ('shared/records/check.py', 'agentworker.py', 'agent.py', 'gate.py'))
+    redact, form = runpy.run_path('redact.py')['redact'], R.SCHEMA['$defs']['request']['properties']
+    assert set(W.MODES) == {*A.MODES, *W.FAR} == set(form['mode']['enum'])
+    for tools, _ in W.MODES.values():
+        for t in tools: assert re.search(form['tool']['pattern'], t['function']['name'])
+    examples = json.loads(pathlib.Path('shared/records/examples.json').read_text('utf-8'))
+    for e in examples['valid'] + [e for e in examples['invalid'] if 'secret' in e['expect']]:
+        clean = all(redact(t) == t for t in R.texts(e['records']))
+        assert clean == ('expect' not in e) or 'Windows path' in e['name'], e['name']   # the Mac's redact.py knows no Windows paths
+
+    for e in examples['valid']:   # no field may be missing, whichever it is
+        for n, r in enumerate(e['records']):
+            for key in r: assert ('schema' in {c for c, _ in R.problems([*e['records'][:n], {x: r[x] for x in r if x != key}, *e['records'][n + 1:]])}), (e['name'], key)
+    for bad in ('{"a": 1, "a": 2}', '{"a": NaN}', '{"a": "\\ud83d"}'):
+        try: R.S['strict'](bad)
+        except ValueError: pass
+        else: raise AssertionError(bad)
+    try: R.S['errors']('x', dict(type='string', format='date'))
+    except ValueError: pass
+    else: raise AssertionError('a rule the checker does not know was skipped')
+
+    # Steps through the real gate and its journal, written as records. The gate calls any change of the window verified; here it is unknown.
+    journal, stop = G.Journal(pathlib.Path(folder) / 'journal'), threading.Event()
+    gate = G.Gate(stop, journal, 7, engine='macOS Accessibility')
+    for op, title, judge in (('fill', 'Type into “Subject” in Notes', lambda v: ('verified', 'The field now holds the text.')), ('press', 'Press “New” in Notes', lambda v: G.changed('a', v))):
+        gate.permit(op, title, 'Notes', 'type' if op == 'fill' else 'ordinary', ref=1)
+        gate.effect(op, dict(ref=1), lambda: 'b', 'a', judge)
+    gate.declined('Press “Send” in Notes', 'Notes')
+    trail = []
+    for s in journal.steps(7):
+        add = lambda kind, **k: trail.append(dict(v=1, kind=kind, task=7, at=time.strftime('%Y-%m-%dT%H:%M:%S.', time.gmtime(s['at'])) + '%03dZ' % (s['at'] % 1 * 1000), **k))
+        digest, seen = hashlib.sha256(s['title'].encode()).hexdigest(), 'changed_screen' if 'looks different' in s['evidence'] else 'owner' if s['state'] == 'declined' else 'control'
+        state = 'unknown' if seen == 'changed_screen' else {'verified': 'done'}.get(s['state'], s['state'])
+        add('request', id=s['key'], platform='mac', mode='Computer', tool=s['op'], through='controls', title=s['title'], where=s['where'], risk='grave' if s['op'] == 'ask' else 'change', permission='ask', allowed_by=None, digest=digest, sends=dict(characters=0, to=None), undo=False, expects='')
+        add('question', id=s['key'] + '-q1', request=s['key'], title=s['title'], note='', remember=None, digest=digest)
+        add('answer', question=s['key'] + '-q1', by='owner', allowed=s['state'] != 'declined', remember=False, note='', digest=digest)
+        add('result', request=s['key'], state=state, sent=state != 'declined', evidence={'from': seen, 'says': s['evidence'], 'sha256': None, 'exit_code': None}, took_ms=round(s['took'] * 1000))
+    assert R.problems(trail) == [] and [r['state'] for r in trail if r['kind'] == 'result'] == ['done', 'unknown', 'declined'], (R.problems(trail), trail)
+    trail[7]['state'] = 'done'
+    assert [c for c, _ in R.problems(trail)] == ['evidence']
+print('PASS the Mac app with the shared world: %d questions, %d failures, chats, settings and agent records. Known mistake: slide numbers from ten slides on' % (len(world['questions']), len(world['failures'])))
