@@ -40,9 +40,13 @@ with tempfile.TemporaryDirectory() as d:
     except M['HubError']: pass
 
     # Compatibility decisions, with reasons
+    M['estimate'].__globals__['memory_gb'] = lambda: 48   # the same Mac everywhere: the result must not depend on the one that runs this test
     base = dict(files=[dict(name='model.safetensors', size=2 * 2**30)], size=2 * 2**30, gated=False, custom_code=False, model_type='qwen3')
     assert M['compatibility'](base, SUP, {'model_type': 'qwen3'})[0] == 'supported'
     assert M['compatibility'](base, SUP, {'model_type': 'qwen3_vl', 'vision_config': {}})[2] == 'vision'
+    M['estimate'].__globals__['memory_gb'] = lambda: 8; layers = dict(model_type='qwen3', num_hidden_layers=28, num_key_value_heads=8, head_dim=128, torch_dtype='bfloat16')   # a small Mac
+    assert M['compatibility'](base, SUP, layers)[0] == 'supported' and 'not known' in M['compatibility'](base, SUP, {'model_type': 'qwen3'})[1][0] and M['compatibility'](dict(base, size=8 * 2**30), SUP, layers)[1][0].startswith('Needs about')
+    M['estimate'].__globals__['memory_gb'] = lambda: 48
     s, why, _ = M['compatibility'](dict(base, custom_code=True), SUP, {'model_type': 'qwen3'}); assert s == 'incompatible' and 'program code' in why[0]
     s, why, _ = M['compatibility'](dict(base, gated=True), SUP, {'model_type': 'qwen3'}); assert 'approval' in why[0]
     s, why, _ = M['compatibility'](dict(base, files=[dict(name='pytorch_model.bin', size=1)]), SUP, {'model_type': 'qwen3'}); assert s == 'incompatible' and any('pickle' in w for w in why)
@@ -51,7 +55,7 @@ with tempfile.TemporaryDirectory() as d:
     assert M['compatibility'](dict(base, model_type=None), SUP, None)[0] == 'unknown'
     # Memory estimate counts every weight (also for mixture-of-experts) plus the attention cache
     cfg = dict(num_hidden_layers=36, num_key_value_heads=8, head_dim=128)
-    assert M['estimate'](dict(size=10 * 2**30), cfg, 8192) > M['estimate'](dict(size=10 * 2**30), None) > 10
+    assert M['estimate'](dict(size=10 * 2**30), cfg, 8192) > 10 and M['estimate'](dict(size=10 * 2**30), None) == 25 and M['estimate'](dict(size=40 * 2**30), None) > 40   # a config that says nothing counts as a large model
 
     # Only huggingface.co over HTTPS; names are validated
     for bad in ('http://huggingface.co/api/models', 'https://evil.example/x', 'https://huggingface.co.evil.example/x'):

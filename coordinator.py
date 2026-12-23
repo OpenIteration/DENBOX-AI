@@ -88,7 +88,14 @@ if os.environ.get('HARBOR_CASE'):
   print(json.dumps(legal),flush=True);sys.exit(0)
  signal.alarm(720)
 needs_model();needs_yes()
-try:resources['admit'](str(chosen.get('repo') or 'this model').split('/')[-1],runpy.run_path('backends.py')['need'](chosen))
+# What this answer can use: everything the model reads, and the room it gets for thinking and writing (worker4.py).
+engines=runpy.run_path('backends.py');E=os.environ.get;sent=json.loads(request);words=[m['content'] for m in outgoing['history'](past)]+[question,*(sent[3:4]),E('HARBOR_INSTRUCTIONS',''),E('HARBOR_MEMORY',''),E('HARBOR_SKILL',''),E('HARBOR_KNOWLEDGE_RULE','')]
+length=(engines['LONGEST'] if sent[4:] and sent[4] else min(engines['LONGEST'],engines['tokens'](*words)+1500))+(4096 if E('HARBOR_DEPTH')=='Quick' else 16384 if E('HARBOR_THINK')=='16384' else 8192)
+seen=sum(3 if os.path.basename(p).startswith('sheet-') else 1 for p in json.loads(E('HARBOR_IMAGES') or '[]')[:4])   # a sheet of stills is larger than one picture
+ask=engines['need'](chosen,length,seen)
+if chosen.get('runtime')=='llama' and not E('HARBOR_CONTEXT') and resources['sample']('context')['free_inactive_bytes']<ask[1]*1024**3:   # it reserves its whole context: then only as much as this answer can use
+ os.environ['HARBOR_CONTEXT']=str(length);ask=engines['need'](chosen,length,seen)
+try:resources['admit'](*ask)
 except RuntimeError as e:
  print(json.dumps(dict(answer=str(e))),flush=True);sys.exit(0)
 plan=None

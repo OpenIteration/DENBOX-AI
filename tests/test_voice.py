@@ -74,6 +74,19 @@ v, out, folder = session(lambda send, s: (send(b'J', b'{"status":"listening"}'),
 v, out, _ = session(talk, command=(sys.executable, '-I', '-c', 'pass')); assert events(out)[-1] == dict(ended='broken')
 def missing(path): raise OSError
 out = queue.Queue(); V['Voice'](out.put, lambda: True, missing); assert events(out)[-1] == dict(ended='nohelper')
+# What macOS says about the microphone, asked for by "Check now": the helper is told to look only, and never to listen or to open the question
+asked = []
+def says(script):
+    def helper(path, *more):
+        asked.append(more); threading.Thread(target=lambda: (s := socket.socket(socket.AF_UNIX), s.connect(path), script(s), s.close()), daemon=True).start()
+    return V['permission'](helper, wait=1)
+word = lambda t: lambda s: s.sendall(b'J' + struct.pack('>I', len(t)) + t)
+for w in ('allowed', 'denied', 'restricted', 'notasked'): assert says(word(b'{"status":"%s"}' % w.encode())) == w
+for odd in (word(b'{"status":"listening"}'), word(b'[]'), word(b'{'), lambda s: None, lambda s: s.sendall(b'J\0\0'), lambda s: s.sendall(b'J\xff\xff\xff\xff'), lambda s: time.sleep(2)): assert says(odd) == ''
+assert V['permission'](lambda *a: None, wait=.2) == '' and set(asked) == {('check',)}
+def nobody(*a): raise OSError
+assert V['permission'](nobody) == ''
+swift = (here / 'microphone/main.swift').read_text(); look = swift.index('arguments[2] == "check"'); assert swift.index('requestAccess') > look and 'listen()' not in swift[look:swift.index('} else if', look)]
 import plistlib
 app = here / 'microphone/DENBOX Microphone.app'; info = plistlib.loads((app / 'Contents/Info.plist').read_bytes()); assert info['NSMicrophoneUsageDescription'] and subprocess.run(['codesign', '--verify', '--strict', app], capture_output=True).returncode == 0
 assert (app / 'Contents/Info.plist').read_bytes() == (here / 'microphone/Info.plist').read_bytes()

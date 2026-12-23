@@ -4,13 +4,14 @@ Unchanged core: `release.py` (PyObjC + WKWebView host, run with `.venv/bin/pytho
 
 New modules (loaded with `runpy.run_path`, because `-I` keeps the script folder off `sys.path`):
 - `attachments.py` — staging (type sniffing, limits, HEIC→PNG, thumbnails) into `drafts/`, extraction (PDF + Apple Vision OCR, Office XML, text), Whisper transcripts, and the labelled untrusted-data block given to the model. Pictures go to Qwen4's vision path (`qwen.predict_images`).
-- `health.py` — startup and on-demand checks, session marker and crash-loop detection, safe-mode flag, failure breaker, bounded journal, model hash verification, app integrity (codesign + `MANIFEST.sha256`), safe repair, redacted report.
+- `health.py` — startup and on-demand checks, session marker and crash-loop detection, safe-mode flag, failure breaker, bounded journal, model hash verification, app integrity (codesign + `MANIFEST.sha256`), redacted report.
+- `repairs.py` — repairs of the data folder and of DENBOX's own processes: plan, do, check again, undo, and putting back at the next start what was cut off.
 - `donate.py` — wallet loading with hash + QR decode-back verification, owner payment-link allowlist, Stripe preset amounts.
 - `health.js` — Preferences → Diagnostics and Preferences → Setup pages.
 
-Host ↔ page messages added: `stage`, `stageData`, `unstage` (attachments); `health` {op: run|status|models|integrity|repair|restart|export|logs|safe|privacy|clear}; `supportlink`; replies `preparing/prepared/prepareFailed/staged`, `healthProgress`, `safeOffer`, `safeMode`, `firstRun`, `copied`, `supportOpened`.
+Host ↔ page messages added: `stage`, `stageData`, `unstage` (attachments); `health` {op: run|status|models|integrity|plan|do|mic|export|logs|privacy}; `supportlink`; replies `preparing/prepared/prepareFailed/staged`, `healthProgress`, `safeOffer`, `safeMode`, `firstRun`, `copied`, `supportOpened`.
 
-Data added: `turns.attached`, `turns.extract`, table `staged`; files `drafts/`, `health.jsonl`, `session.json`, `safe-mode`, `repair-holding/`; optional `donate/payment-links.json`.
+Data added: `turns.attached`, `turns.extract`, table `staged`; files `drafts/`, `health.jsonl`, `session.json`, `safe-mode`, `repair-holding/`, `repair-doing.json`, `repair-undo.json`; optional `donate/payment-links.json`.
 
 Composer states: EMPTY, DRAFT, PREPARING, READY, SUBMITTING, GENERATING, STOPPING, ERROR (`composerState()` in studio.html); Send is enabled only in READY.
 

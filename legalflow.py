@@ -84,7 +84,7 @@ def _run(turn_id, request, question, past, case, resources):
     if not engines['own'](engines['chosen']().get('runtime')):
         return dict(answer='Legal cases stay on this Mac, so nothing was sent to the cloud model or the other program. Choose a model that DENBOX AI runs itself in Preferences, Models.')
     try:
-        resources['admit']('Qwen4', 25)
+        resources['admit'](*engines['need'](engines['chosen']()))
     except RuntimeError as error:
         return dict(answer=str(error))
     legal = answer = None

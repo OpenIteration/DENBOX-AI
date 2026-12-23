@@ -120,3 +120,45 @@ After Help, GGUF variants, a model per project and task, interrupted voice and m
 | 17 window tests, one after the other: firstrun, helpwin, routewin, variants, catalog, offline, welcome, settingsfind, a11y, toolswin, perflimiter, voicewin, gatewin, chatagent, sigterm, savewin, keysall | PASS; `gatewin` failed in its first run, when its made-up app ended in the middle of a task, and passed twice after that. The reason was not found | real windows, stand-ins for models |
 
 A question that ends the later model tests (`tests/test_together.py`) was tried with made-up test processes only, not with a real model.
+
+Data of 0.16.0 in this version, and back (card M54, same day, same Mac). The data was written by the code of 0.16.0 (chats, versions, branches, projects, assistants, prompts, files, archived, deleted and temporary chats, a plugin, a connection); the words in it are made up:
+
+| Run | Result | Real or simulated |
+|---|---|---|
+| `tests/test_upgrade.py` (in check.command) | PASS. Before the corrections nine of its checks failed. The part that goes back to 0.16.0 runs only where the version history is present | the real history code of both versions |
+| the first start ended by force before each of its 190 database statements, with documents and a legal case, then started again | nothing lost; before the correction, skills of a plugin were no longer allowed after 10 of them | not a power cut |
+| `.engineering/tests/upgradewin.zsh`: the window, with real key and mouse events, after its start was ended by force at 8 moments | PASS | the model and its answers are stand-ins |
+| 0.16.0 in its own window with data this version had used | opens; every chat shows its messages | the Keychain was replaced by a stand-in |
+
+Repairs (card M39, same day, same Mac). The data was made up:
+
+| Run | Result | Real or simulated |
+|---|---|---|
+| `tests/test_repairs.py` (in check.command): preview and Cancel compared file by file, undo, twice in a row, old previews, two at the same time | PASS | real files in a throwaway folder; the model processes are stand-ins |
+| in the same test: a call that changes the disk refused 95 times, once or from there on as on a full disk; the process ended by force at 70 points | each time the state from before, or the finished repair | the full disk is a refused call, not a full disk; not a power cut |
+| `.engineering/tests/repairwin.zsh`: the window, with real key presses only, also after the app was ended by force in the middle of a repair | PASS | the worker, and what macOS says about the microphone and Accessibility, are stand-ins |
+
+Not tried: "Check now" for the microphone with the real helper and the real answer of macOS.
+
+2026-12-23, measuring two models merged with the first start, a model per project and the review (card M27):
+
+| What | Result | How real |
+|---|---|---|
+| `./check.command` | PASS on the second run. The first stopped at `test_firstrun.py`, whose stand-ins did not know the names of the measurement yet | stand-ins |
+| 7 window tests, one after the other: bench, variants, catalog, routewin, sigterm, servers, firstrun | PASS | real windows, stand-ins for models |
+
+2026-12-23, MLX in the built-in engine (card M36). What each line proves is in docs/MODEL_COMPATIBILITY.md:
+
+| What | Result | How real |
+|---|---|---|
+| `tests/qualify_mlx.py`, on the processor and with `--gpu` | 20 of 20 lines. Before the corrections 6 failed: two only because of the check itself, four because of the app (thinking, limit with a picture, narrow picture, one token counted too many) | real libraries, tiny models of random numbers |
+| `tests/qualify_mlx.py --text Qwen3-0.6B-Q8_0.gguf --rounds 20` | 7 of 7 lines; text 20, long conversation 20, data 20 and tools 19 of 20 | real libraries, real small model packed for MLX from a GGUF file |
+| `tests/qualify_mlx.py --pictures …` | not run: no picture model on this Mac, and none was to be downloaded | open |
+
+2026-12-23, the lists of Python packages (runtime lock):
+
+| What | Result | How real |
+|---|---|---|
+| `tests/test_lock.py` (in check.command) | PASS | the real lists and the real pip; packages, finished runtime and PyPI's answers are made up |
+| `package/lock.py renew`, kept versions and `--newest` | the same 87 and 3 packages as the development runtime | real descriptions from PyPI; no package downloaded |
+| `package/runtime.command`, `package/build.command`, `check.yml` with the lists | not run | open |

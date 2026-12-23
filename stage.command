@@ -8,7 +8,7 @@ H="$HOME/Library/Application Support/HarborLocal"
 D=$(mktemp -d "${TMPDIR:-/tmp}/HarborDev.XXXXXXXX")
 echo "Disposable development directory: $D"
 mkdir "$D/fixtures" "$D/artifacts" "$D/hf-local"
-cp -R donate "$D/donate"
+cp -R donate shared "$D/"
 cp -R samples "$D/samples"
 cp -R microphone "$D/microphone"
 cp -R browser "$D/browser"

@@ -14,7 +14,7 @@ DENBOX AI is in development, and only the newest version on `main` receives fixe
 
 ## Corrected in 0.16.1
 
-These problems are in 0.16.0. The version in development does not have them either.
+These problems are in 0.16.0. Please update. The version in development does not have them either.
 
 - **Program code from a model folder.** Affected: you added a picture model from a folder you got from someone else. Its `config.json` could name a
   Python file (`model_file`) that then ran with your rights as soon as the model was added. If you find `model_file` in the `config.json` of such
@@ -22,7 +22,7 @@ These problems are in 0.16.0. The version in development does not have them eith
 - **Private text sent to a cloud model.** Affected: you used a cloud model in a chat that earlier held a legal case, Knowledge answers, agent
   reports, spoken words or text from files. That text could be sent to Hugging Face and the provider that ran the model.
 - **Data left behind.** Affected: you used "Remove data from this Mac" for your chats. The agent's undo copies of your files (`checkpoints`), `skills`,
-  `plugins` and `tooldata` stayed in the data folder. Choose it again in a corrected version, or delete these folders in Finder.
+  `plugins` and `tooldata` stayed in the data folder. Choose it again in 0.16.1, or delete these folders in Finder.
 
 ## What the app is designed to do
 

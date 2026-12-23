@@ -106,7 +106,7 @@ src = (here / 'release.py').read_text(); tree = ast.parse(src)
 code = {n.name: ast.get_source_segment(src, n) for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
 def app(folder, *names, **more):
     told = []; env = dict(os=os, signal=signal, subprocess=subprocess, time=time, threading=threading, json=json, pathlib=pathlib, sys=sys, traceback=types.SimpleNamespace(print_exc=lambda: told.append('error')), told=told,
-        send=told.append, AppHelper=types.SimpleNamespace(callAfter=lambda f, *a: f(*a)), store=types.SimpleNamespace(prefs={}, setting=lambda *a: None, current=1, streamed=lambda s: s), job=None, talk=None, voice=None, warm=None, stopped=set(),
+        send=told.append, AppHelper=types.SimpleNamespace(callAfter=lambda f, *a: f(*a)), store=types.SimpleNamespace(prefs={}, setting=lambda *a: None, current=1, streamed=lambda s: s), job=None, talk=None, measuring={}, voice=None, warm=None, stopped=set(),
         chatting=lambda: False, agent=types.SimpleNamespace(stop=lambda: told.append('agent'), busy=lambda: False), adding=[None], lastline=[0]); env.update(more)
     for name in names:
         if name in code: exec(__import__('textwrap').dedent(code[name]), env)
@@ -133,10 +133,10 @@ with tempfile.TemporaryDirectory() as d:
     end = types.SimpleNamespace; e = app(d, 'quell', 'sweep', 'keeptyped', 'applicationWillTerminate_'); order = []; step = lambda n, fail=False: lambda *a: (order.append(n), 1 / 0 if fail else None)
     say = own('import time;time.sleep(60)'); started.append(say.pid)
     e.update(typed={}, link=end(close=step('link', True)), health=end(end=step('health')), quitting=threading.Event(), talkstop=step('talk', True), agent=end(stop=step('agent', True)), webwin=end(close=step('web')), appwin=end(close=step('app')), stop=step('stop', True),
-        endtest=step('test'), knowstop=step('know'), cool=step('cool'), dev=end(shut=step('dev')), voice=say, db=end(commit=step('commit'), close=step('close')), store=end(current=1, drop_temporary=step('temporary')))
+        endmeasure=step('measurement', True), endtest=step('test'), knowstop=step('know'), cool=step('cool'), dev=end(shut=step('dev')), voice=say, db=end(commit=step('commit'), close=step('close')), store=end(current=1, drop_temporary=step('temporary')))
     try: e['applicationWillTerminate_'](None, None)
     except ZeroDivisionError: pass
-    check('Quit goes through every step, whatever fails', order == ['link', 'health', 'talk', 'agent', 'web', 'app', 'stop', 'test', 'know', 'cool', 'dev', 'temporary', 'commit', 'close'] and e['quitting'].is_set(), order)
+    check('Quit goes through every step, whatever fails', order == ['measurement', 'link', 'health', 'talk', 'agent', 'web', 'app', 'stop', 'test', 'know', 'cool', 'dev', 'temporary', 'commit', 'close'] and e['quitting'].is_set(), order)
     check('Quit ends the reading aloud', until(lambda: say.poll() is not None, 1)); say.kill(); say.wait()
     # a voice session in the app: how it ends for every reason
     for why in ('ended', 'moved', 'denied', 'restricted', 'nodevice', 'changed', 'lost', 'broken', 'nohelper'):
@@ -190,7 +190,7 @@ with tempfile.TemporaryDirectory() as d:
     sys.path.pop(0)
     # what is missing is said before a model is loaded
     shutil.rmtree('image'); (d / 'active-model.json').write_text('{}'); q = d / 'q4run'; q.write_text('#!/bin/sh\ntouch loaded\n'); q.chmod(0o755); (d / 'research.py').write_text('def search(q,*a):return None\n')
-    (d / 'backends.py').write_text('def chosen():return dict(runtime="bundled",kind="text")\ndef need(e):return 1\ndef own(r):return True\n')
+    (d / 'backends.py').write_text('def chosen():return dict(runtime="bundled",kind="text")\ndef need(e,*a):return "a model",1\nLONGEST=32768\ndef tokens(*t):return 1\ndef own(r):return True\n')
     if (here / 'outgoing.py').exists(): shutil.copy(here / 'outgoing.py', d / 'outgoing.py')
     def ask(q, past=()):
         (d / 'loaded').unlink(missing_ok=True); r = subprocess.run([sys.executable, '-I', 'coordinator.py'], input=json.dumps([7, q, past]) + '\n', capture_output=True, text=True, timeout=30, env={k: v for k, v in os.environ.items() if not k.startswith('HARBOR')})

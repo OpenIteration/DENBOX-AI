@@ -11,7 +11,7 @@ Every way data can leave the app, with its question and its refusal: [DATA_PATHS
 | Diagnostic report leaks private data | No chat/file content collected; home path and key-like strings redacted; saved locally only |
 | Tampered app bundle | codesign verify + MANIFEST.sha256 check in Diagnostics |
 | Crash loop locks the user out | Crash-loop detection offers safe mode; no automatic retries |
-| Repair destroys data | Repair only moves to `repair-holding`; never deletes |
+| Repair destroys data | Shown before it is made; moves copies to `repair-holding`; whole or not at all, with undo. Only the unpacked copy of a waiting restore and the diagnostic history are deleted, and that is said before |
 
 ## Model hub and bundled runtime (0.10.0)
 | Threat | Control |
