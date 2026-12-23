@@ -40,7 +40,7 @@ for bad in (None, 'x', {}, [1], [dict(n=1)]): f = noted('Agent', 'done', bad, []
 f = noted('Agent', 'interrupted', None, [s()]); assert texts(f) == ['Stopped before the end', 'The record of the steps is missing, so it is not known what else was done', '1 file changed'], f
 # ---- apps and the web: what the window confirmed
 f = noted('Computer', 'stopped', [dict(n=i, name='press', title='Press', target='', state=a, receipt=dict(state=b)) for i, (a, b) in enumerate((('done', 'verified'), ('done', 'unknown'), ('declined', 'declined'), ('failed', 'failed')))] + [dict(n=9, name='read_app', target='', state='done')], [])
-assert texts(f) == ['Stopped before the end', '1 action confirmed by the window', '1 action not confirmed', '1 step failed', '1 step was declined'], f
+assert texts(f) == ['Stopped before the end', '1 action done, seen in the window', '1 action sent, result not seen', '1 step failed', '1 step was declined'], f
 print('ok   exit codes, tests seen or not, files, early ends, a missing record, apps and the web')
 
 # ---- the model cannot write it. What it chose (commands, file names) is kept apart from the words of DENBOX, on one line and in quotes

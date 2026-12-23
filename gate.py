@@ -251,7 +251,7 @@ class Gate:
         self.note(what='intent', key=key, op=op, title=g['title'], where=g['where'], risk=g['risk'], engine=self.engine, seen=mark(before) if before else '')
         times = last['times'] + 1 if last and last['before'] == mark(before) else 1
         self.tried[spot] = dict(before=mark(before), times=times, state='unknown')
-        began, state, evidence = self.clock(), 'unknown', 'No answer came, so it is not known whether this happened.'
+        began, state, evidence, moved = self.clock(), 'unknown', 'No answer came, so it is not known whether this happened.', False
         try:
             if self.stop.is_set():
                 state, evidence = 'canceled', 'Stopped before it was sent.'
@@ -260,7 +260,8 @@ class Gate:
             answer = send()
             state, evidence = 'unknown', 'It was sent. Nothing visible shows whether it worked.'
             if judge:
-                state, evidence = judge(answer)
+                state, evidence, *more = judge(answer)
+                moved = state == 'verified' or bool(more)
             return answer
         except Exception as e:
             if getattr(e, 'nothing', False):   # the window was checked and nothing was pressed
@@ -269,8 +270,8 @@ class Gate:
             raise
         finally:
             self.tried[spot]['state'] = state
-            self.doubts[spot] = self.doubts.get(spot, 0) + (state == 'unknown')
-            self.receipt = dict(key=key, title=g['title'], state=state, evidence=evidence, took=round(self.clock() - began, 3))
+            self.doubts[spot] = self.doubts.get(spot, 0) + (state == 'unknown' and not moved)
+            self.receipt = dict(key=key, title=g['title'], state=state, evidence=evidence, moved=moved, took=round(self.clock() - began, 3))
             with contextlib.suppress(OSError):
                 self.note(what='result', **self.receipt)
 
@@ -288,9 +289,10 @@ class Gate:
 
 
 def changed(before, after):
-    """(state, evidence) for a step that should change what the window shows."""
+    """What a look at the window can say about a step without a result of its own to look for. That something is different is never proof: a clock, a
+    message or another program changes a window too. The third value says that something did change: such a step is not counted as one without any effect."""
     if not before:
         return 'unknown', 'There was no earlier reading to compare with.'
     if mark(before) != mark(after):
-        return 'verified', 'The window looks different from before.'
+        return 'unknown', 'The window looks different from before, but nothing shows that this step did it.', True
     return 'unknown', 'The window looks the same as before.'

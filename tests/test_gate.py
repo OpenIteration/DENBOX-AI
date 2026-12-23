@@ -112,10 +112,10 @@ with tempfile.TemporaryDirectory() as t:
     c, app = hand(NO); no(lambda: c.act('type_text', dict(number='4', text='Al')), 'declined'); no(lambda: c.act('type_text', dict(number='4', text='Al!')), 'already'); assert not app.did
     c, app = hand(WHY, YES); no(lambda: c.act('type_text', dict(number='4', text='Al')), 'use Mo'); no(lambda: c.act('type_text', dict(number='4', text='Al')), 'already'); c.act('type_text', dict(number='4', text='Mo')); assert app.did == [('fill', 'Mo')]
     # what came of it is read from the window
-    c, app = hand(YES, YES, YES); r = c.act('press', dict(number='2'))[0]; assert r.startswith('Pressed “Show more”.\n') and c.gate.receipt['state'] == 'verified'
-    r = c.act('press', dict(number='3'))[0]; assert 'NOT CONFIRMED' in r and c.gate.receipt['state'] == 'unknown'; c.act('press', dict(number='3')); assert 'may already have worked' in asked[-1]['note']
+    c, app = hand(YES, YES, YES); r = c.act('press', dict(number='2'))[0]; assert r.startswith('Pressed “Show more”. SENT, RESULT NOT SEEN: The window looks different') and c.gate.receipt['state'] == 'unknown' and c.gate.receipt['moved']   # something changed, which proves nothing
+    r = c.act('press', dict(number='3'))[0]; assert 'RESULT NOT SEEN' in r and c.gate.receipt['state'] == 'unknown' and not c.gate.receipt['moved']; c.act('press', dict(number='3')); assert 'may already have worked' in asked[-1]['note']
     answers[:] = [YES]; no(lambda: c.act('press', dict(number='3')), 'twice'); assert len(app.did) == 3
-    c, app = hand(YES); app.mode = 'deaf'; assert 'NOT CONFIRMED' in c.act('type_text', dict(number='4', text='Al'))[0] and c.gate.receipt['state'] == 'failed'
+    c, app = hand(YES); app.mode = 'deaf'; assert 'RESULT NOT SEEN' in c.act('type_text', dict(number='4', text='Al'))[0] and c.gate.receipt['state'] == 'failed'
     c, app = hand(YES); app.mode = 'silent'; no(lambda: c.act('press', dict(number='2')), 'respond'); assert c.gate.receipt['state'] == 'unknown' and len(app.did) == 1
     # kept steps are found by name, never guessed
     c, app = hand(); assert c.spot('button', 'Dead', 'Main') == '3'; no(lambda: c.spot('button', 'Dead', 'Other'), 'no button'); c.seen += '\n[9 button "Dead"]'; no(lambda: c.spot('button', 'Dead'), 'more than one')
@@ -184,10 +184,19 @@ print(json.dumps(dict(answer="Finished.")),flush=True)
         assert not agent.run, 'the task hangs'; return agent.view()['runs'][-1]
     def play(script, replies=(), start=True, **k): P('script.json').write_text(json.dumps(script)); agent.start('x', 'Computer'); return finish(list(replies), **k)
     job = [['use_app', dict(app='Notes')], ['type_text', dict(number='4', text='Plant in October')], ['press', dict(number='2')]]
-    r = play(job); assert r['state'] == 'done' and [s.get('receipt', {}).get('state') for s in r['steps']] == [None, 'verified', 'verified'] and 'October' not in json.dumps(r['steps']) and 'October' not in jr.file(r['id']).read_text() and len(jr.steps(r['id'])) == 2, r
+    r = play(job); assert r['state'] == 'done' and [s.get('receipt', {}).get('state') for s in r['steps']] == [None, 'verified', 'unknown'] and 'October' not in json.dumps(r['steps']) and 'October' not in jr.file(r['id']).read_text() and len(jr.steps(r['id'])) == 2, r
     # kept steps run without any model, ask the same questions, and stop at the first thing that is not as it was
     v = agent.view(); assert v['keep']['steps'] == ['Use Notes', 'Type “Plant in October” into “Name”', 'Press “Show more”']; no(lambda: agent.keep(r['id'], ' '), 'name'); v = agent.keep(r['id'], 'Note it'); kid = v['repeats'][0]['id']; assert not v['keep']; no(lambda: agent.keep(r['id'], 'x'), 'no longer')
-    agent.command = ('/nonexistent',); qs = []; agent.repeat(kid); r = finish([], lambda w: qs.append(w['title'])); assert r['state'] == 'done' and 'All 3 steps were done. Each one was confirmed' in r['answer'] and len(qs) == 3 and apps[-1].did == [('fill', 'Plant in October'), ('press', 'Show more')] and not agent.view()['keep'], r
+    agent.command = ('/nonexistent',); qs = []; agent.repeat(kid); r = finish([], lambda w: qs.append(w['title'])); assert r['state'] == 'done' and 'All 3 steps were done. The result was seen in the window for 2 of them.' in r['answer'] and len(qs) == 3 and apps[-1].did == [('fill', 'Plant in October'), ('press', 'Show more')] and not agent.view()['keep'], r
+    # a press that changed something when it was kept must do so again, also one kept before 0.17.0, where that was called verified
+    calm = App.ask
+    def still(self, op, stop, **k): page = self.page; v = calm(self, op, stop, **k); self.page = page; return v
+    old = json.dumps([dict(name='use_app', app='Notes', state='verified'), dict(name='press', kind='button', label='Show more', window='Main', state='verified'), dict(name='use_app', app='Notes', state='verified')])
+    db.execute("insert into agent_kept(name,mode,made,steps) values('Old','Computer',1,?)", (old,)); was = next(k['id'] for k in agent.view()['repeats'] if k['name'] == 'Old')
+    agent.repeat(was); r = finish([]); assert r['state'] == 'done' and 'for 2 of them' in r['answer'], r
+    App.ask = still
+    for i in (was, kid): agent.repeat(i); r = finish([]); assert r['state'] == 'failed' and 'showed an effect when it was kept' in r['answer'], r
+    App.ask = calm; agent.drop(was)
     agent.repeat(kid); r = finish([YES, NO]); assert r['state'] == 'failed' and 'step 2 of 3' in r['answer'] and not apps[-1].did
     App.things = {k: v for k, v in App.things.items() if k != 'Show more'}; agent.repeat(kid); r = finish([]); assert r['state'] == 'failed' and 'no button “Show more”' in r['answer'] and [d[0] for d in apps[-1].did] == ['fill'], r; App.things = {'Delete all': 'button', 'Show more': 'button', 'Dead': 'button', 'Name': 'text field'}
     agent.repeat(kid); finish([], until=lambda: agent.run['waiting']); agent.stop(); r = finish([]); assert r['state'] == 'stopped' and not apps[-1].did; assert not agent.drop(kid)['repeats']; no(lambda: agent.repeat(kid), 'no longer')

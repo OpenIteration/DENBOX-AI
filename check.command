@@ -80,6 +80,7 @@ PY
 "$P" -I tests/test_samples.py
 "$P" -I tests/test_browse.py
 "$P" -I tests/test_control.py
+"$P" -I tests/test_targets.py
 "$P" -I shared/fixtures/check.py
 "$P" -I shared/fixtures/test.py
 "$P" -I shared/records/check.py

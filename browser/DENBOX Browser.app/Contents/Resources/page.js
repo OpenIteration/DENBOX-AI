@@ -33,7 +33,19 @@ function describe(e) {
     d.to = new URL(e.getAttribute('formaction') || form.getAttribute('action') || location.href, document.baseURI).href
     d.fields = [...form.elements].filter(x => kindOf(x) && kindOf(x) !== 'button' && x.type !== 'file').slice(0, 60).map(x => [labelOf(x) || x.type, secretField(x) ? (valueOf(x) ? '[hidden]' : '') : valueOf(x).slice(0, 300)]).filter(f => f[1] && f[1] !== 'off')
   }
+  if (e.matches(':disabled') || e.getAttribute('aria-disabled') === 'true') d.off = true
   return d
+}
+// The controls just before and after this one. If neither is the same any more, it stands in another place.
+function near(e) {
+  let all = [...e.getRootNode().querySelectorAll('a,area,button,input,select,summary,textarea,[role],[onclick],[contenteditable]')].filter(x => x === e || kindOf(x) && shown(x)), i = all.indexOf(e)
+  return [all[i - 1], all[i + 1]].map(x => x ? kindOf(x) + ' ' + labelOf(x) : '')
+}
+// Whether something else would get a click at every point of the control that can be seen.
+function covered(e) {
+  let r = e.getBoundingClientRect(), root = e.getRootNode(), any = false, own = h => h === e || e.contains(h) || h.contains(e) || [...e.labels || []].some(l => l.contains(h))
+  for (let [x, y] of [[.5, .5], [.2, .5], [.8, .5], [.5, .2], [.5, .8]]) { let h = root.elementFromPoint(r.left + r.width * x, r.top + r.height * y); if (!h) continue; if (own(h)) return false; any = true }
+  return any
 }
 function read() {
   let out = [], frames = new Set(), gate = false
@@ -46,7 +58,7 @@ function read() {
     let k = kindOf(n)
     if (k) {
       let d = describe(n), r = refOf(n); if (!d.label && k === 'button' && !sized(n)) return
-      out.push(` [${r} ${k} "${d.label}"` + (d.secret ? ', private: only the owner fills it' : d.value ? ` = "${d.value.slice(0, 200)}"` : '') + (k === 'list' ? ' options: ' + d.options.slice(0, 25).join(' | ') : '') + '] '); return
+      out.push(` [${r} ${k} "${d.label}"` + (d.secret ? ', private: only the owner fills it' : d.value ? ` = "${d.value.slice(0, 200)}"` : '') + (k === 'list' ? ' options: ' + d.options.slice(0, 25).join(' | ') : '') + (d.off ? ', switched off' : '') + '] '); return
     }
     let block = !/^(inline|contents)/.test(getComputedStyle(n).display)
     if (block) out.push('\n'); if (/^h[1-6]$/.test(n.localName)) out.push('# '); else if (n.localName === 'li') out.push('- '); else if (n.localName === 'img' && n.alt) out.push(`[picture: ${squash(n.alt)}]`)
@@ -58,11 +70,13 @@ function read() {
 const found = r => { let e = S.refs.get(r)?.deref(); return e?.isConnected && shown(e) ? e : null }
 if (op === 'read') return read()
 let e = found(ref); if (!e) return { gone: true }
-if (op === 'describe') return describe(e)
-// What the owner agreed to must still be what is there.
-if (JSON.stringify(describe(e)) !== expect) return { changed: true }
+if (op === 'describe') return { ...describe(e), at: location.href, near: near(e) }
+// What the owner agreed to must still be what is there: the same page, the same control with the same name and content, in the same place.
+const asked = JSON.parse(expect), same = () => { let n = near(e); return e.isConnected && shown(e) && location.href === asked.at && JSON.stringify(describe(e)) === JSON.stringify(asked.was) && (n[0] === asked.near[0] || n[1] === asked.near[1]) }
+if (!same()) return { changed: true }
 e.scrollIntoView({ block: 'center' }); let old = e.style.outline; e.style.outline = '3px solid #375dc5'; await new Promise(r => setTimeout(r, 350)); e.style.outline = old
-if (JSON.stringify(describe(e)) !== expect) return { changed: true }
+if (!same()) return { changed: true }
+if (covered(e)) return { covered: true }
 if (op === 'click') { if (e.localName === 'a' && e.target) e.target = '_self'; e.focus?.(); e.click() }
 else if (op === 'enter') { let f = e.form; if (!f) return { noform: true }; f.requestSubmit() }
 else if (op === 'fill') {

@@ -53,4 +53,39 @@ final class D: NSObject, NSApplicationDelegate, NSTableViewDataSource {
     func numberOfRows(in t: NSTableView) -> Int { t == tools ? 60 : plants.count }
     func tableView(_ t: NSTableView, objectValueFor c: NSTableColumn?, row: Int) -> Any? { t == tools ? "Tool \(row + 1)" : plants[row] }
 }
+// A second window whose controls change on command, for tests/test_targets.py: a line in the file NAME.now does one thing and is taken away.
+final class Bench: NSObject {
+    var w = NSWindow(), other: NSWindow?, sheet: NSWindow?, box = NSStackView(), print = NSButton(), sell = NSButton(), tick = NSButton(), shut = NSButton(), field = NSTextField(), clock = NSTextField(labelWithString: "Clock 0"), head = NSTextField(), price = NSTextField(), n = 0, ticking = false, stubborn = false
+    func b(_ t: String, _ s: Selector) -> NSButton { NSButton(title: t, target: self, action: s) }
+    func window(_ t: String, _ v: NSView, _ x: CGFloat, _ y: CGFloat, _ h: CGFloat = 330) -> NSWindow { let w = NSWindow(contentRect: NSRect(x: x, y: y, width: 360, height: h), styleMask: [.titled, .closable], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.title = t; w.contentView = v; w.makeKeyAndOrderFront(nil); return w }
+    func stack(_ v: [NSView]) -> NSStackView { let s = NSStackView(views: v); s.orientation = .vertical; s.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12); return s }
+    func open() {
+        print = b("Print label", #selector(pressed)); sell = b("Sort plants", #selector(pressed)); tick = NSButton(checkboxWithTitle: "Watered", target: self, action: #selector(ticked)); shut = b("Close bench", #selector(close)); field = NSTextField(); field.placeholderString = "Amount"; field.widthAnchor.constraint(equalToConstant: 200).isActive = true
+        head = NSTextField(labelWithString: "Bench"); price = NSTextField(labelWithString: "Prices"); box = stack([head, print, price, sell, tick, field, shut, clock]); w = window("Bench", box, 560, 200)
+    }
+    func run(_ c: String) {
+        switch c {
+        case "open": w.close(); other?.close(); other = nil; if let s = sheet { w.endSheet(s); sheet = nil }; ticking = false; stubborn = false; open()
+        case "rename": print.title = "Erase label"
+        case "off": print.isEnabled = false
+        case "trade": let (i, j) = (box.arrangedSubviews.firstIndex(of: print)!, box.arrangedSubviews.firstIndex(of: sell)!); for v in [print, sell] { box.removeArrangedSubview(v); v.removeFromSuperview() }; box.insertArrangedSubview(sell, at: i); box.insertArrangedSubview(print, at: j)
+        case "around": head.stringValue = "Bin"; price.stringValue = "Rubbish"; sell.title = "Throw away"   // the same button, among other things
+        case "sheet": sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 120), styleMask: [.titled], backing: .buffered, defer: false); sheet!.contentView = stack([NSTextField(labelWithString: "Erase the bench?"), b("Erase it", #selector(pressed)), b("Not now", #selector(endSheet))]); w.beginSheet(sheet!)
+        case "front": other = window("Update", stack([NSTextField(labelWithString: "A new version is here."), b("Later", #selector(pressed))]), 560, 200)
+        case "twin": w.close(); let f = NSTextField(string: "99"); f.placeholderString = "Amount"; other = window("Bench", stack([NSTextField(labelWithString: "Bench"), b("Print label", #selector(pressed)), NSTextField(labelWithString: "Prices"), b("Sort plants", #selector(pressed)), f]), 560, 200)
+        case "clock": ticking = true
+        case "still": ticking = false
+        case "stubborn": stubborn = true
+        case "home": w.close(); other?.close()
+        default: break
+        }
+    }
+    func beat() { if ticking { n += 1; clock.stringValue = "Clock \(n)" } }
+    @objc func pressed(_ b: NSButton) { note("bench \(b.title)") }
+    @objc func ticked(_ b: NSButton) { note("bench tick"); if stubborn { b.state = .off } }
+    @objc func close() { note("bench closed"); w.close() }
+    @objc func endSheet(_ b: NSButton) { note("bench Not now"); if let s = sheet { w.endSheet(s); sheet = nil } }
+}
+let bench = Bench()
+Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in bench.beat(); if let c = try? String(contentsOfFile: log + ".now", encoding: .utf8) { try? FileManager.default.removeItem(atPath: log + ".now"); bench.run(c.trimmingCharacters(in: .whitespacesAndNewlines)) } }
 let d = D(), a = NSApplication.shared; a.delegate = d; a.setActivationPolicy(.regular); a.run()

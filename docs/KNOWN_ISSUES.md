@@ -26,6 +26,11 @@ Limitations:
   for this trial, it did 0 of 5 small tasks in a made-up app and page. None of its steps reached them.
 - A task in an app or on the web ends after 3 wrong steps in a row, or 6 in all (a number that is not there, an input too many, control
   characters, two steps at once). None of these reaches the app or the page.
+- For most buttons there is nothing DENBOX AI can look for, so the record says "sent, result not seen", also when the press worked. Limits of the
+  look before a step: "the same place" means the same neighbours in the list of controls, not the same spot on the screen; if both neighbours
+  or a text field of the window change all the time, such a control cannot be pressed; if a window is replaced by one with the same name, controls
+  and texts, nothing shows it; between the last look and the press remain a few milliseconds in an app (in a web
+  page none). A page that opens another address by itself in the second after a press of a button is taken for its result.
 - The tool test is one short question. A model can pass it and still be too weak for real coding work. Tried on 2026-12-23: Qwen3-0.6B (GGUF)
   passed the test and then did 0 of 6 small tasks (correct one line, run the check). In 3 of them its report claimed a success that did not
   happen. The report of a task is the model's own claim. Under it stands what DENBOX AI recorded: files changed, the last command and its exit

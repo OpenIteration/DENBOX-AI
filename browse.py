@@ -21,10 +21,10 @@ class Trouble(Exception):
     pass
 
 
-def untouched(says):
-    """Trouble that came before anything was pressed or typed."""
+def untouched(says, stale=False):
+    """Trouble that came before anything was pressed or typed. stale: the model chose from a list that is no longer true, so it gets the new one."""
     e = Trouble(says)
-    e.nothing = True
+    e.nothing, e.stale = True, stale
     return e
 
 
@@ -98,6 +98,12 @@ class Window:
                 self.p.wait()
 
 
+def alike(a, b):
+    """Whether two addresses are the same page, whatever stands behind the question mark."""
+    a, b = (urllib.parse.urlsplit(str(x)) for x in (a, b))
+    return (a.hostname, a.path.rstrip('/')) == (b.hostname, b.path.rstrip('/'))
+
+
 class Browse:
     """Carries out the browser requests of one task. `ask(**shown)` puts a question to the owner and returns (yes, always, note)."""
     def __init__(self, window, stop, ask, public=WEB['public'], local=False):
@@ -115,10 +121,17 @@ class Browse:
     def said(self, did):
         """What was done, with the doubt that belongs to it."""
         r = self.gate.receipt or {}
-        return did if r.get('state') == 'verified' else did + ' NOT CONFIRMED: ' + r.get('evidence', '') + ' Check before you do it again or say that it worked.'
+        return did if r.get('state') == 'verified' else did + ' SENT, RESULT NOT SEEN: ' + r.get('evidence', '') + ' Check before you do it again or say that it worked.'
 
     def keep(self, name, **how):
-        self.made.append(dict(how, name=name, state=(self.gate.receipt or {}).get('state', 'verified')))
+        self.made.append(dict(how, name=name, state=(self.gate.receipt or {}).get('state', 'verified'), moved=(self.gate.receipt or {}).get('moved', True)))
+
+    def fresh(self):
+        """The page as it is now, after a step that was not done because the page had changed. Asks nothing: '' if the owner has not allowed what is open now."""
+        try:
+            return self.page()[0] if self.known(urllib.parse.urlsplit(self.send('describe', ref=0).get('url', '')).hostname or '') else ''
+        except Trouble:
+            return ''
 
     def send(self, op, **k):
         return self.w.ask(op, self.stop, allow=self.sites, **k)
@@ -218,28 +231,36 @@ class Browse:
         except ValueError:
             raise Trouble('Give the number shown in brackets on the page.')
         if d.get('gone') or not d.get('kind'):
-            raise Trouble('There is no control with that number now. Read the page again.')
-        self.url = d.get('url')
-        d = {k: v for k, v in d.items() if k not in ('url', 'title', 'blocked', 'notes', 'failed', 'id')}
+            raise untouched('There is no control with that number now. Read the page again.', True)
+        self.url, self.spot_ = d.get('url'), dict(at=d.get('at'), near=d.get('near'))   # the address and what stands beside it
+        d = {k: v for k, v in d.items() if k not in ('url', 'title', 'blocked', 'notes', 'failed', 'id', 'at', 'near')}
+        if d.get('off'):
+            raise Trouble('That control is switched off on the page.')
         if kinds and d['kind'] not in kinds:
             raise Trouble('That is a %s. This tool works on: %s.' % (d['kind'], ', '.join(kinds)))
         return host, d
 
     def do(self, op, ref, d, did, **k):
         order = ('kind', 'label', 'href', 'secret', 'value', 'options', 'submit', 'to', 'fields')
-        k.update(ref=int(str(ref).strip(' []')), expect=json.dumps({k: d[k] for k in order if k in d}, ensure_ascii=False, separators=(',', ':')))
+        k.update(ref=int(str(ref).strip(' []')), expect=json.dumps(dict(self.spot_, was={k: d[k] for k in order if k in d}), ensure_ascii=False, separators=(',', ':')))
         now, was = {}, self.url
 
         def send():
             v = self.send(op, **k)
-            for key, says in (('gone', 'The page changed before this could be done, so nothing was pressed. Read it again.'), ('changed', 'The page changed before this could be done, so nothing was pressed. Read it again.'), ('nooption', 'The list has no such choice.'), ('noform', 'That field belongs to no form. Press a button instead.')):
+            for key, says in (('gone', 'The page changed before this could be done, so nothing was pressed. Read it again.'), ('changed', 'The page changed before this could be done, so nothing was pressed. Read it again.'), ('covered', 'Something on the page is in front of that control, so nothing was pressed. Read the page again and deal with that first.'), ('nooption', 'The list has no such choice.'), ('noform', 'That field belongs to no form. Press a button instead.')):
                 if v.get(key):
-                    raise untouched(says)
+                    raise untouched(says, key in ('gone', 'changed', 'covered'))
             return v
 
         def judge(v):
+            then = {}
+            if op == 'fill' or d['kind'] == 'tick box':   # looked at again after the page has had time to answer, not only in the same moment
+                with contextlib.suppress(Trouble):
+                    then = self.send('describe', ref=k['ref'])
             if op == 'fill':
-                has, want = (' '.join(str(t).split()) for t in (v.get('now') or '', k['value']))   # the page hands over at most 2,000 characters
+                if 'value' not in then:
+                    return 'unknown', 'The field is no longer there.'
+                has, want = (' '.join(str(t).split()) for t in (then['value'], k['value']))   # the page hands over at most 2,000 characters
                 if has == want or len(has) > 1990 and want.startswith(has) or d['kind'] == 'list' and plain(has) == plain(want):
                     return 'verified', 'The field now holds the text.'
                 return ('unknown' if d['kind'] == 'list' else 'failed'), 'The field shows something else than what was typed.'
@@ -249,6 +270,10 @@ class Browse:
                 now.update(self.look())
             except Trouble as e:
                 return 'unknown', 'It was sent, but then the page could not be read: ' + str(e)
+            if d['kind'] == 'tick box' and then.get('value') not in (None, d.get('value')):
+                return 'verified', 'It is now %s.' % then['value']
+            if now.get('url') != was and d['kind'] == 'link' and not alike(now.get('url'), d['href']):
+                return 'unknown', 'Another page opened than the one the link names.', True
             return ('verified', 'Another page opened.') if now.get('url') != was else changed(self.seen, now.get('text', ''))
         v = self.effect(op, judge, send, **k)
         return self.page(v, did=self.said(did), now=now or None)

@@ -186,7 +186,7 @@ def noted(mode, state, steps, saved):
         if tools: add(many(len(tools), 'connected tool was used', 'uses of connected tools') + '. What it changed is not in this record', [(s['outside'], '') for s in tools])
     else:
         came = [(s, (s.get('receipt') or {}).get('state')) for s in steps]
-        for what, text in (('verified', ('action confirmed by the window', 'actions confirmed by the window')), ('unknown', ('action not confirmed', 'actions not confirmed'))):
+        for what, text in (('verified', ('action done, seen in the window', 'actions done, seen in the window')), ('unknown', ('action sent, result not seen', 'actions sent, results not seen'))):
             hit = [s for s, c in came if c == what]
             if hit: add(many(len(hit), *text), [(title(s), '') for s in hit])
         if not any(c for _, c in came): add('No action was recorded')
@@ -355,7 +355,7 @@ class Agent:
         if not row or row['mode'] != mode or row['state'] == 'done':
             return ''
         steps = self.journal.steps(run) if self.journal else []
-        words = dict(verified='done and confirmed', unknown='sent, but it is not known whether it worked: look first', failed='did not work', canceled='not done', declined='the owner declined: do not try it again unless the task asks for it')
+        words = dict(verified='done, seen in the window', unknown='sent, but the result was not seen: look first', failed='did not work', canceled='not done', declined='the owner declined: do not try it again unless the task asks for it')
         lines = ['- %s in %s: %s' % (s['title'], s['where'], words.get(s['state'], s['state'])) for s in steps[-40:]]
         return 'This task was started before and ended early. What the record of the app shows:\n%s\nOpen the app or page again, look at how it is now, and do only what is still missing. Every step is asked about again.\n\n' % ('\n'.join(lines) or '- Nothing was done yet.')
 
@@ -441,7 +441,8 @@ class Agent:
                 sure += got == 'verified'
                 if did['state'] != 'done':
                     why = did['detail']
-                elif got != 'verified' and s.get('state') == 'verified':
+                # Steps kept before 0.17.0 have no 'moved'. There 'verified' could mean only that the window looked different.
+                elif s.get('state') == 'verified' and got != 'verified' and 'moved' in s or (s.get('moved') or s.get('state') == 'verified') and not (did.get('receipt') or {}).get('moved', True):
                     why = 'This step showed an effect when it was kept, but not this time.'
             if self.stopping.is_set():
                 break
@@ -450,7 +451,7 @@ class Agent:
                 answer = 'Stopped at step %d of %d: %s. %s The steps after it were not done.' % (n + 1, len(steps), self.told(s), why)
                 break
         else:
-            answer = 'All %d steps were done. %s' % (len(steps), 'Each one was confirmed by what the window showed.' if sure == len(steps) else '%d were confirmed by what the window showed. Check the others.' % sure)
+            answer = 'All %d steps were done. %s' % (len(steps), 'The result of each one was seen in the window.' if sure == len(steps) else 'The result was seen in the window for %d of them. Check the others.' % sure)
         return ('' if self.stopping.is_set() else answer), state
 
     def finish(self, run, answer, state):
@@ -577,7 +578,7 @@ class Agent:
 
     def evidence(self, run):
         """What the check of the result may go by: the app's own record and a fresh look at the window. Nothing the model said."""
-        words = dict(verified='confirmed by the window', unknown='sent, not confirmed', failed='did not work', canceled='not sent', declined='declined by the owner')
+        words = dict(verified='done, seen in the window', unknown='sent, result not seen', failed='did not work', canceled='not sent', declined='declined by the owner')
         lines = ['%d. %s: %s' % (s['n'], s.get('title') or s['name'].replace('_', ' ') + ' ' + s['target'], words.get((s.get('receipt') or {}).get('state')) or dict(done='done', failed='failed: ' + s['detail'][:200], declined='declined by the owner').get(s['state'], s['state'])) for s in run['steps'][-60:]]
         now = 'No app or page was opened.'
         if run.get('hand'):
@@ -598,7 +599,7 @@ class Agent:
         met = 'unclear' if v.get('met') == 'yes' and no else v.get('met')
         missing = str(v.get('missing') or '').strip()
         if met == 'yes':
-            says = 'the window and the record support this result.' + (' Not confirmed by the window: %s.' % '; '.join(doubt[:3]) if doubt else '')
+            says = 'the window and the record support this result.' + (' Sent, result not seen: %s.' % '; '.join(doubt[:3]) if doubt else '')
         elif met == 'no':
             says = 'not everything was reached. ' + missing
         else:
@@ -753,7 +754,8 @@ class Agent:
             if kind == 'Declined':
                 return str(e), 'declined', str(e).replace('The owner declined.', 'You declined.')
             if kind in ('Trouble', 'Refused'):
-                return 'Not done: ' + str(e), 'failed', str(e)
+                new = hand.fresh() if getattr(e, 'stale', False) and hasattr(hand, 'fresh') else ''   # what the model chose from is no longer true
+                return 'Not done: ' + str(e) + (' It was read again:\n' + new if new else ''), 'failed', str(e)
             raise
         if gate and gate.receipt:
             step['receipt'] = gate.receipt
