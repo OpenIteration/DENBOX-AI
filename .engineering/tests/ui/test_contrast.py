@@ -15,12 +15,14 @@ def ratio(a, b):
     x, y = sorted((lum(a), lum(b)), reverse=True); return (x + 0.05) / (y + 0.05)
 light = tokens(':root')
 themes = {'light': light}
-for name in ('dark', 'black', 'forest', 'dusk'):
-    t = dict(themes['dark']) if name == 'black' else dict(light)
+for name in ('dark', 'black', 'forest', 'dusk', 'lamp', 'lampdark', 'contrast'):
+    t = dict(themes['dark']) if name in ('black', 'lampdark', 'contrast') else dict(light)
     t.update(tokens('.' + name)); themes[name] = t
 accents = sorted(set(re.findall(r"#[0-9a-f]{6}", h[h.index("Accent"):h.index("Accent") + 0]) or re.findall(r"'(#[0-9a-f]{6})'", h[h.find("accent"):])))[:0]
 acc = re.search(r"\[((?:'#[0-9a-f]{6}',?){3,})\]", h); accents = re.findall(r'#[0-9a-f]{6}', acc.group(1)) if acc else [light['accent']]
 own = dict(zip(('forest', 'dusk'), re.findall(r"'(#[0-9a-f]{6})'", h[h.index("setProperty('--accent'"):h.index("setProperty('--accent'") + 120])))   # accents that only the Deep Forest and Dusk themes use by default
+own.update(zip(('lampdark', 'lamp'), re.findall(r"lampNight\?'(#[0-9a-f]{6})':t\.startsWith\('Lighthouse'\)\?'(#[0-9a-f]{6})'", h)[0]))   # and those of Lighthouse
+assert len(own) == 4, own
 bad = 0; n = 0
 def check(name, value, need):
     global bad, n; n += 1; ok = value >= need
@@ -38,8 +40,10 @@ for a in accents + list(own.values()):
     check('white label on accent button %s' % a, ratio('#ffffff', a), 4.5)
     for name, t in themes.items():
         if a in own.values() and own.get(name) != a: continue
-        ink = a if name == 'light' else mix(a, int(dark_ink.group(1)))
+        ink = a if name in ('light', 'lamp') else mix(a, int(dark_ink.group(1)))
         for bg in ('bg', 'card', 'side'):
             check('%s: link and icon colour for accent %s on %s' % (name, a, bg), ratio(ink, t[bg]), 4.5)
+for bg in ('line',):   # in High Contrast a line colour is also a solid background
+    for fg in ('text', 'muted'): check('contrast: %s on %s' % (fg, bg), ratio(themes['contrast'][fg], themes['contrast'][bg]), 4.5)
 print('\ncontrast: %d passed, %d failed, %d total; accents checked: %s' % (n - bad, bad, n, ', '.join(accents)))
 sys.exit(1 if bad else 0)

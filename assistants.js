@@ -23,7 +23,7 @@ function asstReceive(v){
 }
 function asstNewChat(id){modal.close();newChat('',false,id)}
 function asstMenu(e){
- menu(e,[...assistants.map(a=>['bot','New chat with '+a[1],()=>newChat('',false,a[0])]),...(assistants.length?['-']:[]),['settings-2',assistants.length?'Manage assistants…':'Make an assistant…',()=>settings('Assistants')]])
+ menu(e,[...charAll().map(w=>['lighthouse','New chat with '+CHARS.list[w].name,()=>charNew(w)]),['users-round','Characters…',()=>charOpen()],'-',...assistants.map(a=>['bot','New chat with '+a[1],()=>newChat('',false,a[0])]),...(assistants.length?['-']:[]),['settings-2',assistants.length?'Manage assistants…':'Make an assistant…',()=>settings('Assistants')]])
 }
 function asstEdit(id){asstEditing=id===undefined?'new':id;asstError='';settings('Assistants')}
 PAGES.Assistants=()=>{

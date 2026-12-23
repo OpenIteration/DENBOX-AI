@@ -26,6 +26,7 @@ PY
 "$P" -I tests/test_cases.py
 "$P" -I tests/test_knowledge.py
 "$P" -I tests/test_assistants.py
+"$P" -I tests/test_characters.py
 "$P" -I tests/test_compare.py
 "$P" -I tests/test_devspace.py
 "$P" -I tests/test_agent.py

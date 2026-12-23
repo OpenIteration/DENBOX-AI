@@ -4,12 +4,13 @@ A message "slot" holds one or more versions (rows in turns); exactly one is acti
 or editing adds a version, so earlier answers and their files are never overwritten.
 Turn ids are never reused, because generated files are named after them.
 """
-import sqlite3, json, os, pathlib, re, time
+import sqlite3, json, os, pathlib, re, runpy, time, types
 
 ASSISTANT_TEXT = 4000   # characters of instructions an assistant may have
 ASSISTANT_COUNT = 200   # assistants kept; each is listed in the sidebar menu and the command list
 ROOM_COLUMNS = 'id,title,project,pin,archive,instructions,fav,temp,trashed,updated,draft'
-PREFS = ('theme', 'size', 'accent', 'density', 'left', 'width', 'motion', 'depth', 'sort', 'filter', 'send', 'voice', 'pace', 'talksend', 'power', 'video', 'setup.done', 'knowledge')
+characters = types.SimpleNamespace(**runpy.run_path(str(pathlib.Path(__file__).with_name('characters.py'))))
+PREFS = ('theme', 'size', 'accent', 'density', 'left', 'width', 'motion', 'depth', 'sort', 'filter', 'send', 'voice', 'pace', 'talksend', 'power', 'video', 'setup.done', 'knowledge') + characters.keys()
 FILE = re.compile(r'Harbor-\d+\.[A-Za-z0-9.]+')
 
 
@@ -88,7 +89,7 @@ class Store:
         db.execute("create table if not exists rooms(id integer primary key,title text,project text default '',pin integer default 0,archive integer default 0,instructions text default '')")
         for table, columns in (('turns', (('slot', 'integer'), ('active', 'integer default 1'), ('kind', "text default ''"), ('stats', "text default ''"), ('attached', "text default '[]'"), ('extract', "text default ''"), ('partial', 'text'))),
                                ('rooms', (('fav', 'integer default 0'), ('temp', 'integer default 0'), ('trashed', 'real default 0'),
-                                          ('updated', 'real default 0'), ('draft', "text default ''"), ('parent', 'integer'), ('assistant', 'integer')))):
+                                          ('updated', 'real default 0'), ('draft', "text default ''"), ('parent', 'integer'), ('assistant', 'integer'), ('character', "text default ''")))):
             for name, kind in columns:
                 if name not in have(table):
                     db.execute(f'alter table {table} add column {name} {kind}')
@@ -127,7 +128,7 @@ class Store:
 
     def packet(self):
         db = self.db
-        rooms = db.execute(f'select {ROOM_COLUMNS},exists(select 1 from turns t where t.room=rooms.id and t.files not in (\'[]\',\'\')),assistant '
+        rooms = db.execute(f'select {ROOM_COLUMNS},exists(select 1 from turns t where t.room=rooms.id and t.files not in (\'[]\',\'\')),assistant,character '
                            'from rooms order by pin desc,id desc').fetchall()
         count = db.execute('select count(*) from turns where room=? and active=1', (self.current,)).fetchone()[0]
         parent = db.execute('select p.id from rooms c join rooms p on c.parent=p.id where c.id=? and p.trashed=0', (self.current,)).fetchone()
@@ -276,10 +277,21 @@ class Store:
     def memory(self):
         return [list(r) for r in self.db.execute('select id,project,text,active from memory order by project,id')]
 
+    def starts_with(self):
+        """The character the owner chose for new chats, if any."""
+        return next((c for c in characters.CHARACTERS if characters.setting(self.prefs, c, 'on') == 'On' and characters.setting(self.prefs, c, 'default') == 'On'), '')
+
+    def character(self, room=None):
+        """The character of a chat, or ''. One that was switched off, or that this version does not know, does not answer."""
+        row = self.db.execute('select character from rooms where id=?', (room or self.current,)).fetchone()
+        who = row[0] if row else ''
+        return who if characters.exists(who) and characters.setting(self.prefs, who, 'on') == 'On' else ''
+
     def notes(self, room=None):
         """Notes for the open chat: those for every chat, then those of its own project. A temporary chat uses none."""
         project, temp = self.db.execute('select project,temp from rooms where id=?', (room or self.current,)).fetchone()
-        if temp:
+        who = self.character(room)
+        if temp or who and characters.setting(self.prefs, who, 'memory') == 'Off':
             return []
         rows = self.db.execute("select text from memory where active=1 and (project='' or project=?) order by project<>'',id", (project or '',))
         out, size = [], 0
@@ -379,10 +391,10 @@ class Store:
 
     def copy_room(self, source, before=None, prefix='', project=None, carry=False):
         db = self.db
-        title, old_project, instructions, temporary, helper = db.execute('select title,project,instructions,temp,assistant from rooms where id=?', (source,)).fetchone()
-        new = db.execute('insert into rooms(title,project,instructions,updated,temp,parent,assistant) values(?,?,?,?,?,?,?)',
+        title, old_project, instructions, temporary, helper, who = db.execute('select title,project,instructions,temp,assistant,character from rooms where id=?', (source,)).fetchone()
+        new = db.execute('insert into rooms(title,project,instructions,updated,temp,parent,assistant,character) values(?,?,?,?,?,?,?,?)',
                          ((prefix + title)[:64], old_project if project is None else project, instructions, time.time(), temporary,
-                          source if before is not None and not temporary else None, helper)).lastrowid
+                          source if before is not None and not temporary else None, helper, who)).lastrowid
         for q, r, f, kind, attached, extract, stats in db.execute('select question,response,files,kind,attached,extract,stats from turns where room=? and active=1 and slot<? order by slot',
                                         (source, before if before is not None else 1 << 62)).fetchall():
             i = self.next_turn()
@@ -551,6 +563,8 @@ p{white-space:pre-wrap}h2{font-size:1rem}h1{line-height:1.2}
         if a == 'more':
             self.limit += 36
         elif a == 'pref' and x['key'] in PREFS:
+            if not characters.allowed(x['key'], x['value']):
+                return None
             self.setting(x['key'], x['value'])
         elif a == 'find':
             result = self.find(x['term'], x.get('archive'))
@@ -569,9 +583,26 @@ p{white-space:pre-wrap}h2{font-size:1rem}h1{line-height:1.2}
             project = str(x.get('project', ''))[:50]
             title = project[6:].strip() if project.startswith('Case: ') else ''
             helper = self.assistant(x.get('assistant')) if not x.get('temp') and not project.startswith('Case: ') else None
-            self.go(db.execute('insert into rooms(title,project,temp,updated,assistant) values(?,?,?,?,?)', (
+            # A character is asked for by name; without a word about it, the owner's choice for new chats applies.
+            who = x.get('character') if x.get('character') is not None else self.starts_with()
+            who = who if characters.exists(who) and not helper and not project.startswith('Case: ') else ''
+            self.go(db.execute('insert into rooms(title,project,temp,updated,assistant,character) values(?,?,?,?,?,?)', (
                 'Temporary chat' if x.get('temp') else title or (helper['name'] if helper else 'New chat'), project, int(bool(x.get('temp'))), time.time(),
-                helper['id'] if helper else None)).lastrowid)
+                helper['id'] if helper else None, who)).lastrowid)
+        elif a == 'character':   # who answers in a chat from now on; earlier messages stay as they are
+            who = x.get('character') or ''
+            row = db.execute('select project from rooms where id=? and trashed=0', (x['id'],)).fetchone() if type(x.get('id')) is int else None
+            if not row or who and (not characters.exists(who) or row[0].startswith('Case: ')):
+                return None
+            db.execute('update rooms set character=?,assistant=case when ?=\'\' then assistant else null end where id=?', (who, who, x['id'])); db.commit()
+        elif a == 'characterReset':   # every setting of one character back to the usual one; chats keep him
+            if characters.exists(x.get('character')):
+                for k in [k for k in self.prefs if k.startswith(x['character'] + '.')]:
+                    del self.prefs[k]
+                db.execute("delete from settings where substr(k,1,?)=?", (len(x['character']) + 1, x['character'] + '.')); db.commit()
+        elif a == 'memoryClear':
+            db.execute('delete from memory'); db.commit()
+            return dict(memory=self.memory())
         elif a == 'versions':   # every answer to one message in the open chat, oldest first, for side by side
             row = db.execute('select room,slot from turns where id=? and room=?', (int(x['id']), self.current)).fetchone() if type(x.get('id')) is int else None
             got = [[i, r, json.loads(s) if shaped(s, dict) else {}] for i, r, s in db.execute(

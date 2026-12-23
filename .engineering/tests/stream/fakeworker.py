@@ -137,7 +137,7 @@ class Backend:
             attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10), hub=ns(active=lambda: {'runtime': 'local', 'key': 'mock'}),
             agent=ns(busy=lambda: False, sweep=lambda still: None), chatting=lambda: False, tuned=lambda: dict(HARBOR_POWER='Balanced'), powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None), extend=ns(skill=lambda name: {'text': ''}),
             Trouble=type('Trouble', (Exception,), {}), onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f, *a: f(*a)),
-            cool=cool, heat=nothing, talkanswer=nothing, talkstop=nothing)
+            cool=cool, heat=nothing, talkanswer=nothing, companion=nothing, talkstop=nothing)
         tree = ast.parse(pathlib.Path(release_py).read_text())
         wanted = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name in self.NAMES}
         assert set(wanted) == set(self.NAMES), sorted(set(self.NAMES) - set(wanted))

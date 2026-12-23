@@ -7,7 +7,7 @@
  try{
   for(let i=0;i<200&&!all.length;i++)await wait(25)
   settings('General');await wait(200)
-  if(shown().length!==18)throw Error('all 18 pages should show at first: '+shown().length)
+  if(shown().length!==19)throw Error('all 19 pages should show at first: '+shown().length)
   if(seek().getAttribute('aria-label')!=='Search settings')throw Error('search field has no name')
   // each search must list the page, and the page must really show the thing searched for
   const cases=[['text size','General','Text size'],['safe mode','Diagnostics','Enter safe mode'],['hugging','Model','Browse Hugging Face'],['screen recording','Computer use','Screen Recording'],['reading aloud','Voice','Voice for reading aloud'],['data folder','Privacy','Show the data folder'],['export chats','General','Export saved chats as JSON'],['keychain','Setup','Keychain']]
@@ -24,12 +24,12 @@
   type('zzzz');if(shown().length||modal.querySelector('.pages p.muted').hidden)throw Error('no-match message missing')
   post('snapshot',{file:'shot-settings-nomatch'});await wait(400)
   key('Enter');await wait(100);if(!modal.open)throw Error('Enter with no match closed the window')
-  key('Escape');if(seek().value||shown().length!==18||!modal.open)throw Error('Escape should clear the search and keep the window: '+shown().length)
+  key('Escape');if(seek().value||shown().length!==19||!modal.open)throw Error('Escape should clear the search and keep the window: '+shown().length)
   type('safe mode');post('snapshot',{file:'shot-settings-search'});await wait(400);key('Enter');await wait(350)
   if(!pane.innerText.includes('Enter safe mode'))throw Error('Enter did not open the first match')
   modal.close();settings('About');await wait(200)
   if(seek().value!=='safe mode')throw Error('search text not kept: '+seek().value)   // kept while the app is open, by design
-  type('');if(shown().length!==18)throw Error('clearing does not restore the list')
+  type('');if(shown().length!==19)throw Error('clearing does not restore the list')
   // links and icons use the chosen accent in light themes and a lighter one in dark themes (measured in the page)
   modal.close();let link=document.createElement('a');link.textContent='x';document.querySelector('main').append(link)
   const lumOf=c=>{let n=c.match(/[\d.]+/g).slice(0,3).map(Number),v=(c.startsWith('color(')?n:n.map(x=>x/255)).map(x=>x<=0.03928?x/12.92:((x+0.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]}

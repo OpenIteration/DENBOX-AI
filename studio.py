@@ -539,6 +539,7 @@ def tick():
  task=plans.due()
  if task:perform(task)
 speech=runpy.run_path('voice.py')
+cast=__import__('types').SimpleNamespace(**runpy.run_path('characters.py'))
 talk=None
 def talkstate(state):
  if talk:talk['state']=state;send({'talk':{'state':state}})
@@ -612,13 +613,15 @@ def talkheard(session,v):
   return
  if 'state' in v:talk['state']=v['state']
  send({'talk':v})
-def saying(text,then=None):
- """Reads text aloud with the chosen voice."""
+def saying(text,then=None,who=''):
+ """Reads text aloud with the chosen voice, or with the voice and volume of the character of the chat."""
  global voice
  text=speech['sayable'](text)
  if not text:return then and then()
  command=['/usr/bin/say','-r',{'Slower':'150','Faster':'220'}.get(store.prefs.get('pace'),'180')]
- if store.prefs.get('voice') in [v[0] for v in speech['voices']()]:command+=['-v',store.prefs['voice']]
+ own=who and cast.setting(store.prefs,who,'voice');wanted=own or store.prefs.get('voice')
+ if wanted in [v[0] for v in speech['voices']()]:command+=['-v',wanted]
+ if who:text='[[volm %.2f]] '%(int(cast.setting(store.prefs,who,'voicevolume').split()[0])/100)+text   # after sayable(), which removes commands written in an answer
  voice=p=subprocess.Popen(command,stdin=-1)
  def feed():
   try:p.stdin.write(text.encode());p.stdin.close()
@@ -633,7 +636,7 @@ def talkanswer(i,answer):
  def again():
   if talk is session:session.update(hold=False,reading=False);talkstate('listening')
  if str(i)!=str(session['turn']) or answer=='Stopped or interrupted.' or answer.endswith('*Stopped before this answer was finished.*'):return again()
- session['reading']=True;talkstate('speaking');saying(answer,again)
+ session['reading']=True;talkstate('speaking');saying(answer,again,who=store.character(session['room']))
 leaving=False
 # Latest unsaved input by room. The page still debounces normal database writes.
 typed={}
@@ -721,7 +724,47 @@ def finish(p,i,result):
  if by and isinstance(result.get('stats'),dict):result['stats']['model']=by   # which model wrote it, for versions and side by side
  elif by and not result.get('stats'):result['stats']=dict(model=by)
  db.execute('update turns set partial=null,response=?,files=?,stats=? where id=?',(result['answer'],json.dumps(kept+[f for f in result.get('files',[]) if f not in kept]),json.dumps(result['stats']) if result.get('stats') else '',i));db.commit();history();talkanswer(i,result['answer'])
+ try:companion(i,result,done)
+ except Exception:traceback.print_exc()   # his bell or voice must never cost the answer
  if done:send({'finished':done})
+def companion(i,result,elsewhere=None):
+ """After an answer in a chat with a character: the mood he shows, and his voice if the owner chose one."""
+ room,q=db.execute('select room,question from turns where id=?',(i,)).fetchone();who=store.character(room)
+ if not who:return
+ answer=result.get('answer','');mood=cast.outcome(q,answer,bool(result.get('files')))
+ send({'companion':dict(room=room,mood=mood,ready=1)})
+ if elsewhere or talk or room!=store.current or answer=='Stopped or interrupted.' or not cast.COMMUNICATION[cast.setting(store.prefs,who,'talk')]['voice']:return
+ aloud(answer,who)
+def aloud(text,who=''):
+ """Reads an answer aloud, and tells the page while it does."""
+ global voice
+ if voice and voice.poll() is None:voice.terminate()
+ send({'companion':dict(speaking=1)});saying(text,lambda:send({'companion':dict(speaking=0)}),who)
+tray=None;wide=None
+def onscreen():
+ """Applies what the owner chose for the window and the menu bar. Both are off until chosen."""
+ global tray
+ who=next(iter(cast.CHARACTERS));on=cast.setting(store.prefs,who,'on')=='On'
+ window.setLevel_(A.NSFloatingWindowLevel if wide or on and cast.setting(store.prefs,who,'top')=='On' else A.NSNormalWindowLevel)
+ show=on and cast.setting(store.prefs,who,'menubar')=='On'
+ if show and not tray:
+  name=cast.CHARACTERS[who]['name'];tray=A.NSStatusBar.systemStatusBar().statusItemWithLength_(A.NSVariableStatusItemLength)
+  tray.button().setTitle_(name);tray.button().setToolTip_(name+' in DENBOX AI');m=A.NSMenu.new()
+  for label,script in (('Open DENBOX AI',''),('New chat with '+name,"charNew('%s')"%who),('Small window on top, or back','charSmall()'),(name+'’s settings',"charOpen('%s')"%who)):
+   item=m.addItemWithTitle_action_keyEquivalent_(label,'trayCommand:','');item.setTarget_(delegate);item.setRepresentedObject_(script)
+  tray.setMenu_(m)
+ elif not show and tray:A.NSStatusBar.systemStatusBar().removeStatusItem_(tray);tray=None
+def small(on):
+ """A small window that stays on top, and back to the size it had."""
+ global wide
+ if on and not wide:
+  wide=window.frame();window.setFrameAutosaveName_('');window.setMinSize_((420,520))   # the usual size stays the remembered one
+  area=(window.screen() or A.NSScreen.mainScreen()).visibleFrame()
+  window.setFrame_display_animate_(((area.origin.x+area.size.width-460,area.origin.y+20),(440,min(680,area.size.height-40))),True,False)
+ elif not on and wide:
+  window.setMinSize_((760,540));window.setFrameAutosaveName_('HarborStudio')
+  window.setFrame_display_animate_(wide,True,False);wide=None   # after the name: setting a name brings back the frame stored under it
+ onscreen();send({'companion':dict(small=bool(wide))})
 donations=__import__('types').SimpleNamespace(**runpy.run_path('donate.py'))
 def donation(which):
  try:return donations.wallet(which)
@@ -854,11 +897,18 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
   elif action=='hands':hands(x)
   elif action=='close':window.performClose_(None)
   elif action=='stop':stop()
+  elif action=='companionWindow':small(bool(x.get('small')))
+  elif action=='memoryExport':
+   panel=A.NSSavePanel.savePanel();panel.setNameFieldStringValue_('DENBOX notes and character settings.json')
+   if panel.runModal()==A.NSModalResponseOK:
+    text=json.dumps(dict(app='DENBOX AI '+VERSION,notes=[dict(project=p,text=t,used=bool(on)) for _,p,t,on in store.memory()],settings={k:v for k,v in store.prefs.items() if k in cast.keys()}),indent=1,ensure_ascii=False)
+    try:store.save_export(panel.URL().path(),text);send({'notice':'Saved'})
+    except OSError:send({'notice':'Could not save the file. Check free space and choose a writable folder.'})
   elif action=='voice':
    if voice and voice.poll() is None:voice.terminate();voice=None
    else:
     if talk:return send({'notice':'End voice chat first.'})
-    saying(x['text'])
+    aloud(x['text'],x['who'] if cast.exists(x.get('who')) else store.character())
   elif action=='talk':
    op=x['op']
    if op=='start':talkstart()
@@ -1100,6 +1150,10 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    past=store.past(slot)
    instructions=db.execute('select instructions from rooms where id=?',(store.current,)).fetchone()[0]
    if helper:instructions=('You are the owner\'s assistant named "%s". Its instructions, written by the owner:\n%s'%(helper['name'],helper['instructions'] or '(none)'))+('\nFor this chat also: '+instructions if instructions else '')
+   who=store.character() if not helper and not caseenv().get('HARBOR_CASE') else ''
+   if who:
+    mode=cast.pick(store.prefs,who,q);send({'companion':dict(room=store.current,mode=mode,mood=cast.feel(q))})
+    instructions=cast.prompt(who,store.prefs,q,mode)+('\nFor this chat also: '+instructions if instructions else '')
    env=caseenv({**tuned(),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**({'HARBOR_MODEL':json.dumps({k:model.get(k) for k in ('key','runtime','path','kind','repo','commit')})} if x.get('model') is not None else {})})
    if model['runtime']=='cloud':env['HARBOR_CLOUD_TOKEN']=hubvault.get('huggingface') or ''
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin)
@@ -1117,15 +1171,19 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    job=subprocess.Popen([sys.executable,'-I','coordinator.py'],env=env,stdin=-1,stdout=-1,text=True,start_new_session=True)
    if env['HARBOR_POWER']=='Maximum performance':perf.awake(job.pid)
    threading.Thread(target=run,args=(job,i,[i,q,past]),daemon=True).start()
-  elif idle() or action in ('pref','find','draft','memory','memoryAdd','memoryUpdate','memoryDelete','library','prompts','promptSave','promptDelete','promptHistory','promptRestore','feedback','assistantSave','assistantDelete','versions'):
+  elif idle() or action in ('pref','find','draft','memory','memoryAdd','memoryUpdate','memoryDelete','library','prompts','promptSave','promptDelete','promptHistory','promptRestore','feedback','assistantSave','assistantDelete','versions','characterReset','memoryClear'):
    if action=='promptSave' and x.get('id') and not db.execute('select 1 from prompts where id=?',(x['id'],)).fetchone():
     return send({'promptResult':x.get('request'),'promptError':'This prompt was removed. Save again to make a new copy.','missingPrompt':True})
    result=store.manage(x)
+   if action=='characterReset' or action=='pref' and str(x.get('key')).partition('.')[0] in cast.CHARACTERS:onscreen()
    if action not in ('pref','find','draft','library','feedback'):agent.sweep(store.runs())
    if action=='feedback':result['feedbackRoom']=store.current
    if action=='promptSave' and 'request' in x:result['promptResult']=x['request']
    if action=='draft':typed.pop(x['id'],None)
    if result:send(result)
+ def trayCommand_(self,item):
+  window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)
+  if item.representedObject():self.menuCommand_(item)
  def menuCommand_(self,item):view.evaluateJavaScript_completionHandler_(item.representedObject(),None)
  def applicationShouldTerminateAfterLastWindowClosed_(self,a):return True
  def applicationShouldTerminate_(self,a):return A.NSTerminateNow if leave() else A.NSTerminateCancel
@@ -1170,7 +1228,7 @@ for title,items in [('DENBOX AI',[('Quit DENBOX AI','terminate:','q')]),('File',
   for name,script,key,shift in [('New Chat','newChat()','n',False),('New Temporary Chat',"newChat('',true)",'n',True),('Find','searchChats()','f',False),('Commands','palette()','k',False),('Show or Hide Sidebar','toggleLeft()','b',False)]:command(sub,name,script,key,shift)
  for n,s,k in items:sub.addItemWithTitle_action_keyEquivalent_(n,s,k)
  item=A.NSMenuItem.new();menu.addItem_(item);item.setSubmenu_(sub)
-app.setMainMenu_(menu);AppHelper.callLater(20,tick);__import__('shutil').rmtree('watching',ignore_errors=True);heartbeat();threading.Thread(target=watchdog,daemon=True).start();window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)
+app.setMainMenu_(menu);onscreen();AppHelper.callLater(20,tick);__import__('shutil').rmtree('watching',ignore_errors=True);heartbeat();threading.Thread(target=watchdog,daemon=True).start();window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)
 def ended_by_signal(number,frame=None):
  """A terminate signal (kill, a forced log-out, an updater) ends the app the way Quit does: text typed a moment ago
  is saved, temporary chats are removed and the ending counts as clean. No question is asked, because nobody may be

@@ -10,7 +10,7 @@ async function talkTask(t){
  if(await agentStart('start',{task:t.text,mode:t.mode,think:prefs.depth==='Deep'})&&q.value.trim())q.oninput()
 }
 function talkData(v){
- if(v.voices){talk.voices=v.voices;let a=$('voicepick');if(a)fillVoices(a)}
+ if(v.voices){talk.voices=v.voices;let a=$('voicepick');if(a)fillVoices(a);charVoices()}
  if(v.level!==undefined){talk.level=v.level;let b=$('talklevel');if(b)b.style.transform='scaleX('+v.level+')';return}
  if(v.missed)message('I could not make that out. Please say it again.')
  if(v.task)talkTask(v.task)
@@ -19,7 +19,7 @@ function talkData(v){
  if(v.ended){talk.on=false;talk.state='';drawTalk();if(TALKEND[v.ended])message(TALKEND[v.ended],'OK',()=>{})}
 }
 function drawTalk(){
- let bar=$('talkbar'),b=$('talkbutton');b.classList.toggle('on',talk.on);b.title=talk.on?'End voice chat':'Voice chat';b.setAttribute('aria-pressed',talk.on);bar.hidden=!talk.on;bar.replaceChildren();if(!talk.on)return
+ let bar=$('talkbar'),b=$('talkbutton');b.classList.toggle('on',talk.on);b.title=talk.on?'End voice chat':'Voice chat';b.setAttribute('aria-pressed',talk.on);bar.hidden=!talk.on;bar.replaceChildren();charShow();if(!talk.on)return
  icon(bar,{speaking:'volume-2',thinking:'brain',writing:'pencil'}[talk.state]||'mic');el(bar,'span',TALK[talk.state]||'','clip');if(['listening','hearing'].includes(talk.state)){let m=el(bar,'div','','meter');m.setAttribute('aria-hidden','true');el(m,'i').id='talklevel'}
  if(talk.state==='hearing')btn(bar,'check','Done talking',()=>post('talk',{op:'done'}));if(talk.state==='speaking')btn(bar,'hand','Interrupt',()=>post('talk',{op:'interrupt'}));btn(bar,'mic-off','End',()=>post('talk',{op:'stop'}));icons()
 }

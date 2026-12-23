@@ -1,6 +1,10 @@
 # Changelog
 ## 0.16.1 (development) — unreleased
 
+- **Tolly, a companion.** Preferences → Characters has a small lantern robot who used to keep a lighthouse. Start a chat with him, let him answer in a chat you already have, or use him for new chats. He has ten behaviours (chosen by you or picked from the topic), five ways to communicate from silent text to voice and bells, a portrait that shows his mood, and settings for personality, humour, length, language, voice, volume, size and place. He changes the tone, never what the app may do. The usual assistant stays the default, and Tolly is never used in legal cases. (docs/CHARACTERS.md)
+- **Small window on top** and an optional menu bar entry for Tolly. Both are off until you choose them.
+- **New look: Lighthouse**, copper and deep teal, light or dark with your Mac. It replaces System as the look for people who never chose one; every earlier theme is still in Preferences → General. **High Contrast** is new.
+- Memory: export all notes as a file, or delete all of them at once.
 - Releases are published by `.github/workflows/release.yml` from a version tag: build, secret and privacy scan,
   checksums, upload with retries, anonymous download check and automatic withdrawal (docs/RELEASING.md).
 - **Fixed:** stopping voice chat at the moment the speech helper ended could leave voice chat busy until restart (macOS answered "operation not permitted" to the stop signal, which was not handled). Found by CI on the v0.16.0 tag.

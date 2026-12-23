@@ -1,0 +1,27 @@
+<script>
+const log=[],wait=ms=>new Promise(r=>setTimeout(r,ms))
+const until=async(f,what,ms=9000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what);await wait(60)}await wait(60)}
+const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,400)])
+const snap=async f=>{await wait(300);post('snapshot',{file:'shot-'+f});await wait(500)}
+async function ask(text){fill(text);await until(()=>!go.disabled,'send ready');let n=rows.length;go.click();await until(()=>rows.length>n&&!busy&&rows.at(-1)[2],'answer');return rows.at(-1)[2]}
+addEventListener('load',async()=>{
+ let done=''
+ try{
+  await until(()=>all.length,'chats')
+  let plain=await ask('Where are you from?');check('an ordinary chat gets no character text',!plain.includes('Tolly')&&!plain.includes('lamp'),plain)
+  charNew('tolly');await until(()=>charOf(current)==='tolly','his chat')
+  let a=await ask('Where are you from?');check('his chat gets his text, and the safety lines',a.includes('You are an AI')&&a.includes('Fennel Point')&&a.includes('unless it really happened in this chat'),a)
+  check('the bar shows him',!$('charbar').hidden&&$('charbar').textContent.includes('Tolly'),$('charbar').textContent);await snap('chat')
+  post('update',{id:current,key:'instructions',value:'Use metric units.'});await wait(250)
+  let b=await ask('Fix this python code');check('the instructions of the chat stay, after his',b.indexOf('Use metric units.')>b.indexOf('You are an AI')&&b.includes('careful programmer'),b)
+  let e=await ask('please fail');check('a failed answer shows as an error',charNow.mood==='error',charNow.mood)
+  setPref('tolly.talk','Voice');await wait(200);await ask('Say hello');await until(()=>charNow.speaking,'speaking');check('he reads aloud when that is chosen',charMood()==='speaking');await until(()=>!charNow.speaking,'finished speaking');check('and says when he is done',!charNow.speaking)
+  setPref('tolly.talk','Text only');await wait(200);await ask('Say hello again');await wait(700);check('text only stays silent',!charNow.speaking)
+  post('window',{});let w=innerWidth;charSmall();await until(()=>innerWidth<500,'small window');check('small window',charNow.small&&innerWidth<500,innerWidth);await snap('small');charSmall();await until(()=>innerWidth===w,'usual window');check('back to the size it had',!charNow.small&&innerWidth===w,innerWidth)
+  for(const k of ['top','menubar'])for(const v of ['On','Off']){post('charprobe',{k,v});setPref('tolly.'+k,v);await wait(250);post('charprobe',{seen:1,k,v});await wait(150)}
+  charOpen('tolly');await wait(400);await snap('profile');modal.close()
+  newChat('Case: Roe');await until(()=>caseOf(current),'case');let c=await ask('Where are you from?');check('never in a legal case',!c.includes('Fennel')&&$('charChip').hidden,c)
+ }catch(x){check('finished',false,x.message+' '+(x.stack||'').slice(0,200))}
+ post('test',{result:JSON.stringify(log)})
+})
+</script>
