@@ -9,6 +9,7 @@ D=$(mktemp -d "${TMPDIR:-/tmp}/HarborDev.XXXXXXXX")
 echo "Disposable development directory: $D"
 mkdir "$D/fixtures" "$D/artifacts" "$D/hf-local"
 cp -R donate "$D/donate"
+cp -R samples "$D/samples"
 cp -R microphone "$D/microphone"
 cp -R browser "$D/browser"
 cp -R control "$D/control"
