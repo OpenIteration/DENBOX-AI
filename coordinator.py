@@ -57,13 +57,10 @@ if os.environ.get('HARBOR_KNOWLEDGE')=='1':
  print(json.dumps(dict(status='Searching your documents')),flush=True)
  know=runpy.run_path('knowledge.py');kdb=know['connect']()
  only=json.loads(os.environ.get('HARBOR_KNOWLEDGE_DOCS') or 'null')
- found=know['search'](kdb,question,docs=only,lost=lost);kdb.close()
+ found=know['search'](kdb,question,docs=only,lost=lost);why='' if found or lost else know['nothing'](kdb,only);kdb.close()
  if not found and lost:
   print(json.dumps(dict(answer='Nothing could be answered from your documents.'+know['absent'](lost))),flush=True);sys.exit(0)
- if not found and only:
-  print(json.dumps(dict(answer='This assistant\'s documents are no longer in Knowledge, so there is nothing to answer from. Choose its documents again in Preferences, Assistants.')),flush=True);sys.exit(0)
- if not found:
-  print(json.dumps(dict(answer='Knowledge has no documents yet, so there is nothing to answer from. Add files in Preferences, Knowledge, or switch Knowledge off below the message box.')),flush=True);sys.exit(0)
+ if not found:print(json.dumps(dict(answer=why)),flush=True);sys.exit(0)
  sent=json.loads(request);sent+=['',[]][len(sent)-3:]
  sent[3]=(sent[3]+'\n\n' if sent[3] else '')+know['block'](found)
  request=json.dumps(sent);os.environ['HARBOR_KNOWLEDGE_RULE']=know['RULE']

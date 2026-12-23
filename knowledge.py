@@ -422,6 +422,18 @@ RULE = ('Answer only from the numbered passages from the owner\'s documents, giv
         'general knowledge. Never invent a passage number.')
 
 
+def nothing(db, docs=None):
+    """The answer when search() found no passage (and none in a lost document): why, and what can help. `docs` as in search()."""
+    there = {r[0] for r in db.execute('select id from docs')}
+    if docs and not there & {int(d) for d in docs}:
+        return 'This assistant\'s documents are no longer in Knowledge, so there is nothing to answer from. Choose its documents again in Preferences, Assistants.'
+    if not there:
+        return 'Knowledge has no documents yet, so there is nothing to answer from. Add files in Preferences, Knowledge, or switch Knowledge off below the message box.'
+    return ('Nothing was found in %s for this question, so there is nothing to answer from. Ask again with other words, best with words that stand in the document%s.' %
+            (('this assistant\'s documents', '') if docs else ('your documents', ', or switch Knowledge off below the message box')) +
+            (' On this Mac, Knowledge searches by words only, because the language model of macOS that finds similar meanings is missing.' if _embedder() is None else ''))
+
+
 def absent(lost):
     """One line for the owner about documents that were left out, see search()."""
     return '\n\n*Not used: %s. Add the file again in Preferences, Knowledge.*' % '; '.join('“%s”, because its copy in DENBOX is %s' % v for v in lost.items()) if lost else ''
