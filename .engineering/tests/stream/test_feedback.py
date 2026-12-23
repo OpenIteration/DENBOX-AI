@@ -207,7 +207,7 @@ def main(base):
         assert all(len(r) == 10 for r in s.rows()) and sorted(s.packet()) == ['assistants', 'branches', 'current', 'more', 'parent', 'prefs', 'rooms', 'rows', 'saved', 'staged']  # 'assistants' added on purpose in 0.13.0
         s.manage(dict(action='version', id=b2, step=-1))
         assert s.rows()[-1][:7] == (b, 'q2', 'answer two', '[]', b, 1, 2)
-        assert [c[1] for c in s.db.execute('pragma table_info(turns)')] == ['id', 'question', 'response', 'files', 'room', 'slot', 'active', 'kind', 'stats', 'attached', 'extract', 'partial', 'pick']
+        assert [c[1] for c in s.db.execute('pragma table_info(turns)')] == ['id', 'question', 'response', 'files', 'room', 'slot', 'active', 'kind', 'stats', 'attached', 'extract', 'partial', 'pick', 'known']
         s.manage(dict(action='deleteMessage', id=b))
         assert [r[0] for r in s.rows()] == [a] and s.db.execute('select count(*) from turns').fetchone()[0] == 1
         s = reopen(s)
