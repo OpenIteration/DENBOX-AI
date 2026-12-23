@@ -100,6 +100,8 @@ up at random each time, and the question never holds the answer to a picture or 
 - None of this says how good answers are, or that a long conversation or a task of many steps works. Qwen3-0.6B passed `tools-1` and did 0 of 6
   small coding tasks (docs/KNOWN_ISSUES.md). No text model has done a real coding task yet; the way there is tested with stand-ins.
 
+`controls-1` was tried with the same model that day: 0 of 21 rounds passed. In 12 it wrote about the step instead of doing it; in 9 it used the wrong control or text.
+
 Tried for real on 2026-12-23 with Qwen3-0.6B (a text model): 12 of 12 rounds of text, 20 of 20 of data and 12 of 12 of tools passed. Told it
 could see, it answered "red circle" and failed 20 of 20; told of the tools only in words, it explained how it would use them and failed 20 of 20.
 With two tests for one loading, the same day: data 39 of 42 (twice it put a space before a name; the third wrong answer was not kept), tools
