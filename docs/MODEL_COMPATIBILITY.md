@@ -7,7 +7,7 @@
 | Repository is gated | `GATED`: "needs approval on huggingface.co"; the app never bypasses it |
 | `auto_map` or `model_file` in config, or any `.py` file in the repository | Unsupported: the model would need program code from the internet. `trust_remote_code` is always `False` |
 | No `.safetensors` weights (only `.bin`/`.pt`/`.pkl`) | Unsupported: pickle files can run code when loaded |
-| `model_type` not in the bundled `mlx_lm` (136 types) or `mlx_vlm` (266 types) | Unsupported, naming the type |
+| `model_type` not in the bundled `mlx_lm` (136 types) or `mlx_vlm` (261 types) | Unsupported, naming the type |
 | Estimated memory > 80 % of installed memory, and more than a raised memory limit allows | Unsupported, with both numbers |
 | Numbers stored as F8_E5M2 or F64 (seen once the files are here) | Unsupported: the pinned MLX does not read them |
 | A folder name with `[`, `*` or `?`, also of a folder above (MLX models from this Mac) | Refused, because MLX looks for the weights with a pattern |
