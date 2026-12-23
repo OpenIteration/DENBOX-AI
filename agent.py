@@ -39,7 +39,7 @@ def profile(root, temp):
         '(deny signal)', '(allow signal (target same-sandbox))',
         '(deny file-write*)', f'(allow file-write* (subpath {q(root)}) (subpath {q(temp)}) (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))',
         *xcrun_cache(),
-        '(deny file-write* (regex #"/\\.[gG][iI][tT]($|/(hooks|config|commondir|modules|worktrees))"))',   # also not by renaming the folder: DENBOX runs Git outside this sandbox
+        '(deny file-write* (regex #"/\\.[gG][iI][tT]($|/(hooks|config|commondir|modules|worktrees|(info|objects|objects/info)$))") (regex #"/(info/attributes|objects/info/alternates)$"))',   # also not by renaming the folder: DENBOX runs Git outside this sandbox
         '(deny file-write-unlink file-link (regex #"/(\\.env(\\.(local|production|development|staging|test))*|\\.netrc|\\.npmrc|\\.pypirc|id_rsa|id_ed25519|id_ecdsa)$") (regex #"\\.(pem|p12|pfx)$"))',   # nor read under another name
         f'(deny file-read* (subpath {q(home)}))', f'(allow file-read-metadata (subpath {q(home)}))',
         *(f'(allow file-read* (subpath {q(home / d)}))' for d in ('.cargo', '.rustup', '.nvm', '.pyenv', '.rbenv', '.local/bin', '.local/share/uv')),

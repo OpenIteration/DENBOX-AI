@@ -24,6 +24,7 @@ Limitations:
   copy of the project.
 - A command of the agent cannot make a new Git repository, change Git's settings or, since 0.16.2, commit in a submodule or a linked worktree. The Code page
   can commit there.
+- In any folder of a project, a command of the agent cannot write a file named `info/attributes` or `objects/info/alternates`, because Git gives these names a meaning (0.16.2).
 - The agent's sandbox closes files with passwords and keys by their usual names (`.env`, `.pem`, `id_rsa` and others). Under another name it cannot know them.
 - "Remove data from this Mac" does not remove passwords of connections or your Hugging Face token from the Keychain. Remove the connections and the
   token in Preferences first, or delete them in the app Keychain Access ("DENBOX AI connection").

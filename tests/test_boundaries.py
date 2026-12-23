@@ -20,6 +20,15 @@ for n, way in enumerate(WAYS):
         r = project('%s%d' % (kind, n)); do(way, r); assert isinstance(git(r), dict) and not out.exists(), (kind, way)
 r = project('repo', 'sub'); A['sandboxed']("mkdir -p objects refs/heads; echo 'ref: refs/heads/main' > HEAD; printf '[core]\\n\\trepositoryformatversion = 0\\n\\tbare = false\\n\\tworktree = %%s\\n[filter \"x\"]\\n\\tclean = cat\\n' \"$PWD\" > config; echo '* filter=x' > .gitattributes; GIT_DIR=. git add a.txt; sed -i '' 's#clean = cat#clean = touch %s; cat#' config; echo 3 > a.txt" % out, r, never)
 assert (r / 'index').exists() and 'touch' in (r / 'config').read_text(); said = git(r); assert not out.exists() and 'bare' in said, said   # a folder dressed up as a repository
+# the two files with which Git is told how to treat files and where else to read, also with a folder above them exchanged, in another spelling, or in a folder that only looks like a repository
+SWAP = ['echo x > .git/info/attributes', 'echo x > .git/INFO/Attributes', 'echo x > .git/info/attribute\u017f', 'mkdir .git/x; echo x > .git/x/attributes; mv .git/info .git/y; mv .git/x .git/info', 'echo x > a2; mv a2 .git/info/attributes', 'echo x > .git/objects/info/alternates', 'echo x > .git/objects/info/alternate\u017f',
+        'cp -R .git/objects .git/o; echo x > .git/o/info/alternates; mv .git/objects .git/p; mv .git/o .git/objects', 'mkdir .git/x; echo x > .git/x/alternates; mv .git/objects/info .git/y; mv .git/x .git/objects/info', 'mkdir -p b/info b/objects/info; echo x > b/info/attributes; echo x > b/objects/info/alternates']
+for n, way in enumerate(SWAP):
+    for kind, do in (('command', lambda c, r: A['sandboxed'](c, r, never)), ('tool', tool)):
+        r = project('info-%s%d' % (kind, n)); do(way, r); assert not [f for d in ('.git', 'b') for f in ('info/attributes', 'objects/info/alternates') if (r / d / f).exists()], (kind, way)
+for kind, do in (('command', lambda c, r: A['sandboxed'](c, r, never)), ('tool', tool)):   # and what Git itself writes beside them still goes
+    r = project('beside-' + kind); do('echo mine >> .git/info/exclude; git commit --allow-empty -qm 2; git gc -q; git commit-graph write; git repack -adq; git fetch -q . HEAD:refs/heads/copy', r)
+    assert 'mine' in (r / '.git/info/exclude').read_text() and (r / '.git/objects/info/commit-graph').exists() and (r / '.git/objects/info/packs').exists() and subprocess.run(['git', '-C', str(r), 'log', '--format=%s', 'copy'], capture_output=True, text=True).stdout.split() == ['2', '1'], kind
 r = project('bare', ''); A['sandboxed']('mv .git g; mkdir n; mv n .GIT', r, never); assert (r / '.git/HEAD').exists() and not (r / 'g').exists()
 code, said = A['sandboxed']('git checkout -qb new && echo 4 > a.txt && git commit -qam 2 && git log --oneline | wc -l', r, never); assert code == 0 and said.split()[-1] == '2', said   # ordinary Git still works in there
 for kind, do in (('command', lambda c, r: A['sandboxed'](c, r, never)[1]), ('tool', lambda c, r: (lambda p: p.stdout + p.stderr)(tool(c, r)))):
@@ -60,11 +69,11 @@ print('ok   nothing takes the place of the page in the window, and what it shows
 
 # ---- a page made in a chat may run script, and WebRTC heeds neither the content policy nor the block rule. The listener is on this Mac
 import socket
-door = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); door.bind(('127.0.0.1', 0)); door.setblocking(False); at = src.index('class Pages('); exec(src[at:src.index('\ndef ', at)], space); assert 'pages.quiet(config.preferences());config.setURLSchemeHandler' in src
-page = T / 'made.html'; CALL = "<body><script>%s;let p=new RTCPeerConnection({iceServers:[{urls:'stun:127.0.0.1:%d'}]});p.createDataChannel('x');p.createOffer().then(o=>p.setLocalDescription(o))</script>"
+at = src.index('class Pages('); exec(src[at:src.index('\ndef ', at)], space); assert 'pages.quiet(config.preferences());config.setURLSchemeHandler' in src
+page = T / 'made.html'; CALL = "<body><script>%s;let p=new RTCPeerConnection({iceServers:[{urls:'stun:127.0.0.1:%d'},{urls:'turn:127.0.0.1:%d?transport=tcp',username:'u',credential:'c'}]});p.createDataChannel('x');p.createOffer().then(o=>p.setLocalDescription(o))</script>"
 def made(quiet):
-    """(whether the page's script ran, whether something came to the listener)"""
-    page.write_text(CALL % (SAY % 'ran', door.getsockname()[1])); got.clear(); calls.clear(); space['artifact'] = lambda n: page; pages = space['Pages'].alloc().init(); c = space['Controller'].alloc().init(); config = WebKit.WKWebViewConfiguration.new()
+    """(whether the page's script ran, whether a packet or a connection came to listeners that only this page knows: late ones of an earlier page do not count)"""
+    door, gate = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), socket.socket(); [(x.bind(('127.0.0.1', 0)), x.setblocking(False)) for x in (door, gate)]; gate.listen(5); page.write_text(CALL % (SAY % 'ran', door.getsockname()[1], gate.getsockname()[1])); got.clear(); calls.clear(); space['artifact'] = lambda n: page; pages = space['Pages'].alloc().init(); c = space['Controller'].alloc().init(); config = WebKit.WKWebViewConfiguration.new()
     if quiet == 'missing': pages.quiet(AppKit.NSObject.new())   # a macOS without the switch
     elif quiet: pages.quiet(config.preferences())
     else: pages.scripts = True
@@ -72,10 +81,11 @@ def made(quiet):
     v.loadHTMLString_baseURL_('<iframe sandbox="allow-scripts" src="denbox-page://chat/made.html"></iframe>', None); came = False
     for _ in range(20 if quiet else 100):
         wait(.1)
-        try: door.recv(500); came = True
-        except BlockingIOError: pass
+        for look in (lambda: door.recv(500), gate.accept):
+            try: look(); came = True
+            except BlockingIOError: pass
         if came and not quiet: break
-    v.loadHTMLString_baseURL_('', None); wait(.5); assert not calls; return heard('ran', False), came
+    v.loadHTMLString_baseURL_('', None); wait(.5); door.close(); gate.close(); assert not calls; return heard('ran', False), came
 assert made(True) == (True, False), 'a page made in a chat reached the network'
 assert made(False) == (True, True), 'the page does not even try, so the line above proves nothing'
 assert made('missing') == (False, False), 'without the switch a page must not run script'
