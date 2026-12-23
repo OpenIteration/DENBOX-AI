@@ -1,5 +1,5 @@
 """The optional link to PerfLimiter, with made-up plctl programs. Nothing here runs the real one or changes a setting."""
-import os, pathlib, runpy, subprocess, tempfile, time
+import ast, json, os, pathlib, runpy, subprocess, tempfile, threading, time, types
 here = pathlib.Path.cwd(); C = runpy.run_path(str(here / 'companion_perf.py')); trust, read, number = C['trust'], C['read'], C['number']; G = read.__globals__
 GB48 = 49152                                                                     # a 48 GB Mac in MiB
 assert C['ASK'] == ('gpu-memory', 'now') and all(p.startswith('/') for p in C['PLACES'])
@@ -51,4 +51,51 @@ with tempfile.TemporaryDirectory() as t:
     # The first place that answers is used; nothing installed is not an error
     e = t / 'app'; e.mkdir(mode=0o755); good = plctl(e, 'echo 40960\n'); bad = plctl(d, 'exit 1\n'); assert read([bad, good], top, total=GB48)['mb'] == 40960 and read([str(t / 'none')], top)['state'] == 'missing'
     assert read([plctl(d, 'echo 38338\n', sign=False), good], top, total=GB48)['mb'] == 40960
-print('PASS PerfLimiter: trusted program only, one question, one number in MiB')
+
+# The connection: off until the owner connects, and off starts nothing
+Link = C['Link']; now = [1000.0]; asked = []; answer = [dict(state='ready', mb=38338)]; keep = G['clock']; G['clock'] = lambda: now[0]
+def fake(): asked.append(1); return dict(dict(why='', total=GB48, at=now[0], when=0, mb=None), **answer[0])
+l = Link(False, fake); assert l.refresh()['state'] == 'off' and l.mb() is None and not asked
+l.switch(True); v = l.view(); assert v['on'] and v['state'] == 'asking' and v['mb'] is None and v['age'] is None
+v = l.refresh(); assert (v['state'], v['mb'], v['total'], v['age'], v['used']) == ('ready', 38338, GB48, 0, True) and l.mb() == 38338
+now[0] += 3; l.refresh(5); assert len(asked) == 1 and l.view()['age'] == 3; now[0] += 3; l.refresh(5); assert len(asked) == 2        # an open page asks about every 5 seconds
+now[0] += C['FRESH']; assert l.mb() == 38338; now[0] += 1; v = l.view(); assert l.mb() is None and v['mb'] == 38338 and v['age'] == 61 and not v['used']   # old: shown with its age, not used
+now[0] -= 100; assert l.mb() is None; now[0] += 100                                       # a clock that went back
+l.refresh()
+for state in ('missing', 'old', 'denied', 'hung', 'malformed'):
+    answer[0] = dict(state=state, why='x'); now[0] += 5; v = l.refresh(); assert v['state'] == state and v['mb'] == 38338 and not v['used'] and l.mb() is None, v   # the last good reading keeps its own age and is not used
+    n = len(asked); now[0] += 10; l.refresh(5); assert len(asked) == n; l.refresh(); assert len(asked) == n + 1; now[0] += C['RETRY']; l.refresh(5); assert len(asked) == n + 2   # an open page waits, the button does not
+answer[0] = dict(state='ready', mb=40960); assert l.refresh()['mb'] == 40960 and l.mb() == 40960
+l.switch(False); v = l.view(); assert v['state'] == 'off' and v['mb'] is None and l.mb() is None
+# An answer that arrives after Disconnect, or after connecting anew, is dropped
+go, came = threading.Event(), threading.Event()
+def slow(): came.set(); go.wait(5); return dict(state='ready', mb=38338, why='', total=GB48, at=now[0], when=0)
+l = Link(True, slow); t1 = threading.Thread(target=l.refresh); t1.start(); came.wait(5); l.switch(False); go.set(); t1.join(); assert l.last is None and l.mb() is None
+go.clear(); came.clear(); l.switch(True); t1 = threading.Thread(target=l.refresh); t1.start(); came.wait(5); l.switch(False); l.switch(True); go.set(); t1.join(); assert l.last is None and l.view()['state'] == 'asking'
+G['clock'] = keep
+
+# The proposed report (docs/PERFLIMITER.md): every example is accepted or refused as its name says, and the one in the document is valid
+when, files = 1798009800.0, sorted((here / 'fixtures/perflimiter').glob('*.json')); assert len(files) == 19
+for f in files:
+    try: r = C['report'](f.read_bytes(), when, GB48); good = True
+    except ValueError as e: r, good = str(e), False
+    assert good == f.name.startswith('ok-'), (f.name, r)
+    if f.name == 'ok-limit-raised.json': assert (r['mb'], r['setting'], r['limits']['state']) == (40960, 40960, 'held')
+    if f.name == 'ok-no-helper.json': assert r['mb'] == 38338 and r['limits'] is None
+    if f.name == 'ok-no-gpu-setting.json': assert r['mb'] is None
+shown = (here / 'docs/PERFLIMITER.md').read_text().split('```json')[1].split('```')[0]; assert C['report'](shown.encode(), when, GB48)['mb'] == 38338
+for raw in (b'', b'[]', b'null', b'38338', b'x' * 20000):
+    try: C['report'](raw, when, GB48); raise SystemExit('accepted %r' % raw[:20])
+    except ValueError: pass
+
+# The app's own handler, taken from release.py: what the buttons really do
+src = (here / 'release.py').read_text(); code = lambda name: next(ast.get_source_segment(src, n) for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == name)
+sent, prefs = [], {}; store = types.SimpleNamespace(prefs=prefs, setting=lambda k, v: prefs.__setitem__(k, v))
+class Now(threading.Thread):                                                      # the handler's thread, waited for
+    def start(self): super().start(); self.join()
+env = dict(AppHelper=types.SimpleNamespace(callAfter=lambda f, *a: f(*a)), send=sent.append, onmain=lambda f: f(), store=store, threading=types.SimpleNamespace(Thread=Now), link=Link(False, lambda: dict(state='ready', mb=38338, why='', total=GB48, at=C['clock'](), when=0)))
+exec(code('diagnose'), env)
+def press(**x): sent.clear(); env['diagnose'](dict(x, op='companion', id=7)); assert sent[0]['dev']['id'] == 7; return sent[0]['dev']['ok']
+assert press()['state'] == 'off' and not prefs; assert press(do='connect')['mb'] == 38338 and prefs == {'perflimiter': '1'}; assert press(do='read')['used']; assert press(do='disconnect')['state'] == 'off' and prefs == {'perflimiter': '0'}
+assert "Link'](store.prefs.get('perflimiter')=='1')" in src                         # off unless the owner connected it
+print('PASS PerfLimiter: trusted program only, one question, one number in MiB, five failures, the proposed report')

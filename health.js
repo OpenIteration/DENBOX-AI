@@ -49,6 +49,26 @@ PAGES['Setup']=()=>{
   let end=el(perms,'div','','row');btn(end,'check','Done',()=>{setPref('setup.done','1');modal.close()}).className='primary';icons()}
 }
 function safeOffer(){askBox('DENBOX AI ended unexpectedly several times','Safe mode starts it without scheduled tasks, connected tools, plugin skills or voice warm-up, so you can check what is wrong. Your chats and files are kept.','Use safe mode',()=>{post('health',{op:'safe',on:true,id:-1});message('Safe mode is set. Quit and reopen DENBOX AI to start in it.')},'life-buoy')}
+// PerfLimiter, an optional app next to DENBOX: only its limit for GPU memory is read. What each state means and what to do about it.
+const agoText=s=>s<10?'just now':s<60?s+' seconds ago':s<3600?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago',mbText=n=>(n/1024).toFixed(1).replace('.0','')+' GB'
+const LINK_TEXT={
+ off:'PerfLimiter is a separate app that can change how much memory AI models may use on this Mac. If you connect it, DENBOX reads that limit and shows which models fit. It only reads this one number and never changes a setting. DENBOX works without it.',
+ asking:'Asking PerfLimiter…',ready:'Connected. DENBOX reads this limit and never changes it. To change it, open PerfLimiter.',
+ missing:'PerfLimiter was not found on this Mac. Install it, then choose Read again.',old:'This PerfLimiter does not know the question DENBOX asks. Update PerfLimiter, then choose Read again.',
+ denied:'DENBOX did not use this copy of PerfLimiter.',hung:'PerfLimiter did not answer within 5 seconds. Choose Read again to try once more.',
+ malformed:'PerfLimiter gave an answer that cannot be a memory limit of this Mac, so DENBOX did not use it. Update PerfLimiter, then choose Read again.'}
+const LINK_WORD={asking:'Asking…',ready:'Connected',missing:'Not found',old:'Too old',denied:'Not trusted',hung:'No answer',malformed:'Answer not usable'}
+const linkText=v=>LINK_TEXT[v.state]+(v.state==='denied'?' '+v.why+' Install PerfLimiter again, then choose Read again.':'')+(['off','asking','ready'].includes(v.state)?'':' Everything else in DENBOX works as usual.')
+function drawLink(here){
+ el(pane,'h3','PerfLimiter (optional)');let about=el(pane,'p','','muted'),rows=el(pane,'div','','healthtop'),acts=el(pane,'div','','healthacts'),turn=0,on=null;about.id='linkabout';about.setAttribute('role','status')
+ const row=a=>{let r=el(rows,'div','','shortcut');el(r,'span',a);return el(r,'small','')},state=row('Connection'),limit=row('Memory limit'),read=row('Last good reading')
+ const say=(n,t)=>{if(n.textContent!==t)n.textContent=t}   // unchanged text is left alone, so VoiceOver does not repeat it
+ const show=v=>{on=v.on;prefs.perflimiter=on?'1':'0';say(about,linkText(v));rows.hidden=again.hidden=off.hidden=!v.on;join.hidden=v.on;if(!v.on)return;say(state,LINK_WORD[v.state]);say(limit,v.mb===null?'Not known':mbText(v.mb)+' of '+mbText(v.total)+(v.used?'':' · not used now'));say(read,v.age===null?'Never':agoText(v.age))}
+ const ask=async(what,focus)=>{let mine=++turn;if(what)say(about,LINK_TEXT.asking);try{let v=await healthAsk('companion',{do:what});if(mine!==turn||!here.isConnected||pane!==here)return;show(v);if(focus)(v.on?again:join).focus()}catch(e){if(mine===turn&&here.isConnected)say(about,e.message)}}
+ const join=btn(acts,'plug','Connect PerfLimiter',()=>ask('connect',true)),again=btn(acts,'refresh-cw','Read again',()=>ask('read')),off=btn(acts,'unplug','Disconnect',()=>ask('disconnect',true))
+ again.setAttribute('aria-label','Read again: the memory limit from PerfLimiter');off.setAttribute('aria-label','Disconnect PerfLimiter')
+ show(prefs.perflimiter==='1'?{on:true,state:'asking',mb:null,age:null}:{on:false,state:'off'});ask();return()=>on&&ask()   // while the page is open; PerfLimiter is not asked while disconnected
+}
 // Performance: the mode, how closely videos are looked at, and what this Mac is doing now. Nothing is estimated: what cannot be read is left out.
 const POWER_TEXT={'Balanced':'Normal settings. DENBOX saves power by itself while this Mac is hot or the battery is at 20% or less.','Maximum performance':'More room for deep thinking, more pictures of a video, and this Mac stays awake while an answer is written. It uses more power.','Battery saver':'No automatic deep thinking, fewer pictures of a video, and live voice loads its model anew for each turn, so it answers later.'}
 PAGES['Performance']=()=>{
@@ -63,5 +83,5 @@ PAGES['Performance']=()=>{
    if(v.heat!==null)line(now,'Temperature',['normal','warm','hot','too hot'][v.heat]??'unknown');line(now,'Power',v.battery===null?'No battery':v.battery+'%'+(v.plugged?', plugged in':', on battery'));line(now,'Free disk space',size(v.free)+' of '+size(v.disk))
    last.replaceChildren();if(!v.speeds.length)el(last,'p','No answers measured yet.','muted');else{let s=v.speeds,load=s.map(x=>x.load).filter(x=>typeof x==='number');line(last,'Latest',s.at(-1).speed+' tokens a second · '+s.at(-1).tokens+' tokens');line(last,'Middle of the last '+s.length,middle(s.map(x=>x.speed))+' tokens a second');if(load.length)line(last,'Loading the model',middle(load)+' s')}
   }catch(e){if(pane===here){err.textContent=e.message;err.hidden=false}}}
- const again=async()=>{await look();if(pane===here&&here.isConnected&&modal.open)setTimeout(again,3000)};again()
+ const link=drawLink(here),again=async()=>{await look();if(pane===here&&here.isConnected&&modal.open){link();setTimeout(again,3000)}};again()
 }

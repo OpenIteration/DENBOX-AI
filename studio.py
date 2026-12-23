@@ -82,6 +82,7 @@ def onmain(f):
  if out[0][1]:raise out[0][1]
  return out[0][0]
 perf=__import__('types').SimpleNamespace(**runpy.run_path('perf.py'));gate=runpy.run_path('gate.py');browse=runpy.run_path('browse.py');control=runpy.run_path('control.py')
+companion_perf=runpy.run_path('companion_perf.py');link=companion_perf['Link'](store.prefs.get('perflimiter')=='1')   # PerfLimiter, only if the owner connected it
 def outsidenews(e):
  if e=='stop':agent.stopping.set();AppHelper.callAfter(agent.stop)   # refused from this moment, even if the window is busy
 webwin=browse['Window'](outsidenews);appwin=control['Window'](outsidenews)
@@ -140,6 +141,10 @@ def diagnose(x):
     reply(dict(state(),checks=checks,last=float(store.prefs.get('health.last',0))))
    elif op=='load':
     mode,why=onmain(powermode);reply(dict(perf.measure(),mode=mode,why=why,speeds=perf.speeds()[-20:]))
+   elif op=='companion':
+    do=x.get('do')
+    if do in ('connect','disconnect'):onmain(lambda:store.setting('perflimiter','1' if do=='connect' else '0'));link.switch(do=='connect')
+    reply(link.refresh(0 if do in ('connect','read') else 5))
    elif op=='models':
     t=[0]
     def prog(done,total):

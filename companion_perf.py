@@ -7,7 +7,7 @@ runs any other plctl command. Without PerfLimiter everything in DENBOX works as 
 The unit is MiB (1,048,576 bytes), although PerfLimiter writes "MB": GPUMemory.swift divides Metal's recommendedMaxWorkingSetSize by
 1_048_576. 38338 is therefore 37.4 GB in the sense of "a Mac with 48 GB".
 """
-import os, pathlib, re, select, signal, stat, subprocess, time
+import json, os, pathlib, re, select, signal, stat, subprocess, threading, time
 
 PLACES = ('/usr/local/bin/plctl', '/Applications/PerfLimiter.app/Contents/MacOS/plctl')   # where its installer and the app itself put it
 ASK = ('gpu-memory', 'now')                                        # fixed: the only question ever asked
@@ -15,6 +15,8 @@ ENV = {'PATH': '/usr/bin:/bin', 'LANG': 'C'}
 MOST = 16384                                                       # bytes of answer that are read at all
 ADMIN = 80                                                         # macOS's own group for administrators; it may write to /Applications
 WRITES = re.compile(r'^ *\d+: .* allow .*\b(write|append|add_file|add_subdirectory|delete|delete_child|writeattr|writeextattr|writesecurity|chown)\b', re.M)
+FRESH = 60                                                         # seconds a reading counts; an older one is shown with its age but not used
+RETRY = 30                                                         # seconds before a page that is open asks again after a failure
 clock = lambda: time.clock_gettime(time.CLOCK_MONOTONIC)           # goes on while the Mac sleeps, unlike time.monotonic()
 _known = {}
 
@@ -120,3 +122,63 @@ def read(places=PLACES, top='/', wait=5, total=None):
         found = found or got
         if got['state'] == 'hung': break                           # one wait is enough
     return found or dict(state='missing', why='', mb=None, total=total, at=clock(), when=time.time())
+
+
+class Link:
+    """The connection the owner switches on in Preferences, Performance. Off until then, and off means nothing is ever started.
+    A reading lives only in memory, so it cannot outlast the app or a restart of the Mac, which resets the limit."""
+
+    def __init__(self, on=False, read=read):
+        self.on, self._read, self.last, self.good = bool(on), read, None, None
+        self._gate, self._lock, self._turn = threading.Lock(), threading.Lock(), 0
+
+    def switch(self, on):
+        with self._lock: self.on, self.last, self.good, self._turn = bool(on), None, None, self._turn + 1
+
+    def refresh(self, age=0):
+        """Asks PerfLimiter unless the last answer is younger than `age` seconds. Never on the main thread. An answer that arrives
+        after the owner disconnected (or connected anew) belongs to the past and is dropped."""
+        turn = self._turn
+        with self._gate:
+            last = self.last
+            if last and age and clock() - last['at'] < (age if last['state'] == 'ready' else max(age, RETRY)): return self.view()
+            if self.on and turn == self._turn:
+                got = self._read()
+                with self._lock:
+                    if turn == self._turn: self.last, self.good = got, got if got['state'] == 'ready' else self.good
+        return self.view()
+
+    def mb(self):
+        """The limit for programs started now in MiB, or None when it is not known at this moment."""
+        with self._lock: r = self.last
+        return r['mb'] if self.on and r and r['state'] == 'ready' and 0 <= clock() - r['at'] <= FRESH else None
+
+    def view(self):
+        """What the page shows. mb and age are those of the last good reading; `used` says whether DENBOX plans with it."""
+        with self._lock: last, good = self.last, self.good
+        return dict(on=self.on, state='off' if not self.on else last['state'] if last else 'asking', why=last['why'] if last else '', mb=good['mb'] if good else None,
+                    total=total_mb() if not good else good['total'], age=round(clock() - good['at']) if good else None, used=self.mb() is not None)
+
+
+def report(raw, now=None, total=None):
+    """Reads version 1 of the status report proposed in docs/PERFLIMITER.md. No PerfLimiter has that command yet, so the app does not
+    call this; the tests keep the proposal and its rules exact. ValueError says why a report is refused. Unknown keys are ignored."""
+    now, total = time.time() if now is None else now, total or total_mb()
+    if len(raw) > MOST: raise ValueError('too long')
+    v = json.loads(raw)
+    whole = lambda n, low, high: type(n) is int and low <= n <= high
+    if not isinstance(v, dict) or v.get('schema') != 'perflimiter.report': raise ValueError('not a PerfLimiter report')
+    if v.get('version') != 1: raise ValueError('a version this DENBOX does not know')
+    if not isinstance(v.get('units'), dict) or v['units'].get('memory') != 'MiB': raise ValueError('memory is not in MiB')
+    if type(v.get('time')) not in (int, float) or not -5 <= now - v['time'] <= FRESH: raise ValueError('not a current reading')
+    m, l = v.get('gpu_memory'), v.get('limits')
+    if not isinstance(m, dict) or type(m.get('available')) is not bool or not isinstance(l, dict) or type(l.get('available')) is not bool: raise ValueError('incomplete')
+    out = dict(time=v['time'], mb=None, setting=None, limits=None)
+    if m['available']:
+        if m.get('total') != total or not whole(m.get('new_process'), 1024, total): raise ValueError('a memory size that cannot be right')
+        if m.get('setting') is not None and not whole(m['setting'], 0, total): raise ValueError('a memory size that cannot be right')
+        out.update(mb=m['new_process'], setting=m.get('setting'))    # setting 0: macOS decides
+    if l['available']:
+        if l.get('state') not in ('off', 'on', 'held') or type(l.get('verified')) is not bool or not all(whole(l.get(k), 0, 100) for k in ('cpu_percent', 'gpu_percent')): raise ValueError('limits that cannot be right')
+        out['limits'] = {k: l[k] for k in ('state', 'verified', 'cpu_percent', 'gpu_percent')}
+    return out
