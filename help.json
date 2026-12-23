@@ -24,7 +24,7 @@
     {"text": "To look at a folder first, choose [[Check a model folder…]]. DENBOX reads the files, runs nothing from them, and says for every problem what to do.", "page": "Model", "label": "Check a model folder…"},
     {"text": "Choose [[Use a model folder already on this Mac]] and pick the folder or the file.", "page": "Model", "label": "Use a model folder already on this Mac"},
     {"text": "Wait for the test answer. When the model shows [[Ready]], choose [[Use this model]]."}],
-   "facts": [{"says": "A GGUF model with pictures was never tried with a real picture model.", "file": "docs/KNOWN_ISSUES.md", "quote": "pictures with them were never tried with a real picture model"}],
+   "facts": [{"says": "A GGUF model with pictures was never tried with a real picture model.", "file": "docs/KNOWN_ISSUES.md", "quote": "Pictures with GGUF models were never tried with a real picture model."}],
    "see": ["which-model", "model-failed"]},
   {"id": "other-program", "topic": "Models", "title": "Use Ollama or LM Studio", "words": "ollama lm studio lmstudio server connect local address port program",
    "text": ["If you already use Ollama or LM Studio, one of its models can answer in DENBOX. That program then sees your message, the recent conversation and text read from your attachments.", "This connection has not been tested with the real programs yet, only with stand-ins."],

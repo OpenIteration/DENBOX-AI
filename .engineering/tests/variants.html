@@ -1,0 +1,31 @@
+<script>
+const SMALL=true;let ticked=0;const hubTick=()=>{if(Date.now()-ticked>700){ticked=Date.now();PAGES.Model()}}
+(async()=>{
+ const wait=ms=>new Promise(ok=>setTimeout(ok,ms)),until=async(f,why,s=20)=>{for(let i=0;i<s*10;i++){try{let v=f();if(v)return v}catch{}await wait(100)}throw Error(why+': '+(modal.open?modal.innerText:'')+' | '+pane.innerText.slice(0,900))}
+ const row=()=>[...pane.querySelectorAll('.model')].find(r=>r.innerText.includes('Tiny-GGUF · Q8_0')),press=(where,t)=>[...where.querySelectorAll('button')].find(b=>b.innerText.trim()===t).click()
+ try{
+  await until(()=>all.length,'start')
+  settings('Model');await until(()=>pane.innerText.includes('No models yet'),'page')
+  await showModel('fixture/Tiny-GGUF')
+  const v=id=>modal.querySelector('[data-variant="'+id+'"]')
+  if(!modal.innerText.includes('apache-2.0')||v('Q2_K').querySelector('button')||!v('Q2_K').innerText.includes('1 of its 2 parts are not in the repository'))throw Error('details '+modal.innerText)
+  if(!v('Q8_0').querySelector('button').getAttribute('aria-label').includes('licence apache-2.0'))throw Error('licence not said on the button')
+  v('Q8_0').querySelector('button').click()
+  settings('Model')
+  await until(()=>row()&&(row().querySelector('progress')||row().dataset.model),'download row')
+  if([...row().querySelectorAll('button')].some(b=>b.innerText.trim()==='Pause')&&SMALL){
+   await wait(900);press(row(),'Pause');await until(()=>row()?.innerText.includes('Paused'),'paused')
+   post('snapshot',{file:'shot-paused'});await wait(200)
+   await showModel('fixture/Tiny-GGUF');if(v('Q8_0').dataset.status!=='supported'||v('Q8_0').querySelector('button')||v('Q8_0').querySelector('[data-here]').dataset.here!=='paused')throw Error('paused variant '+modal.innerText)
+   settings('Model');await until(()=>row()?.innerText.includes('Paused'),'paused again');press(row(),'Resume')
+  }
+  await until(()=>{if(pane.dataset.page==='Model'&&!row()?.innerText.includes('Use this model'))hubTick();return [...row().querySelectorAll('button')].some(b=>b.innerText.trim()==='Use this model')},'ready',80)
+  press(row(),'Use this model');await until(()=>row()?.innerText.includes('In use'),'in use')
+  if(!row().querySelector('[data-revision]')?.innerText.includes('apache-2.0')||!pane.innerText.includes('Tiny-GGUF · Q8_0'))throw Error('record '+pane.innerText.slice(0,900))
+  if(!SMALL)await until(()=>{hubTick();let t=row().querySelector('[data-tested]')?.innerText||'';return t.includes('Passed: text')&&!t.includes('Not tested')},'all tests',60)
+  post('snapshot',{file:'shot-ready'});await wait(200)
+  await showModel('fixture/Tiny-GGUF');if(v('Q8_0').querySelector('[data-here]').dataset.here!=='installed')throw Error('installed variant '+modal.innerText)
+  post('test',{result:'PASS variants in the window'})
+ }catch(e){post('test',{result:'FAIL '+e.message})}
+})()
+</script>

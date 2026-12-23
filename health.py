@@ -155,7 +155,7 @@ def model_root():
     files = [(f['name'], f['size'], f.get('sha256')) for f in a.get('files') or []]
     if not files:  # an imported folder: what is there now
         root = P(a['path']); files = [(str(f.relative_to(root)), f.stat().st_size, None) for f in root.rglob('*') if f.is_file()]
-    return (a['repo'].split('/')[-1], P(a['path']), files, a['kind'])
+    return (a['repo'].split('/')[-1] + (' · ' + a['variant'] if a.get('variant') else ''), P(a['path']), files, a['kind'])
 
 
 def bundle():

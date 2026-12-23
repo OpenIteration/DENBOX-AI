@@ -33,7 +33,8 @@ class CatalogFixture:
   args=urllib.parse.parse_qs(urllib.parse.urlsplit(req.full_url).query)
   assert not req.has_header('Authorization')
   if '/fixture/g0/revision/' in req.full_url:
-   return io.BytesIO(json.dumps(dict(id='fixture/g0',sha='b'*40,siblings=[dict(rfilename='g0-Q4.gguf',size=4*2**30),dict(rfilename='g0-Q8.gguf',size=8*2**30)])).encode())
+   big=lambda n,g:dict(rfilename=n,size=int(g*2**30),lfs=dict(sha256='a'*64))
+   return io.BytesIO(json.dumps(dict(id='fixture/g0',sha='b'*40,gated=False,cardData=dict(license='apache-2.0',base_model='origin/model'),gguf=dict(architecture='qwen3vl',context_length=4096),siblings=[big('g0-Q4_K_M.gguf',4),big('g0-Q8_0-00001-of-00002.gguf',5),big('g0-Q8_0-00002-of-00002.gguf',3),big('g0-F16-00001-of-00002.gguf',5),big('g0-F32.gguf',9999),big('mmproj-g0-F16.gguf',1),dict(rfilename='g0-Q2_K.gguf',size=2**30)])).encode())
   if '/revision/' in req.full_url:
    return io.BytesIO(json.dumps(dict(id='fixture/m0',sha='a'*40,config=dict(model_type='fake'),siblings=[dict(rfilename='config.json',size=32),dict(rfilename='model.safetensors')])).encode())
   if req.full_url.endswith('config.json'):return io.BytesIO(b'{"model_type":"fake"}')
