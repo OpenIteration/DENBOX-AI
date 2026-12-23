@@ -64,6 +64,7 @@ SUITES = [
     ('WebKit accessible names and announcements', ['/bin/zsh','-f','.engineering/tests/a11y.zsh']),
     ('WebKit picture-making card', ['/bin/zsh','-f','.engineering/tests/making.zsh']),
     ('WebKit keyboard pass over dialogs, menus and Preferences', ['/bin/zsh','-f','.engineering/tests/keysall.zsh']),
+    ('Corrections of 0.16.1 in the window: cloud model, model folder with its own code, what removal names', ['/bin/zsh','-f','.engineering/tests/cloudwin.zsh']),
     ('offline setup and model selection', ['/bin/zsh','-f','.engineering/tests/offline.zsh']),
 ]
 

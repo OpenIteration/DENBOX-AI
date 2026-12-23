@@ -1,0 +1,21 @@
+<script>
+const log=[],wait=ms=>new Promise(r=>setTimeout(r,ms))
+const until=async(f,what,ms=15000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what);await wait(60)}await wait(150)}
+const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,500)])
+const snap=async f=>{await wait(300);post('snapshot',{file:f});await wait(900)}
+const last=()=>rows.at(-1)[2],send=async t=>{let n=rows.length;q.value=t;q.oninput();go.click();await until(()=>rows.length>n&&!busy,'answer to '+t)}
+async function run(){
+ await until(()=>document.readyState==='complete'&&rows.length===1,'load');await wait(1200);modal.open&&modal.close()
+ settings('Model');await until(()=>modal.querySelector('.cloudcard .consentline'),'cloud section');let card=modal.querySelector('.cloudcard')
+ check('where a cloud model is chosen: saved notes go along',card.firstChild.textContent.includes('your saved notes (Preferences, Memory)')&&card.querySelector('.consentline').textContent.includes('my saved notes'),card.textContent)
+ check('and what is not sent',card.firstChild.textContent.includes('Not sent: files, answers of models on this Mac, legal cases, Knowledge, agent reports and spoken words.'));card.scrollIntoView();await snap('cloud-choice')
+ let press=t=>[...modal.querySelectorAll('button')].find(b=>b.textContent.trim()===t).click();press('Check a model folder…');await until(()=>$('doctorhead'),'report');check('a folder with its own program code: the report refuses it and says why',$('doctorhead').parentNode.textContent.includes('own Python code (own.py), which the built-in runtime does not run'),$('doctorhead').parentNode.textContent);await snap('model-folder')
+ doctorReport=null;await PAGES.Model();await hubAsk('check',{key:'a__Own@cccccccccccc'});await until(()=>modal.textContent.includes('asks to run its own program code'),'refusal of the earlier model',20000);check('such a model added earlier: refused before it is loaded, says what to do',modal.textContent.includes('Choose another model in Preferences, Models, and remove this one there.'));[...modal.querySelectorAll('*')].filter(e=>!e.children.length&&e.textContent.includes('its own program code')).at(-1)?.scrollIntoView({block:'center'});await snap('model-earlier');modal.close()
+ settings('Privacy');await wait(400);check('the Privacy page says the same',modal.textContent.includes('and your saved notes go to the Hugging Face provider')&&!modal.textContent.includes('text read from attachments'),modal.textContent);post('removeInfo');await until(()=>modal.querySelector('.removepick'),'what can be removed');check('"Remove data" names skills, plugins and connections',modal.querySelector('.removepick').textContent.includes('skills, plugins, connections'),modal.textContent);await snap('remove-data');modal.close()
+ await send('Hello one');check('an earlier private answer is not given, and the answer says so',last().startsWith('Given 0 earlier')&&last().includes('Stayed on this Mac: 1 earlier message of this chat')&&thread.textContent.includes('Stayed on this Mac'),last());await snap('cloud-remark')
+ await send('Hello two');check('what the cloud model was asked itself goes along',last().startsWith('Given 1 earlier'),last())
+ let n=rows.length;post('ask',{q:rows[0][1],replace:rows[0][0]});await until(()=>notice.textContent.includes('This message was not sent'),'refusal');check('Regenerate of the private message: refused',rows.length===n&&!busy,notice.textContent)
+ addFiles([new File(['PRIVATE'],'case.txt',{type:'text/plain'})]);await until(()=>staged.length===1,'file');q.value='Sum up';q.oninput();go.click();await until(()=>notice.textContent.includes('Files stay on this Mac'),'files');check('a file: not sent, text and file are kept',rows.length===n&&staged.length===1&&q.value==='Sum up',notice.textContent+q.value);await snap('cloud-file')
+}
+setTimeout(async()=>{try{await run()}catch(e){check('RUN',false,e.message+' '+notice.textContent+' '+(modal.open?modal.textContent.slice(0,400):''))}post('test',{result:JSON.stringify(log)})},700)
+</script>

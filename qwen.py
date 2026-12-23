@@ -15,6 +15,7 @@ def load4():
   import cloud;return cloud.Model(a),cloud.Processor(a)
  if a.get('runtime')=='bundled':
   root=str(pathlib.Path(a['path']).resolve())
+  import runpy;runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('doctor.py')))['safe_to_load'](root)   # code that comes with a model is never run
   if a.get('kind')=='vision':
    import mlx_vlm;return mlx_vlm.load(root,trust_remote_code=False)
   import mlx_lm;m,tok=mlx_lm.load(root);return m,_Text(tok)

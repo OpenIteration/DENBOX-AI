@@ -180,7 +180,7 @@ class Backend:
             dev=ns(shut=nothing, terms={}, unsaved=0), app=ns(terminate_=terminate),
             A=ns(NSTerminateNow=1, NSTerminateCancel=0, NSAlertSecondButtonReturn=1001, NSAlert=Alert),
             extend=ns(skill=lambda name: {'text': ''}), Trouble=type('Trouble', (Exception,), {}),
-            onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f: f()), cool=lambda: None, stop=lambda: None, knowstop=lambda: None, answered_by={}, run=lambda *a: None, converse=lambda *a: None)
+            onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f: f()), cool=lambda: None, stop=lambda: None, knowstop=lambda: None, answered_by={}, cloudasked={}, heard=[], run=lambda *a: None, converse=lambda *a: None)
         tree = ast.parse(pathlib.Path(release_py).read_text())
         for node in tree.body:
             if isinstance(node, ast.Assign) and any(isinstance(n, ast.Name) and n.id in self.STATE for n in node.targets):

@@ -19,7 +19,7 @@
 | Token leak | Token in Keychain; Authorization dropped on cross-host redirects (catalog) and redirects refused (cloud); removed from the worker's environment before any child program starts; never in logs, page or diagnostics |
 | Instructions inside model cards | Shown as plain text in a `<pre>`; never given to the model or acted on |
 | Silent switch to cloud or another model | Only an explicit choice changes `active-model.json`; deleting the active model leaves none chosen and says so |
-| Legal case content leaving the Mac | Cloud answers refused inside legal cases |
+| Legal case content leaving the Mac | Cloud answers refused inside legal cases; elsewhere a cloud model gets only earlier messages a cloud model was asked itself (`Store.outside`), and no files |
 | Modifying the signed app | All Python compiled at build time; verified with `codesign --verify --strict --deep` after a real session |
 | Hardened-runtime entitlements too broad | Only `allow-unsigned-executable-memory` (libffi); library validation stays on. Untested until a Developer ID build exists |
 

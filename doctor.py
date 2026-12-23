@@ -61,6 +61,38 @@ def _safe(s, n=80):
     return s if len(s) <= n else s[:n] + '…'
 
 
+def own_code(folder):
+    """[(file, what)] for every settings file of a model that asks for Python code: `model_file` (the MLX libraries run that file as the
+    model, mlx-vlm without asking) or `auto_map` (classes for the transformers library), also nested. Word lists are left out by name."""
+    folder, out = pathlib.Path(folder), []
+    for p in sorted({*folder.glob('*.json'), *folder.glob('*/*.json')}):
+        if p.name in ('tokenizer.json', 'vocab.json') or p.name.endswith('.index.json'): continue
+        try:
+            if p.stat().st_size > MAX_JSON: out.append((str(p.relative_to(folder)), 'too large')); continue
+            left = [json.loads(p.read_bytes())]
+        except (OSError, ValueError, RecursionError): continue   # what cannot be read here, the libraries cannot read either
+        while left:
+            v = left.pop()
+            if isinstance(v, dict):
+                left += v.values()
+                for k in ('model_file', 'auto_map'):
+                    if v.get(k) and isinstance(v[k], str if k == 'model_file' else (dict, list, str)): out.append((str(p.relative_to(folder)), v[k] if k == 'model_file' else dict(auto_map=v[k])))
+            elif isinstance(v, list): left += v
+    return out
+
+
+def safe_to_load(folder):
+    """Right before every load, also of models added earlier: raises RuntimeError, which every worker shows, if code from the folder could run. An auto_map whose file is not
+    there, and is not named in another repository (--), starts nothing: such models worked before and still do."""
+    folder = pathlib.Path(folder)
+    def there(v):
+        if isinstance(v, (dict, list)): return any(map(there, v.values() if isinstance(v, dict) else v))
+        return isinstance(v, str) and ('--' in v or (folder / (v.rsplit('.', 1)[0] + '.py')).exists())
+    for name, what in own_code(folder):
+        if not isinstance(what, dict) or there(what['auto_map']):
+            raise RuntimeError('This model asks to run its own program code (%s). DENBOX AI never does that. Choose another model in Preferences, Models, and remove this one there.' % _safe(name, 40))
+
+
 def _read_json(p, limit=MAX_JSON):
     """(value, problem). Never raises."""
     try:
@@ -304,8 +336,7 @@ def inspect(folder, supported=None, memory_gb=None):
             findings.append(_f('ARCH_UNRECOGNIZED', 'blocker', 'Model type "%s" is not supported by the built-in MLX runtime%s.'
                                % (facts['architecture'], ' as a picture model' if vision else ''), key=facts['architecture']))
     py = sorted(n for n in names if n.endswith('.py'))
-    tc0, _ = _read_json(folder / 'tokenizer_config.json') if 'tokenizer_config.json' in top else (None, None)
-    asks = [w for w, c in (('config.json', cfg), ('tokenizer_config.json', tc0)) if isinstance(c, dict) and c.get('auto_map')]
+    asks = sorted({n for n, _ in own_code(folder)})
     if asks:
         findings.append(_f('CUSTOM_CODE', 'blocker', '%s ask%s for the publisher\'s own Python code%s, which the built-in runtime does not run.'
                            % (' and '.join(asks), 's' if len(asks) == 1 else '', ' (%s)' % ', '.join(py[:3]) if py else '')))

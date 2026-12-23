@@ -3,7 +3,7 @@
 Endpoint (OpenAI-compatible, documented at huggingface.co/docs/inference-providers/tasks/chat-completion):
   POST https://router.huggingface.co/v1/chat/completions   with  Authorization: Bearer <the owner's own token>
 The token comes from the macOS Keychain through the app (environment of this one worker), never from a file.
-Only text is sent: the message, the recent conversation and any text read from attachments. Pictures are not sent.
+Only text is sent: the message, what a cloud model was asked earlier in the chat, notes and instructions. Files are not sent.
 """
 import json, os, ssl, time, urllib.error, urllib.request
 

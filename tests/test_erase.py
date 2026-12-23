@@ -89,6 +89,14 @@ with tempfile.TemporaryDirectory() as t:
     assert not B['REMOVE'].exists()
     ok('chosen groups go to the Trash whole; logs, backups, safe mode, the model choice, linked engines and their files stay')
 
+    # what the agent, skills and plugins keep belongs to the owner's data as well
+    kept = ('checkpoints/1/0', 'skills/mine/SKILL.md', 'plugins/shop/server.py', 'tooldata/1/notes')
+    for f in kept: pathlib.Path(f).parent.mkdir(parents=True); pathlib.Path(f).write_text('mine')
+    os.symlink((pathlib.Path(t) / 'engines').resolve(), 'skills/link-out')
+    B['schedule_removal'](['chats']); r = B['apply_removal'](mover(bin_)); left = [f.split('/')[0] for f in kept if os.path.lexists(f.split('/')[0])]
+    assert not left and sorted(r['moved']) == ['checkpoints', 'plugins', 'skills', 'tooldata'] and 'skills, plugins' in r['groups'][0], (left, r)
+    ok("the agent's undo copies, skills, plugins and the folders of connections go to the Trash with the chats")
+
     # a failed move is reported once and the rest still moves
     B['schedule_removal'](['logs', 'backups'])
     def stubborn(p):

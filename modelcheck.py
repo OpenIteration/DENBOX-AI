@@ -1,7 +1,7 @@
 """Runs inside the bundled runtime. `supported`: which model types this runtime can load.
 `smoke <folder>`: loads the model with its own tokenizer and chat template and asks for one short answer.
 Prints one JSON line. Never imports code from the model folder (trust_remote_code stays off)."""
-import json, os, pathlib, sys, time
+import json, os, pathlib, runpy, sys, time
 os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1')
 
 
@@ -20,6 +20,7 @@ def token_ids(x):
 
 
 def smoke(folder):
+    runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('doctor.py')))['safe_to_load'](folder)   # before the libraries see it
     import mlx.core as mx
     cfg = json.loads((pathlib.Path(folder) / 'config.json').read_text())
     t = time.time()

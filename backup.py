@@ -273,9 +273,9 @@ def apply_pending():
 # never touched. The removal runs at the next start, before any database is opened.
 REMOVE = pathlib.Path('remove-pending.json')
 GROUPS = (
-    ('chats', 'Chats, files, legal cases, knowledge and settings',
+    ('chats', 'Chats, files, legal cases, knowledge, skills, plugins, connections and settings',
      ('history.db', 'history.db-wal', 'history.db-shm', 'history.db-journal', 'history.before-v2.db', 'session.json',
-      'artifacts', 'drafts', 'imports', 'cases', 'knowledge', 'agent-journal')),
+      'artifacts', 'drafts', 'imports', 'cases', 'knowledge', 'agent-journal', 'checkpoints', 'skills', 'plugins', 'tooldata')),
     ('models', 'Downloaded AI models and the model cache', ('models', 'hf-local')),
     ('logs', 'Logs and diagnostic records',
      ('app.log', 'app.log.1', 'health.jsonl', 'resources.jsonl', 'speed.json')),

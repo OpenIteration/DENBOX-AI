@@ -21,11 +21,13 @@ PY
 "$P" -I tests/test_backup.py
 "$P" -I tests/test_erase.py
 "$P" -I tests/test_doctor.py
+"$P" -I tests/test_own_code.py
 "$P" -I tests/test_redact.py
 "$P" -I tests/test_cases.py
 "$P" -I tests/test_knowledge.py
 "$P" -I tests/test_assistants.py
 "$P" -I tests/test_compare.py
+"$P" -I tests/test_private.py
 "$P" -I tests/test_devspace.py
 "$P" -I tests/test_agent.py
 "$P" -I tests/test_gate.py

@@ -129,7 +129,7 @@ class Backend:
         self.ns = g = dict(
             json=json, pathlib=pathlib, shutil=shutil, sys=sys, os=Os(), signal=signal, time=time, tempfile=tempfile, base64=base64, uuid=uuid,
             store=store, db=store.db, job=None, background=None, voice=None, talk=None, warm=None, said_boot=True, STYLES={}, speech={},
-            typed={}, stopped=set(), lastline=[0.0], answered_by={},
+            typed={}, stopped=set(), lastline=[0.0], answered_by={}, cloudasked={}, heard=[],
             send=lambda data: self.sent.append(json.loads(json.dumps(data))),
             traceback=ns(print_exc=lambda: self.errors.append(sys.exc_info()[1])),
             threading=ns(Thread=Thread), subprocess=ns(Popen=popen, TimeoutExpired=subprocess.TimeoutExpired),

@@ -12,6 +12,21 @@ Limitations:
 - The coding agent needs a local model that reads pictures (oMLX Qwen4 or a bundled vision model); with a text-only
   or cloud model it explains this instead of starting. Picture descriptions in dropped files likewise.
 - Cloud answers are text only and never used in legal cases or voice.
+- What a cloud model is not given (0.16.1): files, and every earlier message that was not asked with a cloud model in 0.16.1 or later. That
+  includes harmless ones, because older messages carry no sign of where their text came from. Not caught: private text you type or paste
+  yourself, notes you saved from a private answer, words from voice chat that you changed in the message box or sent after a restart, and the
+  instructions of a chat from a legal case if all its earlier messages were deleted before a cloud model was asked.
+- What 0.16.0 already sent to a cloud model cannot be called back.
+- After going back to 0.16.0, the problems corrected in 0.16.1 are there again.
+- "Remove data from this Mac" does not remove passwords of connections or your Hugging Face token from the Keychain. Remove the connections and the
+  token in Preferences first, or delete them in the app Keychain Access ("DENBOX AI connection").
+- Open in 0.16.0 and 0.16.1: Quit and "Restart AI Engine" do not end a model test that is running; it goes on until it is done.
+- Open in 0.16.0 and 0.16.1: a model deleted while it is tested can show up again in the list. Delete it once more.
+- Open in 0.16.0 and 0.16.1: a second click on "Check again" starts a second test after the first.
+- Open in 0.16.0 and 0.16.1: a model test, or "Run now" of a scheduled task, during voice chat loads a second model beside the one of voice chat. End voice chat first.
+- Open in 0.16.0 and 0.16.1: a file that a scheduled task makes for a chat you deleted for good meanwhile stays in `artifacts`, and the task is still announced as finished.
+- Open in 0.16.0 and 0.16.1: the line above an answer says "Waiting for available memory" also while a model test runs, and "Loading Qwen4" for every model.
+- A model that asks for its own program code stays in the list as ready until it is used or checked again; then it is refused with the reason.
 - mlx-vlm's image-processor loader asks transformers for `trust_remote_code=True` internally; harmless here because
   repository code is never downloaded and models declaring `auto_map` are refused.
 - If DENBOX was installed before Harbor on the same Mac, it keeps its own GPU lock file and the two apps would not

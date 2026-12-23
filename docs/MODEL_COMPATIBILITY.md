@@ -5,7 +5,7 @@
 | Rule | Result |
 |---|---|
 | Repository is gated | `GATED`: "needs approval on huggingface.co"; the app never bypasses it |
-| `auto_map` in config, or any `.py` file in the repository | Unsupported: the model would need program code from the internet. `trust_remote_code` is always `False` |
+| `auto_map` or `model_file` in a settings file, or any `.py` file in the repository | Unsupported: the model would need program code from the internet. `trust_remote_code` is always `False` |
 | No `.safetensors` weights (only `.bin`/`.pt`/`.pkl`) | Unsupported: pickle files can run code when loaded |
 | `model_type` not in the bundled `mlx_lm` (136 types) or `mlx_vlm` (266 types) | Unsupported, naming the type |
 | Estimated memory > 80 % of installed memory | Unsupported, with both numbers |

@@ -540,6 +540,7 @@ def tick():
  if task:perform(task)
 speech=runpy.run_path('voice.py')
 talk=None
+heard=[]   # what was said and put into the message box; it stays on this Mac
 def talkstate(state):
  if talk:talk['state']=state;send({'talk':{'state':state}})
 def talkready():
@@ -605,7 +606,7 @@ def talkheard(session,v):
    # An explicit call ("Computer, ...") is a task for the agent. Voice ends first: both need the model. Every step is still asked on screen.
    auto=store.prefs.get('talksend')!='Let me check first';talkstop('task')
    return send({'talk':{'task':{'mode':'Browse' if spoken[1].lower() in ('browser','web') else 'Computer','text':spoken[2].strip(),'send':auto}}})
-  if store.prefs.get('talksend')=='Let me check first':send({'talk':{'draft':text}});return talkstate('listening')
+  if store.prefs.get('talksend')=='Let me check first':heard.append(text.strip());send({'talk':{'draft':text}});return talkstate('listening')
   talk['hold']=True;talkstate('thinking');delegate.act({'action':'ask','q':text,'style':'Spoken'})
   if job:talk['turn']=store.prefs.get('lastturn')
   else:talk['hold']=False;talkstate('listening')
@@ -701,6 +702,7 @@ def about():
  emit({'about':dict(version=VERSION,folder=str(pathlib.Path('.').resolve()),model=dict(id=a.get('repo') or a.get('model') or 'No model chosen',revision=str(a.get('commit') or '')[:12],bytes=size(a['path']) if a.get('path') else 0,where='Cloud · '+a.get('provider','') if a.get('runtime')=='cloud' else 'On this Mac'),packs=[[n,u,size(n)] for n,u in packs if pathlib.Path(n).exists()],
   stored=[[label,size(p)] for label,p in (('Chats, notes and settings','history.db'),('Files made in chats','artifacts'),('Legal cases','cases'),('Knowledge (your documents)','knowledge'),('Dropped files','imports'),('Agent undo copies','checkpoints'),('Copy from an earlier upgrade','history.before-v2.db'))])})
 answered_by={}   # turn → the model asked for it, recorded with its answer
+cloudasked={}   # turn → what a cloud model was not given, said below its answer
 def finish(p,i,result):
  global job,background
  if job!=p:return
@@ -720,6 +722,10 @@ def finish(p,i,result):
  by=answered_by.pop(i,'')
  if by and isinstance(result.get('stats'),dict):result['stats']['model']=by   # which model wrote it, for versions and side by side
  elif by and not result.get('stats'):result['stats']=dict(model=by)
+ left=cloudasked.pop(i,None)
+ if left is not None:
+  result['stats']=dict(result.get('stats') or {},cloud=1)   # see Store.outside
+  if left:result['answer']+=store.KEPT+left+'*'
  db.execute('update turns set partial=null,response=?,files=?,stats=? where id=?',(result['answer'],json.dumps(kept+[f for f in result.get('files',[]) if f not in kept]),json.dumps(result['stats']) if result.get('stats') else '',i));db.commit();history();talkanswer(i,result['answer'])
  if done:send({'finished':done})
 donations=__import__('types').SimpleNamespace(**runpy.run_path('donate.py'))
@@ -1084,6 +1090,10 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if useknow and model['runtime']=='cloud':return retry(('This assistant answers from your documents, and they stay on this Mac. Choose a model on this Mac in Preferences, Models.' if helper and helper['docs'] else 'Knowledge answers stay on this Mac. Switch Knowledge off below the message box, or choose a model on this Mac in Preferences, Models.'),needModel=1)
    if model['runtime']=='cloud' and caseenv().get('HARBOR_CASE'):return retry('Legal cases stay on this Mac, so cloud answers are not used here. Choose a model on this Mac in Preferences, Models.',needModel=1)
    if model['runtime']=='cloud' and (store.prefs.get('cloud.consent')!='1' or not hubvault.get('huggingface')):return retry('Cloud answers are not set up. Open Preferences, Models.',needModel=1)
+   away=model['runtime']=='cloud'
+   if away and (talk or x.get('style')=='Spoken' or any(h and (h==q or len(h)>11 and h in q) for h in heard)):return retry('Spoken words stay on this Mac, so this was not sent. Type the message, or choose a model on this Mac in Preferences, Models.')
+   if away and chosen:return retry('Files stay on this Mac, so this was not sent. Remove the file and paste the text you want to send, or choose a model on this Mac in Preferences, Models.')
+   if away and x.get('replace') and not store.outside(int(x['replace'])):return retry('This message was not sent. It was asked on this Mac or before version 0.16.1, so it could hold private text. To ask a cloud model, write a new message, or choose a model on this Mac in Preferences, Models.')
    skill=''
    if x.get('skill'):
     try:skill=extend.skill(x['skill'])['text']
@@ -1097,13 +1107,16 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     if not chosen:reused=[a for a in store.records(original[0]) if isinstance(a,dict)]
    if not q and not chosen and not reused:return
    slot=store.replacing(x['replace']) if x.get('replace') else None
-   past=store.past(slot)
+   past,kept=store.past_outside(slot) if away else (store.past(slot),0)
    instructions=db.execute('select instructions from rooms where id=?',(store.current,)).fetchone()[0]
+   told='%d earlier message%s of this chat%s. A cloud model gets only what it was asked itself.'%(kept,'' if kept==1 else 's',' and the instructions of this chat' if instructions else '') if kept else ''
+   if kept:instructions=''   # written for a chat that was not meant for the cloud
    if helper:instructions=('You are the owner\'s assistant named "%s". Its instructions, written by the owner:\n%s'%(helper['name'],helper['instructions'] or '(none)'))+('\nFor this chat also: '+instructions if instructions else '')
    env=caseenv({**tuned(),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**({'HARBOR_MODEL':json.dumps({k:model.get(k) for k in ('key','runtime','path','kind','repo','commit')})} if x.get('model') is not None else {})})
    if model['runtime']=='cloud':env['HARBOR_CLOUD_TOKEN']=hubvault.get('huggingface') or ''
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin)
    answered_by[i]=str(model.get('repo') or model.get('model') or model.get('key') or '').split('/')[-1][:80]
+   if away:cloudasked[i]=told
    x['_stored']=i
    # Only a committed message supersedes pending input. Regeneration has no composer room.
    if type(x.get('room')) is int:typed.pop(x['room'],None)

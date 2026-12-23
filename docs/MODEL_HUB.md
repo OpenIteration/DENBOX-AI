@@ -52,5 +52,6 @@ Measured on this Mac only (see BENCHMARKS.md). Other Macs are not measured.
 Off by default. The customer must (1) tick the consent box, which explains that messages go to the chosen provider and
 may cost money on their Hugging Face account, (2) paste their own token, which is checked with `whoami-v2` and kept in
 the Keychain, and (3) pick a model. There is never an automatic switch between local and cloud: if the chosen one is
-unavailable the app says so. Attachments that are pictures are not sent (text only), voice is local-only.
+unavailable the app says so. Files are not sent, voice is local-only, and of the earlier messages only those that a cloud model was asked itself
+(`Store.outside`, marked `cloud` in `turns.stats` by `finish`). Saved notes and instructions are sent.
 No developer token is shipped. Not verified end to end: no customer token was available (RELEASE_BLOCKERS.md).

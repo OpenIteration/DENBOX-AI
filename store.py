@@ -147,6 +147,20 @@ class Store:
             return None
         return dict(id=row[0], name=row[1], instructions=row[2] or '', docs=[d for d in records(row[3]) if type(d) is int] if shaped(row[3], list) else None)
 
+    KEPT = '\n\n*Stayed on this Mac: '   # begins the remark below an answer of a cloud model that was not given everything
+
+    def outside(self, turn):
+        """Whether a message may be given to a cloud model again: only if a cloud model was asked it by 0.16.1 or later, so that nothing
+        private was near it. finish() in studio.py marks it. Everything else stays, also what 0.16.0 wrote, because it cannot be told apart."""
+        row = self.db.execute('select stats,kind,attached,extract from turns where id=?', (turn,)).fetchone()
+        return bool(row) and shaped(row[0], dict) and json.loads(row[0]).get('cloud') == 1 and not row[1] and row[2] in (None, '', '[]') and not row[3]
+
+    def past_outside(self, before=None, limit=8):
+        """The same as past() for a cloud model, and how many earlier messages were left out."""
+        rows = self.db.execute('select id,question,response,files from turns where room=? and active=1 and slot<? order by slot', (self.current, before if before is not None else 1 << 62)).fetchall()
+        fine = [(q, (r or '').split(self.KEPT)[0], f) for i, q, r, f in rows if self.outside(i)]
+        return fine[-limit:], len(rows) - len(fine)
+
     def past(self, before=None, limit=8):
         """Question, answer, files of the active messages before a slot (or all), oldest first."""
         rows = self.db.execute('select question,response,files,extract,attached,kind from turns where room=? and active=1 and slot<? order by slot desc limit ?',
