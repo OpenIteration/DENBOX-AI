@@ -52,7 +52,7 @@ Limitations:
 - Comparing models (0.14.0): only models listed in Preferences, Models are offered. Each version loads its model afresh (Qwen4 about 5 s, Gemma 3 about 2–3 s here). Nothing judges which answer is better.
 - Pages the model writes (games, quizzes) are the model's code: the snake game made in testing played but left its title drawn over the board.
 - Not tried: the owner's own checkpoint in oMLX since 0.16.1 development. It now goes through `mlxengine.py` like the built-in MLX models; the code was compared with stand-ins and tiny models only, because oMLX was not to be used for the work.
-- Models are loaded once for each of up to four tests after a download or import, so with a large model the last results come some minutes later.
+- Models are loaded twice for the tests after a download or import (more often if a test breaks off), so with a large model the last results come some time later.
 - Downloading a GGUF variant was tested with a stand-in for Hugging Face only, never from the real site. A download needs a published SHA-256 for every file. Access to models that need approval is not supported, with or without a token. Pictures with GGUF models were never tried with a real picture model.
 - The catalogue with GGUF, filters and the saved copy was tested against a stand-in for Hugging Face only. The filters except use, format and order look at the loaded pages only. The first-run screen still asks huggingface.co about the recommended models when it opens.
 - Not available: routing between models by task, fine-tuning, dragging in other apps. The app does not claim them.

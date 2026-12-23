@@ -22,7 +22,7 @@ const SMALL=true;let ticked=0;const hubTick=()=>{if(Date.now()-ticked>700){ticke
   await until(()=>{if(pane.dataset.page==='Model'&&!row()?.innerText.includes('Use this model'))hubTick();return [...row().querySelectorAll('button')].some(b=>b.innerText.trim()==='Use this model')},'ready',80)
   press(row(),'Use this model');await until(()=>row()?.innerText.includes('In use'),'in use')
   if(!row().querySelector('[data-revision]')?.innerText.includes('apache-2.0')||!pane.innerText.includes('Tiny-GGUF · Q8_0'))throw Error('record '+pane.innerText.slice(0,900))
-  if(!SMALL)await until(()=>{hubTick();return row().innerText.includes('Passed: text, answers as data (JSON), tools.')},'all tests',60)
+  if(!SMALL)await until(()=>{hubTick();let t=row().querySelector('[data-tested]')?.innerText||'';return t.includes('Passed: text')&&!t.includes('Not tested')},'all tests',60)
   post('snapshot',{file:'shot-ready'});await wait(200)
   await showModel('fixture/Tiny-GGUF');if(v('Q8_0').querySelector('[data-here]').dataset.here!=='installed')throw Error('installed variant '+modal.innerText)
   post('test',{result:'PASS variants in the window'})

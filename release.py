@@ -216,28 +216,53 @@ def supported():
   r=subprocess.run([RUNTIME,'-I','modelcheck.py','supported'],capture_output=True,text=True,timeout=120)
   v=json.loads(r.stdout or '{}');_supported.update(lm=set(v.get('lm',[])),vlm=set(v.get('vlm',[])),gguf=hub.ENGINE['present']('llama'))
  return _supported
-def probe(key,e,what):
- """One test of one ability (probes.py), in a process of its own. Its result is kept for this ability alone. Without a verdict nothing is kept."""
- try:
-  before=hub.TESTED['identity'](key,e,True,what)   # reads the owner's own model files once, before the engine is taken
-  with open('gpu.lock','a') as gate:
-   fcntl.flock(gate,fcntl.LOCK_EX);state='SMOKE TEST' if what in ('text','picture') else 'READY'
-   if state!='READY':hub.update(key,state=state)
-   AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=state,testing=what)})
-   r=subprocess.run([RUNTIME,'-I','modelcheck.py','probe',what,e['path'],*([json.dumps(hub._record(key,e))] if e['runtime']=='llama' else [])],capture_output=True,text=True,timeout=900)
-  v=json.loads(r.stdout.strip().splitlines()[-1])
-  if what=='text' or 'why' in v:hub.TESTED['record'](key,dict(e,kind=v.get('kind') or e.get('kind')),before,v)
-  return v
- except subprocess.TimeoutExpired:return dict(ok=False,error='The test took longer than 15 minutes. This Mac may not have enough memory for this model.')
- except OSError as err:return dict(ok=False,error='The built-in runtime could not start (%s). Download DENBOX AI again.'%(err.strerror or err))
- except (ValueError,IndexError):return dict(ok=False,error='The model check stopped unexpectedly.')
+def probe(key,e,tests):
+ """Tests of what a model can do (probes.py), in a process of their own that loads it once. Returns the result of each test that has one, and
+ keeps it for this ability alone. If the process ends early, what is missing runs in a new one; a test that has no verdict even as the first
+ of its process gets none, and nothing is kept for it. Text comes first: without it the rest is not tried."""
+ got={};left=list(tests);as_=lambda w:dict(e,kind='vision') if w=='picture' else e
+ def say(what):
+  state='SMOKE TEST' if what in ('text','picture') else 'READY'
+  if state!='READY':hub.update(key,state=state)
+  AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=state,testing=what)})
+ while left and hub.installed().get(key):
+  first=left[0];late=[];error=None
+  try:
+   before={w:hub.TESTED['identity'](key,as_(w),True,w) for w in left}   # reads the owner's own model files once, before the engine is taken
+   with open('gpu.lock','a') as gate:
+    fcntl.flock(gate,fcntl.LOCK_EX);say(first)
+    p=subprocess.Popen([RUNTIME,'-I','modelcheck.py','probe',','.join(left),e['path'],*([json.dumps(hub._record(key,e))] if e['runtime']=='llama' else [])],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
+    stop=lambda:(late.append(1),p.kill());clock=threading.Timer(900,stop);clock.start()
+    try:
+     for line in p.stdout:
+      v=json.loads(line);what=v.pop('what',None)
+      if not left or what!=left[0]:   # only the test that was running can have a result
+       error=v.get('error')
+       if error and left[:1]==['text']:hub.TESTED['record'](key,e,before['text'],v)   # it cannot even be loaded: that is a failed test
+       break
+      clock.cancel();got[what]=v;left.pop(0)
+      if what=='text' or 'why' in v:hub.TESTED['record'](key,dict(as_(what),kind=v.get('kind') or e.get('kind')),before[what],v)
+      if v.get('kind')=='text' and 'picture' in left:left.remove('picture')   # it has no picture part
+      if left:say(left[0]);clock=threading.Timer(900,stop);clock.start()
+    finally:
+     clock.cancel()
+     if p.poll() is None and not left:
+      try:p.wait(30)
+      except subprocess.TimeoutExpired:pass
+     p.kill();p.wait();p.stdout.close()
+  except OSError as err:error='The built-in runtime could not start (%s). Download DENBOX AI again.'%(err.strerror or err)
+  except ValueError:pass
+  if left and left[0]==first:   # nothing came for it
+   got[left.pop(0)]=dict(ok=False,error='The test took longer than 15 minutes. This Mac may not have enough memory for this model.' if late else error or 'The model check stopped unexpectedly.')
+  if 'text' in got and not got['text'].get('ok'):break
+ return got
 def smoke(key):
  """LOADING, SMOKE TEST, then READY only after the model really answered on this Mac. Pictures are on only after their own test. Answers as
- data and tools are tested while the model can already be used; a failure there changes nothing but what the record says about them."""
+ data and tools are tested, with the model loaded once more, while it can already be used; a failure there changes nothing but what the record says about them."""
  hub.repair(key);e=hub.installed().get(key)
  if not e:return
  e=dict(e,key=key);hub.update(key,state='LOADING');AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='LOADING')})
- v=probe(key,e,'text');eye=probe(key,dict(e,kind='vision'),'picture') if v.get('ok') and v['kind']=='vision' else None
+ got=probe(key,e,('text','picture'));v=got.get('text') or dict(ok=False);eye=got.get('picture')
  off=v.get('unpaired') or eye and not eye.get('ok') and (eye.get('why') or eye.get('error') or eye.get('unpaired') or 'The picture test did not finish.')
  if off:
   hub.unpair(key,off)
@@ -246,8 +271,7 @@ def smoke(key):
   hub.update(key,state='READY',check=v,error=None,**(dict(kind='text') if off or not eye else dict(kind='vision',blind=None,unpaired=None)))
   if (hub.active() or {}).get('key')==key:hub.set_active(key)   # the workers read whether it takes pictures
   health.record('model_ready',key.split('@')[0])
-  for what in ('structured','tools'):
-   if e:=hub.installed().get(key):probe(key,dict(e,key=key),what)
+  if e:=hub.installed().get(key):probe(key,dict(e,key=key),('structured','tools'))
  else:
   hub.update(key,state='FAILED',error=v.get('error') or v.get('why') or 'It loaded but did not give a usable answer.',check=v);health.record('model_failed',key.split('@')[0])
  AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=(now:=hub.installed().get(key,{})).get('state'),message=now.get('error'),check=v)})

@@ -52,7 +52,7 @@ class Fixture:
   r=req.get_header('Range');asked.append(r);pathlib.Path('asked.json').write_text(json.dumps(asked));return Answer(SERVED,int(r[6:-1]) if r else 0)
 hub.search.__globals__['_opener']=Fixture()
 """%(real or 'served.gguf')+needle)
-if not real:s=s.replace("def smoke(key):","def probe(key,e,what):\n time.sleep(.3);return dict(ok=True,why='',answer='yes',tokens_per_s=9.0,load_s=.1,peak_gb=.1,kind='text')\ndef smoke(key):",1)
+if not real:s=s.replace("def smoke(key):","def probe(key,e,tests):\n time.sleep(.3);return dict(text=dict(ok=True,why='',answer='yes',tokens_per_s=9.0,load_s=.1,peak_gb=.1,kind='text'))\ndef smoke(key):",1)
 s=s.replace(" def token():"," def token():\n  return None")
 p.write_text(s)
 r=subprocess.run([sys.executable,'-IB','stageapp.py','variants.html',''],timeout=100,capture_output=True,text=True)

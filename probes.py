@@ -1,5 +1,5 @@
-"""Four small tests of what a model can really do: text, pictures, answers as data and tools. modelcheck.py runs each one in a process
-of its own, with the model loaded for it alone, and tested.py keeps each result by itself: a test that fails takes away that ability only.
+"""Four small tests of what a model can really do: text, pictures, answers as data and tools. modelcheck.py runs
+them, two with one loading of the model, and tested.py keeps each result by itself: a test that fails takes away that ability only.
 
 What is asked is made up anew each time, so an answer cannot be remembered or guessed, and a model that only talks as if it could do
 something is found out: it has to name what is in the pictures, and to use what only a real call of the tool can tell it.

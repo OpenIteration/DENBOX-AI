@@ -79,7 +79,9 @@ is different now, the page says "Not tested as it is now" with the reason, and o
 
 ### Four tests, four results
 
-`probes.py`. Each runs in a process of its own, with the model loaded for it alone, and each result is kept by itself. What is asked is made
+`probes.py`. The model is loaded twice: for text and pictures, then for data and tools. Each result is written down when its test ends and kept
+by itself, so a crash later cannot change it. The test that was running then, and those after it, start again with the model loaded anew; so do
+those after a test that broke off. What is asked is made
 up at random each time, and the question never holds the answer to a picture or a tool.
 
 | Test | The model must | If it fails |
@@ -91,13 +93,16 @@ up at random each time, and the question never holds the answer to a picture or 
 
 - The words "I will use the tool", or a call written as an example, are not a call. A call counts in the form of the model's own chat template (read
   by `mlx_lm`, or by llama.cpp for GGUF).
-- A test that ends without a verdict (a crash, 15 minutes) leaves "not tested". Pictures stay off then too.
+- A test that ends without a verdict (a crash, 15 minutes), also when the model was loaded for it alone, leaves "not tested". Pictures stay off then too.
 - The model can be used once text and pictures are tested; answers as data and tools follow while it is in use, and wait for an answer
-  being written. Loading a large model four times takes a while.
+  being written.
 - None of this says how good answers are, or that a long conversation or a task of many steps works.
 
 Tried for real on 2026-12-23 with Qwen3-0.6B (a text model): 12 of 12 rounds of text, 20 of 20 of data and 12 of 12 of tools passed. Told it
 could see, it answered "red circle" and failed 20 of 20; told of the tools only in words, it explained how it would use them and failed 20 of 20.
+With two tests for one loading, the same day: data 39 of 42 (twice it put a space before a name; the third wrong answer was not kept), tools
+42 of 42. The data test is always the first after a loading, so these misses are not caused by another test. One miss counts as failed; the
+page then offers the test again.
 
 Combinations tested for this version of DENBOX AI (`python3 tested.py` prints this table from `tested.json`; the load time is that of a
 start with the engine already prepared for the graphics chip and the file in memory; the first one takes seconds longer):
