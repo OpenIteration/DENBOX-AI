@@ -5,27 +5,20 @@ import contextlib, http.client, json, os, pathlib, re, runpy, shutil, signal, st
 here = pathlib.Path.cwd()
 P = pathlib.Path
 
-# The pin: the source and the build tool with an exact size and checksum, the same in the script and in the documentation, and the licence text.
+# The pin: one asset with an exact size and checksum, the same in the script and in the documentation, and its licence text.
 pin = (here / 'package/llama.command').read_text(); docs = (here / 'docs/DEPENDENCIES.md').read_text()
 get = lambda name: re.search(r'\b%s=([\w.]+)' % name, pin)[1]
-tag, sha, commit = get('TAG'), get('WANT'), get('COMMIT')
-assert re.fullmatch(r'b\d+', tag) and re.fullmatch(r'[0-9a-f]{64}', sha) and re.fullmatch('[0-9a-f]{40}', commit) and 'URL="https://codeload.github.com/ggml-org/llama.cpp/tar.gz/$COMMIT"' in pin
-assert all(x in docs for x in (sha, tag, commit, get('CMAKE_WANT'), format(int(get('SIZE')), ','), format(int(get('CMAKE_SIZE')), ',')))
-assert all('-D%s=OFF' % o in pin for o in ('LLAMA_BUILD_UI', 'LLAMA_USE_PREBUILT_UI', 'LLAMA_OPENSSL', 'LLAMA_BUILD_BORINGSSL', 'LLAMA_BUILD_LIBRESSL', 'GGML_NATIVE')) and '(deny network*)' in pin   # no web page, no TLS, runs on every Apple silicon Mac, fetches nothing
+tag, sha = get('TAG'), get('WANT')
+assert re.fullmatch(r'b\d+', tag) and re.fullmatch(r'[0-9a-f]{64}', sha) and 'github.com/ggml-org/llama.cpp/releases/download/$TAG' in pin
+assert sha in docs and tag in docs and format(int(get('SIZE')), ',') in docs
 assert 'package/llama.command "$R"' in (here / 'package/runtime.command').read_text() and 'llama/llama-server' in (here / 'package/build.command').read_text()
 assert (here / 'vendor/llama.license').read_text().startswith('MIT License') and 'llama.license' in (here / 'THIRD_PARTY_NOTICES.md').read_text()
 with tempfile.TemporaryDirectory() as t:
     B = runpy.run_path('package/sbom.py'); B['llama'].__globals__['sys'] = type('S', (), dict(prefix=t))
     assert B['llama']() == []   # a runtime without the engine lists nothing
-    (P(t) / 'llama').mkdir(); (P(t) / 'llama/VERSION').write_text('llama.cpp 1.2.0 (%s), own build of llama.cpp-%s.tar.gz, SHA-256 %s\n' % (tag, commit, sha))
-    c, = B['llama'](); assert c['version'] == '1.2.0 (%s)' % tag and c['hashes'][0]['content'] == sha and c['externalReferences'][0]['url'].endswith('/tar.gz/' + commit)
-print('ok   the engine is pinned by commit, size and checksum, and listed with its licence')
-# The finished engine, where there is one: nothing of llama.cpp's web page and no TLS. Every one of these is found in the program that llama.cpp publishes.
-real = here / 'build/runtime/llama'
-if (real / 'llama-server').exists():
-    inside = b''.join(f.read_bytes() for f in sorted(real.iterdir())); hit = [w for w in (b'_app/immutable', b'woff2', b'LlamaSans', b'LlamaMono', b'BoringSSL', b'SSL_CTX') if w in inside]; assert not hit, hit
-    print('ok   the engine in build/runtime holds nothing of a web page and no TLS')
-else: print('note no engine in build/runtime, so it was not read')
+    (P(t) / 'llama').mkdir(); (P(t) / 'llama/VERSION').write_text('llama.cpp 1.2.0 (%s), x.tar.gz, SHA-256 %s\n' % (tag, sha))
+    c, = B['llama'](); assert c['version'] == '1.2.0 (%s)' % tag and c['hashes'][0]['content'] == sha and c['externalReferences'][0]['url'].endswith('/%s/x.tar.gz' % tag)
+print('ok   the engine is pinned by tag, size and checksum, and listed with its licence')
 
 
 # ---- a stand-in for llama-server: same options, log line, key, streaming and errors; what it does depends on the last message

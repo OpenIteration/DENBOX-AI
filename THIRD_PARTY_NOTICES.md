@@ -57,10 +57,8 @@ The code for NVIDIA's Nemotron models in mlx-vlm and mlx-audio. The text is incl
 ## The engine for GGUF models
 
 GGUF models run in `llama-server` from [llama.cpp](https://github.com/ggml-org/llama.cpp) 1.2.0, Copyright (c) 2023-2026 The ggml
-authors, MIT (`vendor/llama.license`). `package/llama.command` builds it from the unchanged source, without llama.cpp's web page and without
-encryption for the network (TLS), which DENBOX AI does not need. It contains cpp-httplib, nlohmann/json, Wuffs, miniaudio, xxHash and other parts under their
-own licences: MIT, BSD-2-Clause, Apache-2.0 or MIT, and the public domain. They are listed one by one in `licences/index.json` and in the app in
-`LICENCES.txt`; the texts are in `licences/texts/llama`.
+authors, MIT (`vendor/llama.license`), added unmodified by `package/llama.command`. It contains cpp-httplib, nlohmann/json, BoringSSL,
+Wuffs, miniaudio and other parts, and llama.cpp's web page, under their own licences. Their texts are not in the app yet (docs/DEPENDENCIES.md).
 
 ## Known gaps
 

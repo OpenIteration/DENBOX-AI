@@ -79,6 +79,6 @@ with tempfile.TemporaryDirectory() as tmp:
 index, rust = L['load'](); assert all(t['from'].startswith(('https://', 'the notice inside')) for t in index['texts'].values()) and all(e['texts'] for e in rust['crates'].values())
 mail = re.compile(runpy.run_path(str(ROOT / 'package/scan_release.py'))['TEXT_RULES']['e-mail address'])   # the release scan lets listed texts hold an address: these texts, and no others
 named = sorted(n + ' ' + e['sha256'] for n, e in index['texts'].items() if mail.search((ROOT / 'licences/texts' / n).read_bytes()))
-assert (len(named), sha('\n'.join(named))) == (45, '6aa22de61f917c890f20040842faeee2d4762da5dbd08ff888596a6ac44226b6'), 'other texts hold an address than those looked at. Look at every new address; if it is the public one of an author, change the two values here'
+assert (len(named), sha('\n'.join(named))) == (43, 'f94c70097a8256490cfc228af4d6a2a9033bbe13dc8caa3e3e64f98d4d15a774'), 'other texts hold an address than those looked at. Look at every new address; if it is the public one of an author, change the two values here'
 built = (ROOT / 'package/build.command').read_text(); assert 'package/licences.py fill "$A/Contents/Resources/runtime"' in built, 'the build does not run the check'
 print('PASS licences: %d ways to miss one stop the build, and the %d texts of the real list are there and unchanged' % (len(cases), len(index['texts'])))
