@@ -19,6 +19,7 @@ OVER = .02          # each strip reaches this far into its neighbours: a line cu
 
 
 SURE = .75          # a reading in the wrong language has a confidence of about .3 to .5, a right one of .9 and more
+POOR = .45          # Vision answers .3, .5 or 1; a right line of Japanese has .5 on macOS 15, so for Chinese, Japanese and Korean that is enough
 
 
 def _requests(regions, guess=True):
@@ -220,40 +221,55 @@ def _rows(grey, box, n, light):
 
 class _Page:
     """Where the page has print, and which of it is in no line that was read."""
-    def __init__(self, grey): self.grey, self.shape, self.letters = grey, grey.shape, _letters(grey)
+    def __init__(self, grey): self.grey, self.shape, self.letters, self.every = grey, grey.shape, _letters(grey), None
 
-    def spot(self, l):
-        """The box of a line in points of the small picture, from the top."""
-        h, w = self.shape; return max(0, int(l[1] * w) - 2), max(0, int((1 - l[2] - l[4]) * h) - 2), int((l[1] + l[3]) * w) + 3, int((1 - l[2]) * h) + 3
+    def over(self, l, x, y):
+        """Which of these points of the small picture, counted from the top, lie on the line. A slanting line is no upright box: that would also cover its neighbours."""
+        h, w = self.shape; cx, cy, wide, high = (l[1] + l[3] / 2) * w, (1 - l[2] - l[4] / 2) * h, l[3] * w, l[4] * h; dx, dy = l[5][0] * w, -l[5][1] * h; tall = (dx * dx + dy * dy) ** .5
+        if not tall: return (abs(x - cx) <= wide / 2 + 2) & (abs(y - cy) <= high / 2 + 2)
+        dx, dy = dx / tall, dy / tall; tall = min(tall, max(wide, high)); long = (wide - tall * abs(dx)) / abs(dy) if abs(dy) > abs(dx) else (high - tall * abs(dy)) / abs(dx)
+        return (abs((x - cx) * dy - (y - cy) * dx) <= long / 2 + 2) & (abs((x - cx) * dx + (y - cy) * dy) <= tall / 2 + 2)
 
-    def nonsense(self, lines):
-        """Unsure lines that lie over several rows of print: a column of short cells taken for one line from top to bottom, for example. An unsure reading of one row is a reading."""
-        every = None; out = []
+    def judged(self, lines):
+        """(lines that are nonsense, lines that are less than the print under them). Nonsense: an unsure line over several rows, as when a column of short cells is
+        taken for one line from top to bottom. Less: over two rows, or over clearly more characters than it has."""
+        import numpy as np
+        if self.every is None: self.every = self.rows()
+        h, w = self.shape; nonsense, less = [], []
+        every = [np.array(rows, float).reshape(-1, 6) for rows in self.every]
         for l in lines:
-            if l[6] >= SURE: continue
-            every = every or self.rows(); x0, y0, x1, y1 = self.spot(l)
+            box = (l[1] * w - 3, (1 - l[2] - l[4]) * h - 3, (l[1] + l[3]) * w + 3, (1 - l[2]) * h + 3); chars = len(''.join(l[0].split())); most = beside = 0
             for side, rows in enumerate(every):
-                a, b, c, d = (y0, x0, y1, x1) if side else (x0, y0, x1, y1); count, foot = 0, b
-                for r in sorted(rows, key=lambda r: r[3]):
-                    if a <= (r[0] + r[2]) / 2 <= c and r[1] >= max(b, foot) and r[3] <= d: count, foot = count + 1, r[3]
-                if count > 2: out.append(l); break
-        return out
+                a, b, c, d = (box[1], box[0], box[3], box[2]) if side else box; part = (np.minimum(rows[:, 2], c) - np.maximum(rows[:, 0], a)) / (rows[:, 2] - rows[:, 0])
+                middle = (rows[:, 0] + rows[:, 2]) / 2, (rows[:, 1] + rows[:, 3]) / 2; mine = rows[(part > .6) & (rows[:, 1] >= b) & (rows[:, 3] <= d) & self.over(l, *(middle[::-1] if side else middle))]
+                count, foot, n = 0, -1, 0
+                for r in mine[np.argsort(mine[:, 3])]:
+                    n += r[5]
+                    if r[1] >= foot: count, foot = count + 1, r[3]
+                most, beside = max(most, count), max(beside, n)
+            if most > 2 and l[6] < SURE: nonsense.append(l)
+            elif most > 1 or beside > (2 * chars + 3 if _signs(l) else 1.5 * chars + 2): less.append(l)
+        return nonsense, less
 
-    def rows(self, read=None):
-        """The rows of print outside of `read`, for lines that run across and for lines that run up or down."""
+    def rows(self, lines=()):
+        """The rows of print that are on none of the lines, for print that runs across and for print that runs up or down."""
+        import numpy as np
         found = ([], [])
         for light, (box, n) in enumerate(self.letters):
-            if read is not None: k = ~read[(box[:, 1] + box[:, 3]) // 2, (box[:, 0] + box[:, 2]) // 2]; box, n = box[k], n[k]
+            if lines and len(box):
+                x, y = (box[:, 0] + box[:, 2]) / 2, (box[:, 1] + box[:, 3]) / 2; order = np.argsort(y); x, y = x[order], y[order]; free = np.ones(len(y), bool)
+                for l in lines:
+                    a, b = np.searchsorted(y, ((1 - l[2] - l[4]) * self.shape[0] - 3, (1 - l[2]) * self.shape[0] + 3)); free[a:b] &= ~self.over(l, x[a:b], y[a:b])
+                box, n = box[order[free]], n[order[free]]
             found[0].extend(_rows(self.grey, box, n, light)); found[1].extend(_rows(self.grey.T, box[:, [1, 0, 3, 2]], n, light))
         return found
 
-    def left(self, lines):
-        """(rows of print that no line covers, whether they run up or down)"""
-        import numpy as np
-        read = np.zeros(self.shape, bool)
-        for l in lines: x0, y0, x1, y1 = self.spot(l); read[y0:y1, x0:x1] = True
-        found = self.rows(read)
-        side = bool(_lie(lines)[0]) if len(lines) > 2 else sum(r[5] / r[4] for r in found[1]) > sum(r[5] / r[4] for r in found[0])
+    def left(self, lines, all_=None):
+        """(rows of print that are on none of the lines, whether they run up or down). all_: every line of the page, which tells how it lies."""
+        found = self.rows(lines); lines = all_ or lines
+        if self.every is None: self.every = self.rows()
+        flat, tall = [sum(r[5] for r in rows) for rows in self.every]; side = bool(_lie(lines)[0]) if len(lines) > 2 else tall > flat
+        if (flat if side else tall) > 3 * (tall if side else flat) + 20: side = not side   # the picture says clearly that it lies the other way
         return found[side], side
 
     def fields(self, rows, side, many):
@@ -290,6 +306,15 @@ def _placed(lines, new, side, back):
     return _columns(lines, side)
 
 
+def _signs(l): return any('\u3040' <= c <= '\u9fff' or '\uac00' <= c <= '\ud7af' for c in l[0])   # Chinese, Japanese, Korean: a character has several parts
+
+
+def _against(lines, page):
+    """The lines that stand on their head beside those of the page: short cells are read so at times, "rope 106" as "901 adol"."""
+    if len(page) < 3: return []
+    dx, dy = _middle([l[5][0] for l in page]), _middle([l[5][1] for l in page]); return [l for l in lines if l[5][0] * dx + l[5][1] * dy < -.7 * ((l[5][0] ** 2 + l[5][1] ** 2) * (dx * dx + dy * dy)) ** .5]
+
+
 def _doubt(rows, lines):
     """Whether these rows are probably text. A photo has a few chance rows of four or five spots; so a short row counts beside others or among print of its size."""
     like = _middle([r[4] for r in rows]) if rows else 0
@@ -304,16 +329,22 @@ def _again(handler, p, lines, began, wait):
     page = _Page(grey); until = time.monotonic() + min(wait, WAIT[1], max(WAIT[0], 2 * (time.monotonic() - began))); rows, side = page.left(lines)
     if not lines and wait > 0 and any(len(box) > 3 for box, _ in page.letters):   # nothing read, but shapes like letters: Vision is asked once more from the start, for it has happened without a reason
         handler = _handler(p); lines = [] if max(_size(p)) >= LARGE else _whole(handler, True) or _whole(handler, False)   # a large page is asked in fields, below
-    odd = page.nonsense(lines); lines = [l for l in lines if l not in odd]; rows, side = page.left(lines)
+    odd, less = page.judged(lines); lines = [l for l in lines if l not in odd]; turned = _against(lines, lines); less = less + turned; weak = lambda l: l[6] < SURE or l in less   # read again, and replaced by a sure and full reading
+    rows, side = page.left([l for l in lines if not weak(l)], lines)
     for turn, many in enumerate(AGAIN):
-        new = []
+        new = []; meets = lambda a, b: _on(a, b[1] + b[3] / 2, b[2] + b[4] / 2) or _on(b, a[1] + a[3] / 2, a[2] + a[4] / 2)
         for r in list(page.fields(rows, side, many))[:FIELDS]:
             if time.monotonic() > until: break
-            for l in [l for q in _ask(handler, [r]) for l in _lines(q, r)]:
-                x, y = l[1] + l[3] / 2, l[2] + l[4] / 2
-                if l[6] >= SURE and _whole_in(l, r) and not any(_on(o, x, y) or _on(l, o[1] + o[3] / 2, o[2] + o[4] / 2) for o in lines + new): new.append(l)
-        if new: lines = _placed(lines, new, *_lie(lines + new)); rows, side = page.left(lines)
+            got = [l for q in _ask(handler, [r]) for l in _lines(q, r)]; got = [l for l in got if l[6] >= SURE and _whole_in(l, r)]; got = [l for l in got if l not in page.judged(got)[1] + _against(got, lines)]
+            firm = [o for o in lines + new if not weak(o)]; got = [l for l in got if not any(meets(o, l) for o in firm)]
+            for o in [o for o in lines if weak(o)]:
+                mine = [l for l in got if meets(o, l)]
+                if sum(len(l[0]) for l in mine) >= (len(o[0]) + 1 if o in less and o not in turned else .7 * len(o[0])): lines.remove(o)
+                else: got = [l for l in got if l not in mine]
+            new += got
+        if new: lines = _placed(lines, new, *_lie(lines + new)); rows, side = page.left([l for l in lines if not weak(l)], lines)
         if not rows or turn and not new or time.monotonic() > until: break   # the first division may be the unlucky one, so a second one is always tried
+    rows, side = page.left([l for l in lines if l[6] >= (POOR if _signs(l) else SURE) and l not in less], lines)   # what was read poorly stays in the text, and it is said
     return lines, _doubt(rows, lines) or bool(odd and rows)
 
 

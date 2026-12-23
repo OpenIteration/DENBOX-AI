@@ -189,3 +189,4 @@ The same parts after the merge with 0.16.1, the repairs and the checks for tasks
 | `tests/test_lock.py` (in check.command) | PASS | the real lists and the real pip; packages, finished runtime and PyPI's answers are made up |
 | `package/lock.py renew`, kept versions and `--newest` | the same 87 and 3 packages as the development runtime | real descriptions from PyPI; no package downloaded |
 | `package/runtime.command`, `package/build.command`, `check.yml` with the lists | not run | open |
+- 2026-12-23: `tests/test_ocr.py` in `check.command` is the short form (smaller pages, each region of a picture asked once). `.engineering/tests/ocrlong.zsh` runs every case on pages of 4400 x 5400 pixels; run it after a change to `ocr.py`.

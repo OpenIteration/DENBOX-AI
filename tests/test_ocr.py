@@ -1,9 +1,12 @@
-"""Text recognition (ocr.py, Apple Vision) on pictures drawn here: known words and numbers, languages, turned pages, nothing to read."""
-import os, pathlib, runpy, tempfile
+"""Text recognition (ocr.py, Apple Vision) on pictures drawn here: known words and numbers, languages, turned pages, nothing to read.
+On GitHub one region takes 1.5 to 3 seconds. So by itself this test uses smaller pages and asks Vision only once about the same region of the same picture;
+`.engineering/tests/ocrlong.zsh` runs it with `long`: every case on pages of 4400 x 5400 pixels, each question asked anew."""
+import hashlib, pathlib, runpy, sys, tempfile, time
 from PIL import Image, ImageDraw, ImageFont
 import Foundation as F, Vision as V
 O = runpy.run_path('ocr.py'); read = O['read']
 FONT = ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Unicode.ttf', 44)
+LONG = 'long' in sys.argv[1:]; G = read.__globals__; began = time.time(); asked = [0]
 known = V.VNRecognizeTextRequest.new().supportedRecognitionLanguagesAndReturnError_(None)[0]
 
 
@@ -11,6 +14,29 @@ def page(lines, size=(1240, 1000)):
     im = Image.new('RGB', size, 'white'); d = ImageDraw.Draw(im)
     for k, line in enumerate(lines): d.text((90, 120 + k * 90), line, fill='black', font=FONT)
     return im
+
+
+def once():
+    """The same region of the same picture gets the same answer, so it is asked once. A stand-in for the handler is always asked."""
+    handler_of, ask, of, answers = G['_handler'], G['_ask'], {}, {}
+    def handler(p):
+        h = handler_of(p); of[id(h)] = h, hashlib.sha256(p.read_bytes()).digest(); return h
+    def answer(h, regions, guess=True):
+        if id(h) not in of: return ask(h, regions, guess)
+        key = lambda r: (of[id(h)][1], r, guess); new = [r for r in regions if key(r) not in answers]
+        if new:
+            asked[0] += len(new); reqs = ask(h, new, guess)
+            if not reqs: return []
+            answers.update(zip(map(key, new), reqs))
+        return [answers[key(r)] for r in regions]
+    class Page(G['_Page']):
+        seen = {}   # what a picture shows without Vision, kept as well
+        def __new__(cls, grey): return cls.seen.setdefault((grey.shape, hashlib.sha256(grey.tobytes()).digest()), super().__new__(cls))
+        def __init__(self, grey):
+            if not hasattr(self, 'letters'): super().__init__(grey)
+    G['_handler'], G['_ask'], G['_Page'] = handler, answer, Page
+if not LONG: once()
+BIG, ROWS, AT, STEP, SIZE = ((4400, 5400), 100, (200, 1600, 3000), 53, 44) if LONG else ((2640, 3240), 50, (120, 960, 1800), 53, 40)   # both are large for ocr.py, with small print
 
 
 with tempfile.TemporaryDirectory() as t:
@@ -28,27 +54,37 @@ with tempfile.TemporaryDirectory() as t:
         text = seen(page([line])); assert words in text, (code, text, 'Vision said:', O['faults'], 'said that something is missing:', O['reading'](p)[1])
     assert seen(Image.new('RGB', (1240, 1000), 'white')) == ''
     # Small print: read whole, Vision loses most of these 200 lines without a word. How much text is passed on is decided, and said, by its user.
-    line = 'Entry %d of the made-up harbour ledger lists ropes, timber and lamp oil'
-    im = Image.new('RGB', (4400, 5400), 'white'); d = ImageDraw.Draw(im)
-    for n in range(200): d.text((60 + 2200 * (n // 100), 50 + 53 * (n % 100)), line % (n + 1) + '.', fill='black', font=FONT)
+    line = 'Entry %d of the made-up harbour ledger lists ropes, timber and lamp oil' if LONG else 'Entry %d of the made-up ledger lists lamp oil'
+    im = Image.new('RGB', BIG, 'white'); d = ImageDraw.Draw(im); f = ImageFont.truetype(FONT.path, SIZE)
+    many = 100 if LONG else 25   # lines in each of two columns
+    for n in range(2 * many): d.text((AT[0] * .3 + BIG[0] // 2 * (n // many), 50 + STEP * (n % many)), line % (n + 1) + '.', fill='black', font=f)
     for angle in (0, 90, 180, 270):
-        text = seen(im.rotate(angle, expand=True)); there = [n for n in range(1, 201) if line % n in text]
-        assert len(there) >= 180 and len(text) < 16000, (angle, len(there), len(text), text[-200:])
+        text = seen(im.rotate(angle, expand=True)); there = [n for n in range(1, 2 * many + 1) if line % n in text]
+        assert len(there) >= 1.8 * many and len(text) < 160 * many, (angle, len(there), len(text), text[-200:])
         at = [text.index(line % n) for n in there]; assert at == sorted(at), ('the first column comes before the second', angle)
     # Cells of a table are short: they are not taken for columns of text, and none is lost.
     im = Image.new('RGB', (4400, 5400), 'white'); d = ImageDraw.Draw(im); cells = [c % (n + 101) for n in range(100) for c in ('Berth %d', 'rope %d', '%d euros')]
     for k, cell in enumerate(cells): d.text((200 + 1400 * (k % 3), 50 + 53 * (k // 3)), cell, fill='black', font=FONT)
-    text = seen(im).split('\n'); handler = V.VNImageRequestHandler.alloc().initWithURL_options_(F.NSURL.fileURLWithPath_(str(p.resolve())), F.NSDictionary.dictionary())
-    how = {guess: (len(l), round(sum(len(x[0]) * x[6] for x in l) / max(1, sum(len(x[0]) for x in l)), 2)) for guess in (True, False) for l in [O['_read'](handler, p, guess)]}
-    assert len(set(cells) & set(text)) >= 270, (len(set(cells) & set(text)), 'lines and confidence with and without guessing the language', how, text[:9])
+    text = seen(im).split('\n')   # this page is full and large in both versions
+    if len(set(cells) & set(text)) < 270:
+        handler = O['_handler'](p); how = {guess: (len(l), round(sum(len(x[0]) * x[6] for x in l) / max(1, sum(len(x[0]) for x in l)), 2)) for guess in (True, False) for l in [O['_read'](handler, p, guess)]}
+        raise AssertionError((len(set(cells) & set(text)), 'lines and confidence with and without guessing the language', how, text[:9]))
+    tell = O['reading']; ways = ('Berth %d', 'rope %d', '%d euros')
+    def table(at=AT, ways=ways, rows=ROWS, size=BIG, font=SIZE, step=STEP, frames=False, ink='black', ground='white'):
+        im = Image.new('RGB', size, ground); d = ImageDraw.Draw(im); f = ImageFont.truetype(FONT.path, font)
+        for n in range(rows):
+            for x, c in zip(at, ways):
+                d.text((x, 50 + step * n), c % (n + 101), fill=ink, font=f)
+                if frames: d.rectangle((x - 20, 44 + step * n, x + 330, 44 + step * (n + 1)), outline=ink, width=2)
+        return im, [c % (n + 101) for c in ways for n in range(rows)]
     # The same when the page as a whole gives nothing, or two lines of nonsense, as on macOS 15: also turned.
-    G = O['read'].__globals__; whole = G['_whole']; many = lambda cells, text: len(set(cells) & set(text.split('\n')))
+    im, cells = table(rows=100 if LONG else 25); whole = G['_whole']; many = lambda cells, text: len(set(cells) & set(text.split('\n')))
     try:
-        for first in ([], [('何他仍似4怎506171879他們但但814' * 20, .1, 0, .1, 1, (.1, 0), .3)] * 2):
+        for turn, first in enumerate(([], [('何他仍似4怎506171879他們但但814' * 20, .1, 0, .1, 1, (.1, 0), .3)] * 2)):
             G['_whole'] = lambda handler, guess: list(first)
-            for angle in (0, 90, 180, 270):
-                there = many(cells, seen(im.rotate(angle, expand=True))); assert there >= 270, ('read in strips only', angle, len(first), there)
-            assert seen(Image.new('RGB', (4400, 5400), 'white')) == '' or first
+            for angle in (0, 90, 180, 270) if LONG else (90 + 90 * turn,):
+                there = many(cells, seen(im.rotate(angle, expand=True))); assert there >= .9 * len(cells), ('read in strips only', angle, len(first), there)
+            if not first: G['BLIND'], strips = G['BLIND'] if LONG else 2, G['BLIND']; assert seen(Image.new('RGB', BIG, 'white')) == ''; G['BLIND'] = strips
     finally: G['_whole'] = whole
     # An error of Vision, or an empty answer without a reason, is asked again; when it stays, that is said. An unsure reading of one line is kept.
     # (23 Dec 2026: a line of Japanese came back empty on macOS 15, "HARBOR TEST 4417" once on macOS 27)
@@ -72,34 +108,28 @@ with tempfile.TemporaryDirectory() as t:
         G['_handler'] = real_handler; Image.new('RGB', (1240, 1000), 'white').save(p); assert O['reading'](p) == ('', False) and not O['faults'], 'an empty page is an empty page'
     finally: G['_lines'], G['_handler'] = real_lines, real_handler
     # What Vision left out is found again from the picture itself, or it is said that something is missing. (macOS 15 lost 102 of 300 cells, 23 Dec 2026)
-    tell = O['reading']; ways = ('Berth %d', 'rope %d', '%d euros')
-    def table(at=(200, 1600, 3000), ways=ways, rows=100, size=(4400, 5400), font=44, step=53, frames=False, ink='black', ground='white'):
-        im = Image.new('RGB', size, ground); d = ImageDraw.Draw(im); f = ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Unicode.ttf', font)
-        for n in range(rows):
-            for x, c in zip(at, ways):
-                d.text((x, 50 + step * n), c % (n + 101), fill=ink, font=f)
-                if frames: d.rectangle((x - 20, 44 + step * n, x + 330, 44 + step * (n + 1)), outline=ink, width=2)
-        return im, [c % (n + 101) for c in ways for n in range(rows)]
     def whole(name, im, cells, most=.05):   # misread cells are not lost ones; a few of 300 are misread, as before
         im.save(p); text, missing = tell(p); there = many(cells, text); print('%s: %d of %d cells%s' % (name, there, len(cells), ', and it is said that something is missing' if missing else ''))
         assert missing or there >= (1 - most) * len(cells), (name, there, text[-200:]); return text, missing
-    for angle in (90, 180, 270): whole('table turned by %d' % angle, table()[0].rotate(angle, expand=True), cells)
-    whole('one column alone', *table((3000,), ways[2:]))
+    im, cells = table()
+    for angle in (90, 180, 270) if LONG else (90,): whole('table turned by %d' % angle, im.rotate(angle, expand=True), cells)
+    whole('one column alone', *table(AT[2:], ways[2:]))
     small = dict(at=(120, 620, 1120), rows=36, size=(1654, 2339), font=26)
-    whole('table with frames', *table(step=60, frames=True, **small)); whole('light on dark', *table(step=60, ink=(225, 228, 235), ground=(20, 24, 40), **small)); whole('faint', *table(step=60, ink=(195, 195, 195), **small))
+    fewer = small if LONG else dict(small, rows=18)
+    whole('table with frames', *table(step=60, frames=True, **fewer)); whole('light on dark', *table(step=60, ink=(225, 228, 235), ground=(20, 24, 40), **fewer)); whole('faint', *table(step=60, ink=(195, 195, 195), **fewer))
     # Vision is made to lose blocks: once, as with an unlucky division of the page, and for good.
     first, lines_of = G['_read'], G['_lines']; gone = {'Berth %d' % n for n in range(117, 151)} | {'rope %d' % n for n in range(134, 151)} | {'%d euros' % n for n in range(117, 134)}
     im, cells = table()
     try:
         G['_read'] = lambda *a: [l for l in first(*a) if l[0] not in gone]
         text, missing = whole('blocks lost in the first reading', im, cells); got = text.split('\n')
-        assert missing or len(gone & set(got)) >= .95 * len(gone); at = [got.index(c) for c in cells[:100] if c in got]; assert at == sorted(at), 'the cells found again stand at their places'
+        assert missing or len(gone & set(got)) >= .95 * len(gone); at = [got.index(c) for c in cells[:ROWS] if c in got]; assert at == sorted(at), 'the cells found again stand at their places'
         G['_read'] = lambda *a: []; text, missing = whole('everything lost in the first reading', im.rotate(90, expand=True), cells)
         got = text.split('\n'); at = [got.index(c) for c in cells if c in got]; assert at == sorted(at) or missing, 'column after column, each from its head'
         G['_read'], G['_lines'] = first, lambda *a: [l for l in lines_of(*a) if l[0] not in gone and l[0][:3] not in ('1', '14', '15', 'rop')]
         im, few = table(step=60, **small); im.save(p); text, missing = tell(p); assert missing and not gone & set(text.split('\n')), 'what stays lost is said'
         assert tell(p, 0)[1], 'also when there is no time to look again'
-        G['_lines'] = lines_of; G['_letters'], keep = None, G['_letters']; assert tell(p)[1] and many(few, tell(p)[0]) > 90, 'a fault in looking for more loses nothing that was read, and says so'; G['_letters'] = keep
+        G['_lines'] = lines_of; G['_rows'], keep = None, G['_rows']; assert tell(p)[1] and many(few, tell(p)[0]) > 90, 'a fault in looking for more loses nothing that was read, and says so'; G['_rows'] = keep
     finally: G['_read'], G['_lines'] = first, lines_of
     # Nothing is said where nothing is missing: complete pages, forms, drawings, patterns.
     def drawing(n):
@@ -111,13 +141,34 @@ with tempfile.TemporaryDirectory() as t:
         if n == 4: [d.rectangle((120 + 58 * k, 900 - r.randint(50, 700), 160 + 58 * k, 900), fill=(70, 120, 200)) for k in range(24)]
         return im
     for n in range(5): drawing(n).save(p); assert not tell(p)[1], ('a warning for nothing', n)
-    for im in (english, table(step=60, frames=True, **small)[0]): im.save(p); assert not tell(p)[1], tell(p)
+    for im in (english, table(step=60, frames=True, **fewer)[0]): im.save(p); assert not tell(p)[1], tell(p)
     # A photo as a camera stores it: lying on its side, with a note to turn it.
     note = Image.Exif(); note[0x112] = 6; turned = pathlib.Path(t) / 'turned.jpg'; im, few = table(step=60, **small); im.rotate(90, expand=True).save(turned, exif=note, quality=92)
-    text, missing = tell(turned); assert many(few, text) >= .95 * len(few) and not missing, (many(few, text), missing)
+    text, missing = tell(turned); got = text.split('\n'); there = many(few, text); how = dict(found=there, of=len(few), said=missing, absent=[c for c in few if c not in got], other=[x for x in got if x not in few])
+    assert missing or there >= .95 * len(few), ('lost and not said', how); assert there >= .95 * len(few) and not missing, how
+    # Print that a line only seems to cover. On that photo macOS 15 gave 100 of 108 cells and nothing was said (23 Dec 2026). Whatever Vision makes of
+    # six cells, once or always: they are read again, or it is said. A cell misread with full confidence, in its own direction, cannot be known.
+    gone = ['rope %d' % n for n in range(110, 116)]; first, lines_of = G['_read'], G['_lines']
+    def one(ls, text, side, sure, many):
+        """`many` cells at a time become one line around them"""
+        cells, out = [l for l in ls if l[0] in gone], [l for l in ls if l[0] not in gone]
+        for g in (cells[k:k + many] for k in range(0, len(cells), many)):
+            x, y = min(l[1] for l in g), min(l[2] for l in g); w, h = max(l[1] + l[3] for l in g) - x, max(l[2] + l[4] for l in g) - y; out.append((text, x, y, w, h, (w, 0) if side else (0, -h), sure))
+        return out
+    each = lambda ls, change: [change(l) if l[0] in gone else l for l in ls]; head = lambda l: (-l[5][0], -l[5][1])
+    faults = {'lost': lambda ls: [l for l in ls if l[0] not in gone], 'lost, and every line is said to run up': lambda ls: [l[:5] + ((.01, 0), l[6]) for l in ls if l[0] not in gone],
+              'cut to two letters': lambda ls: each(ls, lambda l: ('ro',) + l[1:]), 'upside down': lambda ls: each(ls, lambda l: ('oll adol',) + l[1:5] + (head(l), 1.0)),
+              **{'one line %s %d cells, confidence %s' % ('up' if side else 'over', n, sure): lambda ls, side=side, n=n, sure=sure: one(ls, 'rope 11', side, sure, n) for side, n, sures in ((True, 6, (1.0, .5, .3)), (False, 2, (1.0, .5, .3)), (False, 3, (1.0, .5, .3))) for sure in (sures if LONG else sures[n % 2:][:1])},
+              **{'misread, confidence %s' % sure: lambda ls, sure=sure: each(ls, lambda l: ('oll adol',) + l[1:6] + (sure,)) for sure in (.5, .3)}}
+    try:
+        for name, fault in faults.items():
+            for always in (False, True):
+                G['_read'], G['_lines'] = (first, lambda *a: fault(lines_of(*a))) if always else (lambda *a: fault(first(*a)), lines_of)
+                text, missing = tell(turned); back = len(set(gone) & set(text.split('\n'))); print('%s%s: %d of 6 back%s' % (name, ', always' if always else '', back, ', said' if missing else '')); assert missing or back == 6, ('lost and not said', name, always, text)
+    finally: G['_read'], G['_lines'] = first, lines_of
     # Nonsense in a wrong language can be longer than the text. What counts is what Vision is sure of. (macOS 15 on GitHub, 23 Dec 2026)
     row = lambda text, sure: (text, 0, 0, .1, .01, (0, -1), sure); right, wrong = [row('Berth 101', 1.0)] * 30, [row('何他仍似4怎506171879他們但但814', .3)] * 30
     assert O['_better'](wrong, right) is right and O['_better'](right, wrong) is right and O['_sure'](right) and not O['_sure'](wrong)
     pieces = [row('Berth', 1.0), row('101', 1.0)] * 30; assert O['_better'](pieces, [row('Berth 101', 1.0)] * 30) != pieces
     p.write_bytes(b'\x89PNG\r\n\x1a\nnot a picture'); assert read(p) == ''
-print('PASS text recognition: English, German, French, Russian, Chinese and Japanese, turned pages, small print, what Vision left out, empty and broken pictures')
+print('PASS text recognition: English, German, French, Russian, Chinese and Japanese, turned pages, small print, what Vision left out, empty and broken pictures (%s, %d seconds%s)' % ('long' if LONG else 'short', time.time() - began, '' if LONG else ', %d regions' % asked[0]))
