@@ -10,7 +10,9 @@ Performance. Without it DENBOX plans with 80% of the Mac's memory, as before.
   the main thread. It is asked only while connected: about every 5 seconds while a page that shows the limit is open, and
   once when DENBOX starts a model.
 - It never changes a setting, never runs another `plctl` command and never asks for administrator rights. To change the limit you
-  open PerfLimiter yourself. Quitting DENBOX changes nothing in PerfLimiter.
+  open PerfLimiter yourself. Quitting DENBOX changes nothing in PerfLimiter; a question still open is ended with the app.
+  `.engineering/tests/perflimiter.zsh` runs the real window with a made-up `plctl`, writes down every program the app starts and allows
+  only ones that read. It also compares the power settings and the GPU memory limit of the Mac before and after.
 - The answer is one whole number. PerfLimiter calls it MB; it is MiB (`GPUMemory.swift` divides by 1,048,576), so 38338 is 37.4 GB
   of a 48 GB Mac. Anything else (a unit, a decimal, less than 1 GB, more than this Mac's memory) is refused.
 - A reading counts for 60 seconds. It is kept in memory only, never on disk.
@@ -29,7 +31,7 @@ signature shows that the file is complete, not who made it. The protection is th
 | State | Meaning | What DENBOX does |
 |---|---|---|
 | Connected | A good answer | Plans with it for 60 seconds, asks again while the page is open |
-| Not found | No `plctl` in either place | Plans with 80% of memory |
+| Not found | No `plctl` in either place | Plans with 80% of memory; an open page looks again every 30 seconds and connects by itself |
 | Too old | It answered with help text or an error: a version before `gpu-memory now` | the same |
 | Not trusted | The checks above failed, or macOS refused to start it | the same; the program is not started |
 | No answer | Nothing within 5 seconds; it is ended | the same; an open page tries again after 30 seconds |

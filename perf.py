@@ -42,6 +42,15 @@ def heat():
         return None
 
 
+def low():
+    """Whether Low Power Mode is on in macOS. None if it does not say."""
+    try:
+        import Foundation
+        return bool(Foundation.NSProcessInfo.processInfo().isLowPowerModeEnabled())
+    except Exception:
+        return None
+
+
 def measure():
     """One reading. A value that could not be measured is None, never a guess."""
     vm = out('/usr/bin/vm_stat')
@@ -54,7 +63,7 @@ def measure():
     return dict(cpu=round(100 - float(idle[-1])) if len(idle) > 1 else None,
                 gpu=number(r'"Device Utilization %"=(\d+)', out('/usr/sbin/ioreg', '-r', '-d', '1', '-c', 'IOAccelerator'), int),
                 memory=None if None in used else sum(used) * page, total=total, pressure={1: 'normal', 2: 'raised', 4: 'critical'}.get(level),
-                swap=number(r'used = ([\d.]+)M', out('/usr/sbin/sysctl', '-n', 'vm.swapusage')), heat=heat(), free=disk.free, disk=disk.total, **power())
+                swap=number(r'used = ([\d.]+)M', out('/usr/sbin/sysctl', '-n', 'vm.swapusage')), heat=heat(), low=low(), free=disk.free, disk=disk.total, **power())
 
 
 def effective(mode, heat_now=None, battery=None, plugged=True):
@@ -72,12 +81,7 @@ def sense():
     """What the policy looks at: five values from macOS, each None if macOS does not give it. A few hundredths of a second."""
     batt = out('/usr/bin/pmset', '-g', 'batt'); now = power(batt)
     level = number(r'(\d+)', out('/usr/sbin/sysctl', '-n', 'kern.memorystatus_vm_pressure_level'), int)
-    try:
-        import Foundation
-        low = bool(Foundation.NSProcessInfo.processInfo().isLowPowerModeEnabled())
-    except Exception:
-        low = None
-    return dict(heat=heat(), low=low, pressure=level if level in (1, 2, 4) else None, battery=now['battery'], plugged=now['plugged'] if 'drawing from' in batt else None)
+    return dict(heat=heat(), low=low(), pressure=level if level in (1, 2, 4) else None, battery=now['battery'], plugged=now['plugged'] if 'drawing from' in batt else None)
 
 
 class Policy:

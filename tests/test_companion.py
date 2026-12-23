@@ -1,5 +1,5 @@
 """The optional link to PerfLimiter, with made-up plctl programs. Nothing here runs the real one or changes a setting."""
-import ast, json, os, pathlib, runpy, subprocess, tempfile, threading, time, types
+import ast, json, os, pathlib, re, runpy, subprocess, tempfile, threading, time, types
 here = pathlib.Path.cwd(); C = runpy.run_path(str(here / 'companion_perf.py')); trust, read, number = C['trust'], C['read'], C['number']; G = read.__globals__
 GB48 = 49152                                                                     # a 48 GB Mac in MiB
 assert C['ASK'] == ('gpu-memory', 'now') and all(p.startswith('/') for p in C['PLACES'])
@@ -126,4 +126,23 @@ env['job'] = None; v = reload(); assert v['done'] and not v['busy'] and first.po
 settle(); env['cool'](); assert env['warm'] is None and not reload()['done']
 assert src.count("link.born('answer',job)") == 2 and src.count("link.born('voice',warm)") == 1 and "agent.born=lambda p:link.born('agent',p)" in src and 'self.born(self.proc)' in (here / 'agent.py').read_text()
 assert "Link'](store.prefs.get('perflimiter')=='1')" in src                         # off unless the owner connected it
+# In all of the app's code one place knows PerfLimiter, and it can ask one question
+app = [f for f in here.glob('*.py') if f.name != 'studio.py']; assert len(app) > 30 and [f.name for f in app if re.search(r'plctl', f.read_text())] == ['companion_perf.py'], [f.name for f in app if 'plctl' in f.read_text()]
+own = (here / 'companion_perf.py').read_text(); assert C['ASK'] == ('gpu-memory', 'now') and own.count('Popen(') == 1 and 'Popen([str(path), *ASK]' in own
+assert not re.search(r"sudo|osascript|with administrator|launchctl|iogpu|powermetrics|pmset', '-[^g]|sysctl', '-w", ''.join(f.read_text() for f in app if f.name in ('companion_perf.py', 'perf.py', 'release.py', 'models.py')))
+# Quitting: a question still open is ended at once with what it started, and no other is asked
+with tempfile.TemporaryDirectory() as t:
+    slow = pathlib.Path(t).resolve() / 'slow'; slow.write_text('#!/bin/sh\necho $$ >> "%s/pids"\nsleep 47 &\necho $! >> "%s/pids"\nwait\n' % (slow.parent, slow.parent)); slow.chmod(0o755); done = []
+    link = Link(True, lambda: C['_run'](slow, 30)); w = threading.Thread(target=lambda: done.append(1) if not isinstance(attempt(link.refresh), dict) else None)
+    def attempt(f):
+        try: return f()
+        except Exception as e: return e
+    w.start(); began = time.time()
+    while time.time() - began < 10 and len((slow.parent / 'pids').read_text().split() if (slow.parent / 'pids').exists() else ()) < 2: time.sleep(.02)
+    pids = [int(n) for n in (slow.parent / 'pids').read_text().split()]; link.close(); w.join(5); assert not w.is_alive() and len(pids) == 2; time.sleep(.3)
+    for n in pids:
+        try: os.kill(n, 0); raise SystemExit('left running')
+        except ProcessLookupError: pass
+    assert isinstance(attempt(lambda: C['_run'](slow, 1)), OSError) and len((slow.parent / 'pids').read_text().split()) == 2
+assert 'link.close()' in src.split('def applicationWillTerminate_')[1].split('def windowWillClose_')[0]
 print('PASS PerfLimiter: trusted program only, one question, one number in MiB, five failures, earlier limits, the proposed report')

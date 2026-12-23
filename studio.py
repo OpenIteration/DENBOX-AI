@@ -1259,7 +1259,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     db.commit();typed.clear()
    except Exception:
     traceback.print_exc();db.rollback()
-  health.end();quitting.set();talkstop();agent.stop();webwin.close();appwin.close();stop();knowstop();cool();dev.shut()
+  link.close();health.end();quitting.set();talkstop();agent.stop();webwin.close();appwin.close();stop();knowstop();cool();dev.shut()
   if voice and voice.poll() is None:voice.terminate()
   store.current=-1;store.drop_temporary();db.commit();db.close()
  def windowWillClose_(self,n):stop();app.terminate_(None)
