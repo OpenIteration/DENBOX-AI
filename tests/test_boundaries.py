@@ -100,4 +100,15 @@ for url in (U + '/log?d=text+of+the+mail+read+before', U + '/text-of-the-mail', 
 answers[:] = [(True, False, '')]; go(U + '/other?q=2'); assert web.sent[-1] == U + '/other?q=2' and not answers
 print('ok   an address the agent put together itself is shown to the owner first, also on an allowed site')
 
+# ---- what the owner reads is what happens
+class Problem(Exception): pass
+class Dev: root = T; trusted = True
+agent = A['Agent'](sqlite3.connect(':memory:', check_same_thread=False), Dev(), lambda v: None, Problem); shown = []; agent.question = lambda run, step, kind, **k: (shown.append(k), (False, False, ''))[1]; run = dict(allowed=set(), refused=[], status='', id=1, root=T, mode='Edit', saved=[], steps=[], stream='', waiting=None)
+for c in ('echo \u202eabc', 'echo a\u200bb', 'ls\x1b[2K', 'ls\rrm x', 'echo \u2066x'):
+    try: agent.command_(run, {}, c); raise AssertionError('asked about: ' + repr(c))
+    except Problem as e: assert 'invisible' in str(e)
+agent.command_(run, {}, 'echo "grün 日本"\n\tls'); assert [s['command'] for s in shown] == ['echo "grün 日本"\n\tls']
+assert A['clear']('a\u202eb\nc') == 'a\\u202eb\nc' and json.loads(A['clear'](json.dumps(dict(x='a\u202eb'), ensure_ascii=False))) == dict(x='a\u202eb')
+print('ok   a command or an input with invisible characters cannot look like another one')
+
 os.chdir(HERE); import shutil; shutil.rmtree(T); print('PASS boundaries')
