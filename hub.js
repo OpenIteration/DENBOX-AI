@@ -20,7 +20,7 @@ function drawDoctor(parent,r,act){
 function doctorShown(){let h=$('doctorhead');if(!h)return;h.scrollIntoView({block:'start'});h.focus();announceText('Compatibility report: '+(DOCTOR_VERDICT[doctorReport?.verdict]||['',''])[1]+'. '+doctorReport.findings.filter(x=>x.level==='blocker').length+' problem(s).')}
 const gb=n=>n==null?'unknown':(n/2**30).toFixed(n<2**30?2:1)+' GB'
 const modelName=a=>!a?'No model chosen':(a.repo||a.model||'').split('/').pop()
-function modelLabel(){let a=hubState?.active;return !a?'No AI model chosen · Preferences, Models':modelName(a)+(a.runtime==='cloud'?' · Cloud (Hugging Face)':' · On this Mac')}
+function modelLabel(){let a=hubState?.active;return !a?'No AI model chosen · Preferences, Models':modelName(a)+(a.runtime==='cloud'?' · Cloud (Hugging Face)':a.address?' · '+serverAt(a):' · On this Mac')}
 function hubRefresh(){return hubAsk('list').then(v=>{hubState=v;statusText.parentElement.classList.toggle('nomodel',!v.active);if(!busy)statusText.textContent=(caseOf(current)?'Case workspace · ':'')+modelLabel();return v})}
 const STATE_TEXT={BUSY:'Another download is running',DOWNLOADING:'Downloading',VERIFYING:'Checking files',INSTALLED:'Downloaded',LOADING:'Loading','SMOKE TEST':'Test answer',READY:'Ready',FAILED:'Failed',PAUSED:'Paused',CANCELED:'Canceled'}
 function updateTransferBar(bar,v){
@@ -41,7 +41,7 @@ PAGES['Model']=async()=>{
  if(doctorReport)drawDoctor(pane,doctorReport,(op,args)=>act(op,args))   // at the top, where the page opens after a check
  let v;try{v=await hubRefresh()}catch(e){return hubError(pane,e)}
  if(pane.dataset.page!=='Model')return
- let cur=el(pane,'section','','linkcard');el(cur,'label','Answering now');el(cur,'b',modelName(v.active));el(cur,'small',v.active?(v.active.runtime==='cloud'?'Cloud · Hugging Face Inference Providers · your messages leave this Mac':'On this Mac'+(v.active.commit?' · revision '+v.active.commit.slice(0,12):'')):'Choose or download a model below.')
+ let cur=el(pane,'section','','linkcard');el(cur,'label','Answering now');el(cur,'b',modelName(v.active));el(cur,'small',v.active?(v.active.runtime==='cloud'?'Cloud · Hugging Face Inference Providers · your messages leave this Mac':v.active.address?serverAt(v.active)+' · that program sees your messages':'On this Mac'+(v.active.commit?' · revision '+v.active.commit.slice(0,12):'')):'Choose or download a model below.')
  if(v.trouble)hubError(cur,{message:v.trouble})
  el(pane,'h3','On this Mac');let list=el(pane,'div','','checks')
  if(!v.installed.length)el(list,'p','No models yet.','muted')
@@ -154,6 +154,7 @@ PAGES['Model']=async()=>{
  }
  kind.onchange=sort.onchange=()=>find()
  let imp=el(pane,'div','','row');btn(imp,'folder-input','Use a model folder already on this Mac',()=>act('import',{}));btn(imp,'stethoscope','Check a model folder…',()=>act('doctor',{}));el(pane,'p','A folder with an MLX model, or a GGUF file (Meta Llama, Qwen, Gemma and others) from this Mac. It stays where it is.','muted')
+ drawServers(pane,v)
  el(pane,'h3','Cloud AI (optional)');let cl=el(pane,'section','','linkcard');el(cl,'p','Answers come from a model running at an online provider through Hugging Face Inference Providers, using your own Hugging Face account and access token. Your message, the recent conversation and text read from your attachments are sent to that provider; pictures are not sent. Usage may be charged to your Hugging Face account according to its plan. DENBOX AI never switches to cloud by itself.','muted');cl.classList.add('cloudcard');let intro=cl.firstChild,cmsg
  const reveal=n=>{let d=n?.closest('dialog');if(!d)return;let r=n.getBoundingClientRect(),b=d.getBoundingClientRect();if(r.bottom>b.bottom-12)d.scrollTop+=r.bottom-b.bottom+24;else if(r.top<b.top+12)d.scrollTop-=b.top-r.top+24}
  // Errors and confirmations for this section appear here, next to the controls, not at the top of the page.

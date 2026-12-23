@@ -22,12 +22,11 @@ def messages(job):
 
 
 def memory():
-    """GB needed: a GGUF model says it itself."""
-    from backends import chosen
+    """GB needed by the chosen model. Spoken words go only to a model DENBOX runs itself."""
+    from backends import chosen, need, own
     entry = chosen()
-    if entry['runtime'] != 'llama': return 25
-    import llamacpp
-    return llamacpp.need(entry)
+    if not own(entry['runtime']): raise ValueError('Live voice works only with a model that DENBOX AI runs itself.')
+    return need(entry)
 
 
 def main():

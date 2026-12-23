@@ -11,6 +11,7 @@ import fcntl, hashlib, http.client, json, os, pathlib, random, re, shutil, ssl, 
 
 HUB = 'https://huggingface.co'
 ENGINE = __import__('runpy').run_path(str(pathlib.Path(__file__).resolve().parent / 'backends.py'))   # engine IDs and what is wrong with one
+SERVER = __import__('runpy').run_path(str(pathlib.Path(__file__).resolve().parent / 'servers.py'))     # other AI programs the owner connected
 ROOT = pathlib.Path('models')                    # inside the per-user data folder, outside the signed app
 REGISTRY = ROOT / 'registry.json'
 STAGING = ROOT / '.partial'
@@ -372,6 +373,8 @@ def _choice():
     bad = ENGINE['fault'](a)
     if bad: return None, '' if isinstance(a, dict) and a.get('runtime') == 'none' else bad
     if a['runtime'] == 'cloud': return a, ''
+    if a['runtime'] in SERVER['KINDS']:
+        bad = SERVER['trouble'](a) or ('' if isinstance(a.get('model'), str) and a['model'] else ENGINE['DAMAGED']); return (None, bad) if bad else (a, '')
     e = installed().get(a.get('key')) if isinstance(a.get('key'), str) else None
     if not e: return None, 'The model that was chosen is no longer on this Mac.' + ENGINE['REPAIR']
     if e.get('runtime') != a['runtime']: return None, ENGINE['DAMAGED']   # the workers read this file, so it must agree with the list
@@ -399,8 +402,9 @@ def engine_of(folder):
     return 'bundled' if any(folder.glob('*.safetensors')) else None
 
 
-def set_active(key=None, cloud=None):
-    """Chooses the model used for new messages. Never switches by itself."""
+def set_active(key=None, cloud=None, server=None):
+    """Chooses the model used for new messages. Never switches by itself. server: a record made by servers.choose()."""
+    if server: return _write_active(server)
     if cloud:
             _write_active(dict(runtime='cloud', key='cloud:' + cloud['model'], **cloud)); return
     e = installed().get(key)
@@ -410,6 +414,13 @@ def set_active(key=None, cloud=None):
 
 def _write_active(v):
     tmp = ACTIVE.with_name('.active-model.tmp'); tmp.write_text(json.dumps(v)); tmp.replace(ACTIVE)
+
+
+def forget_server(kind):
+    """Removes the connection to another program. If it was answering, no model is chosen now."""
+    a = active(); SERVER['forget'](kind)
+    if a and a.get('runtime') == kind: _write_active(dict(runtime='none', key=None)); return True
+    return False
 
 
 def recover():

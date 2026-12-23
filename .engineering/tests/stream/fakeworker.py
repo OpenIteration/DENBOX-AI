@@ -134,7 +134,7 @@ class Backend:
             traceback=ns(print_exc=lambda: self.errors.append(sys.exc_info()[1])),
             threading=ns(Thread=Thread), subprocess=ns(Popen=popen, TimeoutExpired=subprocess.TimeoutExpired),
             breaker=ns(worked=count('worked'), failed=count('failed', 'OK')),
-            attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10), hub=ns(active=lambda: {'runtime': 'local', 'key': 'mock'}),
+            attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10), hub=ns(active=lambda: {'runtime': 'local', 'key': 'mock'}, ENGINE=dict(own=lambda r: r != 'cloud'), SERVER=dict(KINDS={})),
             agent=ns(busy=lambda: False, sweep=lambda still: None), chatting=lambda: False, tuned=lambda: dict(HARBOR_POWER='Balanced'), powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None), extend=ns(skill=lambda name: {'text': ''}),
             Trouble=type('Trouble', (Exception,), {}), onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f, *a: f(*a)),
             cool=cool, heat=nothing, talkanswer=nothing, companion=nothing, talkstop=nothing)

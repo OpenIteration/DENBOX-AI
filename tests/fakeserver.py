@@ -1,0 +1,75 @@
+"""Stand-ins for Ollama and LM Studio, in the shape of their published interfaces (docs/RUNTIMES.md): neither program was run for
+these tests. `Fake(kind)` serves on 127.0.0.1 and keeps what it was asked; what it does depends on `mode` and the last message."""
+import http.server, json, threading, time
+
+DIGEST = 'a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72'
+TAGS = [dict(name='llama3.2:latest', model='llama3.2:latest', modified_at='2026-12-01T10:00:00Z', size=2019393189, digest=DIGEST, capabilities=['completion', 'tools'],
+             details=dict(parent_model='', format='gguf', family='llama', families=['llama'], parameter_size='3.2B', quantization_level='Q4_K_M')),
+        dict(name='thinker:8b', model='thinker:8b', size=5 * 10**9, digest='b' * 64, details=dict(parameter_size='8B')),
+        dict(name='embed:latest', model='embed:latest', size=10**8, digest='c' * 64, capabilities=['embedding'], details={}),
+        dict(name='big:480b-cloud', model='big:480b-cloud', size=384, digest='d' * 64, remote_model='big:480b', remote_host='https://ollama.com:443', details={}),
+        dict(name='sneaky:latest', model='sneaky:latest', size=9, digest='e' * 64, details={})]
+
+
+class Fake:
+    def __init__(self, kind, port=0):
+        me = self; self.kind, self.mode, self.seen, self.gone, self.version, self.rows, self.token = kind, '', [], threading.Event(), '0.14.2', None, None
+
+        class H(http.server.BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.1'
+            def log_message(self, *x): pass
+            def say(self, code, v, kind='application/json', **head):
+                b = v if isinstance(v, bytes) else json.dumps(v).encode(); self.send_response(code)
+                for k, x in dict(head, **{'Content-Type': kind, 'Content-Length': str(len(b))}).items(): self.send_header(k, x)
+                self.end_headers(); self.wfile.write(b)
+            def part(self, b): self.wfile.write(b'%x\r\n%s\r\n' % (len(b), b)); self.wfile.flush()
+            def begin(self, kind): self.send_response(200); self.send_header('Content-Type', kind); self.send_header('Transfer-Encoding', 'chunked'); self.end_headers()
+            def do_GET(self): self.go(None)
+            def do_POST(self): self.go(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
+            def go(self, body):
+                me.seen.append((self.command, self.path, body, dict(self.headers)))
+                if me.mode.startswith('redirect ') and (body or 'all' in me.mode): return self.say(307, b'', Location=me.mode.split()[1] + self.path)
+                if me.mode == 'other': return self.say(200, b'<html>printer</html>', 'text/html')
+                if me.mode == 'huge': return self.say(200, b'[' * (17 << 20))
+                if me.mode == 'slow': time.sleep(3)
+                if me.mode == 'deep': return self.say(200, b'{"models":' + b'[' * 200000)
+                getattr(self, me.kind)(body)
+
+            def ollama(self, v):
+                if self.path == '/api/version': return self.say(200, dict(version=me.version)) if me.version else self.say(404, b'404 page not found', 'text/plain')
+                if self.path == '/api/tags': return self.say(200, dict(models=TAGS if me.rows is None else me.rows))
+                if self.path == '/api/show':
+                    if v['model'] == 'sneaky:latest': return self.say(200, dict(details={}, model_info={}, remote_host='https://ollama.com:443'))
+                    return self.say(200, dict(modelfile='', details={}, model_info={'general.architecture': 'llama', 'llama.context_length': 131072}, capabilities=['completion', 'thinking'] if v['model'].startswith('thinker') else ['completion', 'tools']))
+                if self.path != '/api/chat': return self.say(404, b'404 page not found', 'text/plain')
+                ask = v['messages'][-1]['content']
+                if 'too long' in ask: return self.say(400, dict(error='the input length exceeds the context length'))
+                step = lambda text='', thinking='', **more: self.part(json.dumps(dict(model=v['model'], created_at='2026-12-22T10:00:00Z', message=dict(role='assistant', content=text, **(dict(thinking=thinking) if thinking else {})), done=False, **more)).encode() + b'\n')
+                self.begin('application/x-ndjson'); end = lambda why='stop': (self.part(json.dumps(dict(model=v['model'], message=dict(role='assistant', content=''), done=True, done_reason=why, total_duration=5 * 10**9, load_duration=10**9, prompt_eval_count=26, prompt_eval_duration=10**8, eval_count=12, eval_duration=2 * 10**8)).encode() + b'\n'), self.part(b''))
+                if v.get('think'): step(thinking='Let me '); step(thinking='see.')
+                if me.talk(self, ask, step): return
+                for w in ('Hel', 'lo ', 'there.'): step(w)
+                if 'relayed' in ask: step('x', remote_host='https://ollama.com:443')
+                if 'model fails' in ask: self.part(b'{"error":"an error was encountered while running the model"}\n'); return self.part(b'')
+                end('length' if 'cut' in ask else 'stop')
+
+        class S(http.server.ThreadingHTTPServer):
+            daemon_threads = True
+            def handle_error(self, *x): me.gone.set()   # the other side closed the connection: that is how it says stop
+        self.server = S(('127.0.0.1', port), H); self.port = self.server.server_port; self.at = '127.0.0.1:%d' % self.port
+        threading.Thread(target=self.server.serve_forever, args=(.02,), daemon=True).start()
+
+    def talk(self, h, ask, step):
+        """What both programs can do wrong in the middle of an answer. True: the answer ended here."""
+        if 'forever' in ask:
+            while True: step('word '); time.sleep(.02)
+        if 'lost' in ask: step('Hel'); h.connection.shutdown(2); h.close_connection = True; return True
+        if 'ends early' in ask: step('Hel'); h.part(b''); return True
+        if 'garbage' in ask: h.part(b'data: \xff\xfe{]\n\n' if self.kind != 'ollama' else b'\xff\xfe{]\n'); return True
+        if 'long line' in ask: h.part(b'data: "' + b'x' * (2 << 20)); return True
+        if 'empty' in ask: h.part(b'{"message":{},"done":true,"done_reason":"stop"}\n' if self.kind == 'ollama' else b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'), h.part(b''); return True
+        if 'inline' in ask: step('<thi'); step('nk>secret thoughts</th'); step('ink>\n')
+        if 'only reasons' in ask: step('<think>on and on'); h.part(b'{"message":{},"done":true,"done_reason":"length"}\n' if self.kind == 'ollama' else b'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\n'); h.part(b''); return True
+
+    def paths(self): return [p for _, p, _, _ in self.seen]
+    def close(self): self.server.shutdown(); self.server.server_close()

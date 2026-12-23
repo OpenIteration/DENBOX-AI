@@ -1,0 +1,301 @@
+"""Answers from another AI program that the owner already runs: Ollama. Opt-in, one address for each program.
+
+DENBOX talks only to the address the owner typed and pressed Connect for. It never searches for programs or ports, never follows a
+redirect, uses no proxy, and never falls back to another engine. An address outside this Mac needs a second, separate yes.
+What the other program does with a conversation is up to that program: it can keep it, or pass it to its own online service. So
+these engines are not used for legal cases, Knowledge, live voice or coding tasks, and models that Ollama itself marks as running
+online are not offered. The interfaces and the dates they were read are in docs/RUNTIMES.md."""
+import http.client, ipaddress, json, os, pathlib, re, ssl, time, urllib.parse
+
+FILE = pathlib.Path('servers.json')      # {kind: {address, confirmed}}: the connections the owner made
+REPLY = 16 << 20                         # bytes: the longest list or description that is read
+LINE = 1 << 20                           # and the longest step of an answer
+WINDOW = 32768
+
+
+class ServerError(ValueError):
+    """The text is for the owner."""
+
+
+class Gone(ServerError):
+    """Nothing usable answers at the address."""
+
+
+class Elsewhere(ServerError):
+    """The address is not on this Mac and was not confirmed as such."""
+
+
+def address(text, port):
+    """(address as DENBOX writes it, whether it is on this Mac). Only http or https, a host and a port."""
+    text = str(text or '').strip()[:300]; bad = ServerError('That is not an address DENBOX AI can use. Write it like 127.0.0.1:%d.' % port)
+    try:
+        u = urllib.parse.urlsplit(text if '://' in text else 'http://' + text); host, given = u.hostname or '', u.port
+    except ValueError: raise bad
+    if u.scheme not in ('http', 'https') or u.username is not None or u.password is not None or u.path not in ('', '/') or u.query or u.fragment or not host or given == 0: raise bad
+    if host == 'localhost': host = '127.0.0.1'   # not looked up: this name means this Mac
+    try:
+        ip = ipaddress.ip_address(host); ip = getattr(ip, 'ipv4_mapped', None) or ip
+        if ip.is_unspecified or ip.is_multicast or getattr(ip, 'scope_id', None): raise bad
+        host, local = '[%s]' % ip if ip.version == 6 else str(ip), ip.is_loopback
+    except ServerError: raise
+    except ValueError:
+        if not re.fullmatch(r'(?=.*[a-z])[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*', host) or len(host) > 253 or re.fullmatch(r'(0x[0-9a-f]*|\d+)', host.split('.')[-1]): raise bad   # numbers written in other ways are not names
+        local = False    # also a name that leads to this Mac today: it can lead elsewhere tomorrow
+    return '%s://%s:%d' % (u.scheme, host, given or port), local
+
+
+def plain(text, most=140):
+    """A text from the other program, safe to show: one line, no control characters, no long secrets of ours in it."""
+    return ' '.join(''.join(c if c.isprintable() else ' ' for c in str(text)).split())[:most]
+
+
+def connections():
+    try: v = json.loads(FILE.read_text())
+    except (OSError, ValueError, RecursionError): return {}
+    return {k: c for k, c in v.items() if k in KINDS and isinstance(c, dict) and isinstance(c.get('address'), str)} if isinstance(v, dict) else {}
+
+
+def _keep(v):
+    tmp = FILE.with_name('.servers.tmp'); tmp.write_text(json.dumps(v)); tmp.replace(FILE)
+
+
+class Link:
+    """One program at one address."""
+    def __init__(self, kind, where, token=''):
+        self.kind, self.where, self.token = kind, where, token; self.name = KINDS[kind]['name']; self.at = where.split('://')[1]
+
+    def fail(self, text, kind=ServerError): return kind(text.replace('NAME', self.name).replace('WHERE', self.at))
+
+    def _open(self, method, path, body=None, wait=15):
+        """One request to this address and no other: http.client follows no redirect and reads no proxy setting."""
+        u = urllib.parse.urlsplit(self.where)
+        c = http.client.HTTPSConnection(u.hostname, u.port, timeout=5, context=ssl.create_default_context()) if u.scheme == 'https' else http.client.HTTPConnection(u.hostname, u.port, timeout=5)
+        try:
+            c.connect(); c.sock.settimeout(wait)
+            c.request(method, path, None if body is None else json.dumps(body).encode(),
+                      {'Accept': 'application/json', **({'Content-Type': 'application/json'} if body is not None else {}), **({'Authorization': 'Bearer ' + self.token} if self.token else {})})
+            r = c.getresponse()
+        except (OSError, http.client.HTTPException) as e:
+            c.close(); raise self.fail('The certificate of WHERE is not valid, so nothing was sent.' if isinstance(e, ssl.SSLError) else 'NAME does not answer at WHERE. Start NAME, or check its address in Preferences, Models.', Gone)
+        if 300 <= r.status < 400:
+            c.close(); raise self.fail('What answers at WHERE points to another address. DENBOX AI does not follow it, so nothing more was sent.', Gone)
+        return c, r
+
+    def ask(self, method, path, body=None, missing=False):
+        """A short exchange with JSON on both sides. missing: a page that is not there gives None instead of an error."""
+        c, r = self._open(method, path, body); end = time.time() + 30; raw = b''
+        try:
+            while len(raw) <= REPLY and (part := r.read1(65536)):
+                raw += part
+                if time.time() > end: raise self.fail('NAME at WHERE answers too slowly.')
+        except (OSError, http.client.HTTPException): raise self.fail('The connection to NAME at WHERE broke off. Try again.')
+        finally: c.close()
+        if len(raw) > REPLY: raise self.fail('What answers at WHERE sent far more than a NAME reply, so it was not read.')
+        if missing and r.status in (400, 404, 405, 501): return None
+        try: v = json.loads(raw)
+        except (ValueError, RecursionError): v = None
+        if r.status != 200: raise self.refused(r.status, v)
+        if not isinstance(v, dict): raise self.fail('Something answers at WHERE, but it is not NAME.')
+        return v
+
+    def refused(self, status, v):
+        e = v.get('error') if isinstance(v, dict) else None; e = e.get('message') if isinstance(e, dict) else e
+        if status == 404 and not e: return self.fail('Something answers at WHERE, but it is not NAME, or an old version of it.')
+        return self.fail('NAME refused: ' + (plain(e) if e else 'it answered with code %d' % status) + '.' * (not str(e or '').endswith('.')))
+
+    def lines(self, path, body):
+        """The steps of an answer as they come in. Closing this closes the connection, which is how both programs are told to stop."""
+        c, r = self._open('POST', path, body, wait=460)   # the first step can take minutes: the program may load the model first
+        try:
+            if r.status != 200:
+                try: v = json.loads(r.read(LINE))
+                except (ValueError, RecursionError): v = None
+                raise self.refused(r.status, v)
+            while raw := r.readline(LINE + 1):
+                if len(raw) > LINE: raise self.fail('NAME sent something that is not an answer, so it was ended.')
+                if raw.strip(): yield raw
+        except (OSError, http.client.HTTPException): raise self.fail(LOST)
+        finally: c.close()
+
+    def step(self, raw):
+        try: v = json.loads(raw)
+        except (ValueError, RecursionError): v = None
+        if not isinstance(v, dict): raise self.fail('NAME sent something that is not an answer, so it was ended.')
+        if v.get('error'): raise self.refused(200, v)
+        return v
+
+
+LOST = 'The connection to NAME was lost in the middle of the answer. Nothing was sent anywhere else. Check that NAME is running, then try again.'
+count = lambda v: v if type(v) is int and 0 <= v < 2**53 else 0
+words = lambda v: v if isinstance(v, str) else ''
+
+
+class Ollama(Link):
+    """docs.ollama.com/api: /api/version, /api/tags, /api/show, /api/chat."""
+    def version(self):
+        """What it says its version is, or None: an unknown version is shown as unknown and nothing is assumed about it."""
+        try: v = self.ask('GET', '/api/version', missing=True)
+        except Gone: raise
+        except ServerError: return None
+        v = (v or {}).get('version'); return v if isinstance(v, str) and re.fullmatch(r'[0-9][0-9A-Za-z.+-]{0,39}', v) else None
+
+    def models(self):
+        rows = self.ask('GET', '/api/tags').get('models')
+        if not isinstance(rows, list): raise self.fail('Something answers at WHERE, but it is not NAME.')
+        return [self._row(m) for m in rows[:500] if isinstance(m, dict) and isinstance(m.get('name'), str) and 0 < len(m['name']) <= 200 and m['name'].isprintable()]
+
+    def _row(self, m):
+        d = m['details'] if isinstance(m.get('details'), dict) else {}; can = m.get('capabilities')
+        digest = m.get('digest'); digest = digest.removeprefix('sha256:') if isinstance(digest, str) else ''
+        why = ('Runs online at Ollama, not on this Mac, so it is not offered.' if online(m) else
+               'Does not answer messages (it is for search).' if isinstance(can, list) and can and 'completion' not in can else '')
+        return dict(model=m['name'], size=count(m.get('size')) or None, digest=digest if re.fullmatch(r'[0-9a-f]{12,64}', digest) else None,
+                    label=plain(' · '.join(str(d[k]) for k in ('parameter_size', 'quantization_level') if isinstance(d.get(k), str) and d[k]), 40), why=why)
+
+    def look(self, model):
+        """What the workers need to know about one model, asked again before each answer. Refuses one that cannot be used."""
+        row = next((m for m in self.models() if m['model'] == model), None)
+        if not row: raise self.fail('NAME at WHERE no longer has the model “%s”. Choose another one in Preferences, Models.' % plain(model, 60))
+        if row['why']: raise self.fail('“%s” cannot be used: ' % plain(model, 60) + row['why'])
+        v = self.ask('POST', '/api/show', dict(model=model)); can = v.get('capabilities') if isinstance(v.get('capabilities'), list) else []
+        if online(v): raise self.fail('“%s” runs online at Ollama, not on this Mac, so it is not used.' % plain(model, 60))
+        if can and 'completion' not in can: raise self.fail('“%s” does not answer messages.' % plain(model, 60))
+        info = v['model_info'] if isinstance(v.get('model_info'), dict) else {}
+        return dict(digest=row['digest'], context=max((count(n) for k, n in info.items() if k.endswith('.context_length')), default=0) or None, thinks='thinking' in can)
+
+    def steps(self, entry, messages, limit, temperature, think):
+        """(reasoning, text, why it ended or None, numbers) for each step."""
+        size = window(messages, limit, entry.get('context'))
+        body = dict(model=entry['model'], messages=messages, stream=True, options=dict(temperature=temperature, num_predict=limit, num_ctx=size),
+                    truncate=False, shift=False)   # too long is then an error. Otherwise Ollama leaves out the beginning and does not say so
+        if entry.get('thinks'): body['think'] = think
+        for raw in self.lines('/api/chat', body):
+            v = self.step(raw); m = v['message'] if isinstance(v.get('message'), dict) else {}
+            if online(v): raise self.fail('NAME passed this on to an online service, so the answer was ended.')
+            took = count(v.get('eval_duration')) / 1e9; n = count(v.get('eval_count'))
+            done = v.get('done') is True
+            yield words(m.get('thinking')), words(m.get('content')), (words(v.get('done_reason')) or 'stop') if done else None, dict(tokens=n, speed=n / took if took else 0.0, read=count(v.get('prompt_eval_count')))
+            if done: return
+
+
+def online(m):
+    """Whether Ollama itself says that a model runs at its online service."""
+    return bool(m.get('remote_host') or m.get('remote_model')) or bool(re.search(r'[:-]cloud$', str(m.get('name') or m.get('model') or '')))
+
+
+KINDS = {'ollama': dict(name='Ollama', port=11434, link=Ollama, about='Models that Ollama marks as running online are not offered.')}
+
+
+def window(messages, limit, most):
+    """How much conversation the program should make room for: HARBOR_CONTEXT if set, else the smallest of 8, 16 or 32 thousand
+    tokens that surely holds this one. It takes that memory itself, and loads the model again when the size changes."""
+    try: want = int(os.environ.get('HARBOR_CONTEXT') or 0)
+    except ValueError: want = 0
+    if want <= 0:
+        need = sum(len(m['content'].encode()) for m in messages) // 3 + 200 + limit; want = next((n for n in (8192, 16384) if need <= n), WINDOW)
+    return max(512, min(want, most or want))
+
+
+def link(kind, where, token=''): return KINDS[kind]['link'](kind, where, token)
+
+
+def connect(kind, text, confirmed=False, token=''):
+    """The owner pressed Connect. Nothing is asked of an address outside this Mac before they confirmed it."""
+    if kind not in KINDS: raise ServerError('Unknown program.')
+    where, local = address(text, KINDS[kind]['port'])
+    if not local and confirmed is not True:
+        raise Elsewhere('%s is not this Mac. Your conversations would be sent there%s. Connect only to a computer you control.' % (where.split('://')[1], ' without encryption' if where.startswith('http:') else ''))
+    l = link(kind, where, token); version = l.version(); rows = l.models()
+    have = connections(); have[kind] = dict(address=where, confirmed=not local); _keep(have)
+    return dict(state(kind), version=version, models=rows)
+
+
+def forget(kind):
+    have = connections(); have.pop(kind, None); _keep(have)
+
+
+def state(kind):
+    c = connections().get(kind); k = KINDS[kind]
+    return dict(kind=kind, name=k['name'], port=k['port'], about=k['about'], address=c['address'] if c else None, local=not c['confirmed'] if c else True)
+
+
+def trouble(entry):
+    """Why the chosen model of another program cannot be asked, from the records alone, or ''."""
+    kind = entry.get('runtime'); c = connections().get(kind)
+    if not c: return 'DENBOX AI is no longer connected to %s.' % KINDS[kind]['name'] + REPAIR
+    if c['address'] != entry.get('address'): return 'The address of %s changed, so its model must be chosen again.' % KINDS[kind]['name'] + REPAIR
+    try: where, local = address(c['address'], KINDS[kind]['port'])   # the file could have been changed by hand
+    except ServerError: return 'The address of %s is damaged.' % KINDS[kind]['name'] + REPAIR
+    return '' if local or c.get('confirmed') is True else 'The address of %s was not confirmed.' % KINDS[kind]['name'] + REPAIR
+
+
+REPAIR = ' Open Preferences, Models.'
+
+
+def choose(kind, model, token=''):
+    """The record of a model of a connected program, after asking the program about it."""
+    c = connections().get(kind)
+    if not c: raise ServerError('Connect to the program first.')
+    model = str(model)[:200]; known = link(kind, c['address'], token).look(model)
+    return dict(runtime=kind, key=kind + ':' + model, model=model, address=c['address'], **known)
+
+
+class Step:
+    """One step of an answer, in the shape the other engines give."""
+    cut = False
+
+    def __init__(self, text, n, speed=0.0, read=0): self.text, self.count, self.generation_tps, self.prompt_tokens = text, n, speed, read
+
+
+class Processor:
+    served = text_only = True
+    tokenizer = None
+
+
+class Model:
+    """What qwen.py gives a worker. The program is asked first whether it still has this model: only then a conversation is sent."""
+    def __init__(self, entry):
+        token = os.environ.pop('HARBOR_SERVER_TOKEN', ''); bad = trouble(entry)
+        if os.environ.get('HARBOR_CASE') or os.environ.get('HARBOR_KNOWLEDGE') == '1': raise ServerError(PRIVATE)
+        if bad: raise ServerError(bad)
+        self.link = link(entry['runtime'], entry['address'], token); self.entry = dict(entry, **self.link.look(entry['model']))
+
+    def stream(self, messages, limit, temperature=0.0, think=False):
+        limit = int(limit); n, size, said, open_, end, last = 0, 0, False, bool(think), None, {}; began = first = None
+        steps = self.link.steps(self.entry, messages, limit, float(temperature), bool(think)); split = Inline()
+        try:
+            for thought, text, why, last in steps:
+                more, text = split(text, why is not None); thought += more; end = why
+                if thought or text: n += 1; first = first or time.monotonic()
+                size += len(thought) + len(text); out = thought if think else ''
+                if text.strip() and open_: out += '</think>'; open_ = False
+                if text and not open_: out += text; said = said or bool(text.strip())
+                if thought or text: yield Step(out, max(n, last.get('tokens') or 0), last.get('speed') or (n / max(.01, time.monotonic() - first) if n > 1 else 0.0), last.get('read') or 0)
+                if end: break
+                if n > limit + 64 or size > limit * 40 + 10000: end = 'length'; break   # it does not keep to the length it was given
+        finally: steps.close()
+        if end is None: raise self.link.fail(LOST)
+        if not said and not think and limit >= 1000: raise self.link.fail('The model used the whole answer for its reasoning. Ask a narrower question, or choose another model.' if n else 'NAME sent an empty answer. Try again, or choose another model.')
+        done = Step('', last.get('tokens') or n, last.get('speed') or (n / max(.01, time.monotonic() - first) if n > 1 else 0.0), last.get('read') or 0); done.cut = end == 'length'
+        yield done
+
+
+PRIVATE = 'Legal cases, Knowledge, live voice and coding tasks are answered only by models DENBOX AI runs itself: another program can keep a conversation or pass it on. Choose such a model in Preferences, Models.'
+
+
+class Inline:
+    """Reasoning that a program leaves in the text, as <think>…</think> at its start, is told apart from the answer."""
+    def __init__(self): self.state, self.kept = 'start', ''
+
+    def __call__(self, text, last):
+        """(reasoning, text) of a step; a mark that may be cut in two is held back until the next one."""
+        if self.state == 'text': return '', text
+        self.kept += text; t = self.kept.lstrip()
+        if self.state == 'start':
+            if not last and len(t) < 7 and '<think>'.startswith(t): return '', ''
+            if not t.startswith('<think>'): self.state = 'text'; out, self.kept = self.kept, ''; return '', out
+            self.state, self.kept = 'inside', t[7:]
+        thought, mark, rest = self.kept.partition('</think>')
+        if mark: self.state, self.kept = 'text', ''; return thought, rest.lstrip()
+        if last: self.kept = ''; return thought, ''
+        self.kept = thought[-7:]; return thought[:-7], ''

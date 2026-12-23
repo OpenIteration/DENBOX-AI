@@ -206,6 +206,10 @@ def smoke(key):
  else:
   hub.update(key,state='FAILED',error=v.get('error') or 'It loaded but did not give a usable answer: %r'%v.get('answer'),check=v);health.record('model_failed',key.split('@')[0])
  AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=hub.installed().get(key,{}).get('state'),check=v)})
+def servertoken(kind):
+ """The key of another AI program, if the owner gave one. It is kept in the Keychain."""
+ try:return hubvault.get('server.'+kind) or ''
+ except Exception:return ''
 def modelhub(x):
  """Preferences, Models and the first-run setup. Network and disk work runs off the main thread."""
  op=x.get('op');rid=x.get('id')
@@ -219,7 +223,7 @@ def modelhub(x):
   if not machine_info:
    machine_info.update(chip=health.sysctl('machdep.cpu.brand_string'),architecture=os.uname().machine)
   return dict(machine_info,installed=[dict(v,key=k) for k,v in have.items()],active=a,trouble=hub.trouble(),downloads=[dict(key=k,state='DOWNLOADING',done=d.done,total=d.total) for k,d in list(downloads.items()) if d],
-              memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/2**30),token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
+              memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/2**30),servers=[hub.SERVER['state'](k) for k in hub.SERVER['KINDS']],token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
               paused=[dict(v,key=k) for k,v in hub.registry().items() if isinstance(v,dict) and v.get('state') in ('PAUSED','FAILED') and not (hub._folder(v) and hub._folder(v).is_dir())])
  def start_download():
   i=hub.details(str(x.get('repo','')),str(x.get('commit') or 'main'),token())
@@ -336,12 +340,27 @@ def modelhub(x):
     m=str(x.get('model',''))
     if not re.fullmatch(r'[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(:[a-z0-9-]+)?',m):return fail('Not a model name.')
     hub.set_active(cloud=dict(model=m,provider='Hugging Face Inference Providers'));onmain(cool);reply(listing())
+   elif op=='serverconnect':   # only after the owner pressed Connect, and only the address they typed
+    kind=str(x.get('kind'))
+    try:reply(hub.SERVER['connect'](kind,x.get('address'),x.get('confirm') is True,servertoken(kind)))
+    except hub.SERVER['Elsewhere'] as e:reply(dict(confirm=str(e)))
+   elif op=='servermodels':
+    c=hub.SERVER['connections']().get(x.get('kind'))
+    if not c:return fail('Connect to the program first.')
+    l=hub.SERVER['link'](x['kind'],c['address'],servertoken(x['kind']));reply(dict(version=l.version(),models=l.models()))
+   elif op=='serverforget':
+    if job:return fail('Wait until the current answer has finished.')
+    if x.get('kind') not in hub.SERVER['KINDS']:return fail('Unknown program.')
+    was=hub.forget_server(x['kind']);reply(dict(listing(),notice='That program was answering. No model is chosen now: pick another before sending a message.' if was else None))
+   elif op=='useserver':
+    if job:return fail('Wait until the current answer has finished.')
+    kind=str(x.get('kind'));hub.set_active(server=hub.SERVER['choose'](kind,x.get('model'),servertoken(kind)));onmain(cool);reply(listing())
    elif op=='source':
     i=hub.details(str(x.get('repo','')),token=token())
     onmain(lambda:A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.URLWithString_(i['source'])));reply({})
    elif op=='consent':onmain(lambda:store.setting('cloud.consent','1' if x.get('on') else '0'));reply(listing())
    else:fail('Unknown request')
-  except hub.HubError as e:fail(e)
+  except (hub.HubError,hub.SERVER['ServerError']) as e:fail(e)
   except Exception as e:fail('%s: %s'%(type(e).__name__,str(e)[:200]))
  threading.Thread(target=work,daemon=True).start()
 doctorlast=[None]   # the last compatibility report shown, for Save report
@@ -591,6 +610,7 @@ def talkstart():
  if agent.busy():return send({'notice':'The agent is using the model. Stop it or wait for it to finish.'})
  if not(pathlib.Path('speech/bin/python').exists() and pathlib.Path('whisper').exists()):return send({'notice':'Live voice needs the optional speech engine (Whisper on this Mac), which is not installed in this copy of DENBOX AI. Typing works as usual.'})
  if (hub.active() or {}).get('runtime')=='cloud':return send({'notice':'Live voice works only with a model on this Mac. Your spoken words are not sent to the cloud.'})
+ if hub.active() and not hub.ENGINE['own'](hub.active()['runtime']):return send({'notice':'Live voice works only with a model that DENBOX AI runs itself. Your spoken words are not given to another program.'})
  session=dict(room=store.current,hold=False,reading=False,state='starting',turn=0)
  def tell(v):AppHelper.callAfter(talkheard,session,v)
  session['live']=speech['Voice'](tell,talkready);talk=session;talkstate('starting');heat()
@@ -701,7 +721,7 @@ def about():
   return sum(os.lstat(os.path.join(d,f)).st_size for d,_,fs in os.walk(p.resolve()) for f in fs) if p.exists() else 0
  a=hub.active() or {}
  packs=[('image','Pictures'),('flux','Picture editing'),('video','Video'),('ltx','Video'),('gemma','Video prompts'),('speech','Speech'),('whisper','Transcription')]
- emit({'about':dict(version=VERSION,folder=str(pathlib.Path('.').resolve()),model=dict(id=a.get('repo') or a.get('model') or 'No model chosen',revision=str(a.get('commit') or '')[:12],bytes=a.get('size') or 0 if a.get('runtime')=='llama' else size(a['path']) if a.get('path') else 0,where='Cloud · '+a.get('provider','') if a.get('runtime')=='cloud' else 'On this Mac'),packs=[[n,u,size(n)] for n,u in packs if pathlib.Path(n).exists()],
+ emit({'about':dict(version=VERSION,folder=str(pathlib.Path('.').resolve()),model=dict(id=a.get('repo') or a.get('model') or 'No model chosen',revision=str(a.get('commit') or '')[:12],bytes=a.get('size') or 0 if a.get('runtime')=='llama' else size(a['path']) if a.get('path') else 0,where='Cloud · '+a.get('provider','') if a.get('runtime')=='cloud' else hub.ENGINE['ENGINES'][a['runtime']]['name']+' at '+a['address'].split('://')[1] if a.get('address') else 'On this Mac'),packs=[[n,u,size(n)] for n,u in packs if pathlib.Path(n).exists()],
   stored=[[label,size(p)] for label,p in (('Chats, notes and settings','history.db'),('Files made in chats','artifacts'),('Legal cases','cases'),('Knowledge (your documents)','knowledge'),('Dropped files','imports'),('Agent undo copies','checkpoints'),('Copy from an earlier upgrade','history.before-v2.db'))])})
 answered_by={}   # turn → the model asked for it, recorded with its answer
 def finish(p,i,result):
@@ -1133,6 +1153,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    useknow=(bool(helper and helper['docs']) or store.prefs.get('knowledge')=='1') and not caseenv().get('HARBOR_CASE')
    if useknow and model['runtime']=='cloud':return retry(('This assistant answers from your documents, and they stay on this Mac. Choose a model on this Mac in Preferences, Models.' if helper and helper['docs'] else 'Knowledge answers stay on this Mac. Switch Knowledge off below the message box, or choose a model on this Mac in Preferences, Models.'),needModel=1)
    if model['runtime']=='cloud' and caseenv().get('HARBOR_CASE'):return retry('Legal cases stay on this Mac, so cloud answers are not used here. Choose a model on this Mac in Preferences, Models.',needModel=1)
+   if not hub.ENGINE['own'](model['runtime']) and model['runtime']!='cloud' and (useknow or caseenv().get('HARBOR_CASE')):return retry(hub.SERVER['PRIVATE'],needModel=1)
    if model['runtime']=='cloud' and (store.prefs.get('cloud.consent')!='1' or not hubvault.get('huggingface')):return retry('Cloud answers are not set up. Open Preferences, Models.',needModel=1)
    skill=''
    if x.get('skill'):
@@ -1155,6 +1176,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     mode=cast.pick(store.prefs,who,q);send({'companion':dict(room=store.current,mode=mode,mood=cast.feel(q))})
     instructions=cast.prompt(who,store.prefs,q,mode)+('\nFor this chat also: '+instructions if instructions else '')
    env=caseenv({**tuned(),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**({'HARBOR_MODEL':json.dumps(hub._record(model.get('key'),model))} if x.get('model') is not None else {})})
+   if model['runtime'] in hub.SERVER['KINDS']:env['HARBOR_SERVER_TOKEN']=servertoken(model['runtime'])
    if model['runtime']=='cloud':env['HARBOR_CLOUD_TOKEN']=hubvault.get('huggingface') or ''
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin)
    answered_by[i]=str(model.get('repo') or model.get('model') or model.get('key') or '').split('/')[-1][:80]

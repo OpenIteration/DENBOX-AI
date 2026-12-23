@@ -24,7 +24,7 @@ def main():
  i,q,past,*extra=json.loads(input());attached_text,parts=(extra+['',[]][len(extra):])[:2]
  signal.alarm(480)
  if int(subprocess.check_output(['sysctl','-n','kern.memorystatus_vm_pressure_level']))>1:raise ValueError('Memory pressure is elevated. Close unused applications and retry.')
- emit(status='Loading Qwen4 · Metal')
+ from backends import ENGINES,chosen,own;engine=chosen()['runtime'];emit(status='Loading Qwen4 · Metal' if own(engine) else 'Waiting for '+ENGINES[engine]['name'])
  import mlx.core as mx
  from qwen import load4,predict,predict_images
  images=json.loads(os.environ.get('HARBOR_IMAGES') or '[]');room=16384 if os.environ.get('HARBOR_THINK')=='16384' else 8192;import time;began=time.monotonic()

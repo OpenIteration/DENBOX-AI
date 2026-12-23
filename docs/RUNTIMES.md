@@ -37,6 +37,7 @@ The engines and their IDs are one list, `ENGINES` in `backends.py`:
 | `bundled` | MLX in DENBOX's own runtime | `denbox-runtime/bin/python3` |
 | `llama` | llama.cpp (`llama-server`, Metal), for GGUF files | `denbox-runtime/llama/llama-server`, packaged by `package/llama.command` |
 | `omlx` | the owner's private oMLX, for their own checkpoint only | an existing `oMLX.app`; never shipped, never offered |
+| `ollama` | Ollama, run by the owner | a connection the owner made |
 | `cloud` | Hugging Face Inference Providers, opt-in | the owner's token |
 
 - `backends.fault()` says what is wrong with a record; `backends.chosen()` gives a worker its checked record or raises that text.
@@ -66,3 +67,31 @@ model: worker → guard → `llama-server`, all in the process group of the answ
   if memory is short. All of it is reserved at the start (`kv` is the bytes for one token), and counted before the model is loaded.
 - **Not yet.** Pictures (a `mmproj` file is named but not used), coding agent tasks, GGUF downloads from the catalogue. Like every
   model it is loaded again for each answer; voice chat keeps it loaded.
+
+## Other AI programs (`servers.py`)
+
+**Not tested against the real program.** Ollama is not installed on the Mac this was written on. The tests use a stand-in built from its
+published interface (`tests/fakeserver.py`).
+
+- **Where.** One address for each program, typed by the owner, used only after Connect. No search for programs or ports, no redirects, no
+  proxy settings. An address outside this Mac is not contacted before a second yes; a name counts as outside, except `localhost`.
+- **What it sees.** The message, the recent conversation and text read from attachments, as with a cloud model. Because another program
+  can keep or pass on what it gets, `backends.own()` keeps these engines (and cloud) away from legal cases, Knowledge, live voice and
+  coding tasks. `servers.Model` refuses the first two again by itself.
+- **Before each answer** the program is asked for the model again. If it is gone, or something else answers there, nothing is sent.
+- **No fallback.** A program that is not running is named, and the choice stays as it is.
+- **Memory.** The model is in the memory of the other program. DENBOX does not count, free or unload it.
+- **Limits.** 16 MB for a list, 1 MB for one step, and an answer that runs far past the length asked for is ended. Pictures are not sent.
+
+Ollama, read on 2026-12-22: docs.ollama.com/api/errors, docs.ollama.com/faq, docs.ollama.com/cloud, github.com/ollama/ollama
+`docs/api.md` and `api/types.go` (main).
+
+- `GET /api/version`, `GET /api/tags`, `POST /api/show`, `POST /api/chat` with `stream`; an error can come as a line in the stream, and a
+  stream without `done: true` is incomplete.
+- `num_ctx` is sent with each request, because the default of 4,096 tokens is small: 8, 16 or 32 thousand, whichever holds the
+  conversation, or `HARBOR_CONTEXT`. `truncate` and `shift` are off, so a conversation that is too long gives an error. They are in
+  `types.go` but not in the documentation; a version that ignores them could leave out the beginning without saying so.
+- `think` is sent only to models that list the capability `thinking`.
+- Models with `remote_host` or `remote_model`, or a name ending in `cloud`, run online at Ollama and are not offered; an answer that names
+  a `remote_host` is ended.
+- Stop closes the connection. That this ends the work in Ollama is its known behaviour, not something seen here.

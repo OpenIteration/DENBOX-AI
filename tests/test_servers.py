@@ -1,0 +1,96 @@
+"""Other AI programs the owner connects (servers.py), against stand-ins that speak their published interfaces. Neither Ollama nor
+LM Studio was run for this. Offline: only 127.0.0.1."""
+import contextlib, http.server, json, os, pathlib, runpy, shutil, signal, subprocess, sys, tempfile, threading, time
+P = pathlib.Path; here = P.cwd(); sys.dont_write_bytecode = True; sys.path.insert(0, str(here / 'tests')); from fakeserver import Fake, DIGEST, TAGS
+t = tempfile.mkdtemp(prefix='servers-'); data = P(t).resolve(); procs = []
+ask = lambda text: [dict(role='system', content='Be brief.'), dict(role='user', content=text)]
+
+
+def refused(words, f, *a, **k):
+    try: f(*a, **k)
+    except ValueError as e: assert words in str(e) and len(str(e)) < 330, (words, str(e)); return e
+    raise SystemExit('no error: %s %r' % (words, a))
+
+
+try:
+    for f in here.glob('*.py'): shutil.copy(f, data)   # copies: a script finds its modules, and the stand-in for mlx, beside itself
+    (data / 'q4run').symlink_to(here / 'q4run'); (data / 'denbox-runtime/bin').mkdir(parents=True); (data / 'denbox-runtime/bin/python3').symlink_to(sys.executable)
+    (data / 'mlx').mkdir(); (data / 'mlx/__init__.py').write_text(''); (data / 'mlx/core.py').write_text('class random:\n seed = staticmethod(lambda n: None)\ndef clear_cache(): pass\n')
+    os.chdir(data); sys.path.insert(0, str(data)); os.environ.update(http_proxy='http://127.0.0.1:9', HTTP_PROXY='http://127.0.0.1:9', all_proxy='http://127.0.0.1:9')
+    import servers as S, models as hub
+    B = hub.ENGINE
+
+    # ---- the address: only what the owner wrote, this Mac unless confirmed
+    A = lambda x: S.address(x, 11434)
+    for text in ('localhost', ' 127.0.0.1 ', 'http://localhost:11434/', '[::ffff:127.0.0.1]'): assert A(text) == ('http://127.0.0.1:11434', True), text
+    assert A('[::1]:99') == ('http://[::1]:99', True) and A('127.8.8.8:1') == ('http://127.8.8.8:1', True)
+    for text in ('192.168.1.5', 'https://box.example:8443', 'http://localhost.evil.example', 'my-mac.local:1'): assert A(text)[1] is False, text
+    for text in ('', None, '0.0.0.0', '[::]', '224.0.0.1', '2130706433', '0x7f000001', 'http://a@127.0.0.1', 'http://evil.example#@127.0.0.1', '127.0.0.1/v1', '127.0.0.1?x=1', 'ftp://127.0.0.1', 'file:///etc/passwd', '127.0.0.1:0', '127.0.0.1:70000', 'a b', '-x', '[fe80::1%25en0]'): refused('not an address', A, text)
+    f = Fake('ollama'); real = S.link; S.connect.__globals__['link'] = lambda *a: (_ for _ in ()).throw(AssertionError('contacted before it was confirmed'))
+    e = refused('is not this Mac', S.connect, 'ollama', '192.0.2.7:11434'); assert isinstance(e, S.Elsewhere) and 'without encryption' in str(e) and not S.connections()
+    refused('is not this Mac', S.connect, 'ollama', 'box.example', 'yes'); S.connect.__globals__['link'] = real   # only a real yes counts
+    print('ok   an address is only what the owner wrote; one outside this Mac is not contacted before a second yes')
+
+    # ---- Ollama: connect, list, choose
+    v = S.connect('ollama', f.at); rows = {m['model']: m for m in v['models']}
+    assert v['version'] == '0.14.2' and v['local'] and v['address'] == 'http://' + f.at and f.paths() == ['/api/version', '/api/tags'] and json.loads(P('servers.json').read_text()) == dict(ollama=dict(address='http://' + f.at, confirmed=False))
+    assert rows['llama3.2:latest'] == dict(model='llama3.2:latest', size=2019393189, digest=DIGEST, label='3.2B · Q4_K_M', why='') and 'online' in rows['big:480b-cloud']['why'] and 'search' in rows['embed:latest']['why'] and not rows['thinker:8b']['why']
+    r = S.choose('ollama', 'llama3.2:latest'); assert r == dict(runtime='ollama', key='ollama:llama3.2:latest', model='llama3.2:latest', address='http://' + f.at, digest=DIGEST, context=131072, thinks=False)
+    refused('online', S.choose, 'ollama', 'big:480b-cloud'); refused('runs online', S.choose, 'ollama', 'sneaky:latest'); refused('search', S.choose, 'ollama', 'embed:latest'); refused('no longer has', S.choose, 'ollama', 'missing')
+    f.rows = [dict(name='x\n\x1b[31m'), dict(name=5), 'x', dict(name='ok', size=-1, digest='../..', details=[], capabilities='x')] + [dict(name='m%d' % i) for i in range(900)]
+    odd = S.link('ollama', 'http://' + f.at).models(); assert odd[0] == dict(model='ok', size=None, digest=None, label='', why='') and len(odd) < 501; f.rows = None
+    for version in (None, 'latest<script>', 7): f.version = version; assert S.link('ollama', 'http://' + f.at).version() is None and S.connect('ollama', f.at)['version'] is None
+    f.version = '0.14.2'
+    for mode, words in (('other', 'it is not Ollama'), ('huge', 'far more than'), ('deep', 'it is not Ollama'), ('redirect http://127.0.0.1:9 all', 'points to another address')): f.mode = mode; refused(words, S.link('ollama', 'http://' + f.at).models)
+    f.mode = ''; print('ok   the model list, unknown versions, online models, wrong and huge replies')
+
+    # ---- answers
+    os.environ.pop('HARBOR_CONTEXT', None); m = S.Model(r); say = lambda text, limit=3072, *a: list(m.stream(ask(text), limit, *a)); text = lambda x: ''.join(s.text for s in x)
+    x = say('PRIVATE'); assert text(x) == 'Hello there.' and (x[-1].count, x[-1].generation_tps, x[-1].prompt_tokens, x[-1].cut) == (12, 60.0, 26, False)
+    body = f.seen[-1][2]; assert body['options'] == dict(temperature=0.0, num_predict=3072, num_ctx=8192) and body['truncate'] is False and body['shift'] is False and 'think' not in body and body['messages'] == ask('PRIVATE') and 'Authorization' not in f.seen[-1][3]
+    say('x' * 30000); assert f.seen[-1][2]['options']['num_ctx'] == 16384; os.environ['HARBOR_CONTEXT'] = '4096'; say('x'); assert f.seen[-1][2]['options']['num_ctx'] == 4096; del os.environ['HARBOR_CONTEXT']
+    assert S.window(ask('x'), 100, 2048) == 2048 and S.window(ask('x' * 10**6), 100, None) == 32768
+    n = S.Model(S.choose('ollama', 'thinker:8b')); assert text(n.stream(ask('x'), 3072, 0.5, True)) == 'Let me see.</think>Hello there.' and f.seen[-1][2]['think'] is True and text(n.stream(ask('x'), 3072)) == 'Hello there.' and f.seen[-1][2]['think'] is False
+    assert say('cut')[-1].cut and text(say('inline')) == 'Hello there.' and text(say('inline', 3072, 0.0, True)) == 'secret thoughts</think>Hello there.'
+    for q, words in (('too long', 'exceeds the context length'), ('model fails', 'an error was encountered'), ('lost', 'lost in the middle'), ('ends early', 'lost in the middle'), ('garbage', 'not an answer'), ('long line', 'not an answer'), ('empty', 'empty answer'), ('only reasons', 'its reasoning'), ('relayed', 'passed this on to an online service')): refused(words, say, q)
+    f.gone.clear(); part = m.stream(ask('forever'), 3072); next(part); part.close(); assert f.gone.wait(3)   # not read to the end: the program is told to stop
+    x = say('forever', 20); assert x[-1].cut and len(x) < 100   # it does not keep to the length: ended here
+    f.rows = [TAGS[1]]; before = len(f.seen); refused('no longer has', S.Model, r); assert '/api/chat' not in [p for _, p, _, _ in f.seen[before:]]; f.rows = None
+    print('ok   streaming, numbers, reasoning, context, cut-off, errors, a lost connection and cancel; the model is looked up before anything is sent')
+
+    # ---- redirects: refused, and the target sees nothing
+    trap = Fake('ollama'); f.mode = 'redirect http://%s' % trap.at; refused('points to another address', S.Model, r); f.mode = ''; m2 = S.Model(r); f.mode = 'redirect http://%s' % trap.at
+    refused('points to another address', lambda: list(m2.stream(ask('PRIVATE'), 100))); assert not trap.seen; f.mode = ''; trap.close()
+
+    # ---- the choice in the app, and what these engines are not used for
+    hub.set_active(server=r); assert hub.active() == r and not hub.trouble() and B['chosen']() == r and B['need'](r) == 1 and B['need'](dict(runtime='bundled')) == 25
+    assert [k for k in B['ENGINES'] if not B['own'](k)] == ['cloud', *S.KINDS] and not B['own']('x') and not B['own'](None)
+    for bad in (dict(r, address='http://127.0.0.1:1'), dict(r, model=''), dict(r, address=None)):
+        hub.set_active(server=bad); assert hub.active() is None and hub.trouble() and refused('', S.Model, bad)
+    hub.set_active(server=r)
+    P('servers.json').write_text(json.dumps(dict(ollama=dict(address='http://192.0.2.7:1', confirmed=False)))); hub.set_active(server=dict(r, address='http://192.0.2.7:1')); assert 'not confirmed' in hub.trouble()
+    P('servers.json').write_text('{'); assert hub.active() is None and 'no longer connected' in hub.trouble(); S.connect('ollama', f.at); hub.set_active(server=r); assert hub.active()
+    for k, val in (('HARBOR_CASE', 'x'), ('HARBOR_KNOWLEDGE', '1')):
+        os.environ[k] = val; before = len(f.seen); refused('only by models DENBOX AI runs itself', S.Model, r); assert len(f.seen) == before; del os.environ[k]
+    run = lambda *a, **env: subprocess.run([sys.executable, '-I', *a], capture_output=True, text=True, timeout=60, env={**os.environ, **env}, input=json.dumps([1, 'What is in my files?', []]) + '\n')
+    before = len(f.seen); out = run('coordinator.py', HARBOR_KNOWLEDGE='1').stdout; assert 'Knowledge answers stay on this Mac' in out and len(f.seen) == before, out
+    H = runpy.run_path('health.py'); h = H['model_quick'](); assert h['status'] == 'OK' and f.at in h['detail']
+    src = (here / 'studio.py').read_text(); assert "hub.SERVER['PRIVATE']" in src and 'not given to another program' in src and "m.get('runtime')=='bundled'" in src
+    print('ok   redirects reach nobody; legal cases, Knowledge and voice are refused before the program is contacted')
+
+    # ---- through the real worker and coordinator, started as the app does; another engine is never used instead
+    def start(q):
+        p = subprocess.Popen([sys.executable, '-I', 'coordinator.py'], stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, text=True, start_new_session=True, env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'}); procs.append(p)
+        p.stdin.write(json.dumps([5, q, []]) + '\n'); p.stdin.close(); return p
+    p = start('Hello?'); lines = [json.loads(l) for l in p.stdout]; assert lines[-1]['answer'] == 'Hello there.' and lines[-1]['stats'] | dict(load=0) == dict(tokens=12, speed=60.0, read=26, load=0, cut=False) and dict(status='Waiting for Ollama') in lines, lines
+    f.gone.clear(); p = start('forever'); next(l for l in p.stdout if 'stream' in json.loads(l)); began = time.time(); os.killpg(p.pid, signal.SIGTERM); p.wait(2); assert f.gone.wait(3) and time.time() - began < 3
+    p = start('lost'); assert 'Could not finish: The connection to Ollama was lost' in [json.loads(l) for l in p.stdout][-1]['answer']
+    f.close(); p = start('Hello?'); last = [json.loads(l) for l in p.stdout][-1]['answer']; assert 'Ollama does not answer at ' + f.at in last and 'Start Ollama' in last, last
+    assert json.loads(P('active-model.json').read_text()) == r   # still the owner's choice
+    assert hub.forget_server('ollama') is True and hub.active() is None and not hub.trouble() and not S.connections()
+    print('ok   the worker streams and stops; a program that is not running is named, and nothing else answers instead')
+finally:
+    for p in procs:
+        with contextlib.suppress(OSError): os.killpg(p.pid, signal.SIGKILL)
+    os.chdir(here); shutil.rmtree(t, ignore_errors=True)
+print('PASS servers: connected programs, simulated')

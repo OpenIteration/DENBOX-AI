@@ -4,7 +4,7 @@ import hashlib, json, os, pathlib, runpy, sqlite3, subprocess, tempfile, time
 here = pathlib.Path.cwd()
 with tempfile.TemporaryDirectory() as d:
     os.chdir(d)
-    import shutil; [shutil.copy(here / f, f) for f in ('models.py', 'backends.py')]
+    import shutil; [shutil.copy(here / f, f) for f in ('models.py', 'backends.py', 'servers.py')]
     H = runpy.run_path(str(here / 'health.py'))
     P = pathlib.Path
     status = lambda checks, key: next(c for c in checks if c['key'] == key)['status']
