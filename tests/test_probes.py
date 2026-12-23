@@ -58,21 +58,27 @@ loses('structured', 'asked keys and values', data=lambda v: json.dumps(dict(v, p
 loses('text', 'did not repeat', word=lambda w: 'ready')
 print('ok   a text model that claims to see, a model that only talks about a tool, and JSON with words around it are found out')
 
-# In the app: every test is a process of its own, its result is a row of its own, and only a missing picture ability changes the model
-src = P('studio.py').read_text(); tree = ast.parse(src); code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('probe', 'smoke')], []), 'studio.py', 'exec')
+# In the app: a process loads the model for two tests, each result is a row of its own, and only a missing picture ability changes the model
+src = P('studio.py').read_text(); tree = ast.parse(src); code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('probe', 'abilities', 'trial', 'smoke')], []), 'studio.py', 'exec')
 CHECK = '''import json, os, pathlib, sys
 what, folder = sys.argv[2:4]; how = json.loads(pathlib.Path('how.json').read_text()); entry = json.loads(sys.argv[4]) if len(sys.argv) > 4 else None
-with open('runs.jsonl', 'a') as f: f.write(json.dumps([what, os.getpid(), entry]) + '\\n')
-if how.get(what) == 'crash': os._exit(9)
 kind = 'vision' if (entry['mmproj'] if entry else how['kind'] == 'vision') else 'text'
-print(json.dumps(dict(error='x', ok=False) if how.get(what) == 'error' else dict(ok=how.get(what, True), why='' if how.get(what, True) else 'It pretended.', load_s=1, tokens_per_s=9.0, peak_gb=1.0, kind=kind)))'''
+for what in what.split(','):
+    if what == 'picture' and kind == 'text': continue
+    with open('runs.jsonl', 'a') as f: f.write(json.dumps([what, os.getpid(), entry]) + '\\n')
+    if how.get(what) == 'crash': os._exit(9)
+    if how.get(what) == 'junk': print('not JSON', flush=True); sys.exit()
+    if how.get(what) == 'other': print(json.dumps(dict(what='tools', ok=True, why='', kind=kind)), flush=True); os._exit(9)
+    ok = how.get(what, True); print(json.dumps(dict(error='x', ok=False) if ok == 'error' else dict(what=what, ok=ok, why='' if ok else 'It pretended.', load_s=1, tokens_per_s=9.0, peak_gb=1.0, kind=kind)), flush=True)
+    if ok == 'error' or not ok and what in ('text', 'picture'): break'''
 with tempfile.TemporaryDirectory() as t:
     for f in ('models.py', 'backends.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py'): shutil.copy(f, t)
     os.chdir(t); P('tested.json').write_text('{"rows": []}'); P('modelcheck.py').write_text(CHECK); hub = types.SimpleNamespace(**runpy.run_path('models.py')); sent = []
     for n in ('mlx', 'mlx-lm', 'mlx-vlm', 'transformers'): d = P(hub.TESTED['SITE'], n.replace('-', '_') + '-1.0.dist-info'); d.mkdir(parents=True); (d / 'METADATA').write_text('Metadata-Version: 2.1\nName: %s\nVersion: 1.0\n' % n)
     P('denbox-runtime/llama').mkdir(); P('denbox-runtime/llama/VERSION').write_text('llama.cpp 1 (b1)'); P('denbox-runtime/llama/llama-server').touch(); P('denbox-runtime/bin').mkdir(); P('denbox-runtime/bin/python3').touch()
-    app = dict(hub=hub, RUNTIME=sys.executable, json=json, subprocess=subprocess, fcntl=__import__('fcntl'), send=None, AppHelper=types.SimpleNamespace(callAfter=lambda f, v: sent.append(v['modelProgress'])), health=types.SimpleNamespace(record=lambda *a: None)); exec(code, app)
+    app = dict(checking={}, warm=None, job=None, Trouble=RuntimeError, quitting=__import__('threading').Event(), hub=hub, RUNTIME=sys.executable, json=json, subprocess=subprocess, threading=__import__('threading'), fcntl=__import__('fcntl'), send=None, AppHelper=types.SimpleNamespace(callAfter=lambda f, v: sent.append(v['modelProgress'])), health=types.SimpleNamespace(record=lambda *a: None)); exec(code, app)
 
+    loads = []
     def check(kind='text', gguf=False, **how):
         """A fresh model, chosen as the active one, tested by the app's own code."""
         shutil.rmtree('models', True); P('runs.jsonl').unlink(missing_ok=True); sent.clear(); key = 'a__B@' + 'c' * 12; at = P('models', key); at.mkdir(parents=True); (at / 'm.gguf').write_bytes(b'1' * 9); (at / 'eye.gguf').write_bytes(b'2' * 5)
@@ -80,20 +86,24 @@ with tempfile.TemporaryDirectory() as t:
         hub.update(key, **e); hub.set_active(key); return again(key, kind, **how)
     def again(key='a__B@' + 'c' * 12, kind='text', **how):
         P('runs.jsonl').unlink(missing_ok=True); P('how.json').write_text(json.dumps(dict(how, kind=kind))); app['smoke'](key); e = hub.registry()[key]; runs = [json.loads(l) for l in P('runs.jsonl').read_text().splitlines()]
-        assert len({r[1] for r in runs}) == len(runs)   # a process for each
+        loads[:] = [[r[0] for r in runs if r[1] == n] for n in dict.fromkeys(r[1] for r in runs)]   # the tests of each process
         return e, hub.TESTED['look'](key, e), [r[0] for r in runs], json.loads(P('active-model.json').read_text())
-    e, v, runs, now = check(); assert runs == ['text', 'structured', 'tools'] and e['state'] == 'READY' and v['can'] == dict(text=True, structured=True, tools=True) and v['state'] == 'passed' and not v['again'] and v['text'].endswith('Passed: text, answers as data (JSON), tools.'), v
+    e, v, runs, now = check(); assert loads == [['text'], ['structured', 'tools']] and e['state'] == 'READY' and v['can'] == dict(text=True, structured=True, tools=True) and v['state'] == 'passed' and not v['again'] and v['text'].endswith('Passed: text, answers as data (JSON), tools.'), v
     assert [r['probe'] for r in json.loads(P('models/tested.json').read_text())['rows']] == ['text-2', 'structured-1', 'tools-1'] and [s.get('testing') for s in sent] == [None, 'text', 'structured', 'tools', None] and [s['state'] for s in sent][-3:] == ['READY'] * 3
     e, v, _, now = check(tools=False); assert e['state'] == 'READY' and v['state'] == 'passed' and v['can'] == dict(text=True, structured=True, tools=False) and 'Failed: tools (It pretended).' in v['text'] and v['again'] and now['kind'] == 'text'
     e, v, _, _ = again(); assert v['can']['tools'] is True and not v['again']   # tested again: the new result counts
-    for how in ('crash', 'error'): e, v, _, _ = check(structured=how); assert e['state'] == 'READY' and v['can'] == dict(text=True, structured=None, tools=True) and 'Not tested: answers as data (JSON).' in v['text'], v   # no verdict is no result
+    for how in ('crash', 'error', 'junk'): e, v, _, _ = check(structured=how); assert loads == [['text'], ['structured'], ['tools']] and e['state'] == 'READY' and v['can'] == dict(text=True, structured=None, tools=True) and 'Not tested: answers as data (JSON).' in v['text'], v   # no verdict is no result
     e, v, runs, _ = check(text=False); assert runs == ['text'] and e['state'] == 'FAILED' and e['error'] == 'It pretended.'
-    print('ok   each test runs in a process of its own and has a result of its own; one that fails takes away that ability only')
+    e, v, _, _ = check(tools='crash'); assert loads == [['text'], ['structured', 'tools'], ['tools']] and v['can'] == dict(text=True, structured=True, tools=None)   # what was finished before a crash stays
+    e, v, _, _ = check(structured='other'); assert v['can'] == dict(text=True, structured=None, tools=True) and loads == [['text'], ['structured'], ['tools']]   # a result for another test than the one that ran is not believed
+    e, v, _, _ = check(text='error'); assert loads == [['text']] and e['state'] == 'FAILED' and e['error'] == 'x' and v['state'] == 'failed', (e, v)   # a model that cannot be loaded
+    e, v, _, _ = check(text='crash'); assert loads == [['text']] and e['state'] == 'FAILED' and 'stopped unexpectedly' in e['error'] and v['state'] == 'untested', (e, v)
+    print('ok   two loadings for all tests; each test has a result of its own, a crash gives none and spoils no other; one that fails takes away that ability only')
 
-    e, v, runs, now = check('vision'); assert runs == ['text', 'picture', 'structured', 'tools'] and e['kind'] == now['kind'] == 'vision' and not e.get('blind') and all(v['can'].values()) and len(v['can']) == 4
+    e, v, runs, now = check('vision'); assert loads == [['text', 'picture'], ['structured', 'tools']] and e['kind'] == now['kind'] == 'vision' and not e.get('blind') and all(v['can'].values()) and len(v['can']) == 4
     e, v, runs, now = check('vision', picture=False); assert e['state'] == 'READY' and e['kind'] == now['kind'] == 'text' and e['blind'] is now['blind'] is True and 'Pictures are switched off' in e['unpaired'] and v['can'] == dict(text=True, picture=False, structured=True, tools=True) and v['state'] == 'passed', (e, v)
     e, v, _, now = again(kind='vision'); assert now['kind'] == 'vision' and not now['blind'] and not e['unpaired'] and v['can']['picture'] is True   # passed later: pictures are back
-    e, v, _, now = check('vision', picture='crash'); assert now['blind'] is True and v['can']['picture'] is None and v['can']['text'] is True   # not proven is not offered either
+    e, v, _, now = check('vision', picture='crash'); assert loads == [['text', 'picture'], ['picture'], ['structured', 'tools']] and now['blind'] is True and v['can']['picture'] is None and v['can']['text'] is True   # not proven is not offered either
     e, v, runs, now = check(gguf=True); assert runs == ['text', 'picture', 'structured', 'tools'] and e['kind'] == now['kind'] == 'vision' and all(v['can'].values())
     e, v, runs, now = check(gguf=True, picture=False); assert runs == ['text', 'picture', 'text', 'structured', 'tools'] and e['kind'] == now['kind'] == 'text' and e['mmproj'] is now['mmproj'] is None and 'It pretended.' in e['unpaired'] and v['can'] == dict(text=True, structured=True, tools=True)
     print('ok   pictures are on only after their own test, for MLX and for GGUF; without it the model goes on with text')
@@ -106,7 +116,8 @@ with tempfile.TemporaryDirectory() as t:
 # The app itself, on the way to a task: nothing starts without a passed tool test, and the reason is said
 class Stop(Exception): pass
 began = []; now = {}; fn = {}; exec(compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'agentask'], []), 'studio.py', 'exec'), dict(
-    job=None, talk=None, Problem=Stop, agents=runpy.run_path(str(here / 'agent.py')), dev=types.SimpleNamespace(unsaved=0), far={}, agent=types.SimpleNamespace(start=lambda *a: began.append(a[1])),
+    job=None, talk=None, Problem=Stop, agents=runpy.run_path(str(here / 'agent.py')), dev=types.SimpleNamespace(unsaved=0), far={}, agent=types.SimpleNamespace(start=lambda *a: began.append(a[1])), os=os, folderscope=lambda: '',
+    routes=types.SimpleNamespace(tried=set(), env=lambda route: {}, decide=lambda room, task, app, **k: dict(model=app or None, source='app', why='', key='k', name='K', fit=None)),
     hub=types.SimpleNamespace(active=lambda: now['model'], trouble=lambda: 'No AI model is chosen.', TESTED=dict(look=lambda key, m: dict(can=dict(tools=now['tools']))))), fn)
 def start(model, tools):
     now.update(model=model, tools=tools); began.clear()

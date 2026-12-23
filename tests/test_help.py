@@ -36,8 +36,8 @@ def label_faults(articles):
     return bad
 assert not label_faults(HELP['articles']), label_faults(HELP['articles'])
 # The check itself: a renamed button, a label on the wrong page, an unmarked label and an unknown page are found.
-for change in (lambda a: a['steps'][1].update(text='Choose [[Get it now]].'), lambda a: a['steps'][0].update(label='Recommended'), lambda a: a['steps'][0].update(page='General'),
-               lambda a: a['steps'][1].update(text='Choose Download and set up.'), lambda a: a['steps'][0].update(page='Models')):
+for change in (lambda a: a['steps'][1].update(text='Choose [[Get it now]].'), lambda a: a['steps'][3].update(label='Recommended'), lambda a: a['steps'][3].update(page='General'),
+               lambda a: a['steps'][1].update(text='Choose Download and set up.'), lambda a: a['steps'][3].update(page='Models')):
     broken = copy.deepcopy(ARTICLES['no-model']); change(broken); assert label_faults([broken])
 real, everything = everything, everything.replace("'Restart AI Engine'", "'Restart the engine'"); assert ('engine-failing', 'Restart AI Engine') in label_faults(HELP['articles']); everything = real
 

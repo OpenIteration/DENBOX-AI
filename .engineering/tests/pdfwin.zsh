@@ -55,7 +55,7 @@ s=s.replace(needle,"""def prevent_network(event,args):
   raise AssertionError('Unexpected network request')
 sys.addaudithook(prevent_network)
 """+needle)
-p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='local',key='fixture')"))
+p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='bundled',key='fixture')"))
 r=subprocess.run([sys.executable,'-IB','stageapp.py','pdfwin.html',arg],timeout=150,capture_output=True,text=True)
 line=next((l for l in r.stdout.splitlines() if l.startswith('[[')),None)
 for l in r.stdout.splitlines():

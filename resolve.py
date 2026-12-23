@@ -14,3 +14,7 @@ def names_a_file(q):
  """True when the words of a request point at a file: 'save it as a text file', 'export my notes', 'a .md document'.
  Used to check the model's own guess that a plain text file was asked for, when the request names no format."""
  return bool(re.search(r"\b(files?|documents?|save[ds]?|saving|export(?:ed|s)?|downloads?|attachments?|txt|markdown|md|readme)\b|\.(?:txt|md)\b",q,re.I))
+
+def revises(q):
+ """True when the words ask for a change to an earlier video."""
+ return bool(re.search(r'\b(extend|longer|slow down|mute|remove the audio from)\b',q,re.I) and re.search(r'\b(video|clip|mp4|footage)\b',q,re.I) and not re.search(r"\b(how|not|don.t|explain|why)\b",q,re.I))

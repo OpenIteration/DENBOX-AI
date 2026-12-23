@@ -29,7 +29,7 @@ s = s.replace(needle, """def prevent_network(event,args):
   pathlib.Path('network-attempt').touch()
   raise AssertionError('Unexpected network request')
 sys.addaudithook(prevent_network)
-""" + needle).replace('   model=hub.active()', "   model=dict(runtime='local',key='fixture')")
+""" + needle).replace('   model=hub.active()', "   model=dict(runtime='bundled',key='fixture')")
 s = s.replace("  if action=='harness':\n", "  if action=='charprobe':\n   if x.get('seen'):print('PROBE',x['k'],x['v'],int(window.level()),bool(tray),flush=True)\n   return\n  if action=='harness':\n")
 p.write_text(s)
 r = subprocess.run([sys.executable, '-IB', 'stageapp.py', 'charwin.html', ''], timeout=90, capture_output=True, text=True)

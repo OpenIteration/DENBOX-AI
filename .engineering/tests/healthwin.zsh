@@ -37,7 +37,7 @@ s=s.replace(needle,"""def prevent_network(event,args):
   raise AssertionError('Unexpected network request')
 sys.addaudithook(prevent_network)
 """+needle)
-p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='local',key='fixture')"))
+p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='bundled',key='fixture')"))
 r=subprocess.run([sys.executable,'-IB','verify_health.py'],capture_output=True,text=True,timeout=600)
 print(r.stdout[-6000:],r.stderr[-800:])
 bad=r.returncode!=0

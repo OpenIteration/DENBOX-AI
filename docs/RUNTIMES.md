@@ -4,7 +4,7 @@ Traced on 2026-12-22 at `cf333f0`, then corrected. `tests/test_runtimes.py` hold
 
 ## The record
 
-`active-model.json` (data folder) names the model chosen in the app: `key`, `runtime` (the engine), `path`, `kind`, `repo`, `commit`; for a GGUF model also `file`, `size`, `context`, `kv`, `mmproj` (`models.RECORD`). `blind` marks an MLX picture model that failed its picture test: loaded as before, given no pictures.
+`active-model.json` (data folder) names the model chosen in the app: `key`, `runtime` (the engine), `path`, `kind`, `repo`, `commit`; for a GGUF model also `file`, `size`, `context`, `kv`, `mmproj`, `variant` (`models.RECORD`). `blind` marks an MLX picture model that failed its picture test: loaded as before, given no pictures.
 `models.set_active()` is the only writer. For one answer, the same fields travel in the environment variable `HARBOR_MODEL` of
 that answer's process, and win over the file. `q4run` reads `runtime` to pick the interpreter; `qwen.load4()` reads the whole record to load the model.
 
@@ -95,8 +95,7 @@ model: worker → guard → `llama-server`, all in the process group of the answ
   inside the request; the server may not open files or addresses named in a message (`--media-path` is not set, and the sandbox allows neither).
   Not tested with a real picture model.
 - **Coding tasks** after a passed tool test, in a project folder only. Not for tasks in Mac apps or on the web.
-- **Not yet.** Downloading a GGUF file from the catalogue, which only lists them. Like every
-  model it is loaded again for each answer; voice chat keeps it loaded.
+- Like every model it is loaded again for each answer; voice chat keeps it loaded.
 
 ## Other AI programs (`servers.py`)
 

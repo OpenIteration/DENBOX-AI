@@ -8,8 +8,8 @@ def late(*_):
   subprocess.run(['/usr/bin/pkill','-KILL','-P',str(os.getpid())]);os._exit(1)
 signal.signal(signal.SIGALRM,late);signal.alarm(720)
 lock=open("gpu.lock","w")
-print(json.dumps(dict(status='Waiting for available memory')),flush=True)
-fcntl.flock(lock,fcntl.LOCK_EX)
+try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+except BlockingIOError:print(json.dumps(dict(status='Waiting until the model is free: it is being tested, or another task uses it')),flush=True);fcntl.flock(lock,fcntl.LOCK_EX)
 request=input()
 i,question,past,*rest=json.loads(request);request=json.dumps([i,question,past])
 grant=rest[0] if rest else None   # only for a cloud model or another program: where to, the key, and the text the owner said yes to (outgoing.py). It goes on through a pipe, never into an environment
@@ -79,6 +79,8 @@ online=None if attached or found else runpy.run_path('research.py')['search'](qu
 if online is not None:
  print(json.dumps(dict(answer=online)),flush=True)
  sys.exit(0)
+if not os.environ.get('HARBOR_CASE') and (no:=runpy.run_path('registry.py')['unable'](question,past)):   # said now, not after a model was loaded for it
+ print(json.dumps(dict(answer=no)),flush=True);sys.exit(0)
 resources=runpy.run_path('resources.py')
 if os.environ.get('HARBOR_CASE'):
  legal=runpy.run_path('legalflow.py')['run'](i,request,question,past,os.environ['HARBOR_CASE'],resources)
@@ -86,7 +88,7 @@ if os.environ.get('HARBOR_CASE'):
   print(json.dumps(legal),flush=True);sys.exit(0)
  signal.alarm(720)
 needs_model();needs_yes()
-try:resources['admit']('Qwen4',runpy.run_path('backends.py')['need'](chosen))
+try:resources['admit'](str(chosen.get('repo') or 'this model').split('/')[-1],runpy.run_path('backends.py')['need'](chosen))
 except RuntimeError as e:
  print(json.dumps(dict(answer=str(e))),flush=True);sys.exit(0)
 plan=None
@@ -117,4 +119,4 @@ if plan and p.returncode==0:
   if 'mp4' in tools and not data.get('_video'):answer+='\n\nVideo format: LTX 2.3 · 49 frames at 24 fps.'
   if 'music' in tools:answer+='\n\nAudio format: synthesized instrumental melody.'
   print(json.dumps(dict(answer=answer,files=files)),flush=True)
- except Exception as e:print(json.dumps(dict(answer='Render failed: '+type(e).__name__+'. Check the requested formats.')))
+ except Exception as e:print(json.dumps(dict(answer='Render failed: '+(str(e) if isinstance(e,RuntimeError) else type(e).__name__+'. Check the requested formats.'))))

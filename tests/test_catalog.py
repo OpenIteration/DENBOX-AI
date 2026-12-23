@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory() as t:
     print('ok   tested, too large and blocked are said only where that is known; everything else is “unknown”')
 
     # Opened: a GGUF repository names its files and stays unknown; nothing here downloads it
-    i = M['details'](LIST['gguf'][0]['id']); assert [f['size'] // GB for f in i['gguf']] == [4, 8]; state, why, _ = M['compatibility'](i, dict(lm={'llama'}, vlm=set()), None); assert state == 'unknown' and 'does not download GGUF files yet' in why[0]
+    i = M['details'](LIST['gguf'][0]['id']); assert [f['size'] // GB for f in i['gguf']] == [4, 8]; state, why, _ = M['compatibility'](i, dict(lm={'llama'}, vlm=set()), None); assert state == 'unknown' and 'several variants' in why[0]
     assert M['compatibility'](dict(i, gated='auto'), dict(lm=set(), vlm=set()))[0] == 'incompatible'; M['look'](i, None); assert i['repo'] not in M['fits']()
     i = M['details'](LIST['mlx'][0]['id']); assert i['gguf'] == []
 
@@ -98,6 +98,7 @@ with tempfile.TemporaryDirectory() as t:
     os.chdir(here)
 
 # The page: nothing before the owner opens the catalogue, and no token with a search
-hub = P('hub.js').read_text(); page = hub[hub.index("PAGES['Model']=async()"):hub.index('function browseHub(')]; assert "hubAsk('recommend')" not in page and "hubAsk('search'" not in page and 'if(!hubOpen)' in page and hub.count('hubOpen=true') == 2
+hub = P('hub.js').read_text(); page = hub[hub.index("PAGES['Model']=async()"):hub.index('function browseHub(')]; assert "hubAsk('recommend')" not in page and "hubAsk('search'" not in page and 'if(!hubOpen)' in page and hub.count('hubOpen=true') == 1
+first = P('firstrun.js').read_text(); assert first.count('hubOpen=true') == 1 and "'Browse AI models',()=>{hubOpen=true" in first and "hubAsk('recommend'" not in first and "hubAsk('search'" not in first   # the first screen: only its button opens the catalogue
 src = P('studio.py').read_text(); part = src[src.index("   elif op=='search':"):src.index("   elif op=='download':")]; assert 'hub.catalog(' in part and 'token()' not in part
 print('PASS catalogue of models')

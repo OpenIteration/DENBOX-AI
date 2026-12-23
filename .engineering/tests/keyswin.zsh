@@ -34,7 +34,7 @@ s=s.replace(needle,"""def prevent_network(event,args):
   raise AssertionError('Unexpected network request')
 sys.addaudithook(prevent_network)
 """+needle)
-s=s.replace('   model=hub.active()', "   model=dict(runtime='local',key='fixture')")
+s=s.replace('   model=hub.active()', "   model=dict(runtime='bundled',key='fixture')")
 # real key events, to this window only: [characters, key code, modifier flags]
 harness="   if x.get('type'):\n"
 assert s.count(harness)==1
