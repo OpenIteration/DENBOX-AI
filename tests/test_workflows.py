@@ -120,7 +120,7 @@ bad(check, 'DENBOX_PY: ${{ env.pythonLocation }}', 'GH_TOKEN: ${{ github.token }
 bad(check, '  pull_request:', '  pull_request_target:', 'starts on pull_request_target')
 bad(check, '    branches: [main]\n', "    branches: ['**']\n", 'starts for every worker branch', 'starts for every worker branch')
 bad(check, '    branches: [main]\n', '', 'starts for every worker branch')
-bad(check, '    timeout-minutes: 30\n', '', 'no time limit')
+bad(check, '    timeout-minutes: 45\n', '', 'no time limit')
 bad(check, 'runs-on: macos-15', 'runs-on: macos-15-xlarge', 'runner that is not free')
 bad(check, 'runs-on: macos-15', 'runs-on: [self-hosted, macOS]', 'runner that is not free')
 bad(check, '@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1', '@v7', 'not pinned')
