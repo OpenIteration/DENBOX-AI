@@ -33,14 +33,17 @@ Limitations:
 - With 8 GB, do not count on answers: the smallest recommended model needs about 4 GB of free memory for a chat of normal length, which macOS may not
   leave. Voice, tasks in Mac apps and legal cases ask for the longest conversation, about 6 GB with that model and 11 GB with the other two.
 - A model whose need cannot be worked out, and your own oMLX, still ask for 25 GB. A very large model that 0.16.0 tried to load can now be refused.
-- Open in 0.16.0, 0.16.1 and 0.16.2: the test answer after a download is not preceded by a check of free memory.
-- Open in 0.16.0, 0.16.1 and 0.16.2: Quit and "Restart AI Engine" do not end a model test that is running; it goes on until it is done.
-- Open in 0.16.0, 0.16.1 and 0.16.2: if two apps with the same name are installed, a task can take the one that is open instead of the usual one. The question before each task shows where the app lies; decline if it is the wrong one.
-- Open in 0.16.0, 0.16.1 and 0.16.2: a model deleted while it is tested can show up again in the list. Delete it once more.
-- Open in 0.16.0, 0.16.1 and 0.16.2: a second click on "Check again" starts a second test after the first.
-- Open in 0.16.0, 0.16.1 and 0.16.2: a model test, or "Run now" of a scheduled task, during voice chat loads a second model beside the one of voice chat. End voice chat first.
-- Open in 0.16.0, 0.16.1 and 0.16.2: a file that a scheduled task makes for a chat you deleted for good meanwhile stays in `artifacts`, and the task is still announced as finished.
-- Open in 0.16.0, 0.16.1 and 0.16.2: the line above an answer says "Waiting for available memory" also while a model test runs, and "Loading Qwen4" for every model.
+- Open in 0.16.0 to 0.16.3: the test answer after a download is not preceded by a check of free memory.
+- Open in 0.16.0 to 0.16.3: Quit and "Restart AI Engine" do not end a model test that is running; it goes on until it is done.
+- Open in 0.16.0 to 0.16.3: if two apps with the same name are installed, a task can take the one that is open instead of the usual one. The question before each task shows where the app lies; decline if it is the wrong one.
+- Open in 0.16.0 to 0.16.3: a model deleted while it is tested can show up again in the list. Delete it once more.
+- Open in 0.16.0 to 0.16.3: a second click on "Check again" starts a second test after the first.
+- Open in 0.16.0 to 0.16.3: a model test, or "Run now" of a scheduled task, during voice chat loads a second model beside the one of voice chat. End voice chat first.
+- Open in 0.16.0 to 0.16.3: a file that a scheduled task makes for a chat you deleted for good meanwhile stays in `artifacts`, and the task is still announced as finished.
+- Open in 0.16.0 to 0.16.3: the line above an answer says "Waiting for available memory" also while a model test runs, and "Loading Qwen4" for every model.
+- Since 0.16.3 the app does not contain OpenCV and the parts for D1 and Sapiens2, because of their licences (docs/DEPENDENCIES.md). Models of the type
+  `multi_modality` (Janus, DeepSeek-VL), D1 models, Sapiens2, and MiniCPM-OCR with settings that measure small writing are refused with the reason. One
+  added earlier stays in the list as ready until it is used or checked again.
 - A model that asks for its own program code stays in the list as ready until it is used or checked again; then it is refused with the reason.
 - mlx-vlm's image-processor loader asks transformers for `trust_remote_code=True` internally; harmless here because
   repository code is never downloaded and models declaring `auto_map` are refused.
