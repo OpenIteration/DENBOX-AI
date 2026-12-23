@@ -16,7 +16,8 @@ real_usage = shutil.disk_usage
 
 with tempfile.TemporaryDirectory() as t:
     t = P(t).resolve(); os.chdir(t); shutil.disk_usage = lambda p: types.SimpleNamespace(free=10**12)
-    M = runpy.run_path(str(here / 'models.py')); G = M['doctor']()['inspect'].__globals__; registry = lambda: M['registry']() if P('models/registry.json').exists() else {}
+    M = runpy.run_path(str(here / 'models.py')); M['estimate'].__globals__['memory_gb'] = lambda: 48   # the same Mac everywhere: the result must not depend on the one that runs this test
+    G = M['doctor']()['inspect'].__globals__; registry = lambda: M['registry']() if P('models/registry.json').exists() else {}
     def add(folder):
         """(codes that block, all texts) or the record of the added model."""
         n = len(registry())
