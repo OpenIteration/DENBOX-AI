@@ -20,7 +20,7 @@ def load(folder, **k):
 with tempfile.TemporaryDirectory() as t:
     t = P(t).resolve(); lib = t / 'lib'; (lib / 'mlx').mkdir(parents=True); (lib / 'mlx/__init__.py').write_text(''); (lib / 'mlx/core.py').write_text('def set_cache_limit(n): pass\n')
     for m in ('mlx_vlm', 'mlx_lm'): (lib / (m + '.py')).write_text(LIB)
-    work = t / 'work'; work.mkdir(); [shutil.copy(here / f, work) for f in ('qwen.py', 'mlxengine.py', 'backends.py', 'modelcheck.py', 'probes.py', 'doctor.py', 'models.py')]; (work / 'denbox-runtime/bin').mkdir(parents=True); (work / 'denbox-runtime/bin/python3').write_text(''); os.chdir(work)
+    work = t / 'work'; work.mkdir(); [shutil.copy(here / f, work) for f in ('qwen.py', 'mlxengine.py', 'backends.py', 'modelcheck.py', 'probes.py', 'doctor.py', 'models.py', 'servers.py', 'tested.py', 'llamacpp.py')]; (work / 'denbox-runtime/bin').mkdir(parents=True); (work / 'denbox-runtime/bin/python3').write_text(''); os.chdir(work)
     M = runpy.run_path(str(here / 'models.py')); M['estimate'].__globals__['memory_gb'] = lambda: 48   # the same Mac everywhere: the result must not depend on the one that runs this test
     ran = t / 'RAN'; code = 'open(%r, "w").write("x")\n' % str(ran)
     def folder(name, file='config.json', put=None, vision=True, py=True):
@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory() as t:
         check(name + ', added earlier: not loaded, says what to do', loaded)
     def huge(): d = folder('huge', py=False); f = d / 'more.json'; f.write_text('{}'); os.truncate(f, 65 * 2**20); return add(d) == 'refused' or add(d)
     check('a settings file too large to check', huge)
-    d = folder('voice', put=dict(model_file='own.py')); P('active-model.json').write_text(json.dumps(dict(runtime='bundled', path=str(d), kind='vision'))); shutil.copy(here / 'talkworker.py', work); P('resources.py').write_text('def admit(*a): pass\n')
+    d = folder('voice', put=dict(model_file='own.py')); P('active-model.json').write_text(json.dumps(dict(runtime='bundled', path=str(d), kind='vision'))); shutil.copy(here / 'talkworker.py', work); P('resources.py').write_text('def admit(*a): pass\ndef sample(label): return dict(free_inactive_bytes=2**36)\n')
     v = subprocess.run([sys.executable, '-I', '-c', 'import runpy,sys;sys.path[:0]=[%r,%r];runpy.run_path("talkworker.py",run_name="__main__")' % (str(lib), str(work))], capture_output=True, text=True, input='')
     check('voice chat says it as well', lambda: 'own program code' in json.loads((v.stdout.splitlines() or ['{}'])[-1]).get('failed', '') and not ran.exists() or v.stdout + v.stderr[-200:])
     # ---- what is fine stays fine
