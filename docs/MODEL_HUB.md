@@ -54,6 +54,31 @@ test of pictures, data or tools takes away that ability only (docs/MODEL_COMPATI
 `q4run` picks the interpreter from `active-model.json`. With no choice made, an existing installation keeps using
 the owner's checkpoint (`local:` entry), so the owner's setup is unchanged.
 
+## Which model answers
+
+`routing.py` decides, once for every way to ask. The first of these that is set counts:
+
+1. the model for one message ("Only this message", "Answer again with"), kept with that message: Regenerate, Edit, Try again, Continue
+   and a branch that copies it ask the same model; the next message does not
+2. the choice for the project (or legal case; for coding in the Code workspace, the open folder) and the kind of task
+3. the choice for everywhere and the kind of task
+4. the model chosen for everything (`active-model.json`)
+
+| Kind of task | What counts |
+|---|---|
+| Chats | everything else, also scheduled tasks and voice chat |
+| Messages with documents | files with the message (or with the one that is retried), an assistant with documents, Knowledge switched on, a legal case |
+| Coding and agent tasks | the Code workspace, tasks in Mac apps and on the web; only models that read pictures and did not fail the tool test |
+
+- **Only models that DENBOX AI runs itself can be chosen in 1 to 3.** A cloud model, Ollama or LM Studio can only be the model for everything,
+  and the rules of `outgoing.py` then hold for every way to ask: a question before each answer, and never for a chat that stays on this Mac.
+- **No replacement.** A chosen model that is gone, not ready or too large for the memory it may use now is not swapped for another one.
+  The message goes back into the message box and the page offers the other models, trying it anyway (if it is only the size) and
+  the page with the choices. Nobody can be asked in a scheduled task: its chat then says that it was not done, and why. There the size is not a reason to stop.
+- **What is shown is what answers.** The page sends along the model that was on screen. If the decision is another one by then, nothing is asked.
+- The choices are in `history.db` (table `routes`, and `turns.pick` for one message), so they are part of a backup. On another Mac without
+  the model they are shown as not able to answer. A choice for a folder holds the path of that folder.
+
 ## Does a model fit?
 
 `fit()` in `models.py` gives a range and says for every part where it comes from:

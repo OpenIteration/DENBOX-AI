@@ -20,8 +20,8 @@ function drawDoctor(parent,r,act){
 function doctorShown(){let h=$('doctorhead');if(!h)return;h.scrollIntoView({block:'start'});h.focus();announceText('Compatibility report: '+(DOCTOR_VERDICT[doctorReport?.verdict]||['',''])[1]+'. '+doctorReport.findings.filter(x=>x.level==='blocker').length+' problem(s).')}
 const gb=n=>n==null?'unknown':(n/2**30).toFixed(n<2**30?2:1)+' GB'
 const modelName=a=>!a?'No model chosen':(a.repo||a.model||'').split('/').pop()
-function modelLabel(){let a=hubState?.active;return !a?'No AI model chosen · Preferences, Models':modelName(a)+(a.runtime==='cloud'?' · Cloud (Hugging Face)':a.address?' · goes to '+serverAt(a)+(serverHere(a)?' on this Mac':', not this Mac · asks each time'):' · On this Mac')}
-function hubRefresh(){return hubAsk('list').then(v=>{hubState=v;statusText.parentElement.classList.toggle('nomodel',!v.active);if(!busy)statusText.textContent=(caseOf(current)?'Case workspace · ':'')+modelLabel();return v})}
+function modelLabel(){let r=routeNow(),a=r?r.model:hubState?.active;return routeWords(r)?routeWords(r)+(r.why?'':' · On this Mac'):!a?'No AI model chosen · Preferences, Models':modelName(a)+(a.runtime==='cloud'?' · Cloud (Hugging Face)':a.address?' · goes to '+serverAt(a)+(serverHere(a)?' on this Mac':', not this Mac · asks each time'):' · On this Mac')}
+function hubRefresh(){return hubAsk('list').then(v=>{hubState=v;statusText.parentElement.classList.toggle('nomodel',!v.active);if(v.route)route=v.route;if(!busy)statusText.textContent=(caseOf(current)?'Case workspace · ':'')+modelLabel();routeShow();return v})}
 const STATE_TEXT={BUSY:'Another download is running',DOWNLOADING:'Downloading',VERIFYING:'Checking files',INSTALLED:'Downloaded',LOADING:'Loading','SMOKE TEST':'Test answer',READY:'Ready',FAILED:'Failed',PAUSED:'Paused',CANCELED:'Canceled'}
 function updateTransferBar(bar,v){
  if(!bar)return
@@ -101,7 +101,7 @@ PAGES['Model']=async()=>{
  if(!hubOpen){el(pane,'h3','Browse Hugging Face');el(pane,'p','Find MLX and GGUF models, and see which are recommended for this Mac. DENBOX AI asks huggingface.co only after you open this. It sends the words you type and nothing about you; like any website, huggingface.co sees your internet address.','muted');btn(el(pane,'div','','row'),'search','Open the catalogue',()=>{hubOpen=true;PAGES.Model().then(()=>pane.querySelector('[aria-label="Search models"]')?.focus())})}
  else browseHub(v,err,act)
  let imp=el(pane,'div','','row');btn(imp,'folder-input','Use a model folder already on this Mac',()=>act('import',{}));btn(imp,'stethoscope','Check a model folder…',()=>act('doctor',{}));el(pane,'p','A folder with an MLX model, or a GGUF file (Meta Llama, Qwen, Gemma and others) from this Mac. It stays where it is.','muted')
- drawServers(pane,v)
+ drawServers(pane,v);drawRoutes(pane)
  el(pane,'h3','Cloud AI (optional)');let cl=el(pane,'section','','linkcard');el(cl,'p','Answers come from a model running at an online provider through Hugging Face Inference Providers, using your own Hugging Face account and access token. Before each answer you see the exact text that would be sent (your message, the earlier messages of the chat, your instructions and notes, text read from your files) and decide. Pictures, spoken words, legal cases, answers from Knowledge and what the agent did are never sent. Usage may be charged to your Hugging Face account according to its plan. DENBOX AI never switches to cloud by itself.','muted');cl.classList.add('cloudcard');let intro=cl.firstChild,cmsg
  const reveal=n=>{let d=n?.closest('dialog');if(!d)return;let r=n.getBoundingClientRect(),b=d.getBoundingClientRect();if(r.bottom>b.bottom-12)d.scrollTop+=r.bottom-b.bottom+24;else if(r.top<b.top+12)d.scrollTop-=b.top-r.top+24}
  // Errors and confirmations for this section appear here, next to the controls, not at the top of the page.

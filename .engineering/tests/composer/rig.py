@@ -26,7 +26,7 @@ FAKE_PAGE = r'''
 var __posts=[],__notices=[],__timers=[],__now=0,__tid=0
 function E(name){return {name,hidden:false,disabled:false,value:'',title:'',textContent:'',className:'',dataset:{},style:{},children:[],scrollHeight:20,
  replaceChildren(){this.children=[]},append(...c){this.children.push(...c)},setAttribute(k,v){this[k]=v},removeAttribute(){},focus(){},click(){if(!this.disabled&&this.onclick)this.onclick()},
- contains(){return false},querySelector(){return null},classList:{toggle(){},add(){},remove(){}},cloneNode(){return E(name)}}}
+ contains(){return false},querySelector(){return this.inner??=E('inner')},querySelectorAll(){return []},classList:{toggle(){},add(){},remove(){}},cloneNode(){return E(name)}}}
 var q=E('q'),go=E('go'),composerBox=E('composerBox'),count=E('count'),clearDraftButton=E('clearDraftButton'),attachButton=E('attachButton'),attachbar=E('attachbar'),
  queueBar=E('queueBar'),editBar=E('editBar'),heading=E('heading'),statusText=E('statusText'),thread=E('thread'),modal=E('modal'),codepane=E('codepane'),notice=E('notice'),
  preview=E('preview'),find=E('find')
@@ -34,7 +34,8 @@ thread.children=[1];modal.open=false
 var document={body:E('body'),activeElement:null,getElementById:id=>E(id)}
 var el=(p,t,s='',c='')=>{let a=E(t);a.textContent=s;a.className=c;p.append(a);return a}
 var btn=(p,ic,label,fn,title)=>{let a=E('button');a.textContent=label||'';a.title=title||label||'';a.onclick=fn;p.append(a);return a}
-var icon=()=>{},icons=()=>{},sidebar=()=>{},applyPrefs=()=>{},draw=()=>{},showTurn=()=>{},pickSkill=()=>{},devReceive=()=>false,caseOf=()=>'',modelLabel=()=>'mock model',chosenSkill='',agentFor='',settings=()=>{__notices.push('[Preferences opened]')}
+var icon=()=>{},icons=()=>{},sidebar=()=>{},applyPrefs=()=>{},draw=()=>{},showTurn=()=>{},pickSkill=()=>{},devReceive=()=>false,caseOf=()=>'',chosenSkill='',agentFor='',settings=()=>{__notices.push('[Preferences opened]')}
+var __by={},$=id=>__by[id]??=E(id),hubState=null,modelName=m=>(m.repo||m.key).split('/').pop(),modelLabel=()=>'mock model',__asked=null
 var message=(s,label,fn)=>{__notices.push(s)}
 var post=(action,v={})=>{__posts.push(JSON.parse(JSON.stringify({action,...v})))}
 var setTimeout=(fn,ms)=>{__timers.push({id:++__tid,at:__now+(ms||0),fn});return __tid},clearTimeout=id=>{__timers=__timers.filter(t=>t.id!==id)}
@@ -69,7 +70,8 @@ def page_source(studio_html):
         return text[a:b]
     parts = [line('let current=1,all=[],rows=[]'), line('function saveDraft(){'), line('function setEditing('), line('function fill(v){'),
              span('function receive(v){', 'let queued=null'), span('let queued=null', 'window.onkeydown=')]
-    return '\n'.join(parts)
+    routing = pathlib.Path(studio_html).parent / 'routing.js'   # which model answers: the page's own code too, except its dialog
+    return '\n'.join(parts) + '\n' + routing.read_text() + '\nrouteQuestion=v=>{__asked=v.routeAsk}\n'
 
 
 class Page:
@@ -121,6 +123,7 @@ class Backend:
         self.sent, self.errors, self.threads, self.jobs = [], [], [], []
         self.terminated, self.alerts, self.alert_answer = False, 0, 1000      # 1000: the alert's first button, Cancel
         self.model = {'runtime': 'local', 'key': 'mock'}     # what the stand-in model registry answers; an Exception is raised
+        self.installed, self.fits = {}, {}                   # models on this Mac, and what is known of their memory
         store = runpy.run_path(str(PROJECT / 'store.py'))['Store']()
         outer = self
 
@@ -171,16 +174,17 @@ class Backend:
         self.ns = g = dict(
             json=json, pathlib=pathlib, shutil=shutil, sys=sys, os=os, tempfile=tempfile, base64=base64, uuid=uuid, time=time,
             store=store, db=store.db, job=None, background=None, voice=None, talk=None, warm=None, said_boot=True, STYLES={}, speech={},
-            send=lambda data: self.sent.append(json.loads(json.dumps(data))),
+            send=lambda data: self.sent.append(json.loads(json.dumps(dict(data, route=self.ns['routes'].view(store.current, active() if not isinstance(self.model, Exception) else None)) if 'rows' in data else data))),
             traceback=ns(print_exc=lambda: self.errors.append(sys.exc_info()[1])),
             threading=ns(Thread=Thread), subprocess=ns(Popen=popen),
             attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10, stage=stage, Refused=Refused),
-            outgoing=ns(**runpy.run_path(str(PROJECT / 'outgoing.py'))), hub=ns(active=active, trouble=lambda: "", ENGINE=dict(own=lambda r: r != 'cloud'), SERVER=dict(KINDS={})), agent=ns(busy=lambda: False, stop=nothing, sweep=nothing), chatting=lambda: False, link=ns(born=lambda kind, process: None, close=nothing), tuned=lambda: dict(HARBOR_POWER='Balanced'), powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None),
+            outgoing=ns(**runpy.run_path(str(PROJECT / 'outgoing.py'))), hub=ns(active=active, trouble=lambda: "", ENGINE=dict(own=lambda r: r != 'cloud'), SERVER=dict(KINDS={}), TESTED=dict(look=lambda k, e: dict(can={})), installed=lambda: dict(self.installed), _record=lambda k, e: dict(e, key=k), fits=lambda *a: dict(self.fits)), agent=ns(busy=lambda: False, stop=nothing, sweep=nothing), chatting=lambda: False, link=ns(born=lambda kind, process: None, close=nothing), tuned=lambda: dict(HARBOR_POWER='Balanced'), powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None),
             leaving=False, health=ns(end=nothing), quitting=ns(set=nothing), talkstop=nothing, webwin=ns(close=nothing), appwin=ns(close=nothing),
             dev=ns(shut=nothing, terms={}, unsaved=0), app=ns(terminate_=terminate),
             A=ns(NSTerminateNow=1, NSTerminateCancel=0, NSAlertSecondButtonReturn=1001, NSAlert=Alert),
             extend=ns(skill=lambda name: {'text': ''}), Trouble=type('Trouble', (Exception,), {}),
             onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f: f()), cool=lambda: None, stop=lambda: None, knowstop=lambda: None, answered_by={}, run=lambda *a: None, converse=lambda *a: None)
+        g['routes'] = runpy.run_path(str(PROJECT / 'routing.py'))['Routes'](store.db, g['hub'], lambda: store.prefs)
         tree = ast.parse(pathlib.Path(release_py).read_text())
         for node in tree.body:
             if isinstance(node, ast.Assign) and any(isinstance(n, ast.Name) and n.id in self.STATE for n in node.targets):

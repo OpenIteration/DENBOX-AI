@@ -90,3 +90,10 @@ Limitations:
 - With LM Link on, LM Studio can run a model on another of your devices and does not tell DENBOX AI. Switch LM Link off if the text must stay on this Mac. The same goes for a tunnel or proxy behind 127.0.0.1.
 - Whether a model of Ollama runs online is known only from what Ollama says. Neither Ollama nor LM Studio was run for the tests.
 - Keys and passwords are recognized by their shape. At an address on this Mac they are not asked about.
+
+## 2026-12-23 · which model answers (card M26)
+
+- A cloud model, Ollama or LM Studio cannot be chosen for one project only. This is on purpose for now: a choice made once should not send a project away later.
+- A project is only a name. If you move a chat to another project, the choice of that project applies from the next message; the message box shows it.
+- The model for everything is not checked for its size before a message, as before; its answer then says that memory is short. Models chosen for a project, task or message are.
+- Tested with stand-ins for the models. Changing between two real models inside one project was not measured.
