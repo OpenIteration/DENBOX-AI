@@ -98,3 +98,9 @@ Limitations:
 - Voice chat gives up when the microphone sends nothing for 15 seconds, or when Whisper needs more than 4 minutes for one turn. Both limits were chosen, not measured. The message for the first is the one for a microphone helper that stopped.
 - If DENBOX AI itself is ended by force, an answer being read aloud goes on to its end, and an engine that is working can go on until it is done.
 - A folder that an interrupted answer of 0.16.0 or earlier left in `artifacts` (its name starts with `tmp`) is not removed.
+
+## 2026-12-23 · parts that meet (card P-review-2)
+- **0.16.0: "Remove data from this Mac" leaves agent undo copies (`checkpoints`), skills, plugins and `tooldata` in the data folder.** Fixed in 0.16.1. In 0.16.0, delete these folders in Finder yourself (Preferences, Privacy, "Show the data folder").
+- Before going back to 0.16.0, choose an MLX model that DENBOX AI downloaded. 0.16.0 knows neither GGUF models nor Ollama and LM Studio: a chosen GGUF model is shown as in use, but its answers fail, or your own oMLX answers if it is installed. A scheduled task also fails, or runs with oMLX.
+- Answers from Knowledge written with 0.16.0 in between are marked as private when this version starts again. Spoken words written with 0.16.0 cannot be recognized: do not use such a chat with a cloud model.
+- While a model is tested, answers wait. The tests for answers as data and tools run after the model shows Ready, so the first answer after a download can start late.

@@ -671,8 +671,10 @@ def recover():
             if v.get('state') in ('DOWNLOADING', 'VERIFYING'): v['state'] = 'PAUSED'; changed = True
             elif v.get('state') in ('LOADING', 'SMOKE TEST'): v['state'] = 'INSTALLED'; changed = True
         if changed: _save(reg)
-    try: _adopt()
-    except OSError: pass
+    try:
+        _adopt(); a = active()
+        if a and a['runtime'] == 'llama' and json.loads(ACTIVE.read_text()) != _record(a['key'], a): _write_active(_record(a['key'], a))   # chosen in 0.16.0, which notes less than the engine needs
+    except (OSError, ValueError): pass
 
 
 KEY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*@[0-9a-f]{12}$')   # what _key() makes: one folder name, never a path

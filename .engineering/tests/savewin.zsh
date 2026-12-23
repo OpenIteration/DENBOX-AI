@@ -29,11 +29,11 @@ import pathlib,sqlite3,sys,subprocess,json,os
 import runpy; fixture=runpy.run_path('store.py')['Store'](); fixture.setting('setup.done','1'); fixture.db.close()
 p=pathlib.Path('stageapp.py');s=p.read_text()
 assert s.count('   model=hub.active()')==1
-s=s.replace('   model=hub.active()', "   model=dict(runtime='local',key='fixture')")
+s=s.replace('   model=hub.active()', "   model=dict(runtime='bundled',key='fixture')")
 stand="     pathlib.Path('report.txt').write_text(text);return True"
 assert s.count(stand)==1
 s=s.replace(stand,"     panel=A.NSSavePanel.savePanel();panel.setNameFieldStringValue_('DENBOX diagnostic report.txt')\n     if panel.runModal()==A.NSModalResponseOK:store.save_export(panel.URL().path(),text);return True")
-n=s.count('A.NSSavePanel.savePanel()');assert n==6,n
+n=s.count('A.NSSavePanel.savePanel()');assert n==9,n
 s=s.replace('A.NSSavePanel.savePanel()','RealSavePanel()')
 reveal="A.NSWorkspace.sharedWorkspace().selectFile_inFileViewerRootedAtPath_("
 assert s.count(reveal)>=2

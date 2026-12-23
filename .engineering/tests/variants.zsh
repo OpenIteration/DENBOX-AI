@@ -32,7 +32,7 @@ def prevent_network(event,args):
   raise AssertionError('Unexpected network request')
 sys.addaudithook(prevent_network)
 import hashlib
-SERVED=pathlib.Path(%r);SUM=hashlib.file_digest(open(SERVED,'rb'),'sha256').hexdigest();asked=[]
+SERVED=pathlib.Path(%r);SUM=hashlib.file_digest(open(SERVED,'rb'),'sha256').hexdigest();ranges=[]
 class Answer:
  def __init__(self,path,start):
   self.f=open(path,'rb');self.f.seek(start);n=path.stat().st_size;self.status=206 if start else 200;self.slow=n<2**25
@@ -49,7 +49,7 @@ class Fixture:
   if '/revision/' in u:return io.BytesIO(json.dumps(dict(id='fixture/Tiny-GGUF',sha='b'*40,cardData=dict(license='apache-2.0'),gguf=dict(architecture='qwen3'),siblings=[dict(rfilename=n,size=SERVED.stat().st_size,lfs=dict(sha256=SUM)) for n in ('Tiny-Q8_0.gguf',)]+[dict(rfilename='Tiny-Q2_K-00001-of-00002.gguf',size=9,lfs=dict(sha256=SUM))])).encode())
   if u.endswith(('config.json','README.md')):raise hub.HubError('That model or file was not found.')
   assert '/resolve/'+'b'*40+'/Tiny-Q8_0.gguf' in u,u
-  r=req.get_header('Range');asked.append(r);pathlib.Path('asked.json').write_text(json.dumps(asked));return Answer(SERVED,int(r[6:-1]) if r else 0)
+  r=req.get_header('Range');ranges.append(r);pathlib.Path('asked.json').write_text(json.dumps(ranges));return Answer(SERVED,int(r[6:-1]) if r else 0)
 hub.search.__globals__['_opener']=Fixture()
 """%(real or 'served.gguf')+needle)
 if not real:s=s.replace("def smoke(key):","def probe(key,e,tests):\n time.sleep(.3);return dict(text=dict(ok=True,why='',answer='yes',tokens_per_s=9.0,load_s=.1,peak_gb=.1,kind='text'))\ndef smoke(key):",1)

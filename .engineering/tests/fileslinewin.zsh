@@ -31,7 +31,7 @@ import runpy; fixture=runpy.run_path('store.py')['Store'](); fixture.setting('se
 p=pathlib.Path('stageapp.py')
 s=p.read_text()
 assert s.count('   model=hub.active()')==1
-p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='local',key='fixture')"))
+p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='bundled',key='fixture')"))
 r=subprocess.run([sys.executable,'-IB','stageapp.py','fileslinewin.html','files'],timeout=30,capture_output=True,text=True)
 print(r.stdout,r.stderr[-500:])
 assert r.returncode==0 and 'PASS files line hidden' in r.stdout.splitlines()

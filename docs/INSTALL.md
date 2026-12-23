@@ -28,7 +28,7 @@ Quit, and drag the earlier version over the app. Older versions ignore what newe
 
 ## Remove
 - **The app only:** quit DENBOX AI and drag it from Applications to the Trash. Your chats, files, cases, settings and models stay in the data folder, and a reinstalled DENBOX AI opens them again.
-- **Your data:** Preferences → Privacy → **Remove data from this Mac…** moves what you tick to the macOS Trash: chats, files, legal cases, knowledge and settings; downloaded models and the model cache; logs; data set aside by earlier restores. Nothing is ticked at first. It happens when DENBOX AI opens again, before anything is in use. Until you empty the Trash you can put it back. Back up first if you may want it again.
+- **Your data:** Preferences → Privacy → **Remove data from this Mac…** moves what you tick to the macOS Trash: chats, files, legal cases, knowledge, skills, plugins, connections, agent undo copies and settings; downloaded models and the model cache; logs; data set aside by earlier restores. Nothing is ticked at first. It happens when DENBOX AI opens again, before anything is in use. Until you empty the Trash you can put it back. Back up first if you may want it again.
 - **Never touched by either:** AI engines and models linked from elsewhere on this Mac, passwords and tokens in the Keychain (remove them in Keychain Access, service names "DENBOX AI connection" and, if you stored one, "HarborCourtListener").
 - A single model can also be removed in Preferences, Models.
 

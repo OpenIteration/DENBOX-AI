@@ -1,7 +1,7 @@
 # Changelog
 ## 0.16.1 (development) — unreleased
 
-- **GGUF models.** Preferences → Models → "Use a model folder already on this Mac" also takes a GGUF file, or a folder with all parts of a split one. It runs with a packaged llama.cpp on the graphics chip, in a sandbox without internet access. Text only for now; coding tasks still need an MLX model that reads pictures.
+- **GGUF models.** Preferences → Models → "Use a model folder already on this Mac" also takes a GGUF file, or a folder with all parts of a split one. It runs with a packaged llama.cpp on the graphics chip, in a sandbox without internet access. Coding tasks still need an MLX model that reads pictures.
 - **Cloud answers ask first, every time.** Before anything is sent you see the exact text (message, earlier messages, instructions, notes, text from files), the model and the provider, and decide. Things that look like keys or passwords are named and need their own yes.
 - **What stays on this Mac:** a chat with a legal case, answers from Knowledge, an agent report or spoken words is never used with a cloud model, Ollama or LM Studio, also after it was copied, moved, branched or imported.
 - **If you use 0.16.0 with a cloud model:** there, such text can reach the cloud model as part of the chat history, for example when a chat was moved out of a legal case, when Knowledge was switched off in the same chat, or after an agent report. Start a new chat before you use a cloud model, and attach no case or Knowledge files there. Notes you saved go along in a new chat too: switch private ones off first, or use a temporary chat. This version fixes it.
@@ -49,6 +49,10 @@
 - **Two sample plugins** (Preferences → Plugins → Samples), as readable source: notes in a private folder, and a look into one git repository on this Mac, without GitHub. samples/README.md lists what each can read and send.
 - **Stop now really ends a call to a connected tool.** The program or service is told, and helpers a program left running are ended too. Before, such helpers stayed, and Stop did nothing for some web services.
 - A password of a connection is given only to the program or address it was entered for, also after an older backup was restored, and is removed from everything a connected tool sends back or prints. Tools that cannot be used are named.
+- **Fixed:** quitting during a model test left the test running for a while, with the model in memory. Deleting a model during its test left a failed entry in the list, and a second click on "Check again" tested it twice.
+- **Fixed:** "Remove data from this Mac" left the agent's undo copies (copies of your files), your skills, plugins and connections in the data folder. They now go to the Trash with your chats.
+- **Fixed:** the line under an answer always said "Loading Qwen4", whatever model was used. It names the model now, and says so when an answer waits for a model test instead of blaming the memory.
+- **Fixed:** a file made by a scheduled task whose chat was deleted for good in the meantime stayed on the disk.
 ## 0.16.0 (developer preview: ad hoc signed, not notarized, pre-release) — 2026-12-16
 - Safer diagnostic reports: Hugging Face and other access tokens, passwords written in settings or addresses, e-mail addresses and personal folder names are removed from the event log and from saved diagnostic reports, including from entries written by earlier versions.
 - Check a model folder: Preferences → Models → "Check a model folder…" reads any model folder (MLX, safetensors, GGUF) without running anything and lists every problem at once (missing shards, tokenizer or picture processor, unknown architecture, damaged files, code it asks for, too little memory), each with what to do. Using a folder that cannot work now shows that report instead of one line. Python files that nothing asks for no longer block an import; they are still never run.
