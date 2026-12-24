@@ -25,7 +25,7 @@ _SHAPES = [
 _TOKENS = re.compile('|'.join(shape for _, shape in _SHAPES))
 _PEM = re.compile(r'-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)', re.S)
 _BEARER = re.compile(r'(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}')
-_URL_AUTH = re.compile(r'(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@')
+_URL_AUTH = re.compile(r'(?i)\b([a-z][a-z0-9+.-]{0,40}://)[^/\s:@]+:[^/\s@]+@')
 _QUERY = re.compile(r'(?i)([?&](?:token|access_token|api_key|apikey|key|sig|signature|password|secret)=)[^&#\s]+')
 # A name may carry words in front of it (DB_PASSWORD, AWS_SECRET_ACCESS_KEY, clientSecret). "token" alone does so only for the known
 # kinds, so that the settings of a language model (eos_token) are not taken for secrets. A value in quotes goes up to its closing quote.
