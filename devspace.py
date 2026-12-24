@@ -593,7 +593,7 @@ class Dev:
             raise Problem('That remote is not set up.')
         self.hook(root, 'pre-push')
         self.far(self.git(root, 'remote', 'get-url', '--push', '--all', '--', remote))
-        self.git(root, 'push', '-u', '--', remote, head, timeout=180)
+        self.git(root, 'push', '-u', '--', remote, head + ':' + head, timeout=180)   # both ends, or a rule of the folder names the other one
         return dict(said='Pushed %s to %s' % (head[11:], remote) + self.later(root, 'reference-transaction'))
 
     # ---- terminals (main thread)

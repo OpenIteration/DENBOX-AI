@@ -71,7 +71,7 @@ def _settle(folder):
 def _own(copy, which):
     """A backup holds the databases as the app makes them, so that every backup can be restored, whatever the data in use has gone through.
     Returns the names of the tables and columns that the app does not know, which are not in it."""
-    c = sqlite3.connect(copy)
+    c = sqlite3.connect(copy); c.text_factory = lambda b: b.decode('utf-8', 'replace')
     shape = lambda: {t.lower(): {r[1].lower() for r in c.execute('pragma table_info("%s")' % t.replace('"', '""'))} for t, in c.execute("select name from sqlite_master where type='table'").fetchall()}
     try:
         c.execute('reindex'); was = now = shape()
@@ -345,7 +345,7 @@ def _write(path, value):
 
 def settle_earlier():
     """Runs at start-up after apply_pending. A restore by a version before 0.16.4 left the switches of the backup on: they are switched off, once for each such
-    restore. It is seen by the folder with the data from before. True if something was switched off."""
+    restore. It is seen by the folder with the data from before. True if it was done; if it could not be done, the next start tries again."""
     todo = [k for k in KEPT.glob('before-restore-*') if k.is_dir() and not k.is_symlink() and any(k.iterdir()) and not (k / QUIET).exists()] if KEPT.is_dir() else []
     if not todo: return False
     for which, name in enumerate(DATABASES):
@@ -354,7 +354,8 @@ def settle_earlier():
             c = sqlite3.connect(name)
             try: own.clean(c, which); own.quiet(c, which)
             finally: c.close()
-        except sqlite3.Error: pass                        # an unreadable database is set aside or named by the part of the app that opens it
+        except sqlite3.Error as e:
+            if 'not a database' not in str(e): return False   # one that is no database at all is set aside or named by the part of the app that opens it
     for k in todo:
         try: (k / QUIET).touch()
         except OSError: pass

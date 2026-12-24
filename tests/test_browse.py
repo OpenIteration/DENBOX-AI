@@ -6,8 +6,8 @@ for w in ('Show more', 'Next page', 'Search', 'Details', 'Signature plants', 'Pa
 # addresses that may do more than show a page: asked about each time, with the whole address, by link and by open_page
 SITE = 'https://garden.example'; QUIET = ('/tea', '/news?page=2', '/s?q=order+tea', '/s?query=R%26D', '/list?sort=price&order_by=name', '/item?id=27', '/a?utm_source=mail&utm_campaign=order-now', '/a?view=grid&tab=reviews&lang=de', '/a?offset=20&limit=10',
          '/orders', '/books/otters', '/post/2026/otters', '/settings', '/catalog/in-stock', '/updates', '/borders', '/preserves', '/signature', '/kaufhaus', '/tea#history', '/ünter')
-LOUD = ('/order/confirm?basket=27&pay=yes', '/basket?do=order&pay=yes', '/a?step=3', '/%6Frder', '/%256Frder', '/oRdEr', '/orderConfirm', '/placeorder', '/a;v=1', '/a?page=2;x=1', '/a?page=order', '/a?tab=%64elete', '/a?q=a%3Db', '/a?q=' + 'a' * 300, '/a?id=abc', '/a?id=1&id=2', '/a?id=27&x=1',
-        '/a?27', '/pay', '/con%E2%80%8Bfirm', '/%EF%BD%8Frder', '/a%00b', '/k%FCndigen', '/k%C3%BCndigen', '/#/order', '/a#x=1', '/log-out', '/unsubscribe/abc', '/settings/set-email', '/cart/add/27', '/post', '/acheter')
+LOUD = ('/order/confirm?basket=27&pay=yes', '/basket?do=order&pay=yes', '/a?step=3', '/%6Frder', '/%256Frder', '/oRdEr', '/orderConfirm', '/placeorder', '/a;v=1', '/a?page=2;x=1', '/a?page=order', '/a?tab=%64elete', '/a?q=a%3Db', '/a?q=' + 'a' * 300, '/a?id=abc', '/a?id=1&id=2', '/a?id=27&x=1', '/a?q=1&q=2',
+        '/a?27', '/pay', '/con%E2%80%8Bfirm', '/%EF%BD%8Frder', '/a%00b', '/k%FCndigen', '/k%C3%BCndigen', '/#/order', '/a#x=1', '/log-out', '/unsubscribe/abc', '/settings/set-email', '/cart/add/27', '/post', '/acheter', '/pause/3', '/api/run/27')
 for u in QUIET: assert not B['acting'](SITE + u), (u, B['acting'](SITE + u))
 for u in LOUD: assert B['acting'](SITE + u), u
 class Page:
@@ -32,9 +32,9 @@ for u in QUIET + LOUD:
 page, says, b = visit(answer=(True, True, '')); page.href = SITE + LOUD[0]; b.act('read_page', {}); b.act('open_page', dict(address=SITE + '/new')); says.clear()
 for n in (1, 2): assert tries(b, 'open_page', dict(address=page.href)) and len(says) == n, 'one yes counted for more than one time'
 assert tries(b, 'click', dict(number='1')) and len(says) == 3
-page, says, b = visit('Open %s, please.' % (SITE + LOUD[0])); assert tries(b, 'open_page', dict(address=SITE + LOUD[0])) and not says, 'an address in the words of the owner needs no question'
-for more in ('/order', '/order/confirm', '/order/confirm?basket=27', '/order/confirm?basket=27&pay=yes&n=2'): assert not tries(b, 'open_page', dict(address=SITE + more)), more
-page, says, b = visit('See %s.' % (SITE + '/x')); page.href, page.label = SITE + '/x', 'Delete my account'; b.act('read_page', {}); assert not tries(b, 'click', dict(number='1')) and says
+page, says, b = visit('Look at %s/tea. Do not open %s.' % (SITE, SITE + LOUD[0])); assert not tries(b, 'open_page', dict(address=SITE + LOUD[0])) and says, 'an address counted as allowed because the task names it'
+fresh = B['Browse'](page, threading.Event(), lambda **q: says.append(q) or (False, False, ''), public=lambda h: '1.1.1.1'); says.clear(); assert not tries(fresh, 'open_page', dict(address=SITE + LOUD[0])) and len(says) == 1 and says[0]['sent'] == SITE + LOUD[0] and 'may do more' in says[0]['note']   # a new site: one question for both
+page, says, b = visit(); page.href, page.label = SITE + '/x', 'Delete my account'; b.act('read_page', {}); assert not tries(b, 'click', dict(number='1')) and says
 page, says, b = visit(answer=(True, True, '')); page.label = 'Details'; page.extra = dict(kind='button', submit=False, fields=[]); assert tries(b, 'click', dict(number='1')) and tries(b, 'click', dict(number='1')) and len(says) == 1
 page.extra = dict(kind='button', submit=True, to=SITE + '/basket?do=order', fields=[])
 for n in (2, 3): assert tries(b, 'click', dict(number='1')) and len(says) == n and SITE + '/basket?do=order' in says[-1]['sent'] and not says[-1]['always'], 'a form was sent without a question'
@@ -72,14 +72,14 @@ with tempfile.TemporaryDirectory() as t:
         r = go(U + '/pots'); answers[:] = [NO]; no(lambda: b.act('click', dict(number=ref(r, 'Order now'))), 'declined', Declined); r, q = do('type_text', EVER, number=ref(r, 'Name'), text='Mo'); assert q[0]['always']; r, q = do('type_text', number=ref(r, 'Pot'), text='Red pot'); assert not q and '= "Red pot"' in r; no(lambda: b.act('type_text', dict(number=ref(r, 'Pot'), text='Gold pot')), 'no such choice')
         r, q = do('click', EVER, number=ref(r, 'Show details')); assert 'frost proof' in r and q[0]['always']; r, q = do('click', YES, number=ref(r, 'Order now')); assert q[0]['always'] is None and 'Pot: Red pot' in q[0]['sent'] and 'Name: Mo' in q[0]['sent'] and '5150' in r and visits('/order')[0][3] == 'pot=Red+pot&who=Mo', (q, r)
         # secrets, CAPTCHAs and files are the owner's
-        r = go(U + '/login'); assert 'CAPTCHA' in r and 'private: only the owner' in r
+        r = go(U + '/login', YES); assert 'CAPTCHA' in r and 'private: only the owner' in r
         for f in ('Password', 'Card'): no(lambda: b.act('type_text', dict(number=ref(r, f), text='x')), 'Only the owner')
         # a button that changes its meaning after the question is not pressed; page messages are answered no
         # a page that cuts or changes what was typed is not a success
         b.free.clear(); r = go(U + '/amount')
         for typed in ('1000', '-5'): do('type_text', YES, number=ref(r, 'Amount'), text=typed); assert b.gate.receipt['state'] == 'failed', (typed, b.gate.receipt)
         do('type_text', YES, number=ref(r, 'Plain'), text='-5.00  EUR'); assert b.gate.receipt['state'] == 'verified', b.gate.receipt
-        r = go(U + '/swap?1200'); n = ref(r, 'Show more'); b.free.clear(); answers[:] = [lambda: (time.sleep(1.5), YES)[1]]; no(lambda: b.act('click', dict(number=n)), 'changed'); assert not visits('/pressed')
+        r = go(U + '/swap?1200', YES); n = ref(r, 'Show more'); b.free.clear(); answers[:] = [lambda: (time.sleep(1.5), YES)[1]]; no(lambda: b.act('click', dict(number=n)), 'changed'); assert not visits('/pressed')
         r, q = do('read_page'); no(lambda: b.act('click', dict(number=ref(r, 'Your photo'))), 'Only the owner'); r, q = do('click', YES, number=ref(r, 'Ask me')); assert 'Really erase?' in r and 'Cancel' in r and 'Page: no' in r, r; no(lambda: b.act('click', dict(number='9999')), 'no control')
         # the owner may go anywhere by hand; the agent must ask before reading it
         w.ask('test', stop, url=O + '/other'); no(lambda: b.act('read_page', {}), 'already declined'); fresh = new(); answers[:] = [NO]; no(lambda: fresh.act('read_page', {}), 'not now', Declined); r = go(U); assert 'Fern' in r

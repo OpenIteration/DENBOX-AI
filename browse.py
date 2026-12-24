@@ -165,20 +165,16 @@ class Browse:
     def where(self):
         return self.sites[-1] if self.sites else ''
 
-    def site(self, host, url, why='open'):
+    def site(self, host, url, why='open', also=''):
         if not self.known(host):
-            self.consent(('site', host), title='Let the agent %s %s?' % (why, host), sent=url, note='It may then read this site and follow its links during this task. It still asks before typing or pressing buttons. The site can see that you visit it.', yes='Allow this site')
+            self.consent(('site', host), title='Let the agent %s %s?' % (why, host), sent=url, note=also + 'It may then read this site and follow its links during this task. It still asks before typing or pressing buttons. The site can see that you visit it.', yes='Allow this site')
             self.sites.append(host)
 
-    def named(self, address):
-        """Whether the owner wrote exactly this address in the task."""
-        bare = lambda a: re.sub('^https?://', '', a.strip('<>"\'“”‘’„«»()[]{},;.!?:*`'), flags=re.I).rstrip('/')
-        return bool(bare(address)) and bare(address) in {bare(w) for w in self.task.split()}
-
     def leads(self, host, url, shown='', label=None):
-        """Asks before an address that may do more than show a page. The same address counts as the same thing, by link or by open_page."""
-        why, loud = acting(shown or url, label or ''), label and (GRAVE.search(label) or acting('', label))
-        if not loud and (not why or self.named(shown or url)):
+        """Asks before an address that may do more than show a page, each time and also if the task names it: a task can name it to forbid it.
+        The same address counts as the same thing, by link or by open_page."""
+        why = acting(shown or url, label or '')
+        if not why and not GRAVE.search(label or ''):
             return False
         keys = [('act', host, url)] + ([('act', host, plain(label))] if label is not None else [])
         return self.consent(keys[-1], content=url, also=keys, leaves=keys, title='Follow “%s” on %s?' % (label or 'no label', host) if label is not None else 'Open this address on %s?' % host, sent=shown or url,
@@ -280,10 +276,11 @@ class Browse:
         if name == 'open_page':
             url, host = self.vet(args.get('address', ''))
             told = self.known(host)
-            self.site(host, url)
+            why = acting(url)
+            self.site(host, url, also='This address may do more than open a page. %s ' % why if why else '')   # one question for both
             # Whoever makes an address decides what the site gets to read in it. Without a question only one that was already there: in the task, on the page, opened before, or the start of the site.
-            if self.leads(host, url):
-                pass
+            if told and why:
+                self.leads(host, url)
             elif told and url not in self.been and not (host in self.sites and urllib.parse.urlsplit(url)[2:4] == ('/', '')) and not any(re.sub(r'^https?://', '', a).rstrip('/') in self.task + '\n' + self.seen for a in (url, args['address'].strip())):
                 self.consent(('page', host), content=url, always='Allow any address on this site for the rest of this task', title='Open this address on %s?' % host, sent=url, note='The agent put this address together itself. The site can read everything in it.', yes='Open it')
             self.been.add(url)

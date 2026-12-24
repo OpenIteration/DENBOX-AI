@@ -126,8 +126,8 @@ def foreign(db, which=0):
 def quiet(db, which=0, strict=False):
     """Switches off what a person switches on. Chats, files, notes and lists stay. strict: an index that cannot be made again is an error."""
     try: db.execute('reindex')                            # an index can say something else than its table
-    except sqlite3.Error:
-        if strict: raise
+    except sqlite3.Error as e:
+        if strict or not isinstance(e, sqlite3.IntegrityError) and 'malformed' not in str(e): raise   # held by another program, disk full: not done, so not to be taken as done
     for table, changes in SWITCHES[which].items():
         if db.execute('pragma table_info(%s)' % table).fetchone():
             for change in changes: db.execute('update %s set %s' % (table, change))
@@ -140,8 +140,11 @@ def clean(db, which=0, copy=False):
     copy: for the copy that goes into a backup. All its tables are then as the app makes them, and a row that does not fit is an error."""
     found = foreign(db, which); done = []
     acts = [r for r in found if re.match(r'CREATE (TEMP |TEMPORARY )?(TRIGGER|VIEW)\b', re.sub(r'(/\*.*?\*/|--[^\n]*\n|\s)+', ' ', r[3] or ''), re.I | re.S)]
-    if acts:
-        db.execute('pragma writable_schema=on'); db.executemany('delete from sqlite_master where rowid=?', [r[:1] for r in acts]); db.commit(); db.execute('pragma writable_schema=reset')
+    odd = [r for r in found if r not in acts and '\ufffd' in (r[2] or '') and (r[1] == 'index' or copy)]   # a name that is no text: it cannot be dropped by name
+    if acts or odd:
+        db.execute('pragma writable_schema=on'); db.executemany('delete from sqlite_master where rowid=?1 or type=\'index\' and tbl_name=(select name from sqlite_master where rowid=?1 and type=\'table\')', [r[:1] for r in acts + odd]); db.commit(); db.execute('pragma writable_schema=reset')
+        if odd: db.execute('vacuum')                      # gives back their room
+        acts += odd
     if copy and found:                                    # the app makes these again when it opens the history
         for kind, label in db.execute("select type,name from sqlite_master where type='trigger' or type='index' and sql is not null").fetchall(): db.execute('drop %s "%s"' % (kind, label.replace('"', '""')))
         found = foreign(db, which); done += acts; acts = []
