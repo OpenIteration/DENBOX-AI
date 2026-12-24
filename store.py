@@ -492,6 +492,23 @@ class Store:
         self.db.execute("update rooms set local=ltrim(local||' '||?) where id=? and local in ('','mended')", (why, self.current))
         self.db.commit()
 
+    def keep_files_local(self, turns):
+        """A file that is in Knowledge or in a legal case stays on this Mac (outgoing.py), and later answers of its chat can repeat it. So the chat is marked for good, also
+        when the message with the file is deleted, or left out of an export, which carries no files. turns: the messages to look at."""
+        rooms = {}
+        for turn in turns:
+            row = self.db.execute("select room,attached,kind,stats from turns where id=? and (attached not in ('[]','') or kind='import')", (turn,)).fetchone()
+            if not row: continue
+            room, attached, kind, stats = row; cards = [c for c in records(attached) if isinstance(c, dict)]
+            if kind == 'import' and shaped(stats, dict) and isinstance(read := json.loads(stats).get('source'), dict): cards.append(read)   # what “Read file or transcribe” read
+            if cards: rooms.setdefault(room, []).extend(cards)
+        if not rooms: return
+        held = runpy.run_path(str(pathlib.Path(__file__).with_name('outgoing.py')))['held']
+        for room, cards in rooms.items():
+            try: why = held(self.db, cards)[0]
+            except (TypeError, ValueError, AttributeError, OSError, sqlite3.Error): traceback.print_exc(); continue   # a damaged record must not keep a message from being saved or deleted
+            if why: self.db.execute("update rooms set local=ltrim(local||' '||?) where id=? and local in ('','mended')", (why, room))
+
     def held(self, rooms=None):
         """Those of these chats, or of all, that were read out of a damaged history (rescue.py) and not allowed yet. A text may stand in the wrong message there, or be back after it was
         deleted, so nothing of them goes to a cloud model, to another program or into an export."""
@@ -579,6 +596,7 @@ class Store:
             if attached:
                 self.db.execute('update turns set question=?,attached=?,files=? where id=?',
                                 (text,json.dumps(attached),json.dumps([a['file'] for a in attached]),turn))
+                self.keep_files_local([turn])
             self.db.commit()
         except Exception:
             self.db.rollback()
@@ -664,6 +682,7 @@ class Store:
     def remove_turns(self, turns):
         """Delete message rows and any generated file that no remaining message refers to."""
         db, names = self.db, set()
+        self.keep_files_local(turns)   # what was added to Knowledge or a case since: the record of the file is about to go
         for turn in turns:
             for (files,) in db.execute('select files from turns where id=?', (turn,)):
                 names.update(json.loads(files or '[]'))
@@ -754,6 +773,7 @@ p{white-space:pre-wrap}aside{border:2px solid #888;border-radius:8px;padding:.6r
     def export(self, rooms=None):
         chosen = sorted(set(rooms)) if rooms is not None else [r[0] for r in self.db.execute('select id from rooms where trashed=0 and temp=0 order by id')]
         chats, positions = [], {}
+        self.keep_files_local([i for room in chosen for i, in self.db.execute('select id from turns where room=?', (room,)).fetchall()]); self.db.commit()   # before the marks are read: an export carries no files
         for room in chosen:
             row = self.db.execute('select title,project,instructions,pin,fav,archive,parent,local from rooms where id=? and temp=0 and trashed=0', (room,)).fetchone()
             if not row or (row[-1] or '').startswith('mended'):   # a temporary chat is never written to a file, a chat that no longer exists is skipped, and one of a damaged history waits (held)

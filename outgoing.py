@@ -196,15 +196,20 @@ def _blocked(db, room, cards, spoken):
 
 def private(db, cards):
     """Why one of these files stays on this Mac, or ''. Files are compared by their contents, so another name changes nothing."""
+    return held(db, cards)[1]
+
+
+def held(db, cards):
+    """private() together with the mark of LOCAL that the chat of such a file gets: (mark, why). The mark is '' when nothing was found, or nothing could be checked."""
     for path, table, says in (('cases/cases.db', 'documents', 'belongs to a legal case'), ('knowledge/knowledge.db', 'docs', 'is in Knowledge')):
         p = pathlib.Path(path).resolve()
         if not p.exists(): continue
         try:
             with sqlite3.connect('%s?mode=ro' % p.as_uri(), uri=True) as other: known = {r[0] for r in other.execute('select sha256 from ' + table)}
             other.close()
-        except (sqlite3.Error, UnicodeDecodeError): return 'Your %s could not be checked, so files are not sent.' % ('legal cases' if 'cases' in path else 'Knowledge documents')
+        except (sqlite3.Error, UnicodeDecodeError): return '', 'Your %s could not be checked, so files are not sent.' % ('legal cases' if 'cases' in path else 'Knowledge documents')
         for c in cards:
-            if c.get('sha256') in known: return '“%s” %s, so it stays on this Mac.' % (c.get('name'), says)
+            if c.get('sha256') in known: return 'case' if table == 'documents' else 'knowledge', '“%s” %s, so it stays on this Mac.' % (c.get('name'), says)
     want = {(c.get('size'), c.get('sha256')): c.get('name') for c in cards}; sizes = {s for s, _ in want}
     for files, why in db.execute("select t.files,r.local from turns t join rooms r on r.id=t.room where r.local<>'' and t.files not in ('[]','')"):
         try: names = [pathlib.Path(n).name for n in json.loads(files)]
@@ -212,8 +217,8 @@ def private(db, cards):
         for f in (pathlib.Path('artifacts') / n for n in names):
             if f.is_file() and f.stat().st_size in sizes:
                 name = want.get((f.stat().st_size, hashlib.sha256(f.read_bytes()).hexdigest()))
-                if name: return '“%s” comes from a chat that stays on this Mac. %s' % (name, LOCAL.get(why.split(' ')[-1], LOCAL['case']))
-    return ''
+                if name: return why.split(' ')[-1] if why.split(' ')[-1] in LOCAL else 'case', '“%s” comes from a chat that stays on this Mac. %s' % (name, LOCAL.get(why.split(' ')[-1], LOCAL['case']))
+    return '', ''
 
 
 # ---------- for the worker

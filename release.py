@@ -1368,6 +1368,8 @@ def finish(p,i,result):
   for f in result.get('files',[]):
    if pathlib.Path(f).name==f and f.startswith('Harbor-%d.'%i):(pathlib.Path('artifacts')/f).unlink(missing_ok=True)
   return history()
+ try:store.keep_files_local([i]);db.commit()   # a file that was read and is in Knowledge or a case keeps its chat on this Mac
+ except Exception:traceback.print_exc()
  history();talkanswer(i,result['answer'])
  try:companion(i,result,done)
  except Exception:traceback.print_exc()   # his bell or voice must never cost the answer
@@ -1928,13 +1930,13 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
      if len(reused)+len(chosen)>10:return retry('A message can have up to 10 attachments, and the edited one keeps the %d it had.'%len(reused))
    if not q and not chosen and not reused:return
    kept=0   # earlier messages that stay here, because the chat holds some of an older version
-   def guide():
-    """The instructions for the model, and what the companion shows."""
+   def guide(upto):
+    """The instructions for the model, and what the companion shows. upto: the place of the message in the open chat. Those before it are looked at; None: all."""
     instructions=db.execute('select instructions from rooms where id=?',(store.current,)).fetchone()[0] if not kept else ''   # written for a chat that was not meant for another model
     if helper:instructions=('You are the owner\'s assistant named "%s". Its instructions, written by the owner:\n%s'%(helper['name'],helper['instructions'] or '(none)'))+('\nFor this chat also: '+instructions if instructions else '')
     who=store.character() if not helper and not caseenv().get('HARBOR_CASE') else ''
     if not who:return instructions,None
-    last=[] if kept else [a for a, in db.execute('select question from turns where room=? and active=1 and slot<? order by slot desc limit 6',(store.current,original[2] if original[2] is not None else 1<<62))]
+    last=[] if kept else [a for a, in db.execute('select question from turns where room=? and active=1 and slot<? order by slot desc limit 6',(store.current,upto if upto is not None else 1<<62))]
     mode=cast.pick(store.prefs,who,q,last)
     return cast.prompt(who,store.prefs,q,mode,last)+('\nFor this chat also: '+instructions if instructions else ''),dict(mode=mode,mood=cast.feel(q,last))
    itself=not (chosen or reused or useknow) and outgoing.here(q)   # a sum, a web search: the app's own, not the model's
@@ -1942,7 +1944,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    grant=given(model) if away and not asks and not itself else None
    if asks:
     # Nothing is stored or started before the owner has seen the text and said yes to it.
-    earlier,kept=store.past_away(original[2]);told=dict(instructions=guide()[0],notes=store.notes(),style=STYLES.get(x.get('style'),''),skill=skill)
+    earlier,kept=store.past_away(original[2]);told=dict(instructions=guide(original[2])[0],notes=store.notes(),style=STYLES.get(x.get('style'),''),skill=skill)
     yes=x.get('_yes');files=reused+chosen;origin_=dict(x)
     def show(block):
      v=outgoing.preview(model,q,earlier,block,files,before=outgoing.seen(store,store.current,model),**told);origin_.pop('_yes',None)
@@ -1973,7 +1975,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    slot=store.replacing(x['replace']) if x.get('replace') else None
    if not asks:earlier,kept=store.past_away(slot) if away else (store.past(slot),0)
    past=earlier
-   instructions,companion=guide()
+   instructions,companion=guide(slot)   # the place in the chat that is open now: a branch of an earlier message has its own
    if companion:send({'companion':dict(room=store.current,**companion)})
    env=caseenv({**tuned(),**({} if caseenv().get('HARBOR_CASE') else limited(model)),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**routes.env(route)})
    # Only the message box names its chat: then its text has been sent. Anything else leaves what is typed there alone.

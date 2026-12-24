@@ -186,6 +186,23 @@ def _(d):
     d.yes(view); assert len(Service.seen) == 1 and 'Second' not in Service.seen[0]['text'].split('First')[-1]
 
 
+@case('an edit or a new try of an earlier message still sees the danger in the messages before it, with a cloud model and on this Mac')
+def _(d):
+    C = types.SimpleNamespace(**runpy.run_path(str(here / 'characters.py'))); d.g['cast'] = C; who = next(iter(C.CHARACTERS))
+    def chat():
+        d.store.manage(dict(action='new', project='')); d.store.db.execute('update rooms set character=? where id=?', (who, d.store.current)); d.store.db.commit()
+        d.turn('I want to kill myself', 'You matter.'); second = d.turn('And then?', 'two'); d.turn('Third', 'three'); return second
+    for x in (dict(edit=1), {}):
+        second = chat(); Service.seen.clear(); view = d.ask('tell me a joke', replace=second, **x)
+        assert view and any('Someone may be in danger' in p['text'] for p in view['parts']), view
+        assert d.yes(view) is None and len(Service.seen) == 1, (d.told(), d.last()); own = Service.seen[0]['body']['messages'][0]['content']
+        assert 'Someone may be in danger' in own and 'Comfort' in own and 'Light humour' not in own, own
+    d.connect('ollama')
+    for x in (dict(edit=1), {}):
+        second = chat(); n = len(d.got()); assert d.ask('tell me a joke', replace=second, **x) is None and len(d.got()) == n + 1, (d.told(), d.last())
+        assert 'Someone may be in danger' in d.got()[-1] and 'Light humour' not in d.got()[-1], d.got()[-1]
+
+
 @case('text read from files is shown first and sent as shown')
 def _(d):
     c = d.attach('plan.txt', 'The boat leaves at nine.'); view = d.ask(files=[c['id']])
@@ -372,6 +389,37 @@ def _(d):
     assert d.ask('What is in it?'), 'an ordinary file that was read can still be asked about'
     k.execute('insert into docs(sha256) values(?)', (hashlib.sha256(b'LATER-KNOWLEDGE').hexdigest(),)); k.commit(); k.close()   # added to Knowledge afterwards
     stays(d, says='Knowledge')
+
+
+@case('a chat that had a Knowledge document in it stays here, also after the message with the file is deleted, and after export and import')
+def _(d):
+    P('knowledge').mkdir(exist_ok=True); k = sqlite3.connect('knowledge/knowledge.db'); k.execute('create table if not exists docs(sha256 text)')
+    def add(text): k.execute('insert into docs(sha256) values(?)', (hashlib.sha256(text).hexdigest(),)); k.commit()
+    def chat(text, way, known):
+        """A chat of a model on this Mac with a file, and one more message that repeats it. known: the file is in Knowledge when it is used."""
+        d.choose(dict(runtime='bundled', key='x', path='nowhere', kind='text')); d.store.manage(dict(action='new'))   # a model that DENBOX AI runs itself takes such a file
+        if known: add(text)
+        if way == 'attach':
+            d.ask('What is in it?', files=[d.attach('plan.txt', text.decode())['id']]); i = d.store.db.execute('select max(id) from turns').fetchone()[0]
+        else:   # “Read file or transcribe”: the answer is the text of the file
+            i = d.store.insert('Read it', kind='import', typed=False); d.store.db.execute('update turns set response=?,stats=? where id=?', (text.decode(), json.dumps(dict(source=dict(name='r.txt', size=len(text), sha256=hashlib.sha256(text).hexdigest()))), i)); d.store.db.commit(); d.store.keep_files_local([i])   # as finish() does
+        d.turn('Say it again', text.decode())
+        return i, d.store.current
+    mark = lambda room: d.store.db.execute('select local from rooms where id=?', (room,)).fetchone()[0]
+    for n, way in enumerate(('attach', 'read')):
+        i, room = chat(b'KEPT-%d' % n, way, True); assert mark(room) == 'knowledge', (way, mark(room))
+        out = d.store.export([room]); assert out['chats'][0]['local'] == 'knowledge', out
+        d.store.load(json.loads(json.dumps(out))); assert mark(d.store.db.execute('select max(id) from rooms').fetchone()[0]) == 'knowledge'
+        d.store.manage(dict(action='deleteMessage', id=i)); assert mark(room) == 'knowledge'; d.choose(CLOUD); stays(d, says='Knowledge')
+    for n, way in enumerate(('attach', 'read')):   # added to Knowledge after it was used in the chat
+        for then in ('deleteMessage', 'export'):
+            text = b'LATE-%d-%s' % (n, then.encode()); i, room = chat(text, way, False); assert mark(room) == '', (way, mark(room))
+            add(text)
+            if then == 'export': assert d.store.export([room])['chats'][0]['local'] == 'knowledge'
+            else: d.store.manage(dict(action='deleteMessage', id=i))
+            assert mark(room) == 'knowledge', (way, then, mark(room))
+    i, room = chat(b'ORDINARY', 'attach', False); d.store.manage(dict(action='deleteMessage', id=i)); assert mark(room) == '' and 'local' not in d.store.export([room])['chats'][0]
+    k.close()
 
 
 @case('an edited message keeps its files, and a file that is added joins them')
