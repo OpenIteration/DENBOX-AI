@@ -96,13 +96,13 @@ for block in MADE.strip().split('\n\n'):
 SWITCHES = [dict(folders=('trusted=0', 'opened=case when opened>0 then -1.0/opened else opened end'),   # below 0: listed in the same order, but not opened by itself
                  links=('isOn=0', 'tested=null', "tools='[]'"), plugins=('isOn=0',), schedules=('active=0',),
                  agent_runs=("saved='[]'", "state=case state when 'running' then 'interrupted' else state end"),   # its undo copies are not in a backup
-                 settings=("v='0' where k='cloud.consent'",)),
-            dict(settings=("value='off' where key='online_research'",)), {}]
+                 settings=("v='0' where +k='cloud.consent'",)),
+            dict(settings=("value='off' where +key='online_research'",)), {}]
 
 
 def plain(text):
-    """The text without what makes no difference. Only what SQLite takes for a space counts as one."""
-    return re.sub(' ?([(),]) ?', r'\1', re.sub('[ \t\r\n]+', ' ', text))
+    """The text without what makes no difference: the spaces outside quotes. Only what SQLite takes for a space counts as one."""
+    return ''.join(p if i % 2 else re.sub(' ?([(),]) ?', r'\1', re.sub('[ \t\r\n]+', ' ', p)) for i, p in enumerate(re.split(r"""('[^']*'|"[^"]*")""", text)))
 
 
 def known(part, kind, label, text):
@@ -123,8 +123,11 @@ def foreign(db, which=0):
     return [r for form, r in ((form, (n, *map(said, v))) for form, n, *v in rows) if form not in ('texttexttext', 'texttextnull') or not known(PARTS[which], *r[1:])]
 
 
-def quiet(db, which=0):
-    """Switches off what a person switches on. Chats, files, notes and lists stay."""
+def quiet(db, which=0, strict=False):
+    """Switches off what a person switches on. Chats, files, notes and lists stay. strict: an index that cannot be made again is an error."""
+    try: db.execute('reindex')                            # an index can say something else than its table
+    except sqlite3.Error:
+        if strict: raise
     for table, changes in SWITCHES[which].items():
         if db.execute('pragma table_info(%s)' % table).fetchone():
             for change in changes: db.execute('update %s set %s' % (table, change))

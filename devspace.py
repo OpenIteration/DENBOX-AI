@@ -21,6 +21,7 @@ WINDOW = 400_000  # characters the page may be behind before a terminal is pause
 # Settings that can name a program (git help -c, Git 2.54), as patterns for whole names in small letters.
 IDLE = re.compile(r'core\.(hookspath|fsmonitor|editor|pager)|(sequence|pager|diff|difftool|mergetool|guitool|man|browser|web|help|instaweb|sendemail|alias|trailer|advice|interactive)\..*', re.S)   # harmless: call() below overrides them, or nothing here uses them
 NET = re.compile(r'core\.(sshcommand|gitproxy|askpass|alternaterefscommand)|credential\..*|remote\..*\.(uploadpack|receivepack|vcs|proxy)|http\..*proxy.*|protocol\..*|url\..*', re.S)   # matter only when Git talks to another copy
+CALLS = re.compile(r'http\.(?!(.*\.)?(postbuffer|version|lowspeedlimit|lowspeedtime|useragent)$).*', re.S)   # how Git reaches the other side and whom it takes for it
 RUNS = re.compile(r'(filter|hook|lfs\.customtransfer|lfs\.extension)\..*|.*(command|cmd|program|helper|hook|askpass|driver)', re.S)
 
 
@@ -414,6 +415,8 @@ class Dev:
         net = net or any(k.lower().endswith(('.promisor', '.partialclone')) for k in own)   # such a copy fetches what it lacks at any time
         for key in own:
             k = key.lower()
+            if CALLS.fullmatch(k) and net:
+                raise Problem('The Git settings of this folder change how the connection to the other side is made or checked (%s). Your password could reach somebody else that way. Take that setting out, or use Git in the terminal here.' % key[:80])
             if NET.fullmatch(k) and net or RUNS.fullmatch(k) and not IDLE.fullmatch(k) and not NET.fullmatch(k):
                 raise Problem('The Git settings of this folder name a program, or a way to run one (%s). DENBOX AI does not run programs that come with a folder. Use Git in the terminal here, or take that setting out.' % key[:80])
 
@@ -550,7 +553,7 @@ class Dev:
     def show(self, root, commit):
         if not re.fullmatch('[0-9a-f]{4,64}', commit):
             raise Problem('That commit is not valid.')
-        text = self.git(root, 'show', '--no-color', '--no-ext-diff', '--no-textconv', '--format=%h %an, %ad%n%n%B', commit)
+        text = self.git(root, 'show', '--no-color', '--no-ext-diff', '--no-textconv', '--format=%h %an, %ad%n%n%B', commit, '--')
         return dict(path=commit, text=text[:400000], cut=len(text) > 400000)
 
     def branches(self, root):
@@ -558,7 +561,7 @@ class Dev:
 
     def switch(self, root, name, create=False):
         self.git(root, 'check-ref-format', '--branch', name)
-        self.git(root, 'switch', '-q', *(['-c'] if create else []), name)
+        self.git(root, 'switch', '-q', *(['--create=' + name] if create else ['--', name]))
         return dict(said=self.later(root, 'post-checkout', 'post-index-change', 'reference-transaction'))
 
     def init(self, root):
@@ -583,13 +586,15 @@ class Dev:
         return dict(said=self.git(root, 'pull', '--ff-only', timeout=180).strip()[-300:].rstrip('.') + self.later(root, 'post-merge', 'post-index-change', 'reference-transaction'))
 
     def push(self, root, remote):
-        branch = self.git(root, 'symbolic-ref', '--short', 'HEAD').strip()
+        head = self.git(root, 'symbolic-ref', 'HEAD').rstrip('\n')   # every name goes to Git in full or behind "--": it comes from the folder and could look like an option
+        if not head.startswith('refs/heads/'):
+            raise Problem('Switch to a branch first.')
         if remote not in [r[0] for r in self.remotes(root)['remotes']]:
             raise Problem('That remote is not set up.')
         self.hook(root, 'pre-push')
-        self.far(self.git(root, 'remote', 'get-url', '--push', '--all', remote))
-        self.git(root, 'push', '-u', remote, branch, timeout=180)
-        return dict(said='Pushed %s to %s' % (branch, remote) + self.later(root, 'reference-transaction'))
+        self.far(self.git(root, 'remote', 'get-url', '--push', '--all', '--', remote))
+        self.git(root, 'push', '-u', '--', remote, head, timeout=180)
+        return dict(said='Pushed %s to %s' % (head[11:], remote) + self.later(root, 'reference-transaction'))
 
     # ---- terminals (main thread)
     def terminal(self, cols=80, rows=24):

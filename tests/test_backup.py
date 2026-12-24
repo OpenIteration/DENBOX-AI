@@ -147,6 +147,10 @@ with tempfile.TemporaryDirectory() as t:
     except Err as e: assert 'could not be written' in str(e)
     assert not pathlib.Path('.backup-work').exists()
     print('ok  an unwritable destination is reported, nothing left behind')
+    # What a new backup leaves out is named. The data in use keeps it.
+    odd = pathlib.Path('odd'); odd.mkdir(); [(odd / f.name).symlink_to(f) for f in here.glob('*.py')]; [(odd / n).mkdir() for n in ('artifacts', 'drafts')]; os.chdir(odd); s = runpy.run_path('store.py')['opened']()[0]; s.insert('x'); assert B['make']('a.zip', 'x')['odd'] == ''
+    s.db.executescript('create table extra(a); alter table rooms add column mood text;'); s.db.close(); assert B['make']('b.zip', 'x')['odd'] == 'extra, rooms.mood'; c = sqlite3.connect('history.db'); assert c.execute('select count(mood) from rooms').fetchone() and c.execute('select * from extra').fetchall() == []; c.close(); os.chdir('..')
+    print('ok  a new backup names what it leaves out')
     # Whoever adds a table or a column has to add it to own.py too. Otherwise nobody could restore their own backup.
     new = pathlib.Path('new'); new.mkdir(); [(new / f.name).symlink_to(f) for f in here.glob('*.py')]; os.chdir(new); m = lambda n: runpy.run_path(n); db = m('store.py')['opened']()[0].db
     dev = m('devspace.py')['Dev'](db, print, print); m('extend.py')['Extend'](db, print, vault=object()); m('schedule.py')['Schedule'](db); (here / 'routing.py').exists() and m('routing.py')['Routes'](db, None); m('agent.py')['Agent'](db, dev, print, Exception)

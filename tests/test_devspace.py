@@ -71,6 +71,13 @@ with tempfile.TemporaryDirectory() as t:
     ssh = t / 'ssh'; ssh.write_text('#!/bin/sh\nunset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_ALLOW_PROTOCOL\nfor a; do :; done\nexec sh -c "$a"\n'); ssh.chmod(0o755); os.environ.update(GIT_SSH_COMMAND=str(ssh), GIT_SSH_VARIANT='simple')   # another computer, played by this one
     subprocess.run(['git', 'init', '-q', '--bare', str(t / 'remote.git')], check=True); subprocess.run(['git', '-C', str(root), 'remote', 'add', 'origin', 'far.test:' + str(t / 'remote.git')], check=True)
     refused(d.push, R, '--force'); d.push(R, 'origin'); assert d.status(R)['upstream'] == 'origin/feature/x'; d.pull(R)
+    # names from the folder go to Git as names; how Git reaches the other side is not for the folder to say
+    raw = lambda *a: subprocess.run(['git', '-C', str(root), *a], check=True, capture_output=True, text=True).stdout.strip()
+    raw('update-ref', 'refs/heads/--all', 'HEAD'); raw('branch', 'aside'); raw('symbolic-ref', 'HEAD', 'refs/heads/--all'); d.push(R, 'origin'); there = raw('ls-remote', '--heads', str(t / 'remote.git')); assert 'refs/heads/--all' in there and 'aside' not in there, there
+    raw('symbolic-ref', 'HEAD', 'refs/heads/feature/x'); raw('update-ref', '-d', 'refs/heads/--all')
+    for key in ('http.sslVerify', 'http.sslCAInfo', 'http.curloptResolve', 'http.extraHeader', 'http.https://far.test/a.b.sslVerify', 'http.https://far.test.cookieFile', 'http.newOne'):
+        raw('config', key, 'false'); refused(d.pull, R, says='Your password'); refused(d.push, R, 'origin', says='Your password'); d.status(R); raw('config', '--unset', key)
+    for key in ('http.postBuffer', 'http.lowSpeedLimit', 'http.https://far.test/.lowSpeedTime', 'http.userAgent', 'http.version'): raw('config', key, '1' if 'S' in key or 'B' in key else 'HTTP/1.1'); d.pull(R); raw('config', '--unset', key)
     subprocess.run(['git', '-C', str(root), 'remote', 'add', 'p', 'https://me:hunter2@example.test/x.git'], check=True); assert 'hunter2' not in str(d.remotes(R))
     assert len(d.log(R)['log']) == 1 and 'First' in d.show(R, d.log(R)['log'][0][0])['text']
     sub = d.open(str(root / 'src')); assert sub['folder']['git'] and not sub['folder']['trusted']; d.trust(); (root / 'src/b.py').write_text('sub\n'); st = d.status(d.root); assert st['prefix'] == 'src/' and st['changed'][0][0] == 'src/b.py'

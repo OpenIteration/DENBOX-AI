@@ -910,7 +910,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     def work():
      try:
       r=backup.make(dest,VERSION,history=lambda p:shutil.copyfile(snap,p))
-      emit({'backupBusy':0,'notice':'Backup saved: %d chat(s), %d message(s), %d file(s), %.1f MB. AI models and passwords are not included.%s'%(r['chats'],r['messages'],len(r['files']),r['bytes']/1e6,' A Git folder among your files was left out, because Git can run programs that it names.' if r['left'] else '')})
+      emit({'backupBusy':0,'notice':'Backup saved: %d chat(s), %d message(s), %d file(s), %.1f MB. AI models and passwords are not included.%s'%(r['chats'],r['messages'],len(r['files']),r['bytes']/1e6,' A Git folder among your files was left out, because Git can run programs that it names.' if r['left'] else '')+(' Not in it, because this version does not know it: %s. It stays in your data.'%r['odd'] if r['odd'] else '')})
      except backup.BackupError as e:emit({'backupBusy':0,'notice':str(e)})
      except Exception:traceback.print_exc();emit({'backupBusy':0,'notice':'The backup failed. No file was written.'})
      finally:snap.unlink(missing_ok=True)

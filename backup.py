@@ -60,8 +60,8 @@ def _settle(folder):
                 if odd: raise BackupError('This backup was not restored, because parts of it have a form that this version of DENBOX AI does not know (%s). Nothing was changed. '
                                           'If a newer version made it, update DENBOX AI and try again. If you made it yourself and its chats are still in the app, make a new backup now: that one can be restored. '
                                           'If they are only in this file, keep it, and report the names in brackets on the project page, so that a later version can read it; until then, the files of your chats are in its folder “artifacts”. '
-                                          'If it is not your own, do not use it.' % _names(odd))
-                own.quiet(c, DATABASES.index(name))
+                                          'If it is not your own, do not use it.' % _names(r[2] for r in odd))
+                own.quiet(c, DATABASES.index(name), strict=True)
             finally:
                 c.close()
         except sqlite3.Error as e:
@@ -69,18 +69,22 @@ def _settle(folder):
 
 
 def _own(copy, which):
-    """A backup holds the databases as the app makes them, so that every backup can be restored, whatever the data in use has gone through."""
+    """A backup holds the databases as the app makes them, so that every backup can be restored, whatever the data in use has gone through.
+    Returns the names of the tables and columns that the app does not know, which are not in it."""
     c = sqlite3.connect(copy)
+    shape = lambda: {t.lower(): {r[1].lower() for r in c.execute('pragma table_info("%s")' % t.replace('"', '""'))} for t, in c.execute("select name from sqlite_master where type='table'").fetchall()}
     try:
-        if own.foreign(c, which): own.clean(c, which, copy=True)
-        left = own.foreign(c, which)
+        c.execute('reindex'); was = now = shape()
+        if own.foreign(c, which): own.clean(c, which, copy=True); now = shape()
+        left = [r[2] for r in own.foreign(c, which)]
     except sqlite3.Error as e: left = str(e)[:80]
     finally: c.close()
     if left: raise BackupError('The backup could not be made: a part of the data has a form that DENBOX AI does not know (%s). Your data was not changed.' % (left if isinstance(left, str) else _names(left)))
+    return [t for t in was if t not in now] + [t + '.' + n for t in now for n in was.get(t, set()) - now[t]]
 
 
-def _names(parts):
-    return ', '.join(sorted({re.sub(r'\W', '?', str(r[2]), flags=re.A)[:40] for r in parts})[:4])
+def _names(names):
+    return ', '.join(sorted({re.sub(r'[^\w.]', '?', str(n), flags=re.A)[:40] for n in names})[:4])
 
 
 def _counts(db_path):
@@ -138,14 +142,14 @@ def make(dest, version, history=None, progress=None):
     work.mkdir()
     partial = dest.with_name(dest.name + '.partial')
     try:
-        left = []; items = contents(left)
+        left, odd = [], []; items = contents(left)
         snap = {}
         for name in DATABASES:
             if not any(n == name for n, _ in items): continue
             copy = work / name.replace('/', '__')
             if name == 'history.db' and history: history(str(copy))
             else: _copy_db(name, copy)
-            snap[name] = copy; _own(copy, DATABASES.index(name))
+            snap[name] = copy; odd += _own(copy, DATABASES.index(name))
         if 'history.db' not in snap: raise BackupError('There is no chat history to back up yet.')
         summary = dict(format=FORMAT, app='DENBOX AI', version=version, created=datetime.datetime.now().astimezone().isoformat(timespec='seconds'), **_counts(snap['history.db']))
         files = []
@@ -159,7 +163,7 @@ def make(dest, version, history=None, progress=None):
             summary.update(files=files, bytes=sum(f['size'] for f in files))
             z.writestr('manifest.json', json.dumps(summary, indent=1))
         os.replace(partial, dest)
-        return dict(summary, left=len(left))
+        return dict(summary, left=len(left), odd=_names(odd))
     except OSError as e:
         raise BackupError('The backup could not be written (%s). Check free space and that the folder is writable.' % (e.strerror or e))
     finally:
