@@ -1,4 +1,16 @@
 # Changelog
+## 0.16.4 (developer preview: ad hoc signed, not notarized, pre-release) — unreleased, DATE GOES HERE
+Security corrections, nothing new. Data of 0.16.0 to 0.16.3 is used as it is. Please update.
+- **Restoring a backup from somebody else could change more than your chats, up to running a program.** This is in 0.16.0, 0.16.1, 0.16.2 and 0.16.3. Fixed. Restore only backups that you made yourself.
+- Restoring backups is checked more strictly. After every restore, connections, plugins, scheduled tasks, cloud answers, online legal research and the trust in folders on the Code page are off until you switch them on again; the restore window says so. Chats, files, legal cases, Knowledge, notes and other settings come back as they were. Earlier changes of the agent can no longer be undone after a restore.
+- If you restored a backup with an earlier version, the same things are switched off once when you first open this one, and the app tells you.
+- A restore that is interrupted goes on at the next start.
+- A new backup can be restored whatever versions your data has gone through. After the update, make a new backup once. If an old one is refused, the message says what you can do.
+- The Code page is stricter, too. It pulls and pushes only over https or ssh, and it leaves a step to the terminal, or tells you what it did not run, when a project brings its own programs for Git (for example Git LFS set up in the project, or a check before a commit). It does not open folders inside DENBOX's own data.
+- **Browse tasks could open links and send some forms on an allowed site without asking.** This is in the same versions. They now ask before opening links that look as if they could change something, and before every form. You see the whole address each time, also on a site you allowed. DENBOX goes by the words in an address and by what it hands over, so some plain pages ask, too.
+- **Pull and push on the Code page, in a project from somebody else that you had trusted, could run a program or hand your sign-in for the Git server to a stranger.** This is in the same versions. The settings of a project can no longer change how the connection is made or checked, and a branch always goes to the branch with the same name. If this can have happened to you, make a new token or password at your Git server.
+- If a backup leaves out a part that this version does not know, the app names it.
+- An unreadable record in a temporary chat no longer keeps the app from opening.
 ## 0.16.3 (developer preview: ad hoc signed, not notarized, pre-release) — 2026-12-23
 A correction of what the app contains and of its licence notes. Nothing new. It has all security corrections of 0.16.2. Data of 0.16.0, 0.16.1 and 0.16.2 is used as it is.
 - **0.16.0, 0.16.1 and 0.16.2 contained video libraries under the GPL, and our notes named the wrong licence.** They came inside OpenCV (`opencv-python`), a picture library that one of the libraries for models asks for. Our notes said LGPL-2.1. The eight FFmpeg libraries themselves say "GPL version 3 or later", and they were built with x264, x265, vid.stab and Rubber Band, which were inside as well. This version does not contain OpenCV or any of them.

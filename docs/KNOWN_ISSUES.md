@@ -33,14 +33,21 @@ Limitations:
 - With 8 GB, do not count on answers: the smallest recommended model needs about 4 GB of free memory for a chat of normal length, which macOS may not
   leave. Voice, tasks in Mac apps and legal cases ask for the longest conversation, about 6 GB with that model and 11 GB with the other two.
 - A model whose need cannot be worked out, and your own oMLX, still ask for 25 GB. A very large model that 0.16.0 tried to load can now be refused.
-- Open in 0.16.0 to 0.16.3: the test answer after a download is not preceded by a check of free memory.
-- Open in 0.16.0 to 0.16.3: Quit and "Restart AI Engine" do not end a model test that is running; it goes on until it is done.
-- Open in 0.16.0 to 0.16.3: if two apps with the same name are installed, a task can take the one that is open instead of the usual one. The question before each task shows where the app lies; decline if it is the wrong one.
-- Open in 0.16.0 to 0.16.3: a model deleted while it is tested can show up again in the list. Delete it once more.
-- Open in 0.16.0 to 0.16.3: a second click on "Check again" starts a second test after the first.
-- Open in 0.16.0 to 0.16.3: a model test, or "Run now" of a scheduled task, during voice chat loads a second model beside the one of voice chat. End voice chat first.
-- Open in 0.16.0 to 0.16.3: a file that a scheduled task makes for a chat you deleted for good meanwhile stays in `artifacts`, and the task is still announced as finished.
-- Open in 0.16.0 to 0.16.3: the line above an answer says "Waiting for available memory" also while a model test runs, and "Loading Qwen4" for every model.
+- Open in 0.16.0 to 0.16.4: the test answer after a download is not preceded by a check of free memory.
+- Open in 0.16.0 to 0.16.4: Quit and "Restart AI Engine" do not end a model test that is running; it goes on until it is done.
+- Open in 0.16.0 to 0.16.4: if two apps with the same name are installed, a task can take the one that is open instead of the usual one. The question before each task shows where the app lies; decline if it is the wrong one.
+- Open in 0.16.0 to 0.16.4: a model deleted while it is tested can show up again in the list. Delete it once more.
+- Open in 0.16.0 to 0.16.4: a second click on "Check again" starts a second test after the first.
+- Open in 0.16.0 to 0.16.4: a model test, or "Run now" of a scheduled task, during voice chat loads a second model beside the one of voice chat. End voice chat first.
+- Open in 0.16.0 to 0.16.4: a file that a scheduled task makes for a chat you deleted for good meanwhile stays in `artifacts`, and the task is still announced as finished.
+- Open in 0.16.0 to 0.16.4: the line above an answer says "Waiting for available memory" also while a model test runs, and "Loading Qwen4" for every model.
+- The Code page pulls and pushes only over https or ssh, and it does not do a step of Git for which a project brings its own program (for example Git LFS set up in the project, or a check before a commit). Use the terminal for these.
+- A backup made by a newer version than the one that restores it can be refused. Update first.
+- A backup does not contain drafts of documents and the skills you wrote yourself (in 0.16.0 to 0.16.4). They stay in the data folder, in `drafts` and `skills`; copy these two folders if you want to keep them elsewhere, too.
+- Browse tasks ask before opening an address that looks as if it did something. They go by words in English, German, French and Spanish and by what the address hands over. Not seen: an address without such a sign, one that leads on to another address by itself, a page that acts as soon as it is open, and an earlier page that "go back" loads again. Give a Browse task only sites you trust with it.
+- The same check asks about some plain pages, for example an article on how to cancel an order.
+- The settings of a project on the Code page can make a push send tags along with the branch.
+- If the database of the legal cases is damaged for good and you restored a backup with an earlier version, connections, plugins, scheduled tasks and the trust in folders are switched off again at every start.
 - Since 0.16.3 the app does not contain OpenCV and the parts for D1 and Sapiens2, because of their licences (docs/DEPENDENCIES.md). Models of the type
   `multi_modality` (Janus, DeepSeek-VL), D1 models, Sapiens2, and MiniCPM-OCR with settings that measure small writing are refused with the reason. One
   added earlier stays in the list as ready until it is used or checked again.

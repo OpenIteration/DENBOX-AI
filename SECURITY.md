@@ -12,6 +12,19 @@ tokens or other private data.
 
 DENBOX AI is in development, and only the newest version on `main` receives fixes. There is no signed public release yet.
 
+## Corrected in 0.16.4
+
+These problems are in 0.16.0, 0.16.1, 0.16.2 and 0.16.3. Please update.
+
+- **A backup from somebody else.** Affected: you restored a backup that you did not make yourself. It could change more than your chats, up to running
+  a program with your rights. Restore only backups that you made yourself. If you restored one from somebody you do not fully trust, look through your
+  connections, plugins, scheduled tasks and the folders on the Code page after the update, and treat this Mac as possibly changed by a stranger's program.
+- **Pull and push in a project from somebody else.** Affected: you trusted such a project on the Code page and pulled or pushed there. It could run a program
+  with your rights or hand your sign-in for the Git server to a stranger. If you do not fully trust the person the project came from, make a new token or
+  password at your Git server, and treat this Mac as possibly changed by a stranger's program.
+- **Browse tasks.** Affected: you allowed a site in a Browse task. The task could open links and send some forms there without asking you. If you were signed in there,
+  look through what was ordered, confirmed or changed.
+
 ## Corrected in 0.16.2
 
 These problems are in 0.16.0 and 0.16.1. Please update.
@@ -46,6 +59,7 @@ These problems are in 0.16.0. Please update.
 - A command of the agent runs only after your yes, in a sandbox: it can change files in the project, but not Git's settings there, and has no network and
   no access to files with passwords and keys. DENBOX runs Git for the Code page outside of this sandbox.
 - A page made in a chat has no network and cannot call the app. The window never shows another page than its own.
+- A restored backup switches nothing on. Even so, restore only backups that you made yourself: the app cannot see who made one.
 - Tokens are kept in the macOS Keychain. Diagnostic reports remove tokens, keys, e-mail addresses and private paths.
 - The app does not turn off Gatekeeper, quarantine or any other macOS protection.
 

@@ -26,6 +26,8 @@
 ## Computer agent, voice start and video (0.11.0)
 | Threat | Control |
 |---|---|
+| A backup made by somebody else does more than bring back chats | Checked before anything is changed; what a person switches on is off after a restore; the window says to restore only one's own backups. A backup is not signed: who made it cannot be seen (0.16.4) |
+| A page gives a Browse task a link that orders, confirms or deletes something | Each address or link that looks as if it did something is shown in full and asked about, every time, also on a site that was allowed and if the task names it. This goes by words and by the query. A redirect behind a harmless address, and a site that acts at any address, are not seen (0.16.4) |
 | A command prepares the project so that DENBOX's own Git starts a program outside the sandbox | Commands and connected programs cannot change, rename or replace `.git`, its settings, hooks, submodules and worktrees; Git takes only ordinary repositories (`safe.bareRepository=explicit`) (0.16.2) |
 | Something takes the place of the window and calls the app | The window opens nothing but its own page; frames get only previews and pages made in a chat, and calls from frames are ignored (0.16.2) |
 | A page made in a chat sends data out | Content policy, a block rule for every address, and WebRTC switched off, because it heeds neither (0.16.2) |
