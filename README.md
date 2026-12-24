@@ -2,15 +2,16 @@
 
 A private AI workspace for Apple Silicon Macs. Chats, documents, code, pictures and legal case files stay on your Mac; the language model runs locally with MLX or llama.cpp. Cloud models are optional, off by default, and used only after you choose one and agree to what is sent.
 
-**Download:** [download page](https://openiteration.github.io/DENBOX-AI-Website/downloads/) or [releases on GitHub](https://github.com/OpenIteration/DENBOX-AI/releases). Before you open it, read [how to install](docs/RELEASE-0.17.1.md#install).
+**Download:** [download page](https://openiteration.github.io/DENBOX-AI-Website/downloads/) or [releases on GitHub](https://github.com/OpenIteration/DENBOX-AI/releases). Before you open it, read [how to install](docs/RELEASE-0.18.0.md#install).
 
 ## Status
 
-Developer preview only. The app is **not signed with a Developer ID and not notarized by Apple**, so macOS will warn before opening it. v0.17.1 is a GitHub **pre-release** for people who like to try things; read [docs/RELEASE-0.17.1.md](docs/RELEASE-0.17.1.md) first. It says what macOS shows, how to install, what the small model cannot do, and the known faults. Please replace older versions: v0.17.0 and earlier have security faults that v0.17.1 corrects; v0.16.0 to v0.16.4 also have those that v0.17.0 corrected; v0.16.0 to v0.16.3 have further ones, among them one with restored backups; and v0.16.0 to v0.16.2 contain libraries under the GPL. [SECURITY.md](SECURITY.md) says whom each one affects and what to do after you update. There is no stable consumer release yet; see [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+Developer preview only. The app is **not signed with a Developer ID and not notarized by Apple**, so macOS will warn before opening it. v0.18.0 is a GitHub **pre-release** for people who like to try things; read [docs/RELEASE-0.18.0.md](docs/RELEASE-0.18.0.md) first. It says what macOS shows, how to install, what the small model cannot do, and the known faults. Please replace older versions: v0.17.1 and earlier have faults of privacy and security that v0.18.0 corrects; v0.17.0 and earlier also have those that v0.17.1 corrected; v0.16.0 to v0.16.4 also have those that v0.17.0 corrected; v0.16.0 to v0.16.3 have further ones, among them one with restored backups; and v0.16.0 to v0.16.2 contain libraries under the GPL. [SECURITY.md](SECURITY.md) says whom each one affects and what to do after you update. There is no stable consumer release yet; see [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
 ## What it does
 
 - Write, and get an answer: without a model, DENBOX says which free one suits your Mac, and your first message downloads it. No account and no setup.
+- Give it a task to work through by itself: it searches and reads the web, reads and writes files and calculates, after one card that says what it may do. It can be wrong, and it does not reliably notice false information on pages ([docs/AGENT.md](docs/AGENT.md)).
 - Chat with a local model, with branching, search, projects, assistants, prompts and a knowledge library with citations.
 - Attach files (PDF, Office, pictures) that are read on your Mac. Sound and video need engines that are not in the download.
 - A code workspace with a terminal and an approval-gated coding agent; optional computer use with explicit approval for each step.
@@ -27,7 +28,7 @@ Developer preview only. The app is **not signed with a Developer ID and not nota
 ```
 package/runtime.command          # builds the bundled Python runtime (once)
 ./check.command                  # unit and integration checks
-package/build.command 0.17.1     # makes dist/DENBOX AI.app and a disk image
+package/build.command 0.18.0     # makes dist/DENBOX AI.app and a disk image
 ```
 
 `./check.command` also runs on GitHub Actions for every push and pull request ([.github/workflows/check.yml](.github/workflows/check.yml)). `./stage.command <suite>` runs window tests against a disposable data folder. `.engineering/tests/regression.py` runs the full regression set. Tests use made-up data only.

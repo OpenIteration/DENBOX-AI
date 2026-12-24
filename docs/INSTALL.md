@@ -11,7 +11,7 @@ An Apple silicon Mac (M1 or later) with macOS 14 or later, about 1.1 GB for the 
 **An image that you built yourself** (`package/build.command`) is named `DENBOX-AI-<version>-macOS-arm64.dmg`, and a `.sha256` file beside it holds its checksum. In the folder with both files:
 
 ```bash
-shasum -a 256 -c DENBOX-AI-0.17.1-macOS-arm64.dmg.sha256
+shasum -a 256 -c DENBOX-AI-0.18.0-macOS-arm64.dmg.sha256
 ```
 
 It must say `OK`.

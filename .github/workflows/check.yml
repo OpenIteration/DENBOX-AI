@@ -24,6 +24,7 @@ on:
       - docs/PERFORMANCE.md
       - docs/RELEASE-0.17.0.md
       - docs/RELEASE-0.17.1.md
+      - docs/RELEASE-0.18.0.md
       - docs/RUNTIMES.md
       - docs/THREAT_MODEL.md
       - docs/DATA_PATHS.md
@@ -46,6 +47,7 @@ on:
       - docs/PERFORMANCE.md
       - docs/RELEASE-0.17.0.md
       - docs/RELEASE-0.17.1.md
+      - docs/RELEASE-0.18.0.md
       - docs/RUNTIMES.md
       - docs/THREAT_MODEL.md
       - docs/DATA_PATHS.md

@@ -1,6 +1,6 @@
 # Known issues and release blockers
 
-**Status: previews only.** 0.16.0 to 0.17.1 are published as developer previews, neither signed nor notarized. Not ready for a stable release.
+**Status: previews only.** 0.16.0 to 0.18.0 are developer previews, neither signed nor notarized. Not ready for a stable release.
 
 Blockers (need the owner; the older record is RELEASE_BLOCKERS.md): signing and notarization, other Macs, cloud token, payment
 links, oMLX permission for Qwen4, licence acceptance, hosting. The app carries its own runtime
@@ -83,7 +83,7 @@ Limitations:
 - The `away` suite needs an unlocked screen (it passes when unlocked).
 
 
-## 2026-12-23 · answers and files (still so in 0.17.1)
+## 2026-12-23 · answers and files (still so in 0.18.0)
 - When you ask for a file (Word, PDF, slides, a table, a text file or a page), the instructions of an assistant, your notes and a chosen skill are not used for it, and the model is not told to keep to the documents. Write in the message what the file should keep to.
 - DENBOX tells every model that it runs on this Mac, also a cloud model or one on another computer. If you ask such a model whether the chat is private, its answer can be wrong. Preferences → Privacy says what goes where.
 - A page or game made by DENBOX may use the pop-up questions of a browser, which do not open in the app, so a button seems to do nothing. Ask for fields and buttons on the page itself.
@@ -140,7 +140,7 @@ Limitations:
 
 ## 2026-12-23 · documents (card M51)
 - Presentations and spreadsheets added to Knowledge or a case before this version keep their old numbering. Remove and add them again (Knowledge) to get the right slide or sheet numbers; a case keeps its passages.
-- Excel cells with a formula and no saved result, speaker notes, footnotes, headers and text inside pictures of Office files are not read.
+- Text inside pictures of Office files and comments are not read. A formula that was saved without a result is shown as the formula.
 - **Text from scans and pictures can be wrong or incomplete without a word about it.** DENBOX compares the picture with what Apple's recognition gave, reads places again and says when parts could not be read. It cannot notice everything:
   - One missing letter or digit at the end of a line, such as "Berth 10" for "Berth 107", if other letters of the line touch each other. In made-up tables in 15 typefaces, with the margins macOS 15 leaves, 491 of 1690 such cases were not noticed; of two or three missing characters 193 of 3926.
   - A wrong letter or digit that the recognition is sure of. On macOS 15 it read 4 of 54 cells of a made-up page in light grey print so ("robe 102" for "rope 102"), and "1.284.50" for "1,284.50"; on macOS 27 none of these.
@@ -156,25 +156,23 @@ Limitations:
   - In a case, analyses that were saved before a document was read again are not made again by themselves.
   - The project's own tests end as "not checked" when macOS refuses to read, never as passed.
 - Scans added to Knowledge or a case before this version are not looked at again and carry no such note. Remove and add them again (Knowledge) to have them read with the check.
-- Arabic text recognition was tried only with a picture drawn without joined letters; its order and quality are not verified. Chinese and Japanese text recognition is tested, searching such text in Knowledge finds whole phrases only.
+- Arabic text recognition was tried only with a picture drawn without joined letters; its order and quality are not verified. Chinese and Japanese text recognition is tested, searching such text in Knowledge goes by pairs of signs.
 - The check of a quotation compares words. A citation that is right for the words but wrong for the meaning is not noticed.
 
-## 2026-12-23 · files, scans and Knowledge: what 0.17.1 still gets wrong
-- **Of a scan attached to a message, at most 20 pages are read, in Knowledge and legal cases 60.** The answer does not say which pages or sheets were left out; only the AI model is told. The same holds for text after the first 18,000 characters of a file. For a long document use Knowledge.
-- A scanned page that carries a typed line of 60 or more characters, such as the stamp of a court, counts as typed: only that line is read, and nothing says so.
-- A picture attached to a message can lose its writing in the copy that DENBOX makes: very long screenshots become too small to read, and pictures with a see-through background can turn black. Cut a long screenshot into parts, and save such a picture with a white background.
-- A legal case refuses pictures of more than 26 million pixels, such as an A4 page scanned at 600 dpi or a photo of 48 megapixels, and wrongly says that the kind or the size of the file is the reason. Scan with 300 dpi.
+## 2026-12-23 · files, scans and Knowledge: what 0.18.0 still gets wrong
+- **Of a scan attached to a message, at most 20 pages are read, in Knowledge and legal cases 60.** An answer about an attached file does not say which pages or sheets were left out; only the AI model is told. The same holds for text after the first 18,000 characters of a file. For a long document use Knowledge.
+- A picture attached to a message can lose its writing in the copy that DENBOX makes: very long screenshots become too small to read. Cut a long screenshot into parts.
 - The AI model sees an attached picture only with the message it was sent with. Later questions in the chat are answered without it, although the answer can sound as if it still saw it. Attach the picture again.
 - Later questions about an attached file use only the first 6,000 characters of all files of that message together, and only the AI model is told. Attach the file again.
 - While Knowledge is on, a file attached to the message is not used properly: the answer comes from the documents in Knowledge, or says that nothing was found. Switch Knowledge off below the message box for such a question.
 - "Continue" under an answer from Knowledge searches your documents for the words of the button. Ask the question again instead.
 - An answer from Knowledge that puts several numbers into one pair of brackets, like [1, 3], is reported as citing no passage, although it does.
-- Empty cells of tables in Excel, Word and PowerPoint files are left out, so a value can seem to belong to the wrong column, and the headings of a long table are given only once. Compare values from tables with the file.
-- What was typed into the fields of a PDF form, and notes placed on a PDF page, are not read.
+- The headings of a long table are given only once, so a value far down can be read under the wrong heading. Compare values from tables with the file.
+- A file that was read with "Read file or transcribe" before version 0.18.0 is not recognised as a legal-case or Knowledge document. Start a new chat before you ask a cloud model or another program about such things.
 - After a document is removed from Knowledge, single words of it can stay in the search file of DENBOX on this Mac. Nothing in the app shows them.
 - A file whose name has more than 160 characters is refused with a wrong reason. Give it a shorter name.
 
-## 2026-12-23 · Diagnostics and model folders: what 0.17.1 still gets wrong
+## 2026-12-23 · Diagnostics and model folders: what 0.18.0 still gets wrong
 - If you take longer than 60 seconds in the window that asks for a model folder or for the place of the compatibility report, your choice is lost. Press the button again.
 - Diagnostics can say "HEALTHY" or "RECOVERED" for the AI engine while every answer ends with "Could not finish". The answer in the chat is right.
 - For a model from your own folder Diagnostics says "sizes match" even when its files are gone, because there is nothing to compare them with.
@@ -303,7 +301,20 @@ Limitations:
 - A yes to a long text waits until its end was in sight or "Show all of it" was pressed. This was tested with the keyboard, not with VoiceOver.
 - Chats in Arabic and Hebrew are laid out from right to left. Other languages of this kind follow the same rule and were not looked at.
 
-## 2026-12-23 · tasks and the Code page, still so in 0.17.1
+## 2026-12-24 · the task that DENBOX does alone (new in 0.18.0)
+- It can be wrong. In our tests with the small model it was right about half to two thirds of the time, and no better than the model alone on several kinds of task: puzzles and sums with several conditions, comparing in a table, planning a day or a week. Check what matters.
+- It does not reliably notice false information on pages. Compare each source with the answer.
+- Without a web search service that you set up, it searches only Wikipedia and Crossref, and reads pages whose address you write into the task.
+- Its small programs were tried on macOS 27 only. Where macOS does not know a rule for them, a program does not start, and the task goes on without it or says that it cannot.
+- Chats with a task are not sent to a cloud model or another program. Legal cases and temporary chats do not start such tasks.
+- Everything else: [AGENT.md](AGENT.md).
+
+## 2026-12-24 · the window and the app (new in 0.18.0)
+- Keyboard and VoiceOver changes were checked in a window that is not shown. VoiceOver itself was not run, and the changed window was not looked at by a person.
+- A file preview is still built while the window waits. A long scan can take some seconds the first time.
+- The words that make a waiting question show where help is are English.
+
+## 2026-12-23 · tasks and the Code page, still so in 0.18.0
 - A coding task with a text model ends when a single step takes longer than about five minutes. That can happen on a slow Mac.
 - After a restore, a task does not say which files it changed: the backup does not hold that list, or the copies for Undo. A line that 0.17.0 added under an older report after a restore can still say that no file was changed although some were. The record of a task in an app or on the web from 0.16 can call a step confirmed although only the window had changed.
 - A push or pull on the Code page has no Stop button. It ends by itself after three minutes without a sign of life.

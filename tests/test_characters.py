@@ -33,7 +33,7 @@ owned = 'Copyright (c) 2026 Lochan Pokharel'
 for f in ('docs/ARTWORK-LICENSE.md', 'README.md', 'THIRD_PARTY_NOTICES.md', 'characters.js', 'built.html'): t = (source / f).read_text(); assert owned in t and 'll rights reserved' in t and 'ARTWORK-LICENSE.md' in t or f == 'docs/ARTWORK-LICENSE.md' and owned + '. All rights reserved.' in t, f
 for f in ('docs/ARTWORK-LICENSE.md', 'README.md', 'THIRD_PARTY_NOTICES.md'): assert 'You may pass on unchanged copies of DENBOX AI, of its source code and of its website with %s in them. Any other use of the artwork needs permission.' % C.NAME in (source / f).read_text(), f
 # Every place that names the licence of DENBOX AI names what it does not cover.
-for f in ('studio.html', 'docs/RELEASE-0.17.0.md', 'docs/RELEASE-0.17.1.md'): t = (source / f).read_text(); assert 'MIT License' in t and 'artwork is not: all rights reserved' in t.replace("\\'", "'"), f
+for f in ('studio.html', 'docs/RELEASE-0.17.0.md', 'docs/RELEASE-0.17.1.md', 'docs/RELEASE-0.18.0.md'): t = (source / f).read_text(); assert 'MIT License' in t and 'artwork is not: all rights reserved' in t.replace("\\'", "'"), f
 # How he appears: four choices, each with words; the style sheet moves him, only in Full, and Reduce motion switches that off for everything.
 assert tuple(C.FIGURE) == C.CHOICES['figure'][1] == ('Full', 'Still', 'Small', 'Hidden') and C.public()['figure'] == C.FIGURE
 style = (source / 'studio.html').read_text(); assert style.count('[data-part]{transition:') == 2 and all('.charface.%s [data-part]{transition:' % w in style for w in ('glides', 'unfolds')) and '.reduce *{animation:none!important;transition:none!important' in style and '@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important' in style

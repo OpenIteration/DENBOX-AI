@@ -1,4 +1,43 @@
 # Changelog
+## 0.18.0 (developer preview) — 2026-12-24
+
+**In short.** DENBOX can now work through a task by itself, and many faults of 0.17.1 are corrected. If you use 0.17.1 or older, please update. The task can be wrong: in our tests with the small model it was right about half to two thirds of the time, it was no better than the model alone on several kinds of task, and it does not reliably notice false information on pages ([AGENT.md](AGENT.md)). How to install, in plain words: [RELEASE-0.18.0.md](RELEASE-0.18.0.md).
+
+**New**
+
+- **"DENBOX does it alone"**, in the menu of the agent. It searches and reads the web, reads and writes files in the folder of the task, calculates, runs small programs where macOS allows it, and shows the result with its sources. One card says beforehand what it may do. It asks before anything else that matters. It can be paused, stopped, added to and taken up again. A web search service of your own can be entered in Preferences → Privacy.
+
+**Privacy and safety**
+
+- A file read with "Read file or transcribe" that is a legal-case or Knowledge document keeps its chat on this Mac, like an attached one. Chats made before this version are not marked.
+- The Code page shows a change in a project inside the folder by its commit line only.
+- In a legal case, online research is switched on only by that command itself.
+- More names of passwords and keys and long numbers are kept out of web searches, and more apps are left alone by tasks. Commands of the agent and connected programs share one list of secret file names.
+- The question before a command says what the command can read.
+
+**Files, pages and answers**
+
+- Documents are read whole: fields filled into PDF forms, scans that carry a stamp, empty cells in tables, speaker notes, footnotes and headers. Knowledge and legal cases name what was not read, and find Chinese and Japanese words.
+- Untidy web pages are read whole, and pages built from web components are seen as a person sees them.
+- Transparent pictures are laid on white, photos of 48 megapixels are taken, and the preview of a large spreadsheet is limited and shows totals.
+- A file is made only when a file is what you asked for. Formulas are drawn as written. Made web pages keep their drawings.
+- In a cloud chat, a sum or a web search is answered by the app, without asking to send anything. A long recording is kept whole, and a part that is left out is said.
+
+**Your work**
+
+- A full disk keeps what was there: restore, export, saving a file and the start of the app. A damaged history keeps the newer messages.
+- Editing a message keeps its files, and Regenerate, Try again and Continue use the same skill.
+- A chat does not keep the title of a message that you deleted. A send that fails puts back only words you typed.
+- A lost network during the first download is retried, a slow line shows progress, and a busy service is not reported as a missing connection.
+
+**The window**
+
+- Keyboard and VoiceOver: the Code page works without a mouse, the keyboard stays where it was, and buttons and lists say their names and states. VoiceOver itself was not run.
+- Small windows keep their file list and editor usable, tables sort everywhere, code keeps its colours, and a notice with a button stays until you close it.
+- A chat that is answered behind another one can be left. Search names the folders it did not look into. A file that cannot be shown says so.
+- Denbo recognises more plain words of danger and stands still under a waiting question; where its words speak of danger to life, the page says where to get help.
+- The menu bar has Hide and Window menus.
+
 ## 0.17.1 (developer preview) — 2026-12-24
 
 **In short.** A correction of 0.17.0. If you use 0.17.0, please update. How to install it, and the most important points in plain words: [RELEASE-0.17.1.md](RELEASE-0.17.1.md).

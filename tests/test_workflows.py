@@ -143,7 +143,7 @@ for f in ('studio.py', 'check.command', 'tests/test_store.py', 'shared/visual/st
 read = {f for t in [*ROOT.glob('*.py'), *ROOT.glob('tests/*.py'), *ROOT.glob('shared/**/*.py')] for f in re.findall(r'''(?:/ ?|\()['"]([\w./-]+\.md)['"]''', t.read_text('utf-8')) if (ROOT / f).is_file() and f != 'README.md'}
 assert read >= {'docs/DEPENDENCIES.md', 'docs/MODEL_COMPATIBILITY.md', 'docs/PERFLIMITER.md', 'THIRD_PARTY_NOTICES.md'} and all(starts(paths, [f]) for f in read), sorted(f for f in read if not starts(paths, [f]))
 # and the documents that the help quotes (test_help.py) or that test_characters.py reads
-read = set(re.findall(r'"file": "([^"]+\.md)"', (ROOT / 'help.json').read_text('utf-8'))) | {'README.md', 'docs/RELEASE-0.17.0.md', 'docs/RELEASE-0.17.1.md'}
+read = set(re.findall(r'"file": "([^"]+\.md)"', (ROOT / 'help.json').read_text('utf-8'))) | {'README.md', 'docs/RELEASE-0.17.0.md', 'docs/RELEASE-0.17.1.md', 'docs/RELEASE-0.18.0.md'}
 assert len(read) > 5 and all(starts(paths, [f]) for f in read), sorted(f for f in read if not starts(paths, [f]))
 
 # ---- release.yml: the engine in the finished image answers with a real, pinned model before anything is handed to the job that publishes
