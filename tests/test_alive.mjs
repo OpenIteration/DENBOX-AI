@@ -15,6 +15,9 @@ const finite = p => p.world.every(w => Array.from(w).every(Number.isFinite)) && 
 for (const name of Object.keys(ACTS)) { const m = make({ talk: false }); run(m, 1); m.play(name, 1); let good = true; run(m, 10, () => { good &&= finite(m.pose()) }); ok(good, name + ' gives numbers'); ok(m.state().act !== name, name + ' ends') }
 for (const l of lines) ok(!l.act || ACTS[l.act], 'act of "' + l.text + '"')
 
+// A knock of a gesture that nobody asked for is told as such, so that it makes no sound; what a person does is told as asked for
+{ const heard = []; const m = make({ talk: false, onEvent: (n, asked) => heard.push([n, asked]) }); run(m, 1); m.play('fold', 1); run(m, 10); const knocks = heard.filter(e => e[0] === 'knock'); ok(knocks.length && knocks.every(e => e[1] === false), 'a knock nobody asked for: ' + knocks); heard.length = 0; m.press(0, 3); m.release(); run(m, 1); ok(heard.some(e => e[0] === 'boop' && e[1] === true), 'a press is asked for: ' + heard) }
+
 // He speaks after 8 to 12 seconds, then with longer pauses, a few in a row, then he dozes; any movement wakes him
 { said.length = 0; const at = []; let n = 0; const m = make(); let slept = 0
   run(m, 400, t => { if (said.length > n) { n = said.length; at.push(t) } if (m.state().asleep && !slept) slept = t })
@@ -65,7 +68,7 @@ ok(['a', 'Z', '7', 'é', '?', '你', 'Dead', 'Process'].every(k => kindOf(k) ===
     calls.length = 0; env.document.activeElement = page.q; page.q.value = 'my secret words'; page.q.listeners.input(); ok(!JSON.stringify(calls).includes('secret') && calls.some(c => c[0] === 'text'), 'of the text he learns only the place')
     app.aliveSay({ text: 'Hm?', ask: 'A question?' }); const b = app.alive.say; ok(b, 'the bubble'); if (b) { page.q.value = ''; b.onclick(); ok(page.filled.join() === 'A question?', 'a click on the bubble only fills the box') }
     page.q.value = 'mine'; app.aliveSay({ text: 'Hm?', ask: 'A question?' }); app.alive.say?.onclick(); ok(page.filled.length === 1, 'what somebody wrote stays')
-    await app.aliveSound('hop', 1, true); ok(!sound, 'no sound without the switch'); choice.sounds = 'On'; await app.aliveSound('hop', 1, false); ok(!sound, 'no sound by himself'); await app.aliveSound('hop', 1, true); ok(sound === 1, 'a sound with the switch'); choice.sounds = 'Off'
+    await app.aliveSound('hop', 1, true); ok(!sound, 'no sound without the switch'); choice.sounds = 'On'; await app.aliveSound('hop', 1, false); ok(!sound, 'no sound by himself'); await app.aliveSound('hop', 1, true); ok(sound === 1, 'a sound with the switch'); await options.onEvent('knock', false); ok(sound === 1, 'no knock that nobody asked for'); choice.sounds = 'Off'
     carried = true; tick(); ok(!suspended, 'while he is carried his hum goes on'); carried = false; tick(); ok(suspended === 1, 'a few seconds after the last sound the sound device is let go: ' + suspended); tick(); ok(suspended === 1, 'once')
     // a press on him leaves the keyboard where it is and marks no words; Space in an empty message box is his hop
     let kept = false; const event = more => ({ target: second, preventDefault() { kept = true }, ...more }); second.closest = () => null; doc.mousedown?.(event()); ok(kept, 'a press on him leaves the keyboard in the message box')

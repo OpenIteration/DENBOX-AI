@@ -99,6 +99,8 @@ function setupPlace(){
 function setupDoes(s){window.denboDoes?.(s?.bar?'progress':s?.id==='ready'?'done':s&&(waits||!['need','before'].includes(s.id))?'waiting':'',s?.bar?.total>0?s.bar.done/s.bar.total:null)}
 function setupBar(){
  setupPlace();let b=setupLine,v=firstNow(),here=routeNow(),end=followLatest||chat.scrollHeight-chat.clientHeight-chat.scrollTop<4;if(!b)return
+ // Once another model answers, a first download that stopped or failed has nothing left to say above the message box; one that goes on still does.
+ if(hubState?.active&&!['DOWNLOADING','VERIFYING','LOADING','SMOKE TEST'].includes(v?.state))v=null
  waitPaint();let page=easyPage()
  if(firstStop!=='…'&&!(v&&['DOWNLOADING','VERIFYING','CANCELED'].includes(v.state)))firstStop=null
  if(v)firstKey=v.key

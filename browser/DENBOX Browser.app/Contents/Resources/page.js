@@ -12,8 +12,25 @@ function looksPrivate(t) {
 if (op === 'words') return { words: wordsOf(value), private: looksPrivate(value) }
 const squash = (t, n = 160) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n)
 const SECRET = /passw|passcode|card.?(num|no)|\bcvv|\bcvc|security.?code|\biban|routing|account.?num|\bssn\b|social.?security|passport|\bpin\b|\botp\b|one.?time|verification.?code|seed.?phrase|private.?key|api.?key|secret/i
-const shown = e => { if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true })) return false; let r = e.getBoundingClientRect(); return r.right + scrollX > 0 && r.bottom + scrollY > 0 && r.left < innerWidth + 4000 }
+const drawn = e => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })   // also what the browser has not painted yet, far down a long page
+const shown = e => { if (!drawn(e)) return false; let r = e.getBoundingClientRect(); return r.right + scrollX > 0 && r.bottom + scrollY > 0 && r.left < innerWidth + 4000 }
 const sized = e => { let r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 }
+// A part with an empty box can hold what is seen (a root around parts that are placed by hand), so it may touch the edge of the page.
+const holds = e => { if (shown(e)) return true; if (sized(e) || !drawn(e)) return false; let r = e.getBoundingClientRect(); return r.right + scrollX >= 0 && r.bottom + scrollY >= 0 && r.left < innerWidth + 4000 }
+// What stands inside a part as a person sees it: a slot of a web component shows what was put into it, and only else what it holds itself.
+const inside = n => n.localName === 'slot' && n.assignedNodes().length ? n.assignedNodes() : (n.shadowRoot || n).childNodes
+const said = e => !e.shadowRoot && e.localName !== 'slot' && !e.querySelector?.('slot') ? e.innerText : [...inside(e)].map(c => c.nodeType === 3 ? c.data : c.nodeType !== 1 || ['script', 'style', 'template'].includes(c.localName) || getComputedStyle(c).display !== 'contents' && !drawn(c) ? '' : said(c) ?? c.textContent).join(' ')
+// What the browser skips because it is far away (content-visibility: auto) has no innerText: a label would not name its field as private, and a text box would seem
+// empty. While the page is looked at, all of it is laid out; then every such part is set back as it was.
+function laidOut(look) {
+  let was = []
+  const find = root => { for (let e of root.querySelectorAll('*')) { if (e.style && getComputedStyle(e).contentVisibility === 'auto') was.push([e, e.hasAttribute('style'), e.style.getPropertyValue('content-visibility'), e.style.getPropertyPriority('content-visibility')]); if (e.shadowRoot) find(e.shadowRoot) } }
+  find(document)
+  for (let [e] of was) e.style.setProperty('content-visibility', 'visible', 'important')
+  try { return look() } finally { for (let [e, had, value, how] of was) { if (value) e.style.setProperty('content-visibility', value, how); else e.style.removeProperty('content-visibility'); if (!had) e.removeAttribute('style') } }
+}
+// Whether b is a, or stands within a: also through the slots and shadow roots of web components.
+const within = (a, b) => { for (; b; b = b.assignedSlot || b.parentNode || b.host) if (b === a) return true; return false }
 function kindOf(e) {
   let t = e.localName, r = e.getAttribute('role') || ''
   if (t === 'input') return ({ checkbox: 'tick box', radio: 'tick box', submit: 'button', button: 'button', image: 'button', reset: 'button', file: 'file picker', hidden: '' })[e.type] ?? 'text field'
@@ -24,11 +41,11 @@ function kindOf(e) {
   return ''
 }
 // A label that wraps its control should not repeat the control's own choices or text.
-const caption = l => { if (!l) return ''; if (!l.querySelector('select,textarea,button,[contenteditable]')) return l.innerText; let c = l.cloneNode(true); for (let x of c.querySelectorAll('select,textarea,button,[contenteditable],script,style')) x.remove(); return c.textContent }
+const caption = l => { if (!l) return ''; if (!l.querySelector('select,textarea,button,[contenteditable]')) return said(l); let c = l.cloneNode(true); for (let x of c.querySelectorAll('select,textarea,button,[contenteditable],script,style')) x.remove(); return c.textContent }
 function labelOf(e) {
-  let by = (e.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map(i => e.getRootNode().getElementById?.(i)?.innerText).join(' ')
+  let by = (e.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map(i => { let x = e.getRootNode().getElementById?.(i); return x && said(x) }).join(' ')
   let button = e.localName === 'input' && ['submit', 'button', 'reset'].includes(e.type)
-  return squash(e.getAttribute('aria-label') || by || (button ? e.value || e.type : '') || caption(e.labels?.[0]) || (['input', 'select', 'textarea'].includes(e.localName) || e.isContentEditable ? '' : e.innerText) || e.querySelector?.('img[alt]')?.alt || e.alt || e.title || e.placeholder || e.name || e.id)
+  return squash(e.getAttribute('aria-label') || by || (button ? e.value || e.type : '') || caption(e.labels?.[0]) || (['input', 'select', 'textarea'].includes(e.localName) || e.isContentEditable ? '' : squash(said(e))) || e.querySelector?.('img[alt]')?.alt || e.alt || e.title || e.placeholder || e.name || e.id)
 }
 const PRIVATE = secrets ? new RegExp(secrets) : null, asks = new Map(), names = t => { if (!t) return false; if (!asks.has(t)) asks.set(t, SECRET.test(t.replace(/([a-z])([A-Z])/g, '$1 $2')) || !!PRIVATE?.test(wordsOf(t))); return asks.get(t) }
 const boxes = e => e.maxLength === 1 && [...e.getRootNode().querySelectorAll('input[maxlength="1"]')].length > 3   // one box for each sign of a code
@@ -66,49 +83,54 @@ function near(e) {
 }
 // Whether something else would get a click at every point of the control that can be seen.
 function covered(e) {
-  let r = e.getBoundingClientRect(), root = e.getRootNode(), any = false, own = h => h === e || e.contains(h) || h.contains(e) || [...e.labels || []].some(l => l.contains(h))
+  let r = e.getBoundingClientRect(), root = e.getRootNode(), any = false, own = h => within(e, h) || within(h, e) || [...e.labels || []].some(l => l.contains(h))
   for (let [x, y] of [[.5, .5], [.2, .5], [.8, .5], [.5, .2], [.5, .8]]) { let h = root.elementFromPoint(r.left + r.width * x, r.top + r.height * y); if (!h) continue; if (own(h)) return false; any = true }
   return any
 }
 // The text of a field as it is, with its line breaks: whoever types gives back all of it.
 const held = t => t.trim() ? ` = "${t.slice(0, MOST).replace(/\r?\n/g, '\u2028')}"` + (t.length > MOST ? `, cut here: the field holds ${t.length - MOST} more characters` : '') : ''
+// A part that only reacts to clicks, around other controls or more words than a name holds: it is listed, and what it holds is read as well.
+const wraps = (n, k) => k === 'button' && !['button', 'summary', 'input', 'a', 'area'].includes(n.localName) && ([n.shadowRoot, n].some(r => r?.querySelector('a[href],button,input,select,textarea,summary,[onclick],[role="button"],[role="link"]')) || squash(said(n), 1e6).length > 160)
 function read() {
   let out = [], frames = new Set(), gate = false
   const walk = n => {
-    if (n.nodeType === 3) { let t = n.data.replace(/\s+/g, ' '); if (t.trim()) out.push(t); return }
+    if (n.nodeType === 3) { let t = n.data.replace(/\s+/g, ' '), p = n.assignedSlot || n.parentElement || n.parentNode.host; if (t.trim() && !(p && parseFloat(getComputedStyle(p).fontSize) < 5)) out.push(t); return }   // too small to be seen
     if (n.nodeType !== 1 || ['script', 'style', 'noscript', 'template', 'svg', 'head', 'canvas'].includes(n.localName)) return
     if (n.localName === 'iframe') { let h = ''; try { h = new URL(n.src).host } catch { } if (/recaptcha|hcaptcha|turnstile|challenges\.cloudflare|arkoselabs|captcha/i.test(n.src)) gate = true; if (h && sized(n) && shown(n)) frames.add(h); return }
-    if (getComputedStyle(n).display !== 'contents' && !shown(n)) return
-    if (parseFloat(getComputedStyle(n).fontSize) < 5) return
-    let k = kindOf(n)
-    if (k) {
-      let d = describe(n), r = refOf(n); if (!d.label && k === 'button' && !sized(n)) return
-      out.push(` [${r} ${k} "${d.label}"` + (d.secret ? ', private: only the owner fills it' : k === 'text field' ? held(whole(n)) : d.value ? ` = "${d.value.slice(0, 200)}"` : '') + (k === 'list' ? ' options: ' + d.options.slice(0, 25).join(' | ') : '') + (d.off ? ', switched off' : '') + '] '); return
+    if (getComputedStyle(n).display !== 'contents' && !holds(n)) return
+    let k = kindOf(n), around = k && wraps(n, k)
+    if (k && !around && getComputedStyle(n).display !== 'contents' && !shown(n)) return
+    if (k && !sized(n) && parseFloat(getComputedStyle(n).fontSize) < 5) return
+    if (k && !(around && n === document.body)) {
+      let d = describe(n), r = refOf(n); if (!d.label && k === 'button' && !sized(n) && !around) return
+      out.push(` [${r} ${k} "${d.label}"` + (d.secret ? ', private: only the owner fills it' : k === 'text field' ? held(whole(n)) : d.value ? ` = "${d.value.slice(0, 200)}"` : '') + (k === 'list' ? ' options: ' + d.options.slice(0, 25).join(' | ') : '') + (d.off ? ', switched off' : '') + '] ')
     }
+    if (k && !around) return
     let block = !/^(inline|contents)/.test(getComputedStyle(n).display)
     if (block) out.push('\n'); if (/^h[1-6]$/.test(n.localName)) out.push('# '); else if (n.localName === 'li') out.push('- '); else if (n.localName === 'img' && n.alt) out.push(`[picture: ${squash(n.alt)}]`)
-    for (let c of (n.shadowRoot || n).childNodes) walk(c); if (n.localName === 'td' || n.localName === 'th') out.push(' | '); if (block) out.push('\n')
+    for (let c of inside(n)) walk(c); if (n.localName === 'td' || n.localName === 'th') out.push(' | '); if (block) out.push('\n')
   }
   if (document.body) walk(document.body)
   return { text: out.join('').replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{2,}/g, '\n').replace(/\u2028/g, '\n').trim(), frames: [...frames], gate: gate || !!document.querySelector('.g-recaptcha,.h-captcha,.cf-turnstile') }
 }
 const found = r => { let e = S.refs.get(r)?.deref(); return e?.isConnected && shown(e) ? e : null }
-if (op === 'read') return read()
-let e = found(ref); if (!e) return { gone: true }
-if (op === 'describe') return { ...describe(e), at: location.href, near: near(e) }
+if (op === 'read') return laidOut(read)
+let e = laidOut(() => found(ref)); if (!e) return { gone: true }
+if (op === 'describe') return laidOut(() => ({ ...describe(e), at: location.href, near: near(e) }))
 // What the owner agreed to must still be what is there: the same page, the same control with the same name and content, in the same place.
-const asked = JSON.parse(expect), same = () => { let n = near(e); return e.isConnected && shown(e) && location.href === asked.at && JSON.stringify(describe(e)) === JSON.stringify(asked.was) && (n[0] === asked.near[0] || n[1] === asked.near[1]) }
+const asked = JSON.parse(expect), same = () => laidOut(() => { let n = near(e); return e.isConnected && shown(e) && location.href === asked.at && JSON.stringify(describe(e)) === JSON.stringify(asked.was) && (n[0] === asked.near[0] || n[1] === asked.near[1]) })
 if (!same()) return { changed: true }
 e.scrollIntoView({ block: 'center' }); let old = e.style.outline; e.style.outline = '3px solid #375dc5'; await new Promise(r => setTimeout(r, 350)); e.style.outline = old
 if (!same()) return { changed: true }
+e.scrollIntoView({ block: 'center' })   // looking at the page laid out all of it, which can have moved what is shown
 if (covered(e)) return { covered: true }
 if (op === 'click') { if (e.localName === 'a' && e.target) e.target = '_self'; e.focus?.(); e.click() }
 else if (op === 'enter') { let f = e.form; if (!f) return { noform: true }; f.requestSubmit() }
 else if (op === 'fill') {
-  if (secretField(e)) return { secret: true }; e.focus()
+  if (laidOut(() => secretField(e))) return { secret: true }; e.focus()
   if (e.localName === 'select') { let o = [...e.options].find(o => squash(o.text) === squash(value)) || [...e.options].find(o => o.value === value); if (!o) return { nooption: true }; e.value = o.value }
   else if (e.isContentEditable) e.innerText = value
   else Object.getOwnPropertyDescriptor(e.localName === 'textarea' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value').set.call(e, value)
   e.dispatchEvent(new InputEvent('input', { bubbles: true, data: value })); e.dispatchEvent(new Event('change', { bubbles: true }))
 }
-return { ok: true, now: describe(e).value }
+return { ok: true, now: laidOut(() => describe(e).value) }

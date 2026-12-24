@@ -9,6 +9,22 @@ for text in ('The small plan costs $20 per month and the large plan costs $35 pe
 got = show('It costs \\$5 or \\$6.'); check('also with a backslash', got.strip() == 'It costs $5 or $6.' and not math(), got)
 got = show('| Size | Price |\n|---|---|\n| S | $2 to $4 |'); check('also in a table', '$2 to $4' in got and not math(), got)
 for text, n in (('The area is $\\pi r^2$ here.', 1), ('It costs $5, and $x+1$ is a formula.', 1), ('$a$ and $b$, then $$\\int_0^1 x\\,dx$$', 3), ('($x$)', 1), ('Take $n=3$.', 1)): show(text); check('formulas stay formulas: ' + text, math() == n, math())
+# what Markdown would take for itself inside a formula stays in it: backslashes, row breaks, braces, stars, underscores
+TEX = "JSON.stringify([...document.querySelectorAll('#t1 .assistant annotation')].map(a=>a.textContent.trim()))"
+for text, want in (('$$50\\% \\times 200 = 100$$', ['50\\% \\times 200 = 100']), ('$15\\% of 80 = 12$', ['15\\% of 80 = 12']), ('$$\n\\begin{pmatrix}1 & 2 \\\\ 3 & 4\\end{pmatrix}\n$$', ['\\begin{pmatrix}1 & 2 \\\\ 3 & 4\\end{pmatrix}']),
+                   ('$\\{1,2,3\\}$', ['\\{1,2,3\\}']), ('$x\\,dx$', ['x\\,dx']), ('$x^*$ and $y^*$', ['x^*', 'y^*']), ('$\\mathbf{a}_{i} + \\mathbf{b}_{j}$', ['\\mathbf{a}_{i} + \\mathbf{b}_{j}']), ('Area \\(\\pi r^2\\) here.', ['\\pi r^2']),
+                   ('So \\[E = mc^2\\] holds.', ['E = mc^2']), ('\\[\na\n= b\n\\]', ['a\n= b']), ('The sum\n$$\nx\n+ y\n$$\nis **bold**.', ['x\n+ y']), ('- $$a_1 < b_2$$', ['a_1 < b_2']), ('The $n$th and \\(n\\) terms.', ['n', 'n'])):
+    show(text); got = json.loads(p.js(TEX)); check('a formula reaches the typesetter as written: ' + repr(text), got == want and not p.js("document.querySelectorAll('#t1 .katex-error').length"), (got, html()[:300]))
+for text in ('Add $HOME/bin:$PATH to it.', 'Use \\[1\\] and \\(see below\\) here.', 'A PID is $$ in the shell, and `$$` too.'):
+    got = show(text); check('words stay words: ' + text, not math() and got.strip() == text.replace('\\', '').replace('`', ''), got)
+# every table of an answer can be sorted by its own columns
+show('| A | B |\n|---|---|\n| 2 | x |\n| 1 | y |\n\ntext\n\n| C | D |\n|---|---|\n| b | 9 |\n| a | 10 |\n| c |')
+for n in (1, 0): p.js("document.querySelectorAll('#t1 table')[1].querySelectorAll('th')[%d].click();1" % n)
+p.js("document.querySelectorAll('#t1 table')[1].querySelectorAll('th')[1].click();1"); rows = p.js("[...document.querySelectorAll('#t1 table')[1].tBodies[0].rows].map(r=>r.cells[0].innerText.trim()).join()")
+check('a second table is sorted by the column that was pressed, also with a short row', rows == 'c,b,a', rows)
+got = show('**bold** $a*b$ and *it* $c_1$'); check('Markdown around formulas still counts', math() == 2 and '<strong>bold</strong>' in html() and '<em>it</em>' in html(), html()[:300])
+show('$x <img src=y onerror=window.bad=1>$'); check('a formula cannot bring a tag', not p.js("document.querySelectorAll('#t1 .assistant img').length") and not p.js("window.bad||0"), html()[:300])
+at = time.monotonic(); show('\\(' * 20000 + '$$ a ' + '\\[' * 20000); check('unclosed marks take no time', time.monotonic() - at < 5, time.monotonic() - at)
 got = show('`$a$ and $b$` and\n\n```\necho $x$ $y$\n```'); check('code is left alone', '$a$ and $b$' in got and 'echo $x$ $y$' in got and not math(), got); show('$ ' * 60000 + '$a' * 40000); check('an odd long text takes no time', p.js('1') == 1)
 show('$x$ ' * 500); check('many formulas stay formulas', math() == 500, math()); got = show('First $a$.\n\n' + '$x$ ' * 6000); check('past a limit, so that the window does not stop, they stay as written', math() == 1 and got.count('$x$') == 6000, (math(), got[:200]))
 show('1. First\n\n```\na\n```\n\n2. Second\n\nText\n\n3. Third'); check('steps keep their numbers', p.js("[...document.querySelectorAll('#t1 ol')].map(o=>o.start).join()") == '1,2,3', html())
@@ -54,4 +70,9 @@ show('Plain **English** text.\n\n- one'); check('English answers are unchanged',
 s = copy.deepcopy(STATE); s['rows'][0][1] = 'כמה עולה Laptop בחנות?'; s['rooms'][0][1] = 'מחיר Laptop בחנות'; p.say(s); p.turn(.1); check('the question reads from the right', right('#t1 .bubble', 'כמה', 'בחנות'), p.js("document.querySelector('#t1 .bubble').outerHTML")); check('and the title of the chat', right('#heading', 'מחיר', 'בחנות') and p.js("getComputedStyle(document.querySelector('#side .room span')).unicodeBidi") == 'plaintext')
 check('the message box takes the direction of what is typed', p.js("q.dir+$('agenttask').dir") == 'autoauto', p.js("q.dir+$('agenttask').dir")); p.js("q.value='שלום';1"); check('(typed)', p.js("getComputedStyle(q).direction") == 'rtl', p.js("getComputedStyle(q).direction")); p.js("q.value='';1")
 
+# a block of code is coloured once, not again each time the chat is drawn; a file that the panel cannot show is not an empty panel
+p.js("window.n=0;let h=hljs.highlightElement;hljs.highlightElement=c=>{n++;h(c)};1"); CODE = 'Look:\n\n```\nfor i in range(10):\n    print(i)\n```\n\n```python\nx = 1\n```'
+show(CODE); LOOK = "JSON.stringify([...document.querySelectorAll('#t1 pre code')].map(c=>[c.className,c.dataset.highlighted,c.innerHTML]))"; first = [p.js(LOOK), p.js('n')]; p.js('draw();1'); p.turn(.1); again = [p.js(LOOK), p.js('n')]; check('colours are worked out once', first[1] == again[1] == 2, (first[1], again[1])); check('and look the same the second time', first[0] == again[0] and 'hljs' in again[0], (first[0][:300], again[0][:300]))
+for name, said in (('notes.py', True), ('song.mp3', True), ('PHOTO.jpg', True), ('report.pdf', False), ('table.csv', False), ('site.zip', False)):
+    p.js('loadFile(%s,null,true);1' % json.dumps(name)); got = p.js('preview.innerText'); check('%s: %s' % (name, 'the panel says that it cannot show it' if said else 'nothing is said, the app sends it'), ('cannot show this kind of file' in got) == said, got)
 T.cleanup(); print('PASS answers are shown as they were written' if not wrong else '%d FAILED' % len(wrong)); sys.exit(bool(wrong))

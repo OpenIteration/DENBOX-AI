@@ -92,6 +92,13 @@ vision tests/test_assistants.py
 "$P" -I tests/test_characters.py
 "$P" -I tests/test_icon.py
 "$P" -I tests/test_alive.py
+"$P" -I tests/test_waitfigure.py
+"$P" -I tests/test_voiceover.py
+"$P" -I tests/test_codekeys.py
+"$P" -I tests/test_focus.py
+"$P" -I tests/test_discard.py
+"$P" -I tests/test_firstline.py
+"$P" -I tests/test_narrow.py
 "$P" -I tests/test_name.py
 "$P" -I tests/test_compare.py
 "$P" -I tests/test_resolve.py
@@ -156,6 +163,7 @@ part tests/test_video.py
 "$P" -I tests/test_versions.py
 "$P" -I tests/test_samples.py
 "$P" -I tests/test_browse.py
+"$P" -I tests/test_pagescript.py
 "$P" -I tests/test_fields.py
 "$P" -I tests/test_labels.py
 "$P" -I tests/test_agentasks.py
