@@ -1,6 +1,6 @@
 """Opening the chat store when its file or its records are damaged. Made-up data in a temporary folder; no window, no model.
 The store sets a file aside only when it is not a readable database. A busy database is left exactly where it is."""
-import hashlib, json, os, pathlib, runpy, sqlite3, sys, tempfile
+import hashlib, json, os, pathlib, runpy, sqlite3, sys, tempfile, types
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 os.chdir(tempfile.mkdtemp(prefix='DENBOXStore.'))
 S = runpy.run_path(str(ROOT / 'store.py'))
@@ -98,6 +98,42 @@ def echo():
     assert P('Files: ["a"] is how lists look.\nMore text') == 'Files: ["a"] is how lists look.\nMore text'
     assert P('\nFiles: ["x"]') == '\nFiles: ["x"]' and P('') == ''
 case('a Files line copied by the model is removed from the end of an answer; the history still names attached files', echo)
+
+def numbers(what):
+    """Files of earlier chats, and a history that does not know them: damaged, gone, empty, or an older one that was put back by hand, as Diagnostics advises."""
+    P = pathlib.Path; P('artifacts').mkdir(); P('drafts').mkdir(); render = runpy.run_path(str(ROOT / 'render.py'))['render']
+    def answer(s, text):
+        i = s.insert('Write it.'); files = render(i, ['md'], dict(title=text, paragraphs=['x'])); s.db.execute('update turns set response=?,files=? where id=?', (text, json.dumps(files), i)); s.db.commit(); return files[0]
+    def attach(s, n):
+        P('drafts/new.txt').write_text('new letter'); card = dict(id='c%d' % n, name='new.txt', file='new.txt', ext='.txt', kind='text', label='x', size=10, sha256='0' * 64); s.stage(s.current, card)
+        return s.submit('Read it.', None, [card], [], P('drafts'))[1][0]['file']
+    s = S['Store'](); old = {}
+    for n in range(1, 7):
+        old[answer(s, 'OLD %d' % n)] = 0; old[attach(s, n)] = 0
+        if n == 3: P('older.db').write_bytes(P('history.db').read_bytes())
+    s.db.close(); old = {f: P('artifacts', f).read_bytes() for f in old}; assert len(old) == 12, old
+    if what == 'damaged': P('history.db').write_bytes(b'\0' * 4096)
+    elif what == 'gone': P('history.db').unlink()
+    elif what == 'empty': P('history.db').write_bytes(b'')
+    else: os.replace('older.db', 'history.db')
+    s, _ = S['opened'](); new = [answer(s, 'NEW'), attach(s, 1), answer(s, 'NEW')]
+    assert not [f for f in old if P('artifacts', f).read_bytes() != old[f]] and not set(new) & set(old), new
+    s.db.close(); s, _ = S['opened'](); assert answer(s, 'NEW') not in [*old, *new]; s.db.close()
+for what in ('damaged', 'gone', 'empty', 'older'): case('no new file takes the number of an earlier one: history ' + what, lambda what=what: numbers(what))
+
+def strange():
+    P = pathlib.Path; P('artifacts').mkdir(); [P('artifacts', n).write_text('x') for n in ('Harbor-999999999999999999.txt', 'Harbor-x.txt', 'other-77.txt', 'Harbor-41')]
+    s = S['Store'](); assert s.next_turn() == 1, s.prefs   # none of them is a name that the app gives to a file and can count on from
+    s.db.close(); P('artifacts/Harbor-41.txt').write_text('x'); s = S['Store'](); assert s.next_turn() == 42, s.prefs
+case('a file with a name of its own does not change the numbers', strange)
+
+def tasks():
+    P = pathlib.Path; A = runpy.run_path(str(ROOT / 'agent.py')); dev = types.SimpleNamespace(root=None)
+    P('checkpoints/6').mkdir(parents=True); P('checkpoints/6/000').write_text('the file as it was before task 6'); P('agent-journal').mkdir(); P('agent-journal/7.jsonl').write_text('{"what":"intent"}\n')
+    s, _ = S['opened'](); a = A['Agent'](s.db, dev, lambda *a: None, Exception); s.db.execute("insert into agent_runs(task) values('new')"); s.db.commit()
+    assert s.db.execute('select id from agent_runs').fetchall() == [(8,)], s.db.execute('select id from agent_runs').fetchall()
+    s.db.close(); s, _ = S['opened'](); s.db.execute("insert into agent_runs(task) values('next')"); assert s.db.execute('select max(id) from agent_runs').fetchone() == (9,)
+case('a new task does not take the number of an earlier one, whose undo copies and record are still there', tasks)
 
 bad = 0
 for name, ok, detail in results:

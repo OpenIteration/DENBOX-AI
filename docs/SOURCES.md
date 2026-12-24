@@ -8,13 +8,13 @@
 External pages were treated as data, not instructions.
 
 ## Model hub (2026-12-14)
-- Hugging Face Hub API: `GET /api/models?filter=mlx&search=…`, `GET /api/models/{repo}/revision/{rev}?blobs=true`
+- Hugging Face Hub API: `GET /api/models?filter=mlx&search=…` (also `filter=gguf`), `GET /api/models/{repo}/revision/{rev}?blobs=true`
   (commit, gated, cardData.license, siblings with size, blobId and lfs.sha256), `GET /{repo}/resolve/{commit}/{file}`,
   `GET /api/whoami-v2` (token check). Observed responses, not assumed.
 - Inference Providers router: `POST https://router.huggingface.co/v1/chat/completions` (OpenAI-compatible), model list
   `GET /api/models?inference_provider=all`. Documented at huggingface.co/docs/inference-providers. Not exercised end to end.
 - python-build-standalone release 20261211 and its SHA256SUMS (github.com/astral-sh/python-build-standalone).
-- PyPI JSON API for every pinned package (version, licence, wheel tags); dmgbuild 2.0.0 (github.com/dmgbuild/dmgbuild).
+- PyPI JSON API and `.metadata` files for every package in `package/*.lock` (version, dependencies, licence, files, SHA-256, security notices), read again on 2026-12-23, and osv.dev for the notices; dmgbuild 2.0.0 (github.com/dmgbuild/dmgbuild).
 - oMLX: no PyPI package (404) and no public repository found; the app bundle states "All rights reserved".
 
 ## Reviewed 2026-12-15 (branch claude/sup-01)

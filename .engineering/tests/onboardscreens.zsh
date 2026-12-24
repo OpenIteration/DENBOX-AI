@@ -24,14 +24,6 @@ s=s.replace(needle,"""def prevent_network(event,args):
   raise AssertionError('Unexpected network request')
 sys.addaudithook(prevent_network)
 """+needle)
-needle="   elif op=='recommend':"
-assert s.count(needle)==1
-s=s.replace(needle,needle+"""
-    free=8*2**30
-    rows=[dict(repo='fixture/'+tier,tier=tier,kind=kind,status='supported',size=size*2**30,need=size+2,commit='a'*40,storage=hub.download_space(size*2**30,free)) for tier,kind,size in [('compact','vision',3),('balanced','text',7),('small','text',1)]]
-    rows.append(dict(repo='fixture/incompatible',tier='advanced',status='incompatible',reasons=['Test unsupported architecture']))
-    return reply(dict(listing(),available=free,recommended=rows,preferred=hub.recommended_repo(rows,hub.memory_gb())))
-""")
 p.write_text(s)
 r=subprocess.run([sys.executable,'-IB','stageapp.py','onboardscreens.html',''],timeout=60,capture_output=True,text=True)
 print(r.stdout,r.stderr[-600:])

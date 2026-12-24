@@ -1,0 +1,59 @@
+<script>
+const log=[],wait=ms=>new Promise(r=>setTimeout(r,ms)),part=REQUEST_HERE
+const until=async(f,what,ms=9000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what+' | '+(modal.open?modal.innerText:rooms.innerText).slice(0,250));await wait(50)}await wait(120)}
+const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,500)])
+const snap=async f=>{for(let a of document.getAnimations())try{a.finish()}catch{}await wait(250);post('snapshot',{file:'upgrade-'+f});await wait(700)}
+const front=async()=>{for(let n=0;!document.hasFocus()&&n<10;n++){post('harness',{front:1});await wait(250)}}   // another test may have come before it
+// A real mouse click on an element, left of its middle, because the bar that shows while a list scrolls covers its right edge, and real keys. Nothing here calls the page's own functions.
+async function tap(find,what){
+ await front()
+ for(let left=8;;left--){   // the list of chats is drawn anew now and then, so the element is looked up again
+  let e=find();if(!e)throw Error('not there: '+what);e.scrollIntoView({block:'center'});await wait(120);if(find()!==e)continue
+  let r=e.getBoundingClientRect(),x=r.left+r.width/3,y=r.top+r.height/2,top=document.elementFromPoint(x,y)
+  if(e.contains(top)){post('harness',{mouse:[x,y]});return wait(200)}
+  if(!left)throw Error(what+' is covered by '+(top?.outerHTML||'nothing').slice(0,20))
+ }
+}
+const by=(root,t)=>[...root.querySelectorAll('button')].find(b=>b.getClientRects().length&&(b.title===t||b.textContent.trim()===t||b.getAttribute('aria-label')===t))
+const CMD=1<<20,type=async t=>{await front();for(let c of t)post('harness',{keys:[[c,0,0]]});await wait(150+t.length*12)},key=async(c,code,flags=0)=>{await front();post('harness',{keys:[[c,code,flags]]});await wait(200)}
+const row=t=>[...rooms.querySelectorAll('.room')].find(r=>r.innerText.trim()===t),title='Was pflanze ich im März? „Fünf Dinge“, bitte.',open=async t=>{await tap(()=>row(t)?.querySelector('button'),'chat '+t);await until(()=>heading.textContent===t,'open '+t)}
+const answers=()=>[...thread.querySelectorAll('.assistant')].map(a=>a.innerText.trim())
+async function first(){
+ await until(()=>all.length&&route,'load');post('harness',{front:1});setPref('motion','Reduced');await wait(700);if(modal.open){await key('\x1b',53);await wait(200)}
+ check('the chat that was open is replaced by the latest one: the temporary chat is gone',!all.some(r=>r[7])&&all.length===19,all.length)
+ check('the typed text and the waiting file are at the message box',q.value==='Ein Entwurf mit „Anführung“ und 汉字'&&attachbar.innerText.includes('Rezept später.md'),q.value+' | '+attachbar.innerText)
+ await open(title);check('the pinned chat shows its messages in order',answers().length===4&&answers()[0].startsWith('Fünf: Radieschen')&&answers()[1].startsWith('三月')&&answers()[3]==='Fertig.',answers().map(a=>a.slice(0,20)))
+ check('its branches are linked',branchLinks.querySelectorAll('button').length===3,branchLinks.innerText);await snap('chat')
+ // versions of an answer, one by a model that no longer exists
+ await tap(()=>by(thread,'Show all versions side by side'),'side by side');await until(()=>modal.querySelectorAll('.sidecol').length===3,'three versions')
+ check('side by side names every model, also the one that is gone',['Qwen4-35B','gemma-3-12b','Modell-das-es-nicht-mehr-gibt'].every((m,i)=>modal.querySelectorAll('.sidecol b')[i].textContent.startsWith(m)),modal.innerText);await snap('versions')
+ await tap(()=>[...modal.querySelectorAll('button')].filter(b=>b.textContent.trim()==='Use this version')[2],'use the third');await until(()=>answers()[0]==='Kartoffeln.','third version shown')
+ let small=thread.querySelector('[data-retry] small');check('trying it again says which model would answer now',small&&!small.hidden&&small.textContent==='with tiny',small?.textContent)
+ // the newest answer once more
+ let again=[...thread.querySelectorAll('[data-retry]')].at(-1);await tap(()=>again,'regenerate');await until(()=>!busy&&answers().at(-1)==='Asked the usual model.','new answer')
+ check('a new answer is a second version, the first is kept',rows.at(-1)[5]===2&&rows.at(-1)[6]===2&&rows.length===4,rows.at(-1).slice(4,7))
+ // search: real keys
+ await key('f',3,CMD);await until(()=>document.activeElement===find,'search field');await type('"fünf dinge"');await until(()=>rooms.querySelector('.hit'),'results for "fünf dinge" in '+find.value)
+ check('words in „these“ marks are found with "those"; the text is shown as it is',rooms.querySelector('.hit').innerText.includes('„Fünf Dinge“'),rooms.innerText.slice(0,200));await snap('search')
+ await key('a',0,CMD);await type('Zwiebelturm');await until(()=>rooms.querySelector('.hit')?.innerText.includes('Zwiebelturm'),'long text');await tap(()=>rooms.querySelector('.hit'),'result');await until(()=>heading.textContent==='Sehr langer Text','opened')
+ check('a click on a result opens its chat',answers()[0].endsWith('Zwiebelturm.'));await key('f',3,CMD);await key('a',0,CMD);await type('胡萝卜');await until(()=>rooms.querySelector('.hit')?.innerText.includes('胡萝卜'),'Chinese');await key('a',0,CMD);await key('\x7f',51);await until(()=>!find.value&&row('Sehr langer Text'),'cleared')
+ // a branch of a branch
+ let deep=all.find(r=>r[0]===3)[1];await tap(()=>[...rooms.querySelectorAll('.room')].find(r=>r.dataset.id==='3').querySelector('button'),'branch');await until(()=>current===3,'branch open');await tap(()=>by(thread.querySelector('section'),'Branch here'),'Branch here');await until(()=>current>19,'new branch')
+ check('a branch of a branch holds what came before and links back',rows.length===1&&branchLinks.innerText.startsWith('Parent · ')&&heading.textContent===('Branch · '+deep).slice(0,64),heading.textContent+' | '+branchLinks.innerText);await tap(()=>branchLinks.querySelector('button'),'parent');await until(()=>current===3,'back in the parent');check('its parent is unchanged',answers().at(-1)==='Bohnen.')
+ // a prompt with gaps
+ let box=q.value;await key('k',40,CMD);await until(()=>modal.open,'commands');await type('brief');await tap(()=>by(modal,'Prompt: Brief'),'the prompt');await until(()=>q.value.includes('{Name}'),'prompt in the box')
+ check('a prompt comes with every sign of its gaps',q.value===(box?box+'\n\n':'')+'Schreibe freundlich an {Name} wegen {{Thema}} am [Datum]: $1 %s \\n "x"',q.value);await key('a',0,CMD);await key('\x7f',51);check('and can be removed with keys',q.value==='',q.value)
+ // to another project and back in the Trash
+ await tap(()=>by(rooms,'Options for Sehr langer Text'),'options');await tap(()=>by(document.getElementById('menu'),'Move to project'),'Move to project');await until(()=>modal.innerText.includes('Anderes Projekt'),'projects');await snap('projects');await tap(()=>by(modal,'Garten & Küche'),'project');await until(()=>all.find(r=>r[1]==='Sehr langer Text')[2]==='Garten & Küche','moved')
+ await tap(()=>by(rooms,'Options for '+title),'options of the pinned chat');await tap(()=>by(document.getElementById('menu'),'Move to Trash'),'Move to Trash');await until(()=>!row(title),'gone from the list');await tap(()=>by(notice,'Undo'),'Undo');await until(()=>row(title),'back')
+ let back=all.find(r=>r[1]===title);check('Undo brings the chat back, pinned as before',back[3]===1&&back[6]===1&&!back[8]&&back[2]==='Garten & Küche',back)
+ await open(title);check('with all its messages',answers().length===4&&answers()[0]==='Kartoffeln.',answers().map(a=>a.slice(0,20)));await snap('undone')
+ settings('Assistants');await until(()=>modal.innerText.includes('Köchin')&&modal.innerText.includes('Lektor 编辑'),'assistants');check('the assistant whose documents cannot be read says so',modal.innerText.includes('Its list of documents could not be read'),modal.innerText.slice(0,400));await snap('assistants');modal.close()
+}
+async function second(){
+ await until(()=>all.length&&rows.length,'load');await wait(600);if(modal.open)modal.close()
+ check('opened again: the same chat, version and pin',heading.textContent===title&&answers()[0]==='Kartoffeln.'&&answers().at(-1)==='Asked the usual model.'&&all.find(r=>r[0]===current)[3]===1,heading.textContent+' | '+answers().map(a=>a.slice(0,20)))
+ check('the chat is still in its new project',all.find(r=>r[1]==='Sehr langer Text')[2]==='Garten & Küche')
+}
+(async()=>{try{await(part==='second'?second():first())}catch(e){check('no trouble',false,e.message);await snap('trouble')}post('test',{result:JSON.stringify(log)})})()
+</script>

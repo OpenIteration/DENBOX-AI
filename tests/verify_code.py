@@ -10,11 +10,12 @@ for name, text in {'README.md': '# Sample project\n\nMade up for a test.\n', 'sr
 from PIL import Image
 Image.new('RGB', (8, 8), 'teal').save('project/logo.png'); P('project/data.bin').write_bytes(bytes(range(256)))
 g = lambda *a: subprocess.run(['git', '-C', 'project', *a], check=True, stdout=subprocess.DEVNULL)
-g('init', '-q'); g('add', '-A'); g('commit', '-qm', 'Start'); subprocess.run(['git', 'init', '-q', '--bare', 'remote.git'], check=True); g('remote', 'add', 'origin', str(P('remote.git').resolve()))
+g('init', '-q'); g('add', '-A'); g('commit', '-qm', 'Start'); subprocess.run(['git', 'init', '-q', '--bare', 'remote.git'], check=True); g('remote', 'add', 'origin', 'far.test:' + str(P('remote.git').resolve()))
+P('ssh').write_text('#!/bin/sh\nunset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_ALLOW_PROTOCOL\nfor a; do :; done\nexec sh -c "$a"\n'); P('ssh').chmod(0o755); os.environ.update(GIT_SSH_COMMAND=str(P('ssh').resolve()), GIT_SSH_VARIANT='simple')   # another computer, played by this one: a folder on this Mac is no place to push to
 bad = 0
 for part in ('first', 'second'):
     out = subprocess.run([sys.executable, '-I', 'stageapp.py', 'code.html', part], stdout=-1, text=True, timeout=240).stdout
-    lines = [l for l in out.splitlines() if not l.startswith('snapshot')]
+    lines = [l for l in out.splitlines() if not l.startswith(('snapshot', 'TEST MARK True'))]
     asked = [l for l in lines if l.startswith('QUIT?')]; lines = [l for l in lines if not l.startswith('QUIT?')]
     result = next((l for l in lines if l.startswith('[[')), '[["no result",false,""]]')
     for extra in lines:

@@ -4,7 +4,7 @@ from html import escape
 def render(i,tools,d):
  title=d['title'][:160];parts=d['paragraphs'][:16]
  files=[]
- with tempfile.TemporaryDirectory(dir='artifacts') as folder:
+ with tempfile.TemporaryDirectory(dir='artifacts',prefix='making-') as folder:
   for ext in tools:
    f=Path(folder)/f'Harbor-{i}.{ext+'.wav' if ext in ('music','sound') else ext}'
    if isinstance(d.get('text'),str) and ext in ('txt','md','json','csv'):
@@ -28,7 +28,7 @@ def render(i,tools,d):
     pdfmetrics.registerFont(TTFont('Harbor','/System/Library/Fonts/Supplemental/Arial.ttf'))
     s=getSampleStyleSheet();b=s['BodyText'];b.fontName='Harbor';b.fontSize=12;b.leading=19;s['Title'].fontName='Harbor'
     def page(c,doc):
-     c.setFillColorRGB(.07,.32,.28);c.rect(72,785,450,4,fill=1,stroke=0);c.drawString(72,40,f'HARBOR    /    {doc.page}')
+     c.setFillColorRGB(.07,.32,.28);c.rect(72,785,450,4,fill=1,stroke=0);c.drawString(72,40,str(doc.page))
     SimpleDocTemplate(str(f),title=title).build([Paragraph(escape(title),s['Title']),Spacer(1,18)]+[Paragraph(escape(x),b) for x in parts],onFirstPage=page,onLaterPages=page)
     assert f.read_bytes().rstrip().endswith(b'%%EOF')
    elif ext=='docx':

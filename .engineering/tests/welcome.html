@@ -6,10 +6,11 @@ setTimeout(()=>setPref('theme','Dark'),5800)
 setTimeout(()=>post('snapshot',{file:'dark'}),7200)
 </script>
 <script>
-setTimeout(()=>{
- const skip=[...modal.querySelectorAll('button')].find(b=>b.innerText.includes('Skip for now'))
- const ok=modal.open && ['Download and set up','Browse','Set up cloud'].every(t=>modal.innerText.includes(t))
- if(skip) skip.click()
- setTimeout(()=>post('test',{result:ok && skip && !modal.open?'PASS welcome options and skip':'FAIL welcome'}),800)
+setTimeout(async()=>{
+ const wait=ms=>new Promise(ok=>setTimeout(ok,ms)),page=$('easypage'),one=!modal.open&&page?.innerText.includes('It is free')&&page.querySelectorAll('button').length===2&&/^Download and start chatting, [\d.]+ GB$/.test(page.querySelector('.easyget').innerText.trim())
+ ;[...page.querySelectorAll('button')].find(b=>b.innerText.includes('More choices')).click();await wait(700)
+ const skip=[...modal.querySelectorAll('button')].find(b=>b.innerText.trim()==='Close'),ok=modal.open&&['Download and set up','Browse','Set up cloud'].every(t=>modal.innerText.includes(t))
+ if(skip)skip.click();await wait(800)
+ post('test',{result:one&&ok&&skip&&!modal.open?'PASS welcome options and skip':'FAIL welcome '+[one,ok,!!skip,modal.open]+page?.innerText})
 },8700)
 </script>

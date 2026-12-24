@@ -90,12 +90,21 @@ with tempfile.TemporaryDirectory() as t:
     ok('chosen groups go to the Trash whole; logs, backups, safe mode, the model choice, linked engines and their files stay')
 
     # what the agent, skills and plugins keep belongs to the owner's data as well
-    kept = ('checkpoints/1/0', 'skills/mine/SKILL.md', 'plugins/shop/server.py', 'tooldata/1/notes')
-    for f in kept: pathlib.Path(f).parent.mkdir(parents=True); pathlib.Path(f).write_text('mine')
+    kept = ('checkpoints/1/0', 'skills/mine/SKILL.md', 'plugins/shop/server.py', 'tooldata/1/notes', 'servers.json')
+    for f in kept: pathlib.Path(f).parent.mkdir(parents=True, exist_ok=True); pathlib.Path(f).write_text('mine')
     os.symlink((pathlib.Path(t) / 'engines').resolve(), 'skills/link-out')
     B['schedule_removal'](['chats']); r = B['apply_removal'](mover(bin_)); left = [f.split('/')[0] for f in kept if os.path.lexists(f.split('/')[0])]
-    assert not left and sorted(r['moved']) == ['checkpoints', 'plugins', 'skills', 'tooldata'] and 'skills, plugins' in r['groups'][0], (left, r)
+    assert not left and sorted(r['moved']) == ['checkpoints', 'plugins', 'servers.json', 'skills', 'tooldata'] and 'skills, plugins' in r['groups'][0], (left, r)
     ok("the agent's undo copies, skills, plugins and the folders of connections go to the Trash with the chats")
+
+    # a damaged history that was kept holds chats too, whatever time or number stands in its name
+    kept = ('history.damaged-20261201-101500.db', 'history.damaged-20261201-101500-2.db', 'history.damaged-20261201-101500.db-journal')
+    for f in kept: pathlib.Path(f).write_text('old chats ' * 50)
+    os.symlink((pathlib.Path(t) / 'engines/Qwen4/weights').resolve(), 'history.damaged-link.db')
+    info = {g['group']: g for g in B['removable']()}['chats']; assert sorted(info['items']) == sorted(kept) and info['bytes'] == 1500 and 'history.damaged-link.db' in info['linked'], info
+    B['schedule_removal'](['chats']); r = B['apply_removal'](mover(bin_)); assert sorted(r['moved']) == sorted(kept) and r['bytes'] == 1500 and 'history.damaged-link.db' in r['linked'] and not r['failed'], r
+    assert [f for f in os.listdir('.') if f.startswith('history.')] == ['history.damaged-link.db'] and pathlib.Path(t, 'engines/Qwen4/weights').read_text() == 'w' * 100; os.unlink('history.damaged-link.db')
+    ok('a damaged history that was kept goes to the Trash with the chats and is counted; a link of that name stays')
 
     # a failed move is reported once and the rest still moves
     B['schedule_removal'](['logs', 'backups'])

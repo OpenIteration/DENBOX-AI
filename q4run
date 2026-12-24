@@ -1,12 +1,13 @@
 #!/bin/zsh
-# Starts a model worker with the interpreter for the model chosen in the app:
-# the owner's oMLX installation for their oMLX checkpoint, otherwise DENBOX's own bundled runtime.
+# Starts a model worker with the interpreter its engine needs. That is DENBOX's own runtime, except for one case: the
+# owner's private oMLX installation, and only when the record of the chosen model names it and it is on this Mac.
+# It is never a fallback. A record that is missing, damaged or unknown goes to DENBOX's own runtime, which loads
+# nothing and says what to do (docs/RUNTIMES.md).
 unset PYTHONPATH
-R=omlx
-[[ -f active-model.json ]] && R=$(/usr/bin/plutil -extract runtime raw -o - active-model.json 2>/dev/null || echo omlx)
+R=
+[[ -f active-model.json ]] && R=$(/usr/bin/plutil -extract runtime raw -expect string -o - active-model.json 2>/dev/null || true)
 # One answer with another model (Answer again with): the model is given to this process alone.
-[[ -n "$HARBOR_MODEL" ]] && R=$(print -r -- "$HARBOR_MODEL" | /usr/bin/plutil -extract runtime raw -o - - 2>/dev/null || echo omlx)
-if [[ "$R" == bundled || "$R" == cloud ]]; then
-  exec ./denbox-runtime/bin/python3 -s "$@"
-fi
-exec oMLX.app/Contents/MacOS/omlx-cluster-python -s "$@"
+[[ -n "$HARBOR_MODEL" ]] && R=$(print -r -- "$HARBOR_MODEL" | /usr/bin/plutil -extract runtime raw -expect string -o - - 2>/dev/null || true)
+O=oMLX.app/Contents/MacOS/omlx-cluster-python
+[[ "$R" == omlx && -x $O ]] && exec $O -s "$@"
+exec ./denbox-runtime/bin/python3 -s "$@"

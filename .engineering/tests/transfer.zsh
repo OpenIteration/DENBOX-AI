@@ -14,14 +14,15 @@ touch gpu.lock
 "$PY" -I stage.py
 "$PY" -I - <<'PY'
 import subprocess,sys,pathlib
+st=__import__('runpy').run_path('store.py')['Store']();st.setting('setup.done','1');st.db.close()   # otherwise the window for the first start opens over the page under test
 p=pathlib.Path('stageapp.py')
 s=p.read_text().replace("if x.get('type'):", """if x.get('nav') in ('tab','back','escape'):
     window.makeFirstResponder_(view)
     window.sendEvent_(key(chr(27),53) if x['nav']=='escape' else key(chr(9),48,A.NSEventModifierFlagShift if x['nav']=='back' else 0))
    if x.get('type'):""")
-needle="   if op=='list':reply(listing())"
+needle="   elif op=='list':reply(listing())"
 assert s.count(needle)==1
-s=s.replace(needle,"""   if op=='list':
+s=s.replace(needle,"""   elif op=='list':
     downloads['fixture__Small@abc']=__import__('types').SimpleNamespace(done=450,total=1000)
     reply(listing())
    elif op=='search':reply(dict(rows=[]))

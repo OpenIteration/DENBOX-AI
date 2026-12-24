@@ -1,0 +1,84 @@
+<script>
+(async()=>{
+ const mode=REQUEST_HERE,wait=ms=>new Promise(ok=>setTimeout(ok,ms))
+ const until=async(f,what,ms=9000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what);await wait(30)}}
+ const must=(ok,what)=>{if(!ok)throw Error(what)}
+ const seek=()=>pane.querySelector('.helpseek'),ask=q=>{seek().value=q;seek().oninput();return [...pane.querySelectorAll('.helprow')].filter(b=>b.getClientRects().length).map(b=>b.dataset.article)}
+ const button=(p,t)=>[...p.querySelectorAll('button')].find(b=>b.textContent.trim()===t&&b.getClientRects().length)
+ const list=async()=>{helpOpen();await until(()=>pane?.querySelector('.helpstate'),'what DENBOX sees')}
+ const row=k=>pane.querySelector('.helpstate[data-key='+k+']')
+ const shot=async f=>{await wait(250);post('snapshot',{file:f});await wait(450)}
+ const at=()=>document.activeElement
+ try{
+  if(mode==='setup'){
+   // The first start: no model, so the window with the first steps is open and leads to Help.
+   await until(()=>modal.open&&button(modal,'Help me choose'),'first start');button(modal,'Help me choose').click()
+   await until(()=>pane?.isConnected&&settingsPage==='Help'&&pane.querySelector('ol'),'Help from the first start');must(pane.querySelector('h2').textContent==='Choose a first AI model'&&at()===pane.querySelector('h2'),'the article is not reached')
+   must(!prefs['setup.done'],'reading Help must not count as finished setup')
+   setPref('setup.done','1');modal.close()
+   post('harness',{menu:'?'});await until(()=>modal.open&&settingsPage==='Help'&&seek(),'Help from the menu, Command-?');modal.close()
+   palette();button(modal,'Help').click();await until(()=>pane.isConnected&&seek(),'Help from Commands');must(modal.querySelector('.pages button.selected').dataset.page==='Help','not marked in Preferences')
+   must(/fixed texts/i.test($('helpversion').textContent)&&$('helpversion').textContent.includes(HELP.version)&&/No AI model/.test($('helpversion').textContent),'the page must say that these are fixed texts, and for which version: '+$('helpversion').textContent)
+   must($('helppresenter').hidden&&!$('helppresenter').childNodes.length,'the place for a character must be empty')
+   // Several faults at the same time. A click on each leads to its article, and from there to the control.
+   post('harness',{make:['full','restore-pending/ready.json','restore-pending/history.db']});await wait(200);await list();await until(()=>row('restore')?.className.includes('problem'),'the second look')
+   let seen=[...pane.querySelectorAll('.helpstate.problem')].map(r=>r.dataset.key).join();must(seen==='model,disk,perflimiter,ollama,mic,restore','what DENBOX sees: '+seen)
+   for(let r of pane.querySelectorAll('.helpstate.problem')){let t=r.querySelector('div').getBoundingClientRect(),b=r.querySelector('button').getBoundingClientRect();must(t.width>250&&t.right<=b.left+1&&b.right<=r.getBoundingClientRect().right+1,'a row is squeezed: '+t.width)}
+   setPref('theme','Light');await shot('help-light-problems');setPref('theme','Dark');await shot('help-dark-problems')
+   for(let [key,article,step,page,label] of [['model','no-model',0,'Model','Browse Hugging Face'],['disk','disk-full',0,'Privacy','Stored on this Mac'],['perflimiter','perflimiter-missing',1,'Performance','Read again'],['ollama','program-silent',0,'Model','Another AI program (optional)'],['mic','microphone',0,'Setup','Microphone'],['restore','restore-waiting',0,'Diagnostics','Give up the restore…']]){
+    await list();await until(()=>row(key)?.className.includes('problem'),key);button(row(key),'What to do').click();must(helpAt===article&&at().tagName==='H2',key+' leads to '+helpAt);must(modal.scrollTop===0,'the article does not start at its top')
+    if(key==='model')await shot('help-dark-article')
+    pane.querySelectorAll('.helpsteps button')[step].click();await until(()=>settingsPage===page&&at()?.classList.contains('helpspot'),label)
+    must(at().textContent.trim()===label,label+': pointed at '+at().textContent);must(modal.querySelector('.pages button.selected').dataset.page===page,'wrong page')
+    if(key==='perflimiter'){await shot('help-dark-pointed');setPref('theme','Light');await shot('help-light-pointed')}
+    // back to the same article
+    modal.querySelector('.pages button[data-page=Help]').click();must(helpAt===article&&pane.querySelector('ol'),'the article is not kept')
+   }
+   await shot('help-light-article')
+   // Questions while setting up, typed as people type them.
+   await list();for(let [q,want] of Object.entries({'How do I set up DENBOX?':'no-model','which model should I choose for my mac':'which-model','can i use ollama':'other-program','does it work without internet':'offline','is my data private?':'privacy','what permissions does it want':'permissions','connect perflimiter':'perflimiter','use my own model file':'own-model','restore a backup':'backup','microfone not alowed':'microphone'})){
+    let got=ask(q);must(got[0]===want,q+' gives '+got);must(/article/.test(pane.querySelector('p[role=status]').textContent)&&pane.querySelector('section').hidden,'the count is not said')}
+   ask('disk full');await shot('help-light-search')
+   for(let q of ['zzzz qqqq','recipe for pancakes','?!…','<img src=x onerror=alert(1)>','今日の天気']){let got=ask(q);must(/^No article matches/.test(pane.querySelector('p[role=status]').textContent),q+' should say that nothing matches');must(got.length===HELP.articles.length,q+': the subjects should stay')}
+   ask('zzzz qqqq');await shot('help-light-nomatch')
+   for(let q of ['','    ']){let got=ask(q);must(got.length===HELP.articles.length&&pane.querySelector('p[role=status]').hidden,'an empty search shows every article')}
+   let t=performance.now(),got=ask('backup '+'lorem ipsum '.repeat(40000));must(got[0]==='backup'&&performance.now()-t<500,'very long: '+got+' '+(performance.now()-t));got=ask('x'.repeat(500000));must(pane.scrollWidth<=pane.clientWidth+1&&got.length===HELP.articles.length,'very long word')
+   // Keyboard: Escape clears and keeps the window, Enter opens the first article, focus moves with it, and back.
+   const key=k=>seek().dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}))
+   key('Escape');must(modal.open&&seek().value==='','Escape');key('Enter');must(helpAt===null,'Enter on an empty search does nothing')
+   ask('battery');key('Enter');must(helpAt==='performance'&&at().tagName==='H2','Enter');button(pane,'All articles').click();must(at()===seek()&&seek().value==='battery','back to the search');ask('')
+   for(let b of pane.querySelectorAll('button,input,summary'))must((b.getAttribute('aria-label')||b.textContent).trim()&&b.tabIndex>=0,'a control without a name or out of reach')
+   post('test',{result:'PASS Help with no model and no network: first start, menu and Commands; 6 faults at once, each to its article and control; 10 setup questions; wrong, empty and very long searches; keyboard'})
+  }else{
+   await until(()=>all.length,'start');await list();let seen=[...pane.querySelectorAll('.helpstate.problem')].map(r=>r.dataset.key+':'+r.querySelector('small').textContent);let keys=seen.map(s=>s.split(':')[0]).join()
+   must(keys==='model,engine,perflimiter,ollama,mic','what DENBOX sees: '+seen.join(' | '))
+   for(let [k,a] of [['model','model-damaged'],['engine','engine-missing']]){await list();button(row(k),'What to do').click();must(helpAt===a,k+' leads to '+helpAt)}
+   // Every "Show me" of every article, once for each control. What a page shows only in another state is listed here.
+   const hidden=new Set(['Diagnostics|Leave safe mode','Diagnostics|Give up the restore…','Diagnostics|Keep the data…','Performance|Connect PerfLimiter']),done=new Set(),missed=[]
+   for(let a of HELP.articles)for(let s of a.steps)if(s.page&&!done.has(s.page+'|'+s.label)){done.add(s.page+'|'+s.label);if(hidden.has(s.page+'|'+s.label))continue
+    helpShow_(a.id);[...pane.querySelectorAll('.helpsteps button')].find(b=>b.getAttribute('aria-label').includes('“'+s.label+'”')).click()
+    try{await until(()=>settingsPage===s.page&&at()?.classList.contains('helpspot'),'',7000);if(![at().textContent.trim(),at().getAttribute('aria-label'),at().closest('label')?.firstChild.data?.trim()].includes(s.label))missed.push(s.page+'|'+s.label+' pointed at '+at().textContent)}catch(e){missed.push(s.page+'|'+s.label)}}
+   must(!missed.length,'not found in the window: '+missed.join('; '))
+   // A control that is not there now is said, and nothing breaks.
+   helpGo('Diagnostics','Leave safe mode');await until(()=>!notice.hidden&&notice.textContent.includes('not shown'),'the control that is not there')
+   // The half of the app that looks at this Mac fails: the articles are still there.
+   // Readings: known ones with source and age, unknown ones named, an estimate marked, each leading to its place. Nothing the owner named is shown.
+   await list();const say=k=>{let r=pane.querySelector('.reading[data-key='+k+']');return [r.querySelector('b').textContent,r.querySelector('small').textContent]};pane.querySelector('#helpreadings').open=true
+   must(pane.querySelectorAll('.reading').length===13,'readings: '+pane.querySelectorAll('.reading').length)
+   must(/^Memory in use: [\d.]+ GB of \d+ GB$/.test(say('used')[0])&&/^Measured · from macOS · (just now|\d+ seconds ago)$/.test(say('used')[1]),say('used').join(' | '))
+   must(say('speed').join('|')==='Speed of the last answer: 61.5 tokens a second|Measured · from DENBOX, while it wrote your last answer · 2 h ago',say('speed').join('|'))
+   must(say('limit')[0].endsWith('Not known')&&!/ago|now/.test(say('limit')[1].split(' · ').at(-1))&&say('tested')[0].endsWith('Not known'),say('limit').join('|')+say('tested').join('|'))
+   must(/: Estimate: (at least )?about /.test(say('need')[0])&&say('need')[1].startsWith('Estimate, not measured'),say('need').join('|'))
+   await until(()=>!button(pane,'Look again').disabled,'the first look');must(pane.querySelector('#helpreadings').open,'a new look closed the readings');setPref('theme','Light');await wait(300);pane.querySelector('.reading[data-key=pressure]').scrollIntoView();await shot('help-light-readings');must(modal.scrollTop>0,'the readings jumped back to the top');setPref('theme','Dark');await shot('help-dark-readings')
+   // The report is shown first; a line the owner deletes is not copied. The clipboard of this Mac is not used here.
+   button(pane,'Report to copy…').click();let area=pane.querySelector('.helpreport textarea');button(pane,'Look again').click();await until(()=>button(pane,'Look again')?.disabled===false,'the look behind an open report');must(area.isConnected&&pane.querySelector('#helpreadings').open,'a new look closed the report');must(area.value.includes('Speed of the last answer: 61.5')&&area.value.includes('Estimate')&&!area.readOnly&&area.scrollHeight<=area.clientHeight+2,'the report is not shown as a whole')
+   for(let secret of ['Cut','fixture','DENBOXReview','/Users','/private','127.0.0.1',helpSeen.home].filter(Boolean))must(!area.value.includes(secret)&&!pane.innerText.includes(secret),'private: '+secret)
+   area.scrollIntoView();await shot('help-dark-report');setPref('theme','Light');await shot('help-light-report')
+   area.value=area.value.replace(/^- Speed of the last answer.*\n/m,'');button(pane,'Copy this text').click();await until(()=>!notice.hidden&&notice.textContent.includes('Copied'),'copied');button(pane,'Close the report').click();must(at()===button(pane,'Report to copy…'),'focus after closing')
+   post('harness',{make:['broken']});await wait(200);helpSeen=null;helpOpen();await until(()=>pane.querySelector('.toolerror'),'the fault');must(/could not look at this Mac/.test(pane.querySelector('.toolerror').textContent)&&ask('backup')[0]==='backup','articles after a fault')
+   post('test',{result:'PASS Help with a damaged model and no engine: both named; '+(done.size-hidden.size)+' controls of '+HELP.articles.length+' articles found in the window; a missing control and a failed look are said; readings with source and age; the report is shown, shortened and copied'})
+  }
+ }catch(e){post('test',{result:'FAIL Help ('+mode+'): '+e.message})}
+ function helpShow_(id){helpOpen(id)}
+})()
+</script>

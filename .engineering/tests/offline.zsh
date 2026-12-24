@@ -19,27 +19,26 @@ s=p.read_text().replace("if x.get('type'):", """if x.get('nav') in ('tab','back'
     window.makeFirstResponder_(view)
     window.sendEvent_(key(chr(27),53) if x['nav']=='escape' else key(chr(9),48,A.NSEventModifierFlagShift if x['nav']=='back' else 0))
    if x.get('type'):""")
-needle="   elif op=='recommend':"
+needle="    free=shutil.disk_usage(hub.ROOT if hub.ROOT.exists() else '.').free\n    proof="
 assert s.count(needle)==1
-p.write_text(s.replace(needle,needle+"""
-    import time as _time
-    file=pathlib.Path('attempt')
-    n=int(file.read_text())+1 if file.exists() else 1
-    file.write_text(str(n))
-    if n==1:
-     _time.sleep(1.8)
-     return fail(Exception('Offline'))
-    if n>=4:
-     free=8*2**30
-     rows=[dict(repo='fixture/'+tier,tier=tier,kind=kind,status='supported',size=size*2**30,need=size+2,commit='a'*40,storage=hub.download_space(size*2**30,free)) for tier,kind,size in [('compact','vision',3),('balanced','text',7),('small','text',1)]]
-     rows.append(dict(repo='fixture/incompatible',tier='advanced',status='incompatible',reasons=['Test unsupported architecture']))
-     return reply(dict(listing(),available=free,recommended=rows,preferred=hub.recommended_repo(rows,hub.memory_gb())))
-    size=3*2**30
-    return reply(dict(listing(),available=(4 if n==2 else 8)*2**30,recommended=[dict(repo='fixture/example',tier='compact',status='supported',size=size,need=6,storage=hub.download_space(size,(4 if n==2 else 8)*2**30))]))
-"""))
+s=s.replace(needle,"""    seen=pathlib.Path('attempt').exists();pathlib.Path('attempt').touch();free=8*2**30 if seen else int(2.5*2**30)
+    if seen:pathlib.Path('more-room').touch()
+    proof=""")
+needle=" try:free=shutil.disk_usage(hub.ROOT if hub.ROOT.exists() else '.').free\n except"
+assert s.count(needle)==1
+s=s.replace(needle," try:free=(10 if pathlib.Path('more-room').exists() else 2.5)*2**30\n except")
+s=s.replace("downloads={};download_gate=","""def prevent_network(event,args):
+ if event in ('socket.connect','socket.getaddrinfo'):
+  pathlib.Path('network-attempt').touch();raise AssertionError('Unexpected network request')
+sys.addaudithook(prevent_network)
+downloads={};download_gate=""",1)
+needle="   elif op=='download':\n";assert s.count(needle)==1
+s=s.replace(needle,needle+"    return fail('stopped by the test: %s %d %s'%(x['repo'],x['about'],x['first']))\n")
+p.write_text(s)
 r=subprocess.run([sys.executable,'-IB','stageapp.py','offline.html',''],timeout=30,stdout=subprocess.PIPE,text=True,check=True)
 print(r.stdout)
 assert 'PASS offline recovery' in r.stdout.splitlines()
+assert not pathlib.Path('network-attempt').exists()   # the first screen asks nobody
 PY
 "$PY" -IB - <<'PY'
 import subprocess,sys

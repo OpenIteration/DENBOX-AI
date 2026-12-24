@@ -73,4 +73,10 @@ with tempfile.TemporaryDirectory() as d:
     s.manage(dict(action='trash', ids=[first, copy])); assert s.library() == []
     s.manage(dict(action='promptSave', title=' ', text='x')); p = s.manage(dict(action='promptSave', title='Letter', text='Write a letter'))['prompts']; assert len(p) == 1
     s.manage(dict(action='promptSave', id=p[0][0], title='Letter', text='Write it')); assert s.packet()['saved'] == [[p[0][0], 'Letter', 'Write it']] and s.manage(dict(action='promptDelete', id=p[0][0]))['prompts'] == []; os.chdir(home)
+    # a chat that is being answered in the background: its copy and its branch hold what is finished, and nothing that would wait for an answer for ever
+    s.manage(dict(action='new')); room = s.current; done = s.insert('finished'); s.db.execute("update turns set response='yes' where id=?", (done,)); s.db.commit(); open_ = s.insert('still being answered')
+    for x in (dict(action='duplicate', id=room), dict(action='branch', id=done)):
+        s.go(room); s.manage(x); assert s.current != room and [r[1:3] for r in s.rows()] == [('finished', 'yes')], (x, s.rows())
+    s.go(room); assert [r[0] for r in s.rows()] == [done, open_] and s.rows()[1][2] is None   # the question stays in its own chat, where its answer will come
+
 print('PASS chat versions, trash, purge, duplicate, temporary chats, drafts, search, export, import and migration')

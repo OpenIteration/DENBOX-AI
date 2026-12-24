@@ -41,6 +41,8 @@ try:
     check('bundle: icon file present with a 1024-pixel picture', icon.is_file() and b'ic10' in icon.read_bytes(), icon.name)
     exe = app / 'Contents/MacOS' / info['CFBundleExecutable']
     check('bundle: main program is arm64', 'arm64' in sh('lipo', '-archs', str(exe)).stdout)
+    closed = [str(f.relative_to(app)) for f in [app, *app.rglob('*')] if not f.is_symlink() and (f.stat().st_mode & (0o055 if f.is_dir() else 0o044)) != (0o055 if f.is_dir() else 0o044)]
+    check('bundle: every account of the Mac can read all of it', not closed, '%d: %s' % (len(closed), closed[:5]))
     texts = {}
     for pl in [app / 'Contents/Info.plist'] + sorted((app / 'Contents/Resources/denbox').glob('*/*.app/Contents/Info.plist')):
         d = plistlib.loads(pl.read_bytes())

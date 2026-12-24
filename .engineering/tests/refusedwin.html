@@ -1,0 +1,21 @@
+<script>
+(()=>{
+const log=[],wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async(f,what,ms=30000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what);await wait(80)}await wait(150)}
+const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,600)]),box=()=>$('knowbox')?.textContent||'',button=(root,re)=>[...root.querySelectorAll('button')].find(b=>re.test(b.textContent))
+const card=n=>[...$('knowbox').querySelectorAll('.linkcard')].find(c=>c.textContent.startsWith(n)),tell=t=>post('harness',{write:'refuse',text:t})
+async function run(){
+ await until(()=>all.length,'load');settings('Knowledge');await until(()=>/No documents yet/.test(box()),'empty page')
+ tell('yes');button($('knowbox'),/Add files/).click();await until(()=>knowLast&&!knowState.adding,'adding ends')
+ check('a picture macOS refused to read is in the list',knowState.docs.length===1&&!knowLast.failed.length,box())
+ check('the page says what happened and that it is no empty page',/Added: photo\.png \(macOS could not read all of it just now\)/.test(box())&&/macOS could not read this picture just now\. That does not mean that there is no text\. Press Read again in a few minutes\./.test(card('photo.png').textContent)&&!/has no text|no recognisable/.test(box()),box())
+ check('it has a button Read again, with a name for VoiceOver',button(card('photo.png'),/^Read again$/)&&button(card('photo.png'),/^Read again$/).getAttribute('aria-label')==='Read photo.png again',card('photo.png').innerHTML)
+ post('snapshot',{file:'refused'});await wait(900)
+ knowLast=null;button(card('photo.png'),/^Read again$/).click();await until(()=>knowLast&&!knowState.adding,'reading again ends')
+ check('macOS still refuses: said, and the button stays',/Nothing new was read/.test(box())&&/macOS still could not read all of photo\.png\. It is kept; press Read again in a few minutes\./.test(box())&&button(card('photo.png'),/^Read again$/),box())
+ tell('no');await wait(400);knowLast=null;button(card('photo.png'),/^Read again$/).click();await until(()=>knowLast&&!knowState.adding,'reading again ends')
+ check('then it is read: said, one passage, no button and no old note',/Read again: photo\.png/.test(box())&&/1 passage\b/.test(card('photo.png').textContent)&&!button(card('photo.png'),/^Read again$/)&&!/just now/.test(box())&&knowState.docs.length===1,box())
+ let s=$('knowsearch');s.value='harbour gate';s.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));await until(()=>/\[1\]/.test($('knowbox').querySelector('.actionlist')?.textContent||''),'search');check('and it is found',/harbour gate opens at six/.test($('knowbox').querySelector('.actionlist').textContent),box())
+}
+run().catch(e=>check('the test ran to its end',false,e.message+' | '+box())).finally(()=>post('test',{result:JSON.stringify(log)}))
+})()
+</script>

@@ -9,6 +9,7 @@ s=s.replace("  if action=='load':\n",'''  if action=='error':
     pathlib.Path('artifacts',x['page']).write_text(x['text']);db.execute("insert into turns(id,room,question,response,files) values(900,999,'x','x',?)",(json.dumps([x['page']]),));db.commit();send({'notice':'page ready'})
    if x.get('write'):pathlib.Path('project',x['write']).write_text(x['text'])
    if x.get('pick') is not None:pathlib.Path('test-pick.txt').write_text(x['pick']);send({'notice':'picked '+x['pick']})
+   if x.get('size'):window.setContentSize_(tuple(x['size']))
    if x.get('fsmonitor'):subprocess.run(['git','-C','project','config','core.fsmonitor','touch '+str(pathlib.Path('RAN').resolve())+';false'])
    def key(c,code,flags=0):return A.NSEvent.keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode_(A.NSEventTypeKeyDown,(0,0),flags,0,window.windowNumber(),None,c,c,False,code)
    if x.get('wake'):AppHelper.callLater(.05,app.postEvent_atStart_,A.NSEvent.otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_(A.NSEventTypeApplicationDefined,(0,0),0,0,0,None,0,0,0),False)
@@ -29,12 +30,36 @@ s=s.replace("  if action=='load':\n",'''  if action=='error':
     print('snapshot',x['file'],err,flush=True)
    view.takeSnapshotWithConfiguration_completionHandler_(None,done);return
   if action=='load':\n''')
-s=s.replace('window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)','window.orderBack_(None)')
+s=s.replace('window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)','marked();window.orderBack_(None)')
+# Nobody shall take a test window for the app: a label that no page can cover stands in its title bar in place of the title, which would lie below it; the title itself says it too, for
+# VoiceOver and the Window menu. It lies outside the
+# page, so pictures of the page and measurements of its layout stay as they are. DENBOX_TEST_MARK gives it other words. Only for a film that has to look
+# like the app: DENBOX_TEST_MARK=none.
+s=s.replace("menu=A.NSMenu.new()\n",'''class TestMark(A.NSTextField):
+ def hitTest_(self,point):return None   # a press goes to what lies below
+def testpicture(icon):   # the same in the Dock and beside the names of open apps: a band with TEST across the picture
+ out=A.NSImage.alloc().initWithSize_((512,512));out.lockFocus();icon.drawInRect_(((0,0),(512,512)));A.NSColor.systemOrangeColor().setFill();A.NSBezierPath.fillRect_(((0,60),(512,150)))
+ t=A.NSAttributedString.alloc().initWithString_attributes_('TEST',{A.NSFontAttributeName:A.NSFont.boldSystemFontOfSize_(140),A.NSForegroundColorAttributeName:A.NSColor.blackColor()});w,h=t.size();t.drawAtPoint_(((512-w)/2,135-h/2));out.unlockFocus();return out
+def marked():
+ words=os.environ.get('DENBOX_TEST_MARK','Test copy, made-up answers')
+ if words=='none':return
+ window.setTitle_('DENBOX AI · '+words);bar=window.contentView().superview();window.setTitleVisibility_(A.NSWindowTitleHidden);m=TestMark.labelWithString_('  DENBOX AI · '+words+'  ');m.setFont_(A.NSFont.boldSystemFontOfSize_(12))
+ m.setTextColor_(A.NSColor.blackColor());m.setDrawsBackground_(True);m.setBackgroundColor_(A.NSColor.systemOrangeColor());m.sizeToFit()
+ w,h=m.frame().size;W,H=bar.bounds().size;m.setFrameOrigin_(((W-w)/2,H-h-4));m.setAutoresizingMask_(A.NSViewMinXMargin|A.NSViewMaxXMargin|A.NSViewMinYMargin);bar.addSubview_(m)
+ print('TEST MARK',m.superview() is not None,flush=True)
+ app.setApplicationIconImage_(testpicture(A.NSImage.alloc().initWithContentsOfFile_(str(pathlib.Path('Harbor.icns').resolve()))))
+ def picture():   # of the whole window with its title bar, which a snapshot of the page does not show
+  r=bar.bounds();b=bar.bitmapImageRepForCachingDisplayInRect_(r);bar.cacheDisplayInRect_toBitmapImageRep_(r,b);b.representationUsingType_properties_(A.NSBitmapImageFileTypePNG,None).writeToFile_atomically_('window.png',True)
+ if os.environ.get('DENBOX_WINDOW_PICTURE'):AppHelper.callLater(3,picture)
+menu=A.NSMenu.new()
+''',1)
 # Synthetic files go to a local folder, not the owner's Trash, and the quit question is answered by the test.
 def swap(a,b):
  global s
  assert s.count(a)==1,a;s=s.replace(a,b)
 swap("TEST_FOLDERS=False","TEST_FOLDERS=True")
+# A message without a model must not download gigabytes from the real huggingface.co here. Only tests with a stand-in for it, or with the network shut, switch this on.
+swap("if auto['busy'] or quitting","if os.environ.get('DENBOX_AUTOSTART')!='1' or auto['busy'] or quitting")
 swap("def trash(path):","def trash(path):\n pathlib.Path('trashed').mkdir(exist_ok=True);shutil.move(str(path),'trashed/%d-%s'%(len(os.listdir('trashed')),path.name));return\ndef realtrash(path):")
 swap("def startup_trash(path):","def startup_trash(path):\n pathlib.Path('trashed').mkdir(exist_ok=True);shutil.move(str(path),'trashed/%d-%s'%(len(os.listdir('trashed')),path.name));return\ndef realstartuptrash(path):")
 swap("alert.runModal()","(print('QUIT?',alert.informativeText(),flush=True),A.NSAlertSecondButtonReturn)[1]")
@@ -50,6 +75,8 @@ swap("   if x.get('fsmonitor')","""   if x.get('mic'):
    if 'microom' in x:pathlib.Path('mic').mkdir(exist_ok=True);pathlib.Path('mic/room').write_text(x['microom'])
    if 'micmode' in x:pathlib.Path('mic').mkdir(exist_ok=True);pathlib.Path('mic/mode').write_text(x['micmode'])
    if x.get('fsmonitor')""")
+# The helper is not asked about the real microphone permission of this Mac either.
+swap("speech['permission']()","(pathlib.Path('mic-allowed').read_text() if pathlib.Path('mic-allowed').exists() else '')")
 # Passwords in tests go to a throwaway keychain, never the owner's.
 swap("extends['Extend'](db,trash)","extends['Extend'](db,trash,extends['Vault'](str(pathlib.Path('test.keychain').resolve())))")
 swap("if panel.runModal()!=A.NSModalResponseOK:return None\n  path=str(panel.URL().path())","path=str(pathlib.Path('plug').resolve())")

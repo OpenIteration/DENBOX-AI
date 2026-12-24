@@ -85,13 +85,19 @@ def main(base):
         one = compose(a)
         a.backend.model = None
         a.send()
-        assert a.notices() == ['Choose an AI model first: Preferences, Models.']
-        expect(a, TEXT, ['draft-a.txt', 'draft-b.txt'])
-        assert a.composer()['state'] == 'READY' and a.turns(one) == []
+        assert a.notices() == [] and a.js('waits.q') == TEXT and a.js('waits.files.length') == 2
+        expect(a, '', [])
+        assert a.turns(one) == []
         a.wait(600)
-        assert a.stored(one) == {'draft': TEXT, 'files': ['draft-a.txt', 'draft-b.txt']}, a.stored(one)
-        a.backend.model = {'runtime': 'local', 'key': 'mock'}
+        assert a.stored(one) == {'draft': '', 'files': []} and sorted(p.name for p in pathlib.Path('drafts').iterdir()) != [], a.stored(one)
+        a.js("post('unwait',{room:current,edit:true})")               # taken back: the text and both files are in the message box again
+        expect(a, TEXT, ['draft-a.txt', 'draft-b.txt'])
+        assert a.composer()['state'] == 'READY' and a.js('waits') is None
         a.send()
+        a.restart()
+        a.backend.model = {'runtime': 'local', 'key': 'mock'}
+        a.backend.ns['answerwaiting']()
+        a.pump()
         assert a.turns(one) == [dict(question=TEXT, response=None, attached=['draft-a.txt', 'draft-b.txt'])], a.turns(one)
         expect(a, '', [])
         assert a.stored(one) == {'draft': '', 'files': []} and a.js('busy') is True
@@ -283,12 +289,61 @@ def main(base):
         assert not a.turns(room)
         expect(a,TEXT,['draft-a.txt','draft-b.txt'])
 
+    # ---- a chosen skill -----------------------------------------------------------------------------------------
+    def skill_refused(a):
+        a.js("pickSkill=n=>{chosenSkill=n};pickSkill('Short letters')"); a.backend.ns.update(measuring={'model': 'mock'}, MEASURES='A model is being tested.')
+        a.type(TEXT); a.send(); expect(a, TEXT, []); assert a.js('chosenSkill') == 'Short letters', a.js('chosenSkill')
+        a.backend.ns['measuring'] = {}; asked = []; a.backend.ns['extend'].skill = lambda name: asked.append(name) or {'text': 'Be brief.'}
+        a.send(); assert asked == ['Short letters'] and a.js('chosenSkill') == '' and len(a.turns(a.js('current'))) == 1, (asked, a.js('chosenSkill'))
+
+    def skill_gone(a):
+        def gone(name): raise a.backend.ns['Trouble']('That skill is no longer there.')
+        a.js("pickSkill=n=>{chosenSkill=n};pickSkill('Short letters')"); a.backend.ns['extend'].skill = gone
+        a.type(TEXT); a.send(); expect(a, TEXT, []); assert a.notices() == ['That skill is no longer there.'] and a.js('chosenSkill') == '', (a.notices(), a.js('chosenSkill'))
+        a.send(); assert len(a.turns(a.js('current'))) == 1
+
+    # ---- what is typed belongs to the person: nothing that is asked by itself may erase it ----------------------
+    def answering(a, other=''):
+        a.type('First question'); a.send(); assert a.js('busy') is True, 'no answer is being written'
+        if other: a.type(other); a.js('queueMessage()'); assert a.js('queued.text') == other
+        a.type('Half a letter'); a.wait(600); assert a.stored(a.js('current'))['draft'] == 'Half a letter'
+
+    def kept(a, text='Half a letter'):
+        one = a.js('current'); a.wait(600); assert a.js('q.value') == text and a.stored(one)['draft'] == text, (a.js('q.value'), a.stored(one))
+        a.restart(); assert a.js('q.value') == text, a.js('q.value')
+
+    def typed_queue(a):
+        answering(a, 'Second question'); a.backend.answer(); a.pump(); assert [t['question'] for t in a.turns(a.js('current'))] == ['First question', 'Second question'] and a.js('queued') is None; kept(a)
+
+    def typed_queue_nothing(a):
+        answering(a, 'Second question'); a.type(''); a.wait(600); a.backend.answer(); a.pump(); a.wait(600); assert a.js('q.value') == '' and a.stored(a.js('current'))['draft'] == '', 'the queued text came back as a draft'
+
+    def typed_queue_refused(a):
+        answering(a, 'Second question'); a.backend.ns.update(measuring={'model': 'mock'}, MEASURES='A model is being tested.'); a.backend.answer(); a.pump(); kept(a, 'Second question\n\nHalf a letter')
+
+    def typed_queue_back(a):
+        answering(a, 'Second question'); a.js("queueBar.children.find(c=>c.name==='button').click()"); kept(a, 'Second question\n\nHalf a letter')
+
+    def typed_continue(a):
+        a.type('First question'); a.send(); a.backend.answer(); a.pump(); a.type('Half a letter'); a.wait(600); a.js("post('ask',{q:'Continue exactly where your last answer stopped.',made:1})"); assert len(a.turns(a.js('current'))) == 2; kept(a)
+
+    def typed_continue_refused(a):
+        a.type('First question'); a.send(); a.backend.answer(); a.pump(); a.type('Half a letter'); a.wait(600); a.backend.ns.update(measuring={'model': 'mock'}, MEASURES='A model is being tested.')
+        a.js("post('ask',{q:'Continue exactly where your last answer stopped.',made:1})"); kept(a)
+
+    def typed_continue_no_model(a):
+        a.type('First question'); a.send(); a.backend.answer(); a.pump(); a.type('Half a letter'); a.wait(600); a.backend.model = None; a.js("post('ask',{q:'Continue exactly where your last answer stopped.',made:1})"); kept(a)
+
+    for name, fn in (('a queued message is asked', typed_queue), ('a queued message is asked and nothing else was typed', typed_queue_nothing), ('a queued message is refused', typed_queue_refused), ('a queued message is taken back', typed_queue_back),
+                     ('Continue', typed_continue), ('Continue is refused', typed_continue_refused), ('Continue without a model', typed_continue_no_model)): case('typed text stays: ' + name, fn)
+    case('a refused message comes back with its skill', skill_refused)
+    case('a skill that is gone: the reason, and the text can be sent without it', skill_gone)
     case('D1 stale send never fills another room',no_cross_room_retry)
     case('D2 duplicate attachment IDs do not consume the draft',no_duplicate_cards)
     case('S1 switch: text typed a moment ago and two attachments stay with their chat, in both directions', switch_basic)
     case('S2 switch: an attachment still being prepared lands in the chat it was dropped on', switch_while_preparing)
     case('S3 switch: a file not yet read when the chat changes is refused with a retry, and retry works', switch_before_read)
-    case('F1 failed send (no model chosen): text and attachments return, are saved, and the retry sends both', fail_no_model)
+    case('F1 no model chosen: text and attachments wait, can be taken back, survive a restart, and are sent once when there is a model', fail_no_model)
     case('F2 failed send (an attachment vanished): text and the remaining attachment return', fail_attachment_gone)
     case('G1 failed send (internal error before the message is stored): text and attachments return, composer usable', gap_error_keeps_composer)
     case('G2 the same failure followed by a restart: the full text and the attachment are restored', gap_error_then_restart)
@@ -305,6 +360,16 @@ def main(base):
     case('K2 missing second attachment rolls back the first and allows retry', known_stored_then_failed)
     case('K3 quit within half a second of typing: the last words must survive', known_quit_within_timer)
     case('K4 failed send of an edited message: it must still be an edit when it returns', known_failed_edit)
+
+    def allows(a):                                                    # the page's own notices, in place of the stand-in
+        page = (rig.PROJECT / 'studio.html').read_text(); own = page[page.index('const saying='):page.index("modal.addEventListener('close'")]
+        a.js("announce=E('announce')" + ''.join((' ' if l.startswith(' ') else ';') + l.removeprefix('const ') for l in own.split('\n') if not l.strip().startswith('//')))
+        s = a.backend.store; shown = lambda: a.js('notice.children.map(n=>n.children.map(c=>c.textContent))'); first = a.new_chat(); room = a.new_chat(); s.db.execute("update rooms set local='mended'"); s.db.commit()
+        a.js("post('exportChat')"); assert len(shown()) == 1 and shown()[0][1:] == ['Allow this chat', 'OK'] and 'wrong message' in shown()[0][0], shown()
+        a.js('notice.children[0].children[2].click()'); assert not shown() and s.held([room]), 'OK allowed it'
+        a.js("post('exportChat')"); a.open_chat(first); a.js('notice.children[0].children[1].click()'); assert s.held([first, room]) == [first], s.held()
+        a.js("receive({notice:'Something else that is long enough to stay until it is closed by hand.'})"); assert shown()[0][1:] == ['OK'], shown()
+    case('a chat of a damaged history: the notice has a button that allows this one, and OK does not', allows)
 
     failed = [r for r in results if r[0] == 'FAIL']
     for kind, name, why in results:

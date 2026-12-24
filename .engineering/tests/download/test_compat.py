@@ -72,7 +72,7 @@ def main(base):
     def size_not_published(M):
         M.memory_gb = lambda: 16.0
         i = info(['config.json', f('model.safetensors', None)])
-        assert M.estimate(i, CFG) < 3                                 # nothing to go on: the estimate is the fixed overhead
+        assert M.estimate(i, CFG) == 25                               # nothing to go on: it counts as a large model
         expect(M, 'weights without a published size on a 16 GB Mac', i, 'unknown', 'size')
         shards = info(['config.json', 'model-00001-of-00002.safetensors', f('model-00002-of-00002.safetensors', None)])
         expect(M, 'one of two weight files without a size', shards, 'unknown', 'size')
@@ -139,9 +139,9 @@ def main(base):
             assert 55 <= need < 70, 'config with %s: estimate %r GB for 50 GB of weights' % (label, need)
         for label, size in (('text', '50000000000'), ('negative', -5 * GB), ('a list', [GB]), ('none', None)):
             got = M.estimate(dict(size=size), CFG)
-            assert 1 <= got < 4, 'size given as %s: estimate %r' % (label, got)
+            assert got == 25, 'size given as %s: estimate %r' % (label, got)
         huge = dict(CFG, num_hidden_layers=10**12)
-        assert M.estimate(info(['config.json', f('model.safetensors', GB)]), huge) < 10, 'an impossible layer count was believed'
+        assert M.estimate(info(['config.json', f('model.safetensors', GB)]), huge) == 25, 'an impossible layer count was believed'
 
     def details_with_holes(M):
         got = details_of(M, hub_answer([('config.json', 600), ('model.safetensors', GB)], cardData='mit', config=['qwen3'],
@@ -187,23 +187,24 @@ def main(base):
     def memory_limits(M):
         def at(gb, size):
             M.memory_gb = lambda: float(gb)
-            return verdict(M, info(['config.json', f('model.safetensors', size)]), CFG)[:2]
+            return verdict(M, info(['config.json', f('model.safetensors', size)]), CFG16)[:2]
+        CFG16 = dict(CFG, torch_dtype='bfloat16'); WORK = 1.75
         kv = 2 * 36 * 8 * 128 * 2 * 8192 / GB                         # the attention cache for 8,192 tokens, by the documented formula
         assert abs(kv - 1.125) < 1e-9
-        assert M.estimate(dict(size=10 * GB), CFG) == round(10 * 1.08 + kv + 1.0, 1) == 12.9
-        assert M.estimate(dict(size=10 * GB), None) == 11.8 and M.estimate(dict(size=10 * GB), CFG, 32768) == round(10.8 + 4 * kv + 1, 1)
-        assert M.estimate(dict(size=10 * GB), VCFG) == 12.9 and M.estimate({}, None) == 1.0
-        assert M.estimate(dict(size=10 * GB), dict(num_hidden_layers=36, num_key_value_heads=8, hidden_size=4096, num_attention_heads=32)) == 12.9
+        assert M.estimate(dict(size=10 * GB), CFG16) == round(10 * 1.08 + kv + WORK, 1) == 13.7 and M.estimate(dict(size=10 * GB), CFG) == round(10.8 + 2 * kv + WORK, 1)   # precision not stated: up to 32 bit
+        assert M.estimate(dict(size=10 * GB), None) == 25 and M.estimate(dict(size=10 * GB), CFG16, 32768) == round(10.8 + 4 * kv + WORK, 1)
+        assert M.estimate(dict(size=10 * GB), VCFG) == 25 == M.estimate({}, None)      # an undescribed picture part, or nothing at all, counts as large
+        assert M.estimate(dict(size=10 * GB), dict(num_hidden_layers=36, num_key_value_heads=8, hidden_size=4096, num_attention_heads=32, torch_dtype='bfloat16')) == 13.7
         assert at(16, 4 * GB)[0] == 'supported' and at(8, 5 * GB)[0] == 'incompatible' and at(8, 2 * GB)[0] == 'supported'
         status, why = at(16, 12 * GB)
-        assert status == 'incompatible' and why == 'Needs about 15 GB while answering; this Mac has 16 GB.', why
-        assert at(64, 45 * GB)[0] == 'supported' and at(64, 46 * GB)[0] == 'incompatible'       # the line is 80% of memory: 51.2 GB
+        assert status == 'incompatible' and why == 'Needs about 16 GB while answering; this Mac has 16 GB.', why
+        assert at(64, 44 * GB)[0] == 'supported' and at(64, 45 * GB)[0] == 'incompatible'       # the line is 80% of memory: 51.2 GB
         assert at(512, 300 * GB)[0] == 'supported' and at(1, 1)[0] == 'incompatible'
 
     def ordinary_details(M):
         got = details_of(M, hub_answer([('config.json', 600), ('model.safetensors', 4 * GB), ('tokenizer.json', 9000), ('README.md', 3000), ('.gitattributes', 100),
                                         ('chat_template.jinja', 50), ('images/demo.png', 70000), ('sub/../escape.json', 5)]))
-        assert sorted(got) == sorted(['repo', 'commit', 'gated', 'private', 'license', 'pipeline', 'updated', 'downloads', 'files', 'source', 'model_type', 'custom_code', 'download', 'size'])
+        assert sorted(got) == sorted(['repo', 'commit', 'gated', 'private', 'license', 'pipeline', 'updated', 'downloads', 'files', 'source', 'model_type', 'custom_code', 'download', 'size', 'gguf', 'publisher', 'made_from', 'context', 'architecture']) and got['gguf'] == []
         assert (got['repo'], got['commit'], got['gated'], got['private'], got['license'], got['pipeline'], got['downloads'], got['model_type'], got['custom_code']) == ('org/synthetic', SHA, False, False, 'mit', 'text-generation', 7, 'qwen3', False)
         assert got['source'] == 'https://huggingface.co/org/synthetic/tree/' + SHA and len(got['files']) == 8
         assert [x['name'] for x in got['download']] == ['config.json', 'model.safetensors', 'tokenizer.json', 'chat_template.jinja'] and got['size'] == 600 + 4 * GB + 9000 + 50

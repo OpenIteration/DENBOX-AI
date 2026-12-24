@@ -33,7 +33,7 @@ assert f('Once', s, s - 1) == s and f('Once', s, s) is None and f('Daily', s, s)
 assert f('Weekdays', s, at(2026, 12, 18, 9)) == at(2026, 12, 21, 9) and f('Weekdays', at(2026, 12, 19, 9), at(2026, 12, 18, 9)) == at(2026, 12, 21, 9) and f('Weekly', s, at(2026, 12, 15, 9)) == at(2026, 12, 21, 9) and f('Weekly', s, at(2027, 2, 2)) == at(2027, 2, 8, 9)
 for t in range(0, 800, 7):  # across both clock changes the wall-clock time stays the same
     n = show(f('Daily', s, s + t * 86400)); assert (n.hour, n.minute) == (9, 0), n
-db = sqlite3.connect(':memory:'); p = S['Schedule'](db)
+db = sqlite3.connect(':memory:'); db.execute('create table settings(k text primary key,v text)'); p = S['Schedule'](db)
 for bad in (dict(title='', prompt='x', every='Daily', start=s), dict(title='a', prompt='x', every='Hourly', start=s), dict(title='a', prompt='x', every='Once', start=s - 99)):
     try: p.save(bad, now=s - 10); raise AssertionError(bad)
     except ValueError: pass
