@@ -116,7 +116,8 @@ b = B['Browse'](web, never, ask, public=lambda h: '1.1.1.1'); b.task = 'Look at 
 def refused(f):
     try: f()
     except B['Trouble']: return True
-answers[:] = [(True, False, '')]; go(U + '/'); go(U + '/week'); web.seen = 'More at https://weather.example.com/map?x=1'; b.act('read_page', {}); go(U + '/map?x=1'); go(U + '/map?x=1'); assert len(asked) == 1 and len(web.sent) == 4   # from the task, from the page, again
+answers[:] = [(True, False, '')]; go(U + '/'); go(U + '/week'); web.seen = 'More at https://weather.example.com/map?page=2 or https://weather.example.com/map?x=1'; b.act('read_page', {}); go(U + '/map?page=2'); go(U + '/map?page=2'); assert len(asked) == 1 and len(web.sent) == 4   # from the task, from the page, again
+answers[:] = [(False, False, '')]; assert refused(lambda: go(U + '/map?x=1')) and len(asked) == 2 and len(web.sent) == 4   # also on the page, but it hands something over that is not plainly for reading
 for url in (U + '/log?d=text+of+the+mail+read+before', U + '/text-of-the-mail', U + '/week?d=mail', 'https://text-of-the-mail.weather.example.com/'):
     answers[:] = [(False, False, 'not that')]; n = len(asked); assert refused(lambda: go(url)) and len(asked) == n + 1 and asked[-1]['sent'] == url and url not in web.sent, url
 answers[:] = [(True, False, '')]; go(U + '/other?q=2'); assert web.sent[-1] == U + '/other?q=2' and not answers

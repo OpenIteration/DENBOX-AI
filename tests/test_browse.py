@@ -3,6 +3,41 @@ import json, os, pathlib, re, runpy, socket, subprocess, sys, tempfile, threadin
 B = runpy.run_path('browse.py'); Trouble, Declined = B['Trouble'], B['Declined']; P = pathlib.Path
 for w in ('Buy now', 'Place order', 'Sign in', 'Log out', 'Delete my account', 'Confirm', 'Post comment', 'I agree', 'Checkout'): assert B['GRAVE'].search(w), w
 for w in ('Show more', 'Next page', 'Search', 'Details', 'Signature plants', 'Payload'): assert not B['GRAVE'].search(w), w
+# addresses that may do more than show a page: asked about each time, with the whole address, by link and by open_page
+SITE = 'https://garden.example'; QUIET = ('/tea', '/news?page=2', '/s?q=order+tea', '/s?query=R%26D', '/list?sort=price&order_by=name', '/item?id=27', '/a?utm_source=mail&utm_campaign=order-now', '/a?view=grid&tab=reviews&lang=de', '/a?offset=20&limit=10',
+         '/orders', '/books/otters', '/post/2026/otters', '/settings', '/catalog/in-stock', '/updates', '/borders', '/preserves', '/signature', '/kaufhaus', '/tea#history', '/ünter')
+LOUD = ('/order/confirm?basket=27&pay=yes', '/basket?do=order&pay=yes', '/a?step=3', '/%6Frder', '/%256Frder', '/oRdEr', '/orderConfirm', '/placeorder', '/a;v=1', '/a?page=2;x=1', '/a?page=order', '/a?tab=%64elete', '/a?q=a%3Db', '/a?q=' + 'a' * 300, '/a?id=abc', '/a?id=1&id=2', '/a?id=27&x=1',
+        '/a?27', '/pay', '/con%E2%80%8Bfirm', '/%EF%BD%8Frder', '/a%00b', '/k%FCndigen', '/k%C3%BCndigen', '/#/order', '/a#x=1', '/log-out', '/unsubscribe/abc', '/settings/set-email', '/cart/add/27', '/post', '/acheter')
+for u in QUIET: assert not B['acting'](SITE + u), (u, B['acting'](SITE + u))
+for u in LOUD: assert B['acting'](SITE + u), u
+class Page:
+    """A window that opens whatever it is told to and has one link."""
+    url, href, label, extra = '', '', 'Next', {}
+    def __init__(self): self.did = []
+    def alive(self): return False
+    def ask(self, op, stop, allow=None, **k):
+        if op in ('open', 'click', 'enter', 'fill'): self.did.append(k.get('url') or op); self.url = k.get('url') or self.url
+        return dict(dict(ok=True, url=self.url, title='Garden', text='Visit %d. Read on at %s' % (len(self.did), self.href), kind='link', label=self.label, href=self.href), **self.extra)
+def visit(task='Look at ' + SITE + '/tea.', answer=(False, False, '')):
+    page, says = Page(), []; b = B['Browse'](page, threading.Event(), lambda **q: says.append(q) or ((True, False, '') if q['title'].startswith('Let the agent') else answer), public=lambda h: '1.1.1.1'); b.task = task
+    b.act('open_page', dict(address=SITE + '/tea')); says.clear(); page.did.clear(); return page, says, b
+def tries(b, *a):
+    try: b.act(*a); return True
+    except Trouble: return False
+for u in QUIET + LOUD:
+    page, says, b = visit(); page.href = SITE + u; b.act('read_page', {}); loud = u in LOUD; assert tries(b, 'click', dict(number='1')) != loud and page.did == ([] if loud else ['click']), u
+    if loud: assert says[0]['sent'] == SITE + u and not says[0].get('always'), (u, says)
+    page, says, b = visit(); page.href = SITE + u; b.act('read_page', {}); address = SITE + u.split('#')[0]   # the part after # is not sent to a site
+    if '%00' not in u and B['acting'](address): assert not tries(b, 'open_page', dict(address=address)) and not page.did and says[0]['sent'].startswith(SITE) and not says[0].get('always'), u; assert not tries(b, 'click', dict(number='1')) and len(says) == 1, 'declined, and then asked or done in another way'
+page, says, b = visit(answer=(True, True, '')); page.href = SITE + LOUD[0]; b.act('read_page', {}); b.act('open_page', dict(address=SITE + '/new')); says.clear()
+for n in (1, 2): assert tries(b, 'open_page', dict(address=page.href)) and len(says) == n, 'one yes counted for more than one time'
+assert tries(b, 'click', dict(number='1')) and len(says) == 3
+page, says, b = visit('Open %s, please.' % (SITE + LOUD[0])); assert tries(b, 'open_page', dict(address=SITE + LOUD[0])) and not says, 'an address in the words of the owner needs no question'
+for more in ('/order', '/order/confirm', '/order/confirm?basket=27', '/order/confirm?basket=27&pay=yes&n=2'): assert not tries(b, 'open_page', dict(address=SITE + more)), more
+page, says, b = visit('See %s.' % (SITE + '/x')); page.href, page.label = SITE + '/x', 'Delete my account'; b.act('read_page', {}); assert not tries(b, 'click', dict(number='1')) and says
+page, says, b = visit(answer=(True, True, '')); page.label = 'Details'; page.extra = dict(kind='button', submit=False, fields=[]); assert tries(b, 'click', dict(number='1')) and tries(b, 'click', dict(number='1')) and len(says) == 1
+page.extra = dict(kind='button', submit=True, to=SITE + '/basket?do=order', fields=[])
+for n in (2, 3): assert tries(b, 'click', dict(number='1')) and len(says) == n and SITE + '/basket?do=order' in says[-1]['sent'] and not says[-1]['always'], 'a form was sent without a question'
 with tempfile.TemporaryDirectory() as t:
     log = t + '/log'; P(log).touch(); site = subprocess.Popen([sys.executable, '-I', 'tests/fakesite.py', log], stdout=-1, text=True); port = site.stdout.readline().strip(); U = 'http://127.0.0.1:' + port; O = 'http://localhost:' + port
     got = lambda: [json.loads(l) for l in P(log).read_text().splitlines()]; visits = lambda path: [g for g in got() if g[2].split('?')[0] == path]

@@ -1,6 +1,7 @@
 """What the agent may do in the DENBOX Browser window. The window itself is browser/DENBOX Browser.app.
 
-- The owner approves each site before the agent opens or reads it. Links inside an approved site need no further question.
+- The owner approves each site before the agent opens or reads it. Links inside an approved site need no further question, unless the address or the
+  label looks as if it did something (gate.py, acting). Then the owner sees the whole address each time, whichever way it is opened.
 - Typing and pressing buttons ask first. Buying, sending, deleting, signing in and the like ask every single time.
 - Passwords, card numbers, codes and other secrets are filled in only by the owner, in the window. So are CAPTCHAs and file choices.
 - A Browse task has no project files, commands or connected tools, so a web page has nothing of the owner's to ask for.
@@ -11,7 +12,7 @@ P = pathlib.Path
 APP = 'browser/DENBOX Browser.app/Contents/MacOS/DENBOX Browser'
 WEB = runpy.run_path('webpage.py')
 GATE = runpy.run_path('gate.py')
-plain, changed = GATE['plain'], GATE['changed']
+plain, changed, acting = GATE['plain'], GATE['changed'], GATE['acting']
 PART = 8000
 # Words on a control that mean its effect reaches beyond the page. These ask every time, whatever was allowed before.
 GRAVE = re.compile(r'\b(buy|pay|order|purchas\w*|checkout|check out|book|reserve|donat\w*|subscri\w*|bid|sell|trade|transfer|withdraw|send|submit|post|publish|share|reply|comment|delet\w*|remov\w*|eras\w*|cancel|clos\w* account|deactivat\w*|sign|log ?in|log ?out|log ?on|register|join|create|agree|accept|allow|authori[sz]e|grant|approve|confirm|apply|save|upload|install|download|unsubscribe|reset|empty|invite|call|start trial|place|complete|finish)\b', re.I)
@@ -169,6 +170,20 @@ class Browse:
             self.consent(('site', host), title='Let the agent %s %s?' % (why, host), sent=url, note='It may then read this site and follow its links during this task. It still asks before typing or pressing buttons. The site can see that you visit it.', yes='Allow this site')
             self.sites.append(host)
 
+    def named(self, address):
+        """Whether the owner wrote exactly this address in the task."""
+        bare = lambda a: re.sub('^https?://', '', a.strip('<>"\'“”‘’„«»()[]{},;.!?:*`'), flags=re.I).rstrip('/')
+        return bool(bare(address)) and bare(address) in {bare(w) for w in self.task.split()}
+
+    def leads(self, host, url, shown='', label=None):
+        """Asks before an address that may do more than show a page. The same address counts as the same thing, by link or by open_page."""
+        why, loud = acting(shown or url, label or ''), label and (GRAVE.search(label) or acting('', label))
+        if not loud and (not why or self.named(shown or url)):
+            return False
+        keys = [('act', host, url)] + ([('act', host, plain(label))] if label is not None else [])
+        return self.consent(keys[-1], content=url, also=keys, leaves=keys, title='Follow “%s” on %s?' % (label or 'no label', host) if label is not None else 'Open this address on %s?' % host, sent=shown or url,
+                            note=('This link may do more than open a page. ' if label is not None else 'This address may do more than open a page. ') + why, yes='Follow it' if label is not None else 'Open it')
+
     def here(self):
         """The page now open, if the agent may see it."""
         v = self.send('describe', ref=0)
@@ -267,7 +282,9 @@ class Browse:
             told = self.known(host)
             self.site(host, url)
             # Whoever makes an address decides what the site gets to read in it. Without a question only one that was already there: in the task, on the page, opened before, or the start of the site.
-            if told and url not in self.been and not (host in self.sites and urllib.parse.urlsplit(url)[2:4] == ('/', '')) and not any(re.sub(r'^https?://', '', a).rstrip('/') in self.task + '\n' + self.seen for a in (url, args['address'].strip())):
+            if self.leads(host, url):
+                pass
+            elif told and url not in self.been and not (host in self.sites and urllib.parse.urlsplit(url)[2:4] == ('/', '')) and not any(re.sub(r'^https?://', '', a).rstrip('/') in self.task + '\n' + self.seen for a in (url, args['address'].strip())):
                 self.consent(('page', host), content=url, always='Allow any address on this site for the rest of this task', title='Open this address on %s?' % host, sent=url, note='The agent put this address together itself. The site can read everything in it.', yes='Open it')
             self.been.add(url)
             self.gate.permit('open', 'Open ' + url.split('?')[0][:200], host, 'open', url=url)
@@ -298,8 +315,7 @@ class Browse:
             if d['kind'] == 'link':
                 url, target = self.vet(d['href'])
                 self.site(target, url)
-                if GRAVE.search(d['label']) or re.search(r'delete|logout|signout|unsubscribe|cancel|remove|confirm', urllib.parse.urlsplit(url).path, re.I):
-                    self.consent(('act', host, plain(label)), content=url, title='Follow “%s” on %s?' % (label, host), sent=url, note='This link may do more than open a page.', yes='Follow it')
+                self.leads(host, url, d['href'], d['label'])
                 self.gate.permit('click', 'Follow “%s” on %s?' % (label, host), self.where(), 'open', ref=int(args['number'].strip(' []')))
                 r = self.do('click', args['number'], d, 'Followed the link “%s”.' % label)
                 self.keep(name, kind=d['kind'], label=d['label'])
@@ -307,9 +323,9 @@ class Browse:
             fields = self.form(d) if d.get('submit') and d['kind'] == 'button' else ''
             secret = '[hidden]' in fields
             target = urllib.parse.urlsplit(d.get('to') or '').hostname or host
-            grave = GRAVE.search(d['label']) or secret or not d['label'] or not self.known(target) or d.get('submit') and d['kind'] == 'button' and bool(fields)
             form = d.get('to') if d.get('submit') and d['kind'] == 'button' else None
-            self.consent(('act', host, plain(label)), content=fields, also=[('enter', host, form)] if form else (), leaves=[('sent', host, form)] if form else (), always=None if grave else 'Allow ordinary buttons on this site for the rest of this task', title='Press “%s” on %s?' % (label, host), sent='Sends to %s:\n%s' % (target, fields) if fields else '', note='It can include a password you filled in.' if secret else 'Check the page in the browser window if you are unsure what it does.', yes='Press once')
+            grave = GRAVE.search(d['label']) or secret or not d['label'] or not self.known(target) or bool(form)   # a form can hold fields that the page does not show
+            self.consent(('act', host, plain(label)), content=fields, also=[('enter', host, form)] if form else (), leaves=[('sent', host, form)] if form else (), always=None if grave else 'Allow ordinary buttons on this site for the rest of this task', title='Press “%s” on %s?' % (label, host), sent='Sends to %s:\n%s' % (form if form and acting(form) else target, fields or '[no field that the page shows]') if fields or form else '', note='It can include a password you filled in.' if secret else 'Check the page in the browser window if you are unsure what it does.', yes='Press once')
             self.gate.permit('click', 'Press “%s” on %s?' % (label, host), self.where(), 'grave' if grave else 'ordinary', ref=int(args['number'].strip(' []')))
             r = self.do('click', args['number'], d, 'Pressed “%s”.' % label)
             self.keep(name, kind=d['kind'], label=d['label'], private=secret)

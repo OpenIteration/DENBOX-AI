@@ -10,7 +10,7 @@ the window shows, never from what the model says:
   declined   the owner said no
 The record holds no typed text, only its length. It stays on this Mac.
 """
-import contextlib, hashlib, json, os, pathlib, re, threading, time
+import contextlib, hashlib, json, os, pathlib, re, threading, time, unicodedata, urllib.parse
 
 P = pathlib.Path
 FOLDER = 'agent-journal'
@@ -199,6 +199,54 @@ class Gate:
     def note(self, **line):
         if self.journal:
             self.journal.write(self.run, **line)
+
+
+# ---- addresses. One rule for every agent that opens them
+# Words of an address or a label that stand for doing something, in English, German, French and Spanish. First those that count anywhere, then those that count at the start of a word.
+ACTS = re.compile(r"""confirm|checkout|purchas|subscri|unsub|optout|delet|remov(?!able)|authori[sz]|approv|cancel|activat|withdraw|transfer|transact|donat|regist(?:er|r)|publish|submit|upload|install|terminat|destroy|accept|agree|redeem|unfollow|execut|trigger|
+    login|logout|logon|logoff|signin(?!g)|signout|signup|(?:place|new|re|pre|my|do|make|quick|fast|send|submit)order|orderno[wt]|(?:pre|re|auto|quick)pay|addto|
+    bestätig|bestaetig|bestell|akzeptier|zustimm|lösch|loesch|abmeld|anmeld|kündig|kuendig|stornier|widerruf|überweis|ueberweis|bezahl|
+    supprim|acheter|commander|valider|comprar|eliminar|borrar|aceptar|enviar|
+    (?<![^\W\d_])(?:order(?!s(?![a-z])|ing|ly)|pay(?!roll|load|ment[\W_]*(?:method|option)s?(?![a-z]))|buy|sell(?!er)|bid(?![a-z])|book(?!s|let|shop|store|case|mark|ish)|trade(?!mark)|rent(?!al)|hire|charge(?!r)|refund|deposit|spend|tip(?![a-z])|
+    send|post(?=[\W_]*$|[-_ ](?!\d)|(?:to|comment|reply|message)(?![a-z]))|shar(?:e(?![a-z])|ing)|repl(?:y|ies)|comment(?!ary)|vote|like(?!ly|ness)|follow(?!ing|er)|report[-_ ](?:it|this|user|abuse)|invit|join(?!t)|enrol|renew|reserv|sign[\W_]*(?:in|out|up|off|on|now)?(?![a-z])|log[\W_]*(?:in|out|on|off)(?![a-z])|opt[\W_]*(?:in|out)(?![a-z])|
+    allow(?!ance)|grant(?!s(?![a-z]))|consent|permit|enable|disabl|verify|validate|claim(?!s(?![a-z]))|creat(?:e|ing)(?!d)|updat(?:e|ing)(?!s|d)|edit(?!ion|or)|sav(?:e|ing)(?!s)|chang(?:e|ing)(?!s|log)|set[-_ ]+(?=\w)|add(?![a-z])|apply|reset|clear(?!ance)|eras|empty|wipe|purge|drop(?!s|box)|kill|clos(?:e(?![a-z])|ing)|finish|complet(?:e|ing)(?!ly)|place[-_ ]+(?=\w)|proceed|perform|
+    kauf(?!haus|leute|mann)|zahl(?:e|ung)(?!n)|entfern(?:e|t)|absend|abschick|buch(?:en|ung)(?!s)|spende|teile[nr]?(?![a-z])|payer|envoyer|pagar)""", re.X)
+# What a query may hold and still be plainly for reading. Everything else is asked about.
+READS = re.compile(r'page|p|q|query|search|sort|order_by|lang|tab|start|offset|limit|view|utm_\w+')
+
+
+def acting(address, label=''):
+    """Why opening this address may do more than show something, or ''. It goes by the words and by what is handed over: a site can do something at any address,
+    and nobody can see that from here. Whether the owner named the address is for the caller to know."""
+    def clear(text):
+        for _ in range(8):
+            text, was = urllib.parse.unquote(text), text
+            if text == was: break
+        else: raise ValueError
+        text = ''.join(c for c in unicodedata.normalize('NFKC', text) if unicodedata.category(c) != 'Cf')
+        if any(unicodedata.category(c) in ('Cc', 'Cn', 'Co') or c == '\ufffd' for c in text): raise ValueError
+        return text
+
+    def word(text):
+        apart = re.sub(r'(?<=[^\W\d_])(?=\d)|(?<=[a-zäöüß\d])(?=[A-ZÄÖÜ])|(?<=[A-Z])(?=[A-Z][a-z])', ' ', text)
+        found = ACTS.search(text.lower()) or ACTS.search(apart.lower())
+        return 'It has the word “%s”.' % found[0].strip(' -_') if found else ''
+
+    try:
+        u = urllib.parse.urlsplit(str(address)); path, tail = clear(u.path), clear(u.fragment)
+        pairs = [[clear(x.replace('+', ' ')) for x in p.partition('=')[::2]] for p in re.split('[&;]', u.query) if p]
+        if why := word(path) or word(tail) or word(clear(str(label))): return why
+    except ValueError: return 'It cannot be read in full.'
+    if '=' in path + tail: return 'It hands something over to the site.'
+    pairs = [(k.lower(), v) for k, v in pairs]; own = [k for k, _ in pairs if not k.startswith('utm_')]
+    for k, v in pairs:
+        if own == ['id'] == [k] and re.fullmatch('[0-9]{1,20}', v): continue
+        if not READS.fullmatch(k): return 'It hands over “%s” to the site.' % k[:40]
+        if k in ('q', 'query', 'search') or k.startswith('utm_'):          # what somebody looks for can be any word
+            if '=' in v or len(v) > 200: return 'It hands over a long or unusual text to the site.'
+        elif why := word(v): return why
+        elif not re.fullmatch(r'[\w .,:-]{0,60}', v): return 'It hands over a long or unusual text to the site.'
+    return ''
 
 
 def changed(before, after):
