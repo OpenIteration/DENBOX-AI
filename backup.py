@@ -7,8 +7,10 @@ macOS Keychain and are never written to a backup.
 Restoring never deletes anything. A chosen backup is checked completely and unpacked into restore-pending/. Only after the owner confirms, at the next
 start, before the chat database is opened, the data in use is moved to Backups/before-restore-<time>/ and the backup's
 files take its place. Opening the restored history afterwards runs the normal upgrade, so older backups work.
+The parts of its databases are compared with the app's own (own.py), and everything that a person switches on is off afterwards.
 All paths are relative to the app's data folder (the working directory)."""
-import datetime, hashlib, json, os, pathlib, re, shutil, sqlite3, stat, time, zipfile
+import datetime, hashlib, json, os, pathlib, re, runpy, shutil, sqlite3, stat, time, types, zipfile
+own = types.SimpleNamespace(**runpy.run_path('own.py'))
 
 FORMAT = 1
 FILES = ('history.db', 'session.json')            # single files at the top of the data folder
@@ -17,6 +19,8 @@ DATABASES = ('history.db', 'cases/cases.db', 'knowledge/knowledge.db')   # copie
 SIDE = ('-wal', '-shm', '-journal')                # SQLite side files: never copied, moved along with their database
 PENDING = pathlib.Path('restore-pending')
 KEPT = pathlib.Path('Backups')
+STEP = PENDING / 'step.json'                      # how far putting a backup in place has come
+QUIET = '.switched-off'                           # in a folder below KEPT: after that restore, everything that a person switches on was off
 STORED = {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.heic', '.mp4', '.mov', '.m4a', '.mp3', '.zip', '.gz', '.pdf', '.docx', '.xlsx', '.pptx'}
 PART = re.compile(r'^[^/\\\x00]+$')
 
@@ -37,7 +41,27 @@ def _safe_name(name):
     parts = name.split('/')
     if not name or name.startswith('/') or any(p in ('', '.', '..') or not PART.match(p) for p in parts): return False
     if name in FILES: return True
-    return len(parts) > 1 and parts[0] in DIRS and not name.endswith(SIDE)
+    return len(parts) > 1 and parts[0] in DIRS and not name.lower().endswith(SIDE)
+
+
+def _left(name):
+    """A file in a Git folder. The app makes none. One that somebody put among the files stays out of a backup and is not restored."""
+    return any(own.git(p) for p in name.split('/'))
+
+
+def _settle(folder):
+    """Looks at the unpacked databases before anything of the app opens them, and switches off what must not come back switched on."""
+    for name in DATABASES:
+        if not os.path.lexists(folder / name): continue
+        try:
+            c = sqlite3.connect(folder / name)
+            try:
+                if own.foreign(c, DATABASES.index(name)): raise BackupError('This backup contains parts that this version of DENBOX AI does not write. It may come from a newer version, or somebody changed it. It cannot be restored. Nothing was changed.')
+                own.quiet(c, DATABASES.index(name))
+            finally:
+                c.close()
+        except sqlite3.Error as e:
+            raise BackupError('%s in this backup cannot be read (%s). Nothing was changed.' % ('The chat database' if name == 'history.db' else 'A database', str(e)[:80]))
 
 
 def _counts(db_path):
@@ -65,8 +89,8 @@ def _copy_db(src, dst, live=None):
         if live is None: s.close()
 
 
-def contents():
-    """The files a backup takes from the data folder: (name in the backup, path on disk). Links are never followed."""
+def contents(left=None):
+    """The files a backup takes from the data folder: (name in the backup, path on disk). Links are never followed. left: a list that gets the Git folders left out."""
     out = []
     for f in FILES:
         p = pathlib.Path(f)
@@ -76,10 +100,12 @@ def contents():
         if not root.is_dir() or root.is_symlink(): continue
         for folder, subdirs, files in os.walk(root):
             subdirs[:] = sorted(s for s in subdirs if not (pathlib.Path(folder) / s).is_symlink())
+            if left is not None: left += [pathlib.Path(folder) / n for n in (*subdirs, *files) if own.git(n)]
+            subdirs[:] = [s for s in subdirs if not own.git(s)]
             for f in sorted(files):
                 p = pathlib.Path(folder) / f
                 name = p.as_posix()
-                if p.is_symlink() or not p.is_file() or name.endswith(SIDE) or not _safe_name(name): continue
+                if p.is_symlink() or not p.is_file() or name.endswith(SIDE) or not _safe_name(name) or _left(name): continue
                 out.append((name, p))
     return out
 
@@ -93,7 +119,7 @@ def make(dest, version, history=None, progress=None):
     work.mkdir()
     partial = dest.with_name(dest.name + '.partial')
     try:
-        items = contents()
+        left = []; items = contents(left)
         snap = {}
         for name in DATABASES:
             if not any(n == name for n, _ in items): continue
@@ -114,7 +140,7 @@ def make(dest, version, history=None, progress=None):
             summary.update(files=files, bytes=sum(f['size'] for f in files))
             z.writestr('manifest.json', json.dumps(summary, indent=1))
         os.replace(partial, dest)
-        return summary
+        return dict(summary, left=len(left))
     except OSError as e:
         raise BackupError('The backup could not be written (%s). Check free space and that the folder is writable.' % (e.strerror or e))
     finally:
@@ -148,6 +174,7 @@ def inspect(path):
             if not _safe_name(f['name']) or f['name'] in listed:
                 raise BackupError('The backup contains a file name that is not allowed (%s). Nothing was changed.' % f['name'][:80])
             listed[f['name']] = f
+        left = [n for n in listed if _left(n)]
         members = {}
         for i in z.infolist():
             if i.filename == 'manifest.json': continue
@@ -164,7 +191,7 @@ def inspect(path):
         free = shutil.disk_usage('.').free
         if total * 1.1 + 200_000_000 > free:
             raise BackupError('Not enough free disk space to restore this backup: it needs %.1f GB, %.1f GB are free. Nothing was changed.' % (total * 1.1 / 1e9, free / 1e9))
-        return dict({k: m.get(k) for k in ('version', 'created', 'chats', 'messages')}, files=len(listed), bytes=total)
+        return dict({k: m.get(k) for k in ('version', 'created', 'chats', 'messages')}, files=len(listed) - len(left), bytes=total, left=len(left))
 
 
 def stage(path):
@@ -177,6 +204,7 @@ def stage(path):
         with zipfile.ZipFile(path) as z:
             listed = {f['name']: f for f in json.loads(z.read('manifest.json'))['files']}
             for name, f in listed.items():
+                if _left(name): continue
                 out = incoming / name
                 out.parent.mkdir(parents=True, exist_ok=True)
                 h, n = hashlib.sha256(), 0
@@ -187,6 +215,7 @@ def stage(path):
                         h.update(block); dst.write(block)
                 if n != f['size'] or h.hexdigest() != f['sha256']:
                     raise BackupError('A file in the backup is damaged: its checksum does not match (%s). Nothing was changed.' % name[:80])
+        _settle(incoming)
         found = _counts(incoming / 'history.db')
         for name in DATABASES[1:]:
             if (incoming / name).exists():
@@ -231,6 +260,11 @@ def _in_use():
     return [n for n in names if os.path.lexists(n)]
 
 
+def _aside(n, kept):
+    """Moves a file or folder of the data folder to kept, never over something that lies there already."""
+    os.replace(n, next(t for t in (kept / (n + ' later' * i) for i in range(1000)) if not os.path.lexists(t)))
+
+
 def apply_pending():
     """Runs at start-up, before any database is opened. Moves the data in use aside and puts the staged backup in its
     place. Returns None when nothing was waiting, else a dict with the summary and where the previous data is kept,
@@ -239,30 +273,69 @@ def apply_pending():
     if summary is None:
         discard()                                         # checked but never confirmed: not applied
         return None
-    stamp = datetime.datetime.now().strftime('%Y-%m-%d %H%M%S')
-    kept = KEPT / ('before-restore-' + stamp)
-    moved, placed = [], []
+    try: step = json.loads(STEP.read_text())              # an earlier start was cut short: it goes on where that one stopped
+    except (OSError, ValueError): step = None
+    try:                                                  # looked at again, because another version may have unpacked it
+        for folder, subdirs, files in os.walk(PENDING, topdown=False):
+            for n in subdirs + files:
+                p = pathlib.Path(folder) / n
+                if p.is_symlink() or own.git(n): (p.unlink if p.is_symlink() or p.is_file() else lambda p=p: shutil.rmtree(p))()
+        if step is None: _settle(PENDING)
+    except (BackupError, OSError) as e:
+        discard()
+        return dict(error=str(e) if isinstance(e, BackupError) else 'The backup could not be put in place (%s). Nothing was changed.' % (e.strerror or e))
     try:
-        kept.mkdir(parents=True)
-        for n in _in_use():
-            target = kept / n
-            target.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(n, target); moved.append(n)
-        for n in list(FILES) + list(DIRS):
+        if step is None:
+            step = dict(kept=str(KEPT / ('before-restore-' + datetime.datetime.now().strftime('%Y-%m-%d %H%M%S'))), placing=False); _write(STEP, step)
+        kept = pathlib.Path(step['kept'])
+        if not step['placing']:                           # everything in the data folder is still the data from before
+            kept.mkdir(parents=True, exist_ok=True)
+            for n in _in_use(): _aside(n, kept)
+            step['placing'] = True; _write(STEP, step)
+        for n in FILES + DIRS:                            # from here on, everything there is from the backup
             if (PENDING / n).exists():
-                os.replace(PENDING / n, n); placed.append(n)
+                if os.path.lexists(n): _aside(n, kept)    # made since an earlier start was cut short
+                os.replace(PENDING / n, n)
+        (kept / QUIET).touch()
         (kept / 'README.txt').write_text('Your DENBOX AI data as it was before restoring the backup made %s.\n'
                                          'To go back: quit DENBOX AI, move the restored files out of the data folder and move these back.\n' % summary.get('created', '?'))
+        os.unlink(PENDING / 'ready.json')                 # done: what is left of the folder means nothing any more
     except OSError as e:
-        for n in placed:                                  # put everything back as it was
-            try: os.replace(n, PENDING / n)
-            except OSError: pass
-        for n in moved:
-            try: os.replace(kept / n, n)
-            except OSError: pass
-        return dict(error='The backup could not be put in place (%s). Your data was left as it was; the backup is still waiting.' % (e.strerror or e))
+        try:                                              # put everything back as it was
+            if step['placing']:
+                for n in FILES + DIRS:
+                    if os.path.lexists(n) and not os.path.lexists(PENDING / n): os.replace(n, PENDING / n)
+                step['placing'] = False; _write(STEP, step)
+            for n in [*FILES, *(f + s for f in ('history.db',) for s in SIDE), *DIRS]:
+                if os.path.lexists(kept / n) and not os.path.lexists(n): os.replace(kept / n, n)
+            STEP.unlink(); [(kept / n).unlink(missing_ok=True) for n in (QUIET, 'README.txt')]; kept.rmdir()
+        except (OSError, TypeError, UnboundLocalError): pass
+        left = [n for n in FILES + DIRS if step and os.path.lexists(pathlib.Path(step['kept']) / n)]
+        return dict(error='The backup could not be put in place (%s). %s; the backup is still waiting.' % (e.strerror or e, 'Quit DENBOX AI, make room on the disk and open it again. Your data from before is in %s' % step['kept'] if left else 'Your data was left as it was'))
     shutil.rmtree(PENDING, ignore_errors=True)
     return dict(summary, kept=str(kept))
+
+
+def _write(path, value):
+    tmp = path.with_suffix('.tmp'); tmp.write_text(json.dumps(value)); os.replace(tmp, path)
+
+
+def settle_earlier():
+    """Runs at start-up after apply_pending. A restore by a version before 0.16.4 left the switches of the backup on: they are switched off, once for each such
+    restore. It is seen by the folder with the data from before. True if something was switched off."""
+    todo = [k for k in KEPT.glob('before-restore-*') if k.is_dir() and not k.is_symlink() and any(k.iterdir()) and not (k / QUIET).exists()] if KEPT.is_dir() else []
+    if not todo: return False
+    for which, name in enumerate(DATABASES):
+        if not pathlib.Path(name).is_file(): continue
+        try:
+            c = sqlite3.connect(name)
+            try: own.clean(c, which); own.quiet(c, which)
+            finally: c.close()
+        except sqlite3.Error: pass                        # an unreadable database is set aside or named by the part of the app that opens it
+    for k in todo:
+        try: (k / QUIET).touch()
+        except OSError: pass
+    return True
 
 
 # ---- Removing data from this Mac (DNA-34-R06): uninstalling the app is not the same as erasing data ----

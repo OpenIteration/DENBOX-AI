@@ -68,7 +68,8 @@ with tempfile.TemporaryDirectory() as t:
     d.discard(R, odd); assert not (root / odd).exists() and any('odd' in n for n in os.listdir(bin_))
     refused(d.diff, R, '../secret.txt'); refused(d.diff, R, '../secret.txt', new=True); refused(d.diff, R, str(t / 'secret.txt'), new=True); refused(d.stage, R, ['../secret.txt']); refused(d.show, R, '--output=/tmp/x')
     d.switch(R, 'feature/x', True); assert d.status(R)['branch'] == 'feature/x'; refused(d.switch, R, '--orphan'); refused(d.switch, R, 'missing')
-    subprocess.run(['git', 'init', '-q', '--bare', str(t / 'remote.git')], check=True); subprocess.run(['git', '-C', str(root), 'remote', 'add', 'origin', str(t / 'remote.git')], check=True)
+    ssh = t / 'ssh'; ssh.write_text('#!/bin/sh\nunset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_ALLOW_PROTOCOL\nfor a; do :; done\nexec sh -c "$a"\n'); ssh.chmod(0o755); os.environ.update(GIT_SSH_COMMAND=str(ssh), GIT_SSH_VARIANT='simple')   # another computer, played by this one
+    subprocess.run(['git', 'init', '-q', '--bare', str(t / 'remote.git')], check=True); subprocess.run(['git', '-C', str(root), 'remote', 'add', 'origin', 'far.test:' + str(t / 'remote.git')], check=True)
     refused(d.push, R, '--force'); d.push(R, 'origin'); assert d.status(R)['upstream'] == 'origin/feature/x'; d.pull(R)
     subprocess.run(['git', '-C', str(root), 'remote', 'add', 'p', 'https://me:hunter2@example.test/x.git'], check=True); assert 'hunter2' not in str(d.remotes(R))
     assert len(d.log(R)['log']) == 1 and 'First' in d.show(R, d.log(R)['log'][0][0])['text']

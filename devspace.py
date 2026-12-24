@@ -4,16 +4,24 @@ Rules kept here, not in the page:
 - A path must stay inside the opened folder, also after following links. Git's own files are off limits.
 - A save names the version it was based on. If the file changed on disk since, nothing is written.
 - Delete and discard go through the macOS Trash. Nothing here erases a file.
-- Git runs only in folders the owner marked as trusted, because a repository's settings can name programs to run.
+- Git runs only in folders the owner marked as trusted, because a repository's settings can name programs to run. Also there it runs none of them:
+  no hook, filter or other command that comes with the folder. The owner's own Git settings for all folders apply as usual.
+- The app's own data folder is never opened here. What lies in it may have come with a backup.
 - A terminal receives only what arrives from the terminal panel's keyboard or paste. Model output never reaches it.
 """
-import base64, codecs, fcntl, hashlib, json, os, pathlib, pwd, queue, re, shutil, signal, struct, subprocess, sys, tempfile, termios, threading, time
+import base64, codecs, fcntl, hashlib, json, os, pathlib, pwd, queue, re, shutil, signal, struct, subprocess, sys, tempfile, termios, threading, time, urllib.parse
 
 P = pathlib.Path
 MAX_TEXT, MAX_IMAGE = 2_000_000, 12_000_000
 IMAGES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp'}
 SKIP = {'.git', 'node_modules', '.venv', 'venv', '__pycache__', '.build', 'DerivedData', 'dist', 'build', '.next', 'target', '.DS_Store'}
 WINDOW = 400_000  # characters the page may be behind before a terminal is paused
+
+
+# Settings that can name a program (git help -c, Git 2.54), as patterns for whole names in small letters.
+IDLE = re.compile(r'core\.(hookspath|fsmonitor|editor|pager)|(sequence|pager|diff|difftool|mergetool|guitool|man|browser|web|help|instaweb|sendemail|alias|trailer|advice|interactive)\..*', re.S)   # harmless: call() below overrides them, or nothing here uses them
+NET = re.compile(r'core\.(sshcommand|gitproxy|askpass|alternaterefscommand)|credential\..*|remote\..*\.(uploadpack|receivepack|vcs|proxy)|http\..*proxy.*|protocol\..*|url\..*', re.S)   # matter only when Git talks to another copy
+RUNS = re.compile(r'(filter|hook|lfs\.customtransfer|lfs\.extension)\..*|.*(command|cmd|program|helper|hook|askpass|driver)', re.S)
 
 
 class Problem(Exception):
@@ -151,9 +159,13 @@ class Dev:
 
     def open(self, path):
         try:
+            if not P(path).is_absolute():
+                raise Problem('Choose that folder with Open Folder first.')
             root = P(path).resolve(strict=True)
             if not root.is_dir():
                 raise Problem('That is not a folder.')
+            if any(os.path.samefile(p, '.') for p in (root, *root.parents)):
+                raise Problem('That folder belongs to DENBOX AI itself. Copy what you want to work on to a folder of your own.')
             os.listdir(root)
         except PermissionError:
             raise Problem('macOS does not allow reading that folder. You can allow it in System Settings, Privacy & Security, Files and Folders.')
@@ -167,7 +179,7 @@ class Dev:
 
     def start(self):
         if not self.root:
-            last = self.db.execute('select path from folders order by opened desc limit 1').fetchone()
+            last = self.db.execute('select path from folders where opened>0 order by opened desc limit 1').fetchone()
             if last:
                 try:
                     return self.open(last[0])
@@ -392,12 +404,53 @@ class Dev:
         return dict(hits=hits, files=files, cut=False)
 
     # ---- Git (worker threads, one at a time)
+    CALM = [a for s in ('safe.bareRepository=explicit', 'core.quotepath=false', 'core.fsmonitor=false', 'core.hooksPath=/dev/null', 'submodule.recurse=false', 'fetch.recurseSubmodules=false',
+                        'push.recurseSubmodules=no', 'diff.ignoreSubmodules=dirty', 'log.showSignature=false', 'commit.verbose=false') for a in ('-c', s)]
+
+    def programs(self, root, net):
+        """Refuses when the folder's own settings name a program that Git would run. Reading the list runs nothing."""
+        said = self.call(root, 'config', '--list', '--show-scope', '--name-only', '-z').split('\0')
+        own = [k for scope, k in zip(said[::2], said[1::2]) if scope in ('local', 'worktree')]
+        net = net or any(k.lower().endswith(('.promisor', '.partialclone')) for k in own)   # such a copy fetches what it lacks at any time
+        for key in own:
+            k = key.lower()
+            if NET.fullmatch(k) and net or RUNS.fullmatch(k) and not IDLE.fullmatch(k) and not NET.fullmatch(k):
+                raise Problem('The Git settings of this folder name a program, or a way to run one (%s). DENBOX AI does not run programs that come with a folder. Use Git in the terminal here, or take that setting out.' % key[:80])
+
+    def inner(self, root, paths=(), seen=()):
+        """The same for projects inside this one: Git looks into them when it adds, commits or changes files."""
+        top = P(self.call(root, 'rev-parse', '--show-toplevel').rstrip('\n'))
+        for p in {*paths, *(x.split('\t', 1)[1] for x in self.call(top, 'ls-files', '-s', '-z').split('\0') if x.startswith('160000 '))}:
+            d = os.path.realpath(top / p)
+            if os.path.lexists(os.path.join(d, '.git')) and d not in seen:
+                self.programs(d, False)
+                seen = (*seen, d, *self.inner(d, seen=(*seen, d)))
+        return seen
+
+    def hook(self, root, *names):
+        """Refuses a step before which a program of the folder should run. It is not run, and the step is not done without it either."""
+        folder = P(root) / self.call(root, 'rev-parse', '--git-path', 'hooks', calm=False).rstrip('\n')
+        for n in names:
+            if (folder / n).is_file() and os.access(folder / n, os.X_OK):
+                raise Problem('A program should run at this step (the hook “%s”). DENBOX AI does not run programs that come with a folder. Do this step in the terminal here.' % n)
+
+    def later(self, root, *names):
+        """Names the programs of the folder that would have run after a step. They are not run."""
+        folder = P(root) / self.call(root, 'rev-parse', '--git-path', 'hooks', calm=False).rstrip('\n'); left = [n for n in names if (folder / n).is_file() and os.access(folder / n, os.X_OK)]
+        return '. Not run: the program that this folder has for afterwards (%s). Start it in the terminal if you need it.' % ', '.join(left) if left else ''
+
     def git(self, root, *args, text=None, ok=(0,), timeout=30):
         if not self.trusted:
             raise Problem('Trust this folder first to use Git in it.')
-        env = {**os.environ, 'GIT_TERMINAL_PROMPT': '0', 'GIT_EDITOR': 'true', 'GIT_OPTIONAL_LOCKS': '0' if args[0] in ('status', 'diff', 'log', 'for-each-ref') else '1', 'LC_ALL': 'en_US.UTF-8'}
+        self.programs(root, args[0] in ('pull', 'push'))
+        if args[0] in ('add', 'commit', 'switch', 'pull', 'restore', 'reset'):
+            self.inner(root)
+        return self.call(root, *args, text=text, ok=ok, timeout=timeout)
+
+    def call(self, root, *args, text=None, ok=(0,), timeout=30, calm=True):
+        env = {**os.environ, 'GIT_ALLOW_PROTOCOL': 'https:ssh', 'GIT_TERMINAL_PROMPT': '0', 'GIT_EDITOR': 'true', 'GIT_OPTIONAL_LOCKS': '0' if args[0] in ('status', 'diff', 'log', 'for-each-ref') else '1', 'LC_ALL': 'en_US.UTF-8'}
         try:
-            r = subprocess.run(['/usr/bin/git', '-C', str(root), '-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit', '-c', 'core.quotepath=false', *args], input=text.encode() if text is not None else None, stdin=subprocess.DEVNULL if text is None else None, capture_output=True, env=env, timeout=timeout)
+            r = subprocess.run(['/usr/bin/git', '-C', str(root), *(self.CALM if calm else self.CALM[:4]), *args], input=text.encode() if text is not None else None, stdin=subprocess.DEVNULL if text is None else None, capture_output=True, env=env, timeout=timeout)
         except subprocess.TimeoutExpired:
             raise Problem('Git took too long and was stopped.')
         if r.returncode not in ok:
@@ -420,7 +473,7 @@ class Dev:
             return dict(trusted=True, repo=False)
         prefix = self.git(root, 'rev-parse', '--show-prefix').rstrip('\n')
         out = dict(trusted=True, repo=True, prefix=prefix, branch='', upstream='', ahead=0, behind=0, staged=[], changed=[], conflicts=[])
-        items = iter(self.git(root, 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--', '.').split('\0'))
+        items = iter(self.git(root, 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=dirty', '--', '.').split('\0'))
         for line in items:
             if line.startswith('# branch.head '):
                 out['branch'] = line[14:]
@@ -448,7 +501,7 @@ class Dev:
 
     def diff(self, root, path, staged=False, new=False):
         only = self.spec([path])
-        args = ['diff', '--no-color', '--no-ext-diff', '--no-textconv']
+        args = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty']
         if new:
             top = self.git(root, 'rev-parse', '--show-toplevel').rstrip('\n')
             p = P(top) / path
@@ -459,7 +512,10 @@ class Dev:
         return dict(path=path, staged=staged, text=text[:400000], cut=len(text) > 400000)
 
     def stage(self, root, paths):
-        self.git(root, 'add', '-A', *self.spec(paths))
+        spec = self.spec(paths)
+        if self.trusted:
+            self.inner(root, paths)   # also those that are new
+        self.git(root, 'add', '-A', *spec)
 
     def unstage(self, root, paths):
         born = self.git(root, 'rev-parse', '--verify', '-q', 'HEAD', ok=(0, 1))
@@ -481,8 +537,9 @@ class Dev:
     def commit(self, root, text):
         if not text.strip():
             raise Problem('Write a short commit message first.')
+        self.hook(root, 'pre-commit', 'prepare-commit-msg', 'commit-msg')
         self.git(root, 'commit', '-F', '-', text=text.strip() + '\n', timeout=180)
-        return dict(commit=self.git(root, 'log', '-1', '--format=%h %s').strip())
+        return dict(commit=self.git(root, 'log', '-1', '--format=%h %s').strip() + self.later(root, 'post-commit', 'post-index-change', 'reference-transaction'))
 
     def log(self, root):
         if not self.git(root, 'rev-parse', '--verify', '-q', 'HEAD', ok=(0, 1)):
@@ -501,7 +558,8 @@ class Dev:
 
     def switch(self, root, name, create=False):
         self.git(root, 'check-ref-format', '--branch', name)
-        self.git(root, 'switch', *(['-c'] if create else []), name)
+        self.git(root, 'switch', '-q', *(['-c'] if create else []), name)
+        return dict(said=self.later(root, 'post-checkout', 'post-index-change', 'reference-transaction'))
 
     def init(self, root):
         if self.repository():
@@ -512,15 +570,26 @@ class Dev:
         lines = self.git(root, 'remote', '-v').splitlines()
         return dict(remotes=[[l.split('\t')[0], re.sub(r'(://)[^/@\s]+@', r'\1', l.split('\t')[1][:-7])] for l in lines if l.endswith('(push)')])
 
+    @staticmethod
+    def far(addresses):
+        """Refuses every address but https and ssh. They come from Git itself, which has put its short forms in full."""
+        for to in addresses.split('\n')[:-1] or ['']:
+            if not re.fullmatch(r'(https|ssh)://\w[^\0]*|(\w[\w.+-]*@)?\w[\w.-]*:(?!//)[^:\0][^\0]*', to, re.A):
+                raise Problem('DENBOX AI pulls and pushes only over https or ssh. This remote is something else, for example a folder on this Mac. Use Git in the terminal here for it.')
+
     def pull(self, root):
-        return dict(said=self.git(root, 'pull', '--ff-only', timeout=180).strip()[-300:])
+        if self.remotes(root)['remotes']:   # without one, Git says itself what is missing
+            self.far(self.git(root, 'ls-remote', '--get-url'))
+        return dict(said=self.git(root, 'pull', '--ff-only', timeout=180).strip()[-300:].rstrip('.') + self.later(root, 'post-merge', 'post-index-change', 'reference-transaction'))
 
     def push(self, root, remote):
         branch = self.git(root, 'symbolic-ref', '--short', 'HEAD').strip()
         if remote not in [r[0] for r in self.remotes(root)['remotes']]:
             raise Problem('That remote is not set up.')
+        self.hook(root, 'pre-push')
+        self.far(self.git(root, 'remote', 'get-url', '--push', '--all', remote))
         self.git(root, 'push', '-u', remote, branch, timeout=180)
-        return dict(said='Pushed %s to %s' % (branch, remote))
+        return dict(said='Pushed %s to %s' % (branch, remote) + self.later(root, 'reference-transaction'))
 
     # ---- terminals (main thread)
     def terminal(self, cols=80, rows=24):

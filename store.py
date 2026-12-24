@@ -4,13 +4,13 @@ A message "slot" holds one or more versions (rows in turns); exactly one is acti
 or editing adds a version, so earlier answers and their files are never overwritten.
 Turn ids are never reused, because generated files are named after them.
 """
-import sqlite3, json, os, pathlib, re, time
+import sqlite3, json, os, pathlib, re, runpy, time
 
 ASSISTANT_TEXT = 4000   # characters of instructions an assistant may have
 ASSISTANT_COUNT = 200   # assistants kept; each is listed in the sidebar menu and the command list
 ROOM_COLUMNS = 'id,title,project,pin,archive,instructions,fav,temp,trashed,updated,draft'
 PREFS = ('theme', 'size', 'accent', 'density', 'left', 'width', 'motion', 'depth', 'sort', 'filter', 'send', 'voice', 'pace', 'talksend', 'power', 'video', 'setup.done', 'knowledge')
-FILE = re.compile(r'Harbor-\d+\.[A-Za-z0-9.]+')
+OWN = runpy.run_path(str(pathlib.Path(__file__).with_name('own.py')))   # which file names and which parts of a database are the app's own
 
 
 def whole(value, default):
@@ -78,6 +78,7 @@ class Store:
 
     def __init__(self):
         self.db = db = sqlite3.connect('history.db')
+        self.cleaned = OWN['clean'](db)   # before anything is written
         db.execute('pragma secure_delete=on')
         db.execute('create table if not exists turns(id integer primary key, question text,response text,files text)')
         have = lambda table: [c[1] for c in db.execute(f'pragma table_info({table})')]
@@ -258,6 +259,7 @@ class Store:
             for name in records(files):
                 if not isinstance(name, str): continue
                 path = pathlib.Path('artifacts') / name
+                if not OWN['name']('chat', name): continue
                 if (name not in found or active > found[name][7]) and path.is_file() and not path.is_symlink():
                     info = path.stat()
                     found[name] = [name, room, title, turn, ' '.join(question.split())[:90], info.st_size, info.st_mtime, active]
@@ -336,13 +338,15 @@ class Store:
         import shutil
         copies, sources = [], []
         attached = list(reused)
+        if not all(OWN['name']('chat', a.get('file')) for a in attached):
+            raise ValueError('Invalid attachment')
         try:
             title = text or 'Attached: ' + ', '.join(c['name'] for c in chosen)
             turn = self.insert(title, slot, commit=False)
             for card in chosen:
                 source = drafts / pathlib.Path(card['file']).name
                 name = 'Harbor-%d%s' % (self.next_turn(), card['ext'])
-                if not FILE.fullmatch(name) or source.is_symlink():
+                if not OWN['name']('chat', name) or source.is_symlink():
                     raise ValueError('Invalid attachment')
                 dest = pathlib.Path('artifacts') / name
                 with source.open('rb') as src, dest.open('xb') as dst:
@@ -425,7 +429,9 @@ class Store:
         self.go(row[0])
 
     def drop_temporary(self):
-        self.purge([r[0] for r in self.db.execute('select id from rooms where temp=1 and id<>?', (self.current if getattr(self, 'ready', False) else -1,))])
+        for (room,) in self.db.execute('select id from rooms where temp=1 and id<>?', (self.current if getattr(self, 'ready', False) else -1,)).fetchall():
+            try: self.purge([room])
+            except (ValueError, TypeError, KeyError, AttributeError, OSError): pass   # an unreadable record: its files stay, and the app opens
         self.ready = True
 
     def remove_turns(self, turns):
@@ -440,7 +446,7 @@ class Store:
             kept = {n for (files,) in db.execute("select files from turns where files<>'[]'") for n in json.loads(files or '[]')}
             for name in names - kept:
                 path = pathlib.Path('artifacts') / name
-                if FILE.fullmatch(name) and path.is_file() and not path.is_symlink():
+                if OWN['name']('chat', name) and path.is_file() and not path.is_symlink():
                     path.unlink()
 
     def purge(self, rooms):

@@ -1,10 +1,11 @@
 """Drives the code workspace in the real window with a made-up project and real Qwen4, then reopens it.
 Start it with ./stage.command code."""
-import base64, json, os, pathlib, subprocess, sys
+import base64, json, os, pathlib, subprocess, sys, tempfile
 P = pathlib.Path
 if P('project').exists(): raise SystemExit('Use ./stage.command code to create a fresh test folder')
 os.environ.update(GIT_CONFIG_GLOBAL='/dev/null', GIT_AUTHOR_NAME='Test', GIT_AUTHOR_EMAIL='t@example.test', GIT_COMMITTER_NAME='Test', GIT_COMMITTER_EMAIL='t@example.test')
-(P('project') / 'src').mkdir(parents=True)
+P('project').symlink_to(P(tempfile.mkdtemp()).resolve())   # outside the data folder, which the workspace does not open
+(P('project') / 'src').mkdir()
 for name, text in {'README.md': '# Sample project\n\nMade up for a test.\n', 'src/app.py': 'import sys\n\n\ndef greet(name):\n    return "Hello " + name\n\n\nif __name__ == "__main__":\n    print(greet(sys.argv[1]))\n', 'src/birds.js': 'const birds = ["heron", "kingfisher"];\n\nfunction wings(bird) {\n  return 2;\n}\n'}.items(): (P('project') / name).write_text(text)
 from PIL import Image
 Image.new('RGB', (8, 8), 'teal').save('project/logo.png'); P('project/data.bin').write_bytes(bytes(range(256)))

@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory() as t:
     pathlib.Path('artifacts/sub/note.md').write_text('# synthetic note ü\n')
     pathlib.Path('artifacts/pic.png').write_bytes(os.urandom(5000))
     pathlib.Path('cases').mkdir()
-    c = sqlite3.connect('cases/cases.db'); c.execute('create table x(a)'); c.execute("insert into x values('case data')"); c.commit(); c.close()
+    c = sqlite3.connect('cases/cases.db'); c.execute('CREATE TABLE audit(id integer primary key, case_id integer, at real, event text, detail text)'); c.execute("insert into audit(event) values('case data')"); c.commit(); c.close()
     pathlib.Path('cases/cases.db-wal').write_bytes(b'side file, never copied')
     pathlib.Path('session.json').write_text('{"draft": "synthetic"}')
     os.symlink('/etc/hosts', 'artifacts/link-to-outside')            # a link is never followed or copied
@@ -147,5 +147,11 @@ with tempfile.TemporaryDirectory() as t:
     except Err as e: assert 'could not be written' in str(e)
     assert not pathlib.Path('.backup-work').exists()
     print('ok  an unwritable destination is reported, nothing left behind')
+    # Whoever adds a table or a column has to add it to own.py too. Otherwise nobody could restore their own backup.
+    new = pathlib.Path('new'); new.mkdir(); [(new / f.name).symlink_to(f) for f in here.glob('*.py')]; os.chdir(new); m = lambda n: runpy.run_path(n); db = m('store.py')['opened']()[0].db
+    dev = m('devspace.py')['Dev'](db, print, print); m('extend.py')['Extend'](db, print, vault=object()); m('schedule.py')['Schedule'](db); m('agent.py')['Agent'](db, dev, print, Exception)
+    for i, c in enumerate((db, m('casestore.py')['connect'](), m('knowledge.py')['connect']())):
+        new_parts = B['own'].foreign(c, i); assert not new_parts, new_parts; c.close()
+    print('ok  own.py knows every part of the databases that the app makes')
     os.chdir(here)
 print('backup: all checks passed')

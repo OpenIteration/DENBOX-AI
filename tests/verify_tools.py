@@ -1,9 +1,10 @@
 """Connections, skills and plugins with real Qwen4 in the real window, using a made-up server and a throwaway keychain.
 Start it with ./stage.command tools."""
-import json, os, pathlib, shlex, shutil, subprocess, sys
+import json, os, pathlib, shlex, shutil, subprocess, sys, tempfile
 P = pathlib.Path
 if P('project').exists(): raise SystemExit('Use ./stage.command tools to create a fresh test folder')
-P('project').mkdir(); P('project/prices.py').write_text('def label(price):\n    return f"{price:.2f} EUR"\n')
+P('project').symlink_to(P(tempfile.mkdtemp()).resolve())   # outside the data folder, which the workspace does not open
+P('project/prices.py').write_text('def label(price):\n    return f"{price:.2f} EUR"\n')
 for d in ('plug/.claude-plugin', 'plug/skills/seeds', 'plug/commands', 'plug/hooks'): P(d).mkdir(parents=True)
 P('plug/.claude-plugin/plugin.json').write_text('{"name":"garden","version":"1.2","description":"Help for a made-up garden shop"}'); P('plug/skills/seeds/SKILL.md').write_text('---\nname: Seeds\ndescription: When sowing\n---\nSow in rows.'); P('plug/commands/plan.md').write_text('Plan my garden beds.')
 PY = os.path.realpath(sys.executable); shutil.copy('fakemcp.py', 'plug/server.py'); P('plug/.mcp.json').write_text(json.dumps(dict(mcpServers=dict(beds=dict(command=PY, args=['-I', '${CLAUDE_PLUGIN_ROOT}/server.py'])))))

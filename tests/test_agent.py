@@ -20,7 +20,7 @@ for c in json.load(open("script.json")):
 print(json.dumps(dict(answer="finished")),flush=True)
 '''
 with tempfile.TemporaryDirectory() as t:
-    t = P(t).resolve(); os.chdir(t); P('fake.py').write_text(FAKE); root = t / 'proj'; (root / 'src').mkdir(parents=True); (t / 'binned').mkdir()
+    t = P(t).resolve(); (t / 'app').mkdir(); os.chdir(t / 'app'); P('fake.py').write_text(FAKE); root = t / 'proj'; (root / 'src').mkdir(parents=True); (t / 'binned').mkdir()
     (t / 'outside.txt').write_text('outside'); (root / 'src/a.py').write_text('x = 1\ny = 2\n'); (root / '.env').write_text('TOKEN=hunter2\n'); (root / 'notes.txt').symlink_to(root / '.env'); (root / 'win.txt').write_bytes(b'one\r\ntwo\r\n')
     out = queue.Queue(); db = sqlite3.connect('h.db', check_same_thread=False)
     dev = Dev(db, out.put, lambda p: shutil.move(str(p), str(t / 'binned' / p.name))); dev.open(str(root))

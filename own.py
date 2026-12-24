@@ -1,0 +1,151 @@
+"""What is DENBOX AI's own: the names it gives to files, and the parts of its databases.
+
+Every file name that comes out of a database is compared with the forms below before it becomes a path. The parts of a restored database are compared word for word
+with those that the app writes. After a restore, everything that a person switches on is off."""
+import re, sqlite3, unicodedata
+
+NAMES = dict(chat=re.compile(r'Harbor-[0-9]{1,18}(\.[A-Za-z0-9]{1,12}){1,3}'),                          # artifacts/
+             knowledge=re.compile(r'[0-9a-f]{24}\.(pdf|docx|txt|md|csv|pptx|xlsx|png|jpg|jpeg)'),       # knowledge/originals/
+             case=re.compile(r'cases/([0-9]{1,18})/originals/D[0-9]{1,9}-[0-9a-f]{12}(\.[^/\x00-\x1f]{1,40})?'))
+
+
+def name(kind, value, case=None):
+    """Whether this is a name the app gives to a file of that kind. Every path made from the history or from a list in a database asks here first."""
+    found = isinstance(value, str) and NAMES[kind].fullmatch(value)
+    return bool(found) and (case is None or found[1] == str(case))
+
+
+def git(part):
+    """Whether this part of a path is a Git folder, in whatever spelling."""
+    return ''.join(c for c in unicodedata.normalize('NFKC', part) if unicodedata.category(c) != 'Cf').casefold().rstrip('. ') == '.git'
+
+
+# Every part of the three databases, word for word as the versions since 0.16.0 write it, and as the next one does, so that going back to this one keeps it.
+# "+" are the columns that an update adds: SQLite puts them behind the others, in the order in which they came.
+MADE = """
+CREATE TABLE turns(id integer primary key, question text,response text,files text)
++ room integer default 1, slot integer, active integer default 1, kind text default '', stats text default '', attached text default '[]', extract text default '', partial text, pick text default '', known integer default 0
+CREATE TABLE rooms(id integer primary key,title text,project text default '',pin integer default 0,archive integer default 0,instructions text default '')
++ fav integer default 0, temp integer default 0, trashed real default 0, updated real default 0, draft text default '', parent integer, assistant integer, character text default '', local text default '', waiting text default ''
+CREATE TABLE settings(k text primary key,v text)
+CREATE TABLE prompts(id integer primary key,title text,text text)
+CREATE TABLE prompt_history(id integer primary key autoincrement,prompt integer,title text,text text,saved real)
+CREATE TABLE memory(id integer primary key,project text default '',text text,active integer default 1)
+CREATE TABLE staged(id text primary key,room integer,card text,created real)
+CREATE TABLE feedback(turn integer primary key,vote integer,at real)
+CREATE TABLE assistants(id integer primary key,name text,instructions text default '',docs text default '[]',updated real)
+CREATE TABLE folders(path text primary key,opened real default 0,trusted int default 0,state text default "{}")
+CREATE TABLE links(id integer primary key,name text unique collate nocase,kind text,target text,env text default '{}',secrets text default '[]',net integer default 0,folder text default 'No',isOn integer default 0,tools text default '[]',tested real,plugin text default '')
++ note text default '[]', scope text default ''
+CREATE TABLE tool_log(id integer primary key,at real,link text,tool text,args text,outcome text,ms integer,size integer)
+CREATE TABLE plugins(name text primary key,version text,about text,print text,isOn integer default 0,added real)
++ at text default '', place text default ''
+CREATE TABLE plugin_versions(id integer primary key,name text,version text,about text,print text,isOn integer,added real,at text,links text,since real)
++ place text default ''
+CREATE TABLE skill_use(source text,name text collate nocase,scope text,primary key(source,name))
+CREATE TABLE schedules(id integer primary key,title text,prompt text,every text,start real,next real,active integer default 1,room integer default 0,last real default 0)
+CREATE TABLE agent_runs(id integer primary key autoincrement,folder text,task text,mode text,state text,started real,ended real,answer text default "",steps text default "[]",saved text default "[]")
++ chat integer default 0, noted integer default 0
+CREATE TABLE agent_kept(id integer primary key autoincrement,name text,mode text,made real,steps text)
+CREATE TABLE sqlite_sequence(name,seq)
+CREATE INDEX prompt_revisions on prompt_history(prompt,id)
+CREATE INDEX by_room on turns(room,id)
+CREATE INDEX by_slot on turns(room,slot,id)
+CREATE TRIGGER erase_prompt_revisions after delete on prompts begin delete from prompt_history where prompt=old.id; end
+CREATE TRIGGER local_new after insert on rooms when new.project like 'Case: %' begin update rooms set local='case' where id=new.id; end
+CREATE TRIGGER local_case after update of project on rooms when new.project like 'Case: %' begin update rooms set local='case' where id=new.id; end
+CREATE TRIGGER local_agent after insert on turns when new.kind='agent' begin update rooms set local='agent' where id=new.room and local=''; end
+CREATE TRIGGER local_branch after insert on rooms when new.parent is not null and new.local='' begin update rooms set local=coalesce((select local from rooms where id=new.parent),'') where id=new.id; end
+
+CREATE TABLE cases(id integer primary key, name text unique not null, created real)
+CREATE TABLE documents(id integer primary key, case_id integer not null, label text, filename text, sha256 text, bytes integer, category text, pages integer, added real, stored text, note text default '', facts_version text default '', unique(case_id, sha256))
+CREATE TABLE passages(id integer primary key, doc_id integer not null, page integer, para integer, text text)
+CREATE TABLE facts(id integer primary key, case_id integer, doc_id integer, passage_id integer, quote text, type text, date text, place text, actor text, summary text, extractor text)
+CREATE TABLE analyses(id integer primary key, case_id integer, kind text, created real, input_hash text, result text)
+CREATE TABLE settings(case_id integer, key text, value text, primary key(case_id, key))
+CREATE TABLE audit(id integer primary key, case_id integer, at real, event text, detail text)
+CREATE INDEX passages_by_doc on passages(doc_id, page, para)
+CREATE VIRTUAL TABLE passage_index using fts5(text, content='passages', content_rowid='id')
+CREATE TABLE 'passage_index_data'(id INTEGER PRIMARY KEY, block BLOB)
+CREATE TABLE 'passage_index_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID
+CREATE TABLE 'passage_index_docsize'(id INTEGER PRIMARY KEY, sz BLOB)
+CREATE TABLE 'passage_index_config'(k PRIMARY KEY, v) WITHOUT ROWID
+
+CREATE TABLE docs(id integer primary key, name text, sha256 text unique, bytes integer, ext text, pages integer, passages integer, added real, stored text, note text default '', meaning integer default 1)
+CREATE TABLE chunks(id integer primary key, doc integer, page integer, n integer, text text)
+CREATE TABLE sentences(chunk integer, vec blob)
+CREATE TABLE settings(k text primary key, v blob)
+CREATE INDEX sentences_by_chunk on sentences(chunk)
+CREATE INDEX chunks_by_doc on chunks(doc, page, n)
+CREATE VIRTUAL TABLE chunk_index using fts5(text, tokenize='porter unicode61 remove_diacritics 2')
+CREATE TABLE 'chunk_index_data'(id INTEGER PRIMARY KEY, block BLOB)
+CREATE TABLE 'chunk_index_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID
+CREATE TABLE 'chunk_index_content'(id INTEGER PRIMARY KEY, c0)
+CREATE TABLE 'chunk_index_docsize'(id INTEGER PRIMARY KEY, sz BLOB)
+CREATE TABLE 'chunk_index_config'(k PRIMARY KEY, v) WITHOUT ROWID
+"""
+HEAD = re.compile(r"CREATE (?:VIRTUAL )?(TABLE|INDEX|TRIGGER) '?(\w+)")
+PARTS = []   # for each database: {(kind, name): (text, columns that may follow)}
+for block in MADE.strip().split('\n\n'):
+    PARTS.append({})
+    for line in block.split('\n'):
+        if line[0] == '+': PARTS[-1][at] = (PARTS[-1][at][0], line[2:].split(', '))
+        else: at = HEAD.match(line).groups(); at = at[0].lower(), at[1]; PARTS[-1][at] = (line, [])
+# What is off after a restore, for each database: {table: changes}
+SWITCHES = [dict(folders=('trusted=0', 'opened=case when opened>0 then -1.0/opened else opened end'),   # below 0: listed in the same order, but not opened by itself
+                 links=('isOn=0', 'tested=null', "tools='[]'"), plugins=('isOn=0',), schedules=('active=0',),
+                 agent_runs=("saved='[]'", "state=case state when 'running' then 'interrupted' else state end"),   # its undo copies are not in a backup
+                 settings=("v='0' where k='cloud.consent'",)),
+            dict(settings=("value='off' where key='online_research'",)), {}]
+
+
+def known(part, kind, label, text):
+    """Whether the app wrote this part: the first text word for word, then only columns that an update adds, each once."""
+    if text is None: return kind == 'index' and str(label).startswith('sqlite_autoindex_')   # SQLite's own, for "unique" and "primary key"
+    first, more = part.get((kind, label), ('', ()))
+    if not first or not isinstance(text, str): return False
+    text = re.sub('[ \t\r\n]+', ' ', text)   # only what SQLite takes for a space, too
+    if text == first: return True
+    end = first[:-1]; added = [c.strip(' ') for c in text[len(end) + 1:-1].split(',')]
+    return bool(more) and text.startswith(end + ',') and text.endswith(')') and set(added) <= set(more) and len(set(added)) == len(added)
+
+
+def foreign(db, which=0):
+    """The parts of this database that are not word for word the app's own: [(row, kind, name, text)]. which: 0 history, 1 cases, 2 knowledge."""
+    code = db.execute('pragma encoding').fetchone()[0]; said = lambda v: v if v is None else v.decode(code, 'replace')
+    rows = db.execute('select typeof(type)||typeof(name)||typeof(sql),rowid,cast(type as blob),cast(name as blob),cast(sql as blob) from sqlite_master').fetchall()
+    return [r for form, r in ((form, (n, *map(said, v))) for form, n, *v in rows) if form not in ('texttexttext', 'texttextnull') or not known(PARTS[which], *r[1:])]
+
+
+def quiet(db, which=0):
+    """Switches off what a person switches on. Chats, files, notes and lists stay."""
+    for table, changes in SWITCHES[which].items():
+        if db.execute('pragma table_info(%s)' % table).fetchone():
+            for change in changes: db.execute('update %s set %s' % (table, change))
+    db.commit()
+
+
+def clean(db, which=0):
+    """Puts a database in use in order: only the app's own triggers, views and indexes stay, tables with switches are as the app makes them, and if something had
+    to be done, the switches are off. Tables that the app does not know stay; it does not use them. True if something was done."""
+    found = foreign(db, which); done = []
+    acts = [r for r in found if re.match(r'CREATE (TEMP |TEMPORARY )?(TRIGGER|VIEW)\b', re.sub(r'(/\*.*?\*/|--[^\n]*\n|\s)+', ' ', r[3] or ''), re.I | re.S)]
+    if acts:
+        db.execute('pragma writable_schema=on'); db.executemany('delete from sqlite_master where rowid=?', [r[:1] for r in acts]); db.commit(); db.execute('pragma writable_schema=reset')
+    for r in found:
+        kind, label = r[1], (r[2] or '').lower()
+        if r in acts: done.append(r)
+        elif kind == 'index': db.execute('drop index "%s"' % r[2].replace('"', '""')); done.append(r)
+        elif label in SWITCHES[which]:
+            first, more = PARTS[which]['table', label]; have = {c[1].lower() for c in db.execute('pragma table_info(%s)' % label)}
+            new = first[:-1] + ''.join(', ' + c for c in more if c.split()[0].lower() in have) + ')'
+            try:
+                db.execute('alter table %s rename to denbox_old' % label); db.execute(new)
+                both = ','.join(c[1] for c in db.execute('pragma table_info(%s)' % label) if c[1].lower() in have)
+                if both: db.execute('insert or ignore into %s(%s) select %s from denbox_old' % (label, both, both))
+                db.execute('drop table denbox_old')
+            except sqlite3.Error:   # it cannot be read: the app opens with an empty list
+                db.rollback(); db.execute('drop table if exists denbox_old'); db.execute('drop table if exists %s' % label); db.execute(new)
+            db.commit(); done.append(r)
+    if done: quiet(db, which)
+    return bool(done)

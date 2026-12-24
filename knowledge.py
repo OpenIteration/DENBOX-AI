@@ -11,6 +11,7 @@ or not at all.
 """
 import hashlib, json, os, re, runpy, shutil, sqlite3, sys, time, types
 from pathlib import Path
+NAMED = runpy.run_path(str(Path(__file__).with_name('own.py')))['name']   # which file names are the app's own
 
 ROOT = Path('knowledge')
 TYPES = ('.pdf', '.docx', '.txt', '.md', '.csv', '.pptx', '.xlsx', '.png', '.jpg', '.jpeg')
@@ -278,8 +279,8 @@ def remove(db, doc, trash):
         db.execute('delete from sentences where chunk in (select id from chunks where doc=?)', (int(doc),))
         db.execute('delete from chunks where doc=?', (int(doc),))
         db.execute('delete from docs where id=?', (int(doc),))
-    copy = ROOT / 'originals' / row['stored']
-    if copy.exists():
+    copy = ROOT / 'originals' / row['stored'] if NAMED('knowledge', row['stored']) else None   # only a file of our own
+    if copy and copy.is_file() and not copy.is_symlink():
         os.chmod(copy, 0o600)
         trash(copy)
 

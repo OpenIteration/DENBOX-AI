@@ -20,6 +20,7 @@ def reopen(note):
  app.terminate_(None)
 removed=backup.apply_removal(startup_trash)   # data the owner chose to remove, moved before any database is opened
 restored=backup.apply_pending()   # a restore the owner confirmed, put in place before any database is opened
+quieted=backup.settle_earlier()
 attachments=__import__("types").SimpleNamespace(**runpy.run_path("attachments.py"))
 store,set_aside=runpy.run_path('store.py')['opened']()
 db=store.db
@@ -47,7 +48,7 @@ def history():
  send(store.packet())
 def artifact(n):
  """The file behind a name shown in a chat, or nothing."""
- if pathlib.Path(n).name!=n or not any(n in store.records(r[0]) for r in db.execute("select files from turns")):return None
+ if not backup.own.name('chat',n) or not any(n in store.records(r[0]) for r in db.execute("select files from turns")):return None
  f=pathlib.Path('artifacts')/n
  return None if f.is_symlink() or not f.is_file() else f
 class Pages(A.NSObject, protocols=[objc.protocolNamed('WKURLSchemeHandler')]):
@@ -152,7 +153,7 @@ def diagnose(x):
     reply(dict(state(),checks=[health.verify_models(prog)]))
    elif op=='integrity':reply(dict(state(),checks=[health.integrity()]))
    elif op=='repair':
-    files=onmain(lambda:[json.loads(c)['file'] for (c,) in db.execute('select card from staged')])
+    files=onmain(lambda:[c['file'] for (r,) in db.execute('select card from staged') for c in store.records('[%s]'%r) if isinstance(c,dict) and isinstance(c.get('file'),str)])
     reply(dict(state(),done=health.repair(files)))
    elif op=='restart':
     def go():
@@ -454,7 +455,7 @@ def knowledge(x):
    kdb=know.connect()
    try:row=kdb.execute('select stored from docs where id=?',(int(a['doc']),)).fetchone()
    finally:kdb.close()
-   f=know.ROOT/'originals'/row['stored'] if row else None
+   f=know.ROOT/'originals'/row['stored'] if row and backup.own.name('knowledge',row['stored']) else None
    if not f or not f.is_file() or f.is_symlink():raise Problem('That document is no longer in Knowledge.')
    A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.fileURLWithPath_(str(f.resolve())));return True
   if op=='search':
@@ -844,6 +845,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     if not store.prefs.get('setup.done') and (health.bundle() or not hub.active()):send({'firstRun':1})
     if set_aside:send({'setAside':set_aside})
     if restored:send({'restored':restored})
+    if quieted or store.cleaned:send({'notice':('You restored a backup with an earlier version of DENBOX AI. This version checks more strictly, so ' if quieted else 'Your chat history had parts that DENBOX AI does not write. They were taken out. To be safe, ')+'these were switched off once: connections, plugins, scheduled tasks, cloud answers, online legal research and the trust in folders on the Code page. Your chats and files are all there. Switch on again only what you know: in Preferences under Tools, Plugins and Schedule, in the legal case, on the Code page, and when you next choose a cloud model.'})
     if removed:send({'removed':removed})
   elif action=='health':diagnose(x)
   elif action=='models':modelhub(x)
@@ -908,7 +910,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     def work():
      try:
       r=backup.make(dest,VERSION,history=lambda p:shutil.copyfile(snap,p))
-      emit({'backupBusy':0,'notice':'Backup saved: %d chat(s), %d message(s), %d file(s), %.1f MB. AI models and passwords are not included.'%(r['chats'],r['messages'],len(r['files']),r['bytes']/1e6)})
+      emit({'backupBusy':0,'notice':'Backup saved: %d chat(s), %d message(s), %d file(s), %.1f MB. AI models and passwords are not included.%s'%(r['chats'],r['messages'],len(r['files']),r['bytes']/1e6,' A Git folder among your files was left out, because Git can run programs that it names.' if r['left'] else '')})
      except backup.BackupError as e:emit({'backupBusy':0,'notice':str(e)})
      except Exception:traceback.print_exc();emit({'backupBusy':0,'notice':'The backup failed. No file was written.'})
      finally:snap.unlink(missing_ok=True)
@@ -1112,7 +1114,9 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if x.get('replace'):
     original=db.execute('select attached from turns where id=? and room=? and active=1',(int(x['replace']),origin)).fetchone()
     if not original:return retry('That message changed. Open the version you want and try again.')
-    if not chosen:reused=[a for a in store.records(original[0]) if isinstance(a,dict)]
+    if not chosen:
+     reused=[a for a in store.records(original[0]) if isinstance(a,dict)]
+     if not all(backup.own.name('chat',a.get('file')) for a in reused):return retry('A file of this message is not one that DENBOX AI keeps, so nothing was asked. Attach the file again.')
    if not q and not chosen and not reused:return
    slot=store.replacing(x['replace']) if x.get('replace') else None
    past,kept=store.past_outside(slot) if away else (store.past(slot),0)
