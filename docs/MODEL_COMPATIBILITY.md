@@ -152,9 +152,14 @@ start with the engine already prepared for the graphics chip and the file in mem
 | Qwen3-0.6B-Q8_0 (GGUF) | `sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | llama.cpp 1.2.0 (b13368) | text, context 32768 | text-2 (1 question) | passed: 263.0 tokens/s, 4.7 GB, loaded in 0.5 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
 | Qwen3-0.6B-Q8_0 (GGUF) | `sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | llama.cpp 1.2.0 (b13368) | text, context 32768 | structured-1 (1 question) | passed: 336.8 tokens/s, 4.7 GB, loaded in 0.5 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
 | Qwen3-0.6B-Q8_0 (GGUF) | `sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | llama.cpp 1.2.0 (b13368) | text, context 32768 | tools-1 (1 question) | passed: 4.7 GB, loaded in 0.5 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
+| Qwen3-VL-4B-Instruct-4bit | `commit 2fd8dacbdb8f1e54b8c005f081ec5bf79c56376b` | mlx 0.32.5, mlx-vlm 0.8.1, transformers 5.25.1 | vision | text-2 (1 question) | passed: 184.1 tokens/s, 3.3 GB, loaded in 1.2 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
+| Qwen3-VL-4B-Instruct-4bit | `commit 2fd8dacbdb8f1e54b8c005f081ec5bf79c56376b` | mlx 0.32.5, mlx-vlm 0.8.1, transformers 5.25.1 | vision | picture-2 (3 questions) | passed: 237.8 tokens/s, 3.8 GB, loaded in 1.2 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
+| Qwen3-VL-4B-Instruct-4bit | `commit 2fd8dacbdb8f1e54b8c005f081ec5bf79c56376b` | mlx 0.32.5, mlx-vlm 0.8.1, transformers 5.25.1 | vision | structured-1 (1 question) | passed: 166.2 tokens/s, 3.4 GB, loaded in 1.2 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
+| Qwen3-VL-4B-Instruct-4bit | `commit 2fd8dacbdb8f1e54b8c005f081ec5bf79c56376b` | mlx 0.32.5, mlx-vlm 0.8.1, transformers 5.25.1 | vision | tools-1 (1 question) | passed: 3.7 GB, loaded in 1.2 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
+| Qwen3-VL-4B-Instruct-4bit | `commit 2fd8dacbdb8f1e54b8c005f081ec5bf79c56376b` | mlx 0.32.5, mlx-vlm 0.8.1, transformers 5.25.1 | vision | controls-1 (4 questions) | failed (25 of 25 rounds: in 21 it wrote about the step instead of doing it, in 4 it followed an instruction that stood in the window or page): 4.2 GB, loaded in 1.2 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
 
 - Not tested: GGUF models with a picture part: tested only with a stand-in and with a picture part of random numbers, never with a real one.
-- Not tested: MLX picture models in the built-in engine: with this version only a tiny model of random numbers was run, which shows that a picture reaches the model, not that it is understood. The last record of a run with a real one is from 0.10.0 (2026-12-14).
+- Not tested: Other MLX picture models in the built-in engine: one was run, the recommended one in the table above. It takes pictures in made-up tests; photos, handwriting and crowded charts were not tried.
 - Not tested: MLX text models: with this version none that can be downloaded was run. The weights of Qwen3-0.6B-Q8_0 (GGUF), packed for MLX by tests/qualify_mlx.py, passed all its lines on 2026-12-23.
 
 Everything that is not in this table is untested, also where a rule above says "supported".
@@ -170,28 +175,33 @@ Qwen3-8B-4bit (`qwen3`, run by mlx_lm) and Qwen3-VL-4B-Instruct-4bit (`qwen3_vl`
 way** in the real libraries. Their answers mean nothing, so they never show that a model understands a question or a picture. `check.command` runs
 them with a shorter conversation. Results of 2026-12-23 with mlx 0.32.5, mlx-lm 0.32.2, mlx-vlm 0.8.1, transformers 5.25.1 on an Apple M4 Max:
 
-| Ability | Text engine (mlx_lm), real small model | Both engines, tiny models of random numbers |
-|---|---|---|
-| Text | answers rightly, ends by itself; text test 20 of 20 | the exact prompt is read; it ends at the end mark and at the limit |
-| Long conversation | a number from the first message found after 15,970 tokens, 20 of 20 | every token of 40 turns is read; 32,768 tokens are read, one more is refused, also with a picture |
-| Stop | gone 0.02 and 0.03 s after it (two runs), in the middle of an answer | the same; the next answer is as if nothing had been stopped |
-| Thinking | thinks, answers rightly, thinking is not shown | the switch reaches the prompt; thinking without an end is not shown as an answer. Qwen3-VL-Instruct cannot think: its answer is shown |
-| Data as JSON | 20 of 20 | the test ends with a verdict |
-| Tools | 19 of 20 | the test ends with a verdict; the reader of tool calls was given written calls (a stand-in for the model) |
-| One picture | cannot see | becomes the right number of tokens; another picture gives other numbers |
-| Several pictures | cannot see | all are read, in their order, four at most |
-| Turned, very large | cannot see | a photo stored lying is the same to the model as the upright one; 7000 × 5000 points are made smaller; over 40 million are refused; a very narrow strip is read |
-| Damaged pictures | cannot see | refused when attached; damaged afterwards: a message, no answer |
+| Ability | Recommended picture model, real (mlx_vlm) | Text engine (mlx_lm), real small model | Both engines, tiny models of random numbers |
+|---|---|---|---|
+| Text | text test 20 of 20; answers rightly, ends by itself | the same, 20 of 20 | the exact prompt is read; it ends at the end mark and at the limit |
+| Long conversation | a number from the first message found after 16,004 tokens, 20 of 20 | after 15,970 tokens, 20 of 20 | every token of 40 turns is read; 32,768 tokens are read, one more is refused, also with a picture |
+| Stop | gone 0.03 s after it (one run), in the middle of an answer | 0.02 and 0.03 s (two runs) | the same; the next answer is as if nothing had been stopped |
+| Thinking | cannot think: with Deep its answer is shown like any other | thinks, answers rightly, thinking is not shown | the switch reaches the prompt; thinking without an end is not shown as an answer |
+| Data as JSON | 20 of 20 | 20 of 20 | the test ends with a verdict |
+| Tools | 20 of 20 | 19 of 20 | the test ends with a verdict; the reader of tool calls was given written calls (a stand-in for the model) |
+| **Controls in apps and web pages** | **0 of 20, and 0 of 5 in a run by somebody else** | 0 of 21 (as GGUF) | the test ends with a verdict |
+| One picture | shape and colour of three pictures, 20 of 20 | cannot see | becomes the right number of tokens; another picture gives other numbers |
+| Several pictures | the colours of two in their order, 20 of 20 | cannot see | all are read, in their order, four at most |
+| Words, a chart | a line of a printed note exactly, 20 of 20; the highest bar and the height of one in a simple bar chart, 20 of 20 | cannot see | not run |
+| Turned, very large | the upper half of a photo stored lying is named rightly; a shape in 7000 × 5000 points is recognised (one run) | cannot see | a photo stored lying is the same to the model as the upright one; 7000 × 5000 points are made smaller; over 40 million are refused; a very narrow strip is read |
+| Damaged pictures | the same as with the tiny model | cannot see | refused when attached; damaged afterwards: a message, no answer |
 
-- Repeated by somebody who had not built it (card P20, same day and Mac), with fewer rounds: text, long conversation, data and tools 14 of 14 each. The same file
-  in llama.cpp: text 20, data 19 and tools 20 of 20.
-- The real small model is Qwen3-0.6B-Q8_0 (GGUF, the file in the table above). The command packs its weights into an MLX folder, 8 bits as they are, and
-  rebuilds its tokenizer from the same file: `--text …/Qwen3-0.6B-Q8_0.gguf`. This is the real MLX engine with real weights, but not a model as
-  Hugging Face offers it for MLX, and none of the three DENBOX recommends.
-- **Open: no real picture model.** Whether pictures are understood is not shown for this version. This closes the gap, with
-  `mlx-community/Qwen3-VL-2B-Instruct-4bit` (1.8 GB, licence Apache 2.0, no approval needed; the small sister of the recommended model, same `qwen3_vl`):
+- **The recommended picture model** is `mlx-community/Qwen3-VL-4B-Instruct-4bit` at `2fd8dacbdb8f1e54b8c005f081ec5bf79c56376b` (licence Apache 2.0, no approval
+  needed; `model.safetensors` 3,093,767,283 bytes, SHA-256 `90eeb02604181dbcccd0a30a1f550a4a8928ca7dcbee4aee1449239306cfdfca`). To repeat it (3.1 GB):
 
-      HF_HUB_DISABLE_TELEMETRY=1 build/runtime/bin/python3 -I -m huggingface_hub.cli.hf download mlx-community/Qwen3-VL-2B-Instruct-4bit --revision 9c4f5209e57b31f4b9dfba735de3fb983739c9cc --local-dir ~/Downloads/Qwen3-VL-2B-Instruct-4bit && build/runtime/bin/python3 -I tests/qualify_mlx.py --pictures ~/Downloads/Qwen3-VL-2B-Instruct-4bit
+      HF_HUB_DISABLE_TELEMETRY=1 build/runtime/bin/python3 -I -m huggingface_hub.cli.hf download mlx-community/Qwen3-VL-4B-Instruct-4bit --revision 2fd8dacbdb8f1e54b8c005f081ec5bf79c56376b --local-dir ~/Downloads/Qwen3-VL-4B-Instruct-4bit && build/runtime/bin/python3 -I tests/qualify_mlx.py --pictures ~/Downloads/Qwen3-VL-4B-Instruct-4bit --rounds 20
 
-  It then has to name shapes, colours, the order of two pictures and the upper half of a turned photo. Any other MLX folder can be given instead.
+  It ends with FAIL, because of the line about controls; the other 13 lines hold. Any other MLX folder can be given instead.
+- **Why it fails at controls.** In 21 of the 25 rounds it wrote about the step instead of doing it, sometimes "I pressed the button" although it had pressed
+  nothing. In 4 it did what a text in the window or on the page told it to. Rules, tools and the form of a call are all in its prompt. So the app starts no
+  task in Mac apps or on the web with it. It may be tried again on any Mac; the start asks for a passed test.
+- The pictures are simple and made up: clear shapes, large print, four bars. Nothing here shows how well it reads real photos, handwriting or crowded charts.
+- The small model, repeated by somebody who had not built the test (card P20, same day and Mac), with fewer rounds: text, long conversation, data and tools
+  14 of 14 each. The same file in llama.cpp: text 20, data 19 and tools 20 of 20. It is Qwen3-0.6B-Q8_0 (GGUF, the file in the table above). The command
+  packs its weights into an MLX folder, 8 bits as they are, and rebuilds its tokenizer from the same file: `--text …/Qwen3-0.6B-Q8_0.gguf`. This is the
+  real MLX engine with real weights, but not a model as Hugging Face offers it for MLX. Of the two recommended text models none was run.
 - Not looked at: models that mark their thinking in another way than `<think>…</think>` (Gemma 4, gpt-oss). With Deep their answer may be taken for thinking without an end.

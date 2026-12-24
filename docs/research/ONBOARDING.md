@@ -58,7 +58,7 @@ second is open: 0 of 3, which the first screen now says. The third is open too.
 
 ### 2. A passed test for every model that is recommended
 
-- **Today:** 0 of the 3 recommended models have a result in `tested.json`. The one result there is for another model, on one Mac with 48 GB.
+- **Today:** 1 of the 3 recommended models has results in `tested.json`: Qwen3-VL-4B passed text, a picture, data and tools, and failed the test for tasks in Mac apps (2026-12-23). All results are from one Mac with 48 GB.
 - **Seen elsewhere:** a named first model (A) and advice for each memory size (A, D).
 - **Goal:** 3 of 3 with a passed `text-1` for the engine that is shipped, renewed with each engine update. The 4B model reads pictures too
   and needs a test with a picture. Next, one result on a Mac with 8 or 16 GB, because the smallest model is recommended for those.

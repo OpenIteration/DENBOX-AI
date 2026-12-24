@@ -177,9 +177,9 @@ The same parts after the merge with 0.16.1, the repairs and the checks for tasks
 
 | What | Result | How real |
 |---|---|---|
-| `tests/qualify_mlx.py`, on the processor and with `--gpu` | 20 of 20 lines. Before the corrections 6 failed: two only because of the check itself, four because of the app (thinking, limit with a picture, narrow picture, one token counted too many) | real libraries, tiny models of random numbers |
+| `tests/qualify_mlx.py`, on the processor and with `--gpu` | 22 of 22 lines on the processor; with `--gpu` 20 of 20, before the two lines for controls were added. Before the corrections 6 failed: two only because of the check itself, four because of the app (thinking, limit with a picture, narrow picture, one token counted too many) | real libraries, tiny models of random numbers |
 | `tests/qualify_mlx.py --text Qwen3-0.6B-Q8_0.gguf --rounds 20` | 7 of 7 lines; text 20, long conversation 20, data 20 and tools 19 of 20 | real libraries, real small model packed for MLX from a GGUF file |
-| `tests/qualify_mlx.py --pictures …` | not run: no picture model on this Mac, and none was to be downloaded | open |
+| `tests/qualify_mlx.py --pictures Qwen3-VL-4B-Instruct-4bit --rounds 20` | 13 of 14 lines, 20 of 20 rounds in each. The one that fails: controls by number, 0 of 20 | real libraries, the recommended picture model at commit 2fd8dac; pictures, notes and charts made up |
 
 2026-12-23, review of what is said about MLX and GGUF (card P20):
 

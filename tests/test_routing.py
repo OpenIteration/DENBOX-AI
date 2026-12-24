@@ -127,6 +127,25 @@ def _(d):
     assert 'cannot answer now' in d.routes.planned(d.tasks, d.b.model)[0][-1]
 
 
+@case('a model that did not pass the test for apps and the web starts no such task: not from a chat, by voice, from the project page, continued, or on a schedule')
+def _(d):
+    can = dict(tools=True, controls=True); d.g['hub'].TESTED = dict(coded=lambda e: False, look=lambda k, e: dict(can=dict(can))); d.g['agentchat'] = lambda room, start: start(); d.project('Taxes'); d.routes.set('Taxes', 'coding', V); d.routes.set('', 'coding', V); room = d.store.current; n = len(d.jobs)
+    # The message box, voice (its page starts the task the same way, with the words that were heard), the project page, a task that is continued, and one started with the model that was shown
+    ways = [dict(room=room), dict(room=room, think=True), dict(), dict(room=room, resume=1), dict(resume=1), dict(room=room, shown=V)]
+    for tested in (dict(tools=True, controls=False), dict(tools=True, controls=None), dict(tools=True), {}):   # failed; not known, as after an update with another engine; no record at all
+        can.clear(); can.update(tested)
+        for mode in ('Computer', 'Browse'):
+            for way in ways:
+                try: d.g['agentask'](dict(op='start', args=dict(way, task='Press Save in Notes', mode=mode)))
+                except Exception as e: assert ('failed the test' if tested.get('controls') is False else 'not been tested') in str(e) and ('by number' in str(e)) is ('tools' in tested), (tested, way, e)
+                else: raise AssertionError((tested, mode, way))
+        said = d.g['shownroute']()['coding']; assert 'Mac apps or on the web' in said['outside'] or said['why'], said   # said before anybody tries
+    assert len(d.jobs) == n
+    d.g['perform']((1, 'Night', 'Computer, press Save in Notes', room)); assert [j.argv[-1] for j in d.jobs[n:]] == ['coordinator.py'], 'a scheduled task is a question to the model and never the agent'; d.b.answer(); d.g['background'] = None
+    can.update(tools=True, controls=True); d.g['agentask'](dict(op='start', args=dict(ways[0], task='x', mode='Computer'))); assert d.jobs[-1].argv[0] == 'agent'   # and with a passed test it starts
+    assert (here / 'studio.py').read_text().count('agent.start(') == 1, 'one place starts a task, and it asks for the test'
+
+
 @case('the agent: the project of the chat, the open folder, or everywhere; told to its process and shown before')
 def _(d):
     ask = lambda **a: d.g['agentask'](dict(op='start', args=dict(task='x', **a))); d.g['hub'].TESTED = dict(coded=lambda e: False, look=lambda k, e: dict(can={A: dict(tools=False), B: dict(tools=True), V: dict(tools=True, controls=True)}.get(k, {})))

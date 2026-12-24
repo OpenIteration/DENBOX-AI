@@ -56,12 +56,22 @@ with tempfile.TemporaryDirectory() as t:
     print('ok   changes during a test, engines DENBOX AI cannot see into, damaged records')
 
 # The results that come with DENBOX AI: complete, about combinations it has, and the same in the documentation
-os.chdir(here); shipped = json.loads(P('tested.json').read_text())['rows']; assert {r['probe'] for r in shipped} == {T['PROBE'][w] for w in ('text', 'structured', 'tools')} and T['table']() in P('docs/MODEL_COMPATIBILITY.md').read_text()
-for r in shipped: assert all(r[k] for k in T['PARTS'] + ('name', 'date', 'mac', 'peak_gb')) and r['ok'] is True and 'key' not in r and str(P.home()) not in json.dumps(r), r
-assert not any(r['probe'].startswith('picture') or r['config']['kind'] == 'vision' for r in shipped) and any('GGUF models with a picture part' in u for u in json.loads(P('tested.json').read_text())['untested'])   # until a real picture was tried
+os.chdir(here); shipped = json.loads(P('tested.json').read_text())['rows']; assert {r['probe'] for r in shipped} == {T['PROBE'][w] for w in T['PROBE']} and T['table']() in P('docs/MODEL_COMPATIBILITY.md').read_text()
+for r in shipped: assert all(r[k] for k in T['PARTS'] + ('name', 'date', 'mac', 'peak_gb')) and type(r['ok']) is bool and (r['ok'] or r['why']) and 'key' not in r and str(P.home()) not in json.dumps(r), r
+assert [(r['name'], r['probe']) for r in shipped if not r['ok']] == [('Qwen3-VL-4B-Instruct-4bit', 'controls-1')]   # what failed is shipped too, so the app says it before anybody tries
+assert {r['name'] for r in shipped if r['probe'].startswith('picture') or r['config']['kind'] == 'vision'} == {'Qwen3-VL-4B-Instruct-4bit'} and any('GGUF models with a picture part' in u for u in json.loads(P('tested.json').read_text())['untested'])   # until a real picture was tried with one
 with tempfile.TemporaryDirectory() as t:   # on another Mac with the same model, engine and settings it is shown, but as another Mac's result
     r = next(r for r in shipped if r['runtime'] == 'llama'); os.chdir(t); P('denbox-runtime/llama').mkdir(parents=True); P('denbox-runtime/llama/VERSION').write_text(r['version']); P('m.gguf').write_bytes(b'x'); s = P('m.gguf').stat(); P('models').mkdir()
     P('models/tested.json').write_text(json.dumps(dict(rows=[], prints=dict(k=dict(stamp=[['m.gguf', s.st_size, s.st_mtime_ns, s.st_ino]], revision=r['revision'])))))
     v = look('k', dict(runtime='llama', path='.', file='m.gguf', size=1, context=r['config']['context'], kv=1, kind='text', imported=True)); assert v['state'] == 'passed' and 'another Mac' in v['text'] and v['again'], v; os.chdir(here)
+# The recommended picture model on a new Mac: chats and pictures yes, tasks in apps and on the web no, before a test here, after an update of the engine and after a failed test; a test passed here opens them
+with tempfile.TemporaryDirectory() as t:
+    fit = runpy.run_path('agent.py')['fit']; os.chdir(t); r = next(r for r in shipped if not r['ok']); parts = [x.split(' ') for x in r['version'].split(', ')]; [engine(*x) for x in parts]
+    e = dict(runtime='bundled', repo='mlx-community/' + r['name'], commit=r['revision'].split(' ')[1], path='models/x', kind='vision', state='READY'); may = lambda: [fit(e, look('v', e)['can'], m) for m in ('Computer', 'Browse')]
+    v = look('v', e); assert v['state'] == 'passed' and v['again'] and v['can'] == dict(text=True, picture=True, structured=True, tools=True, controls=False) and 'another Mac' in v['text'] and '25 of 25 rounds' in v['text'], v
+    assert all('failed the test' in x for x in may()) and fit(e, v['can'], 'Agent') == ''
+    engine('mlx-vlm', '99'); assert look('v', e)['state'] == 'untested' and all('not been tested' in x or 'not know' in x for x in may()), may(); [engine(*x) for x in parts]
+    test('v', e, what='text'); assert all('not been tested' in x for x in may()), may()   # tested here for text only: the result of the other Mac does not fill the gap
+    test('v', e, dict(GOOD, ok=False, why='No.'), 'controls'); assert all('failed the test' in x for x in may()); test('v', e, what='tools'); test('v', e, what='controls'); assert may() == ['', '']; os.chdir(here)
 print('ok   the results that come with DENBOX AI are complete, match the documentation and are shown as those of another Mac')
 print('PASS tested models')

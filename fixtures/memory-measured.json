@@ -1,5 +1,5 @@
 {
- "about": "Most memory of the whole process, in units of 2**30 bytes, on an M4 Max with 48 GB, 2026-12-23. MLX: made-up weights in four shapes; [shape, size, tokens, pictures, memory]. GGUF: Qwen3-0.6B-Q8_0; [size, tokens, memory].",
+ "about": "Most memory of the whole process, in units of 2**30 bytes, on an M4 Max with 48 GB, 2026-12-23. MLX: made-up weights in four shapes; [shape, size, tokens, pictures, memory]. GGUF: Qwen3-0.6B-Q8_0; [size, tokens, memory]. R: the real Qwen3-VL-4B-Instruct-4bit at commit 2fd8dac, the highest of two rounds, tokens read and written; a sheet of video stills counts as three pictures, as in the app.",
  "shapes": {
   "A": {
    "model_type": "qwen3",
@@ -65,6 +65,28 @@
      11,
      17
     ]
+   }
+  },
+  "R": {
+   "model_type": "qwen3_vl",
+   "text_config": {
+    "model_type": "qwen3_vl_text",
+    "hidden_size": 2560,
+    "num_hidden_layers": 36,
+    "intermediate_size": 9728,
+    "num_attention_heads": 32,
+    "num_key_value_heads": 8,
+    "head_dim": 128,
+    "max_position_embeddings": 262144,
+    "dtype": "bfloat16"
+   },
+   "vision_config": {
+    "model_type": "qwen3_vl",
+    "depth": 24,
+    "hidden_size": 1024,
+    "num_heads": 16,
+    "patch_size": 16,
+    "spatial_merge_size": 2
    }
   }
  },
@@ -271,6 +293,146 @@
    32591,
    0,
    5.09
+  ],
+  [
+   "R",
+   2.896,
+   137,
+   0,
+   3.75
+  ],
+  [
+   "R",
+   2.896,
+   5768,
+   0,
+   4.93
+  ],
+  [
+   "R",
+   2.896,
+   3212,
+   0,
+   4.05
+  ],
+  [
+   "R",
+   2.896,
+   420,
+   1,
+   4.12
+  ],
+  [
+   "R",
+   2.896,
+   943,
+   1,
+   4.54
+  ],
+  [
+   "R",
+   2.896,
+   1279,
+   1,
+   4.43
+  ],
+  [
+   "R",
+   2.896,
+   4341,
+   4,
+   5.2
+  ],
+  [
+   "R",
+   2.896,
+   2585,
+   3,
+   4.71
+  ],
+  [
+   "R",
+   2.896,
+   3299,
+   0,
+   4.46
+  ],
+  [
+   "R",
+   2.896,
+   6092,
+   0,
+   4.99
+  ],
+  [
+   "R",
+   2.896,
+   13093,
+   0,
+   5.96
+  ],
+  [
+   "R",
+   2.896,
+   31450,
+   0,
+   8.45
+  ],
+  [
+   "R",
+   2.896,
+   31450,
+   0,
+   8.02
+  ],
+  [
+   "R",
+   2.896,
+   13185,
+   1,
+   6.47
+  ],
+  [
+   "R",
+   2.896,
+   28512,
+   1,
+   8.17
+  ],
+  [
+   "R",
+   2.896,
+   28512,
+   1,
+   8.23
+  ],
+  [
+   "R",
+   2.896,
+   31499,
+   4,
+   8.64
+  ],
+  [
+   "R",
+   2.896,
+   28548,
+   0,
+   7.99
+  ],
+  [
+   "R",
+   2.896,
+   8194,
+   1,
+   5.14
+  ],
+  [
+   "R",
+   2.896,
+   3149,
+   1,
+   4.75
   ]
  ],
  "gguf": [
