@@ -46,6 +46,7 @@ def data(d):
 
 with tempfile.TemporaryDirectory() as t:
     d = P(t).resolve(); data(d); os.chdir(d)
+    (d / 'bin').mkdir(); (d / 'bin/sysctl').write_text('#!/bin/sh\necho 1\n'); (d / 'bin/sysctl').chmod(0o755); os.environ['PATH'] = str(d / 'bin') + ':/usr/bin:/bin:/usr/sbin:/sbin'   # worker4.py asks whether memory is short: here never, whatever this Mac says
     def run(script, kind, text='', args=(), **env):
         P('active-model.json').write_text(json.dumps(dict(runtime='bundled', key='k', path=str(d), kind=kind))); P('calls.jsonl').write_text('')
         r = subprocess.run([sys.executable, '-s', script, *args], input=text, capture_output=True, text=True, timeout=60, env={**{k: v for k, v in os.environ.items() if not k.startswith('HARBOR')}, **env})
