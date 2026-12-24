@@ -5,12 +5,25 @@
     python3 -I package/engine.py files <engine folder>        the finished files with size, SHA-256 and what is in them
 
 `parts` goes by what the compiler itself wrote down about every file it opened (*.d). Each file below vendor/, and each line anywhere that names a
-copyright or a licence, must belong to a part "llama/…" of licences/index.json: by "sources" (file names) or "says" (words of the line)."""
+copyright or a licence or says that it was taken from somewhere, must belong to a part "llama/…" of licences/index.json: by "sources" (file names) or
+"says" (words of the line). A line that only means another place inside llama.cpp, or a value, stands in SETTLED, after a person has read it."""
 import fnmatch, hashlib, json, pathlib, re, sys, tarfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NOTICE = re.compile(r'(?i)copyright\b|\(c\) ?(?:19|20)\d\d|spdx-license|licen[cs]ed? under|(?:mit|bsd|apache|gpl|unlicen[cs]e)[- ]licen[cs]ed?|public domain|all rights reserved')
 OWN = re.compile(r'(?i)the ggml authors|ggml-org|georgi gerganov|^\W*spdx-license-identifier: mit\W*$')   # llama.cpp's own lines
-HINT = re.compile(r'(?i)\b(?:adapted|taken|copied|ported|borrowed|derived|stolen) from\b')   # named for a person to read; not a licence by itself
+HINT = re.compile(r'(?i)\b(?:adapted|taken|copied|ported|borrowed|derived|stolen) from\b')   # taken from somewhere: a part, or SETTLED
+LOOK = re.compile(r'(?i)\b(?:based (?:up)?on|(?:port|reimplementation|implementation|translation|version) of|inspired by|modified from|credits?|courtesy|thanks to)\b.*https?://(?!github\.com/(?:ggml-org|ggerganov)/)')   # printed for a person to read; stops nothing
+# Read at v1.2.0 on 2026-12-23: {file: words of the line}. Not foreign code. Another file or other words with such a line stop the build again.
+SETTLED = {
+    'common/arg.cpp': "template taken from model's metadata", 'common/chat-auto-parser.h': r'\(derived from [\w, -]+ comparisons?\)', 'common/chat.h': 'derived from common_chat_params',
+    'common/parsers/kimi-k3.cpp': 'taken from the tool schema', 'ggml/include/ggml-backend.h': 'buffer/backend is then derived from this', 'ggml/src/ggml-metal/ggml-metal-fusion.cpp': 'derived from ops_all',
+    'src/llama-chat.cpp': r'research: https://github\.com/ggml-org/llama\.cpp/issues/5527',   # a list of templates in llama.cpp's own forum
+    'src/llama-context.cpp': 'copied from (?:the backend for each output row|device memory)', 'src/llama-memory-hybrid-idx.cpp': 'Derived from mem instead', 'src/llama-memory-recurrent.h': 'where states should be copied from',
+    'src/llama-moe-cache.cpp': 'experts copied from the cache', 'src/models/clef-omni.cpp': 'copied from llama_model_qwen3vlmoe::graph', 'src/models/clef.cpp': 'copied from llama_model_qwen35::graph',
+    'src/models/clef2.cpp': 'copied from llama_model_qwen4exp::graph', 'src/models/dots3note.cpp': r'adapted from deepseek32\.cpp .+ and step35\.cpp', 'src/models/dream.cpp': 'copied from qwen2$',
+    'src/models/mistral3.cpp': 'taken from the tensor itself', 'src/models/zonos3.cpp': 'copied from qwen35 build_layer_attn_linear', 'tools/mtmd/models/zonos3-gen.cpp': r'adapted from qwen3tts code2wav tfm_layer_forward\(\)',
+    'tools/mtmd/mtmd-impl.h': 'decoder positions of all tiles are derived from it', 'tools/mtmd/mtmd.cpp': 'copied from common_tokenize', 'tools/server/server-models.h': 'model name derived from the args',
+    'tools/server/server-task.cpp': 'copied from task_result_state', 'tools/server/server-task.h': 'copied from task_result_state'}
 
 
 def tree(archive):
@@ -49,23 +62,24 @@ def compiled(source, build):
 
 def parts(source, build, index):
     """([lines to print], [what is missing])"""
-    source = pathlib.Path(source); entries = {k: v for k, v in index['parts'].items() if k.split('/')[0] == 'llama'}; files = compiled(source, build); used, gaps, notices, hints = {}, [], {}, []
+    source = pathlib.Path(source); entries = {k: v for k, v in index['parts'].items() if k.split('/')[0] == 'llama'}; files = compiled(source, build); used, gaps, notices, hints, looks = {}, [], {}, [], []
     for name, targets in sorted(files.items()):
         owners = [k for k, e in entries.items() if any(fnmatch.fnmatch(name, g) for g in e.get('sources', []))]
         if name.startswith('vendor/') and not owners: gaps.append('%s: a foreign file without a part in licences/index.json' % name)
         for n, line in enumerate((source / name).read_text('utf-8', 'replace').splitlines(), 1):
-            said = NOTICE.search(line); line = ' '.join(line.split())[:200]
-            if said:
+            said = NOTICE.search(line); line = ' '.join(line.split())[:200]; from_ = not said and not name.startswith('vendor/') and HINT.search(line)
+            if from_ and name in SETTLED and re.search(SETTLED[name], line): hints.append('%s:%d: %s' % (name, n, line))
+            elif said or from_:
                 by = [k for k, e in entries.items() if e.get('says') and re.search(e['says'], line)] or owners
                 if not by and not OWN.search(line): gaps.append('%s:%d: %s' % (name, n, line))
                 owners += [k for k in by if k not in owners]
                 notices.setdefault(line, []).append('%s:%d' % (name, n))
-            elif HINT.search(line) and not name.startswith('vendor/'): hints.append('%s:%d: %s' % (name, n, line))
+            elif not name.startswith('vendor/') and LOOK.search(line): looks.append('%s:%d: %s' % (name, n, line))
         for k in owners: used.setdefault(k, {}).setdefault(name, targets)
     gaps += ['part %s: no licence text' % k for k in used if not entries[k].get('texts') or any(t not in index['texts'] or not (ROOT / 'licences/texts' / t).is_file() for t in entries[k]['texts'])]
     out = ['%d files of the source were compiled in' % len(files)]
     for k in sorted(entries): out.append('PART %s: %s' % (k, '%d files, in %s; %s' % (len(used[k]), ', '.join(sorted(set().union(*used[k].values()))), ', '.join(sorted(used[k])[:4]) + (' …' if len(used[k]) > 4 else '')) if k in used else 'llama.cpp itself' if k == 'llama' else 'NOT compiled in: its text is not needed'))
-    out += ['NOTICE %s | %s%s' % (line, ', '.join(at[:3]), ' and %d more' % (len(at) - 3) if len(at) > 3 else '') for line, at in sorted(notices.items())] + ['HINT ' + h for h in hints]
+    out += ['NOTICE %s | %s%s' % (line, ', '.join(at[:3]), ' and %d more' % (len(at) - 3) if len(at) > 3 else '') for line, at in sorted(notices.items())] + ['SETTLED ' + h for h in hints] + ['LOOK ' + h for h in looks]
     return out, gaps
 
 

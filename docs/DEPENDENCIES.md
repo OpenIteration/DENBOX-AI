@@ -78,13 +78,14 @@ Added to the runtime as `runtime/llama` by `package/llama.command`, which `packa
   line tools and `cmake` 4.5.1, which the script takes from PyPI (56,761,098 bytes, SHA-256 `0186dbbe478778bf84be5285ae3ed7efdf16cd7956aa10b150b52d3d3846c853`);
   cmake is used on the build machine only and is not in the app.
 - **Checked while building:** the compiler notes every file it opened. `package/engine.py` goes through them: each foreign file, and each line that names a
-  copyright or a licence, must belong to a part in `licences/index.json` with its text, or the build stops and names all that are missing.
+  copyright or a licence or says where code was taken from, must belong to a part in `licences/index.json` with its text, or the build stops and names all that are missing.
 - **Checked by the script:** the finished files hold nothing of the page, of BoringSSL or of the build folder's name; every file is for arm64 and for macOS 14 or
   older; every library is beside it or part of macOS; the server starts and names the pinned build; `doctor.py` names the same number types and architectures.
 - **Kept:** `llama-server` and the nine libraries it links to. The command line tools, benchmarks, converters and the part for computing on other machines (RPC) are left out.
 - **Licence:** MIT, `vendor/llama.license`, shipped as `runtime/llama/LICENSE`. The script stops if the licence in the source differs. What is compiled into
-  each file is in `licences/index.json` under `llama/`, with the texts from the same commit in `licences/texts/llama`. Two of these texts come from the projects themselves,
-  because llama.cpp only names them: YaRN and Arm Optimized Routines. The code for the "DRY" sampler comes from KoboldCpp (AGPL-3.0); its author allowed
+  each file is in `licences/index.json` under `llama/`, with the texts from the same commit in `licences/texts/llama`. Some of these texts come from the projects themselves,
+  because llama.cpp only names them: YaRN, Arm Optimized Routines, ggllm.cpp, string-algorithms, Pillow, OpenVINO and ZONOS3-Mini. Code from whisper.cpp stands under the same
+  words as llama.cpp's own licence. The code for the "DRY" sampler comes from KoboldCpp (AGPL-3.0); its author allowed
   llama.cpp to use it under the MIT licence (github.com/ggml-org/llama.cpp/pull/9702#discussion_r1805786189).
 - **Read on 2026-12-22 and 23, at v1.2.0:** github.com/ggml-org/llama.cpp/releases/tag/v1.2.0, `tools/server/README.md` (options and HTTP API), the
   `CMakeLists.txt` files, `ui/apps/chat/CMakeLists.txt` and `scripts/ui-assets.cmake` (the web page), `.github/workflows/release.yml`, `docs/build.md`,
