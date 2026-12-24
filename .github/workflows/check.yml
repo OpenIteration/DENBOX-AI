@@ -60,6 +60,8 @@ jobs:
       - name: Install the pinned runtime packages
         run: |
           python -m pip install --disable-pip-version-check --require-hashes --no-deps --only-binary=:all: -r package/runtime.lock -r package/runtime-macos14.lock
+          # The app build takes parts out of these packages (licences/index.json). The tests describe what ships, so take them out here too.
+          python -I package/origins.py remove "$pythonLocation"
       - name: Run check.command
         env:
           DENBOX_PY: ${{ env.pythonLocation }}/bin/python3
