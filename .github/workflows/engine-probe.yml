@@ -1,0 +1,92 @@
+# A probe, not a release and not a download: can the GGUF engine be built from the pinned source of llama.cpp, without its web page and TLS,
+# does every part in it have its licence text, and does the app build and start with it? Only on the branch of this probe, which is never merged.
+# It checks out the commit before the one that adds this file. Nothing is uploaded or kept: what it builds goes with the machine, the answer is this log.
+# Read-only token, actions pinned to full commit IDs, no secrets used, no cache, no model from outside.
+name: engine-probe
+
+on:
+  push:
+    branches: [overnight/20261223T0702Z/engine-probe-3]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: The state that is tested, and the tools of this machine
+        run: |
+          git checkout --quiet --detach HEAD^
+          echo "PROBE, not a download. State $(git rev-parse HEAD)"
+          sw_vers; xcodebuild -version; clang --version; git --version; sysctl -n machdep.cpu.brand_string hw.ncpu
+          python3 -c 'import platform; print("Python", platform.python_version())'
+      - name: 1 to 3. Check the source, build the engine, name every part in it
+        run: |
+          mkdir -p build/first/bin
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v python3)" > build/first/bin/python3; chmod 755 build/first/bin/python3
+          time DENBOX_TELL=1 zsh package/llama.command build/first
+          cat build/first/llama/VERSION
+          build/first/llama/llama-server --version 2>&1
+          python3 -I package/engine.py files build/first/llama
+          for f in build/first/llama/*.dylib build/first/llama/llama-server; do otool -L "$f"; done
+      - name: 4a. Build the runtime, with the engine once more
+        run: |
+          time zsh package/runtime.command
+          if diff -r build/first/llama build/runtime/llama; then echo "SAME: both builds of the engine are equal, byte for byte"; else echo "DIFFERENT: the two builds of the engine are not equal"; fi
+      - name: 4b. Every licence text, and the tests of the engine
+        run: |
+          build/runtime/bin/python3 -I package/licences.py check build/runtime
+          export HOME="$RUNNER_TEMP/testhome" DENBOX_NO_KEYCHAIN=1; mkdir -p "$HOME"
+          build/runtime/bin/python3 -I tests/test_gguf.py
+      - name: 4c. Build the app with check.command
+        run: |
+          export HOME="$RUNNER_TEMP/buildhome"; mkdir -p "$HOME"
+          if ! zsh package/build.command 0.0.0; then
+            echo "NOT GREEN: it stopped. Every test once more, without stopping at the first that fails:"
+            touch "$RUNNER_TEMP/red"; export DENBOX_NO_KEYCHAIN=1
+            grep -E '^("\$P" -I|vision) ' check.command | sed -E 's/^("\$P" -I|vision) //' | grep -v '^- ' > "$RUNNER_TEMP/list"
+            while IFS= read -r t; do
+              build/runtime/bin/python3 -I $t > "$RUNNER_TEMP/one.log" 2>&1 < /dev/null && echo "pass  $t" || { echo "FAILS $t"; tail -n 12 "$RUNNER_TEMP/one.log"; }
+            done < "$RUNNER_TEMP/list"
+            # the image is still built and looked at, so that this run tells all it can; the run ends red all the same
+            git status --short; cp check.command "$RUNNER_TEMP/check.command"; printf '#!/bin/sh\nexit 0\n' > check.command
+            zsh package/build.command 0.0.0; cp "$RUNNER_TEMP/check.command" check.command
+          fi
+      - name: 4d. Look into the image and start the app from it
+        run: |
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          build/runtime/bin/python3 -I .engineering/tests/package/inspect_image.py dist/DENBOX-AI-0.0.0-macOS-arm64.dmg --launch
+      - name: 4e. Scan the source and the app for secrets and personal data
+        run: |
+          git ls-files -z | xargs -0 python3 -I package/scan_release.py
+          M="$RUNNER_TEMP/mnt"; mkdir -p "$M"
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$M" dist/DENBOX-AI-0.0.0-macOS-arm64.dmg >/dev/null
+          trap 'hdiutil detach "$M" -quiet || true' EXIT
+          python3 -I package/scan_release.py "$M"
+      - name: 4f. A new installation, an update over the published 0.16.3, a removal and a restored backup, with a made-up home folder
+        run: |
+          mkdir old; f=DENBOX-AI-v0.16.3-macOS-arm64-Developer-Preview.dmg
+          curl -fsSL --proto '=https' -o "old/$f" "https://github.com/${{ github.repository }}/releases/download/v0.16.3/$f"
+          echo "aa7531a0678e12bf5e11aa195fd82fade07a0a590edadd3ea280fc047b295364  old/$f" | shasum -a 256 -c -
+          build/runtime/bin/python3 -I .engineering/tests/package/journey.py "old/$f" dist/DENBOX-AI-0.0.0-macOS-arm64.dmg --no-window
+      - name: The result
+        if: always()
+        run: |
+          echo "PROBE ended. Nothing of it was kept or published."
+          [[ ! -e "$RUNNER_TEMP/red" ]] || { echo "NOT GREEN: check.command failed, see 4c"; exit 1; }
