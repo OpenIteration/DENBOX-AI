@@ -59,12 +59,15 @@ SUITES = [
     ('Computer mode in the window with the real helper, a made-up app and a scripted model; repeated without a model', ['/bin/zsh','-f','.engineering/tests/gatewin.zsh']),
     ('Agent tasks started from the chat box, with refusals, a crash and no model', ['/bin/zsh','-f','.engineering/tests/chatagent.zsh']),
     ('Performance page with real readings, and what each mode starts a message with', ['/bin/zsh','-f','.engineering/tests/power.zsh']),
+    ('PerfLimiter in the window with a made-up plctl: missing, reconnected, adapting, quitting; every started program is allowed', ['/bin/zsh','-f','.engineering/tests/perflimiter.zsh']),
     ('WebKit long chat list', ['/bin/zsh','-f','.engineering/tests/longlist.zsh']),
+    ('What DENBOX AI records under the report of a coding task: a false claim, an imitation, Stop, a killed app', ['/bin/zsh','-f','.engineering/tests/recordwin.zsh']),
+    ('Help with no model and no network', ['/bin/zsh','-f','.engineering/tests/helpwin.zsh']),
     ('WebKit settings search', ['/bin/zsh','-f','.engineering/tests/settingsfind.zsh']),
     ('WebKit accessible names and announcements', ['/bin/zsh','-f','.engineering/tests/a11y.zsh']),
     ('WebKit picture-making card', ['/bin/zsh','-f','.engineering/tests/making.zsh']),
     ('WebKit keyboard pass over dialogs, menus and Preferences', ['/bin/zsh','-f','.engineering/tests/keysall.zsh']),
-    ('Corrections of 0.16.1 in the window: cloud model, model folder with its own code, what removal names', ['/bin/zsh','-f','.engineering/tests/cloudwin.zsh']),
+    ('A chat of an older version and a cloud model in the window', ['/bin/zsh','-f','.engineering/tests/olderwin.zsh']),
     ('offline setup and model selection', ['/bin/zsh','-f','.engineering/tests/offline.zsh']),
 ]
 

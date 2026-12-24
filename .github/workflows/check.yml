@@ -1,12 +1,40 @@
-# Runs the project's own checks (check.command) on every push and pull request.
+# Runs all of the project's own checks (check.command) for every pull request and for main.
 # Apple silicon runner, the same Python and pinned packages as the shipped runtime.
-# Read-only token, actions pinned to full commit IDs, no secrets used.
+# Read-only token, actions pinned to full commit IDs, no secrets used. tests/test_workflows.py keeps it that way.
+#
+# One run for each pull request: a newer commit cancels the older run. A branch without a pull request starts nothing.
+# Changes to documents alone start nothing either, except for the documents that a test reads.
+# Do not make this a required check while it has "paths": GitHub would wait forever for a run that never starts.
 name: check
 
 on:
   push:
     branches: [main]
+    paths:
+      - '**'
+      - '!**.md'
+      - '!docs/**'
+      - THIRD_PARTY_NOTICES.md
+      - docs/ARTWORK-LICENSE.md
+      - docs/CHANGELOG.md
+      - docs/DATA_PATHS.md
+      - docs/DEPENDENCIES.md
+      - docs/MODEL_COMPATIBILITY.md
+      - docs/PERFLIMITER.md
+      - samples/README.md
   pull_request:
+    paths:
+      - '**'
+      - '!**.md'
+      - '!docs/**'
+      - THIRD_PARTY_NOTICES.md
+      - docs/ARTWORK-LICENSE.md
+      - docs/CHANGELOG.md
+      - docs/DATA_PATHS.md
+      - docs/DEPENDENCIES.md
+      - docs/MODEL_COMPATIBILITY.md
+      - docs/PERFLIMITER.md
+      - samples/README.md
   workflow_dispatch:
 
 permissions:
@@ -19,7 +47,7 @@ concurrency:
 jobs:
   check:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,21 +56,33 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: package/runtime-requirements.txt
+          cache-dependency-path: package/*.lock
       - name: Install the pinned runtime packages
         run: |
-          python -m pip install --disable-pip-version-check --only-binary=:all: -r package/runtime-requirements.txt
+          python -m pip install --disable-pip-version-check --require-hashes --no-deps --only-binary=:all: -r package/runtime.lock -r package/runtime-macos14.lock
       - name: Run check.command
         env:
           DENBOX_PY: ${{ env.pythonLocation }}/bin/python3
         run: |
           export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
           set +e
-          zsh ./check.command 2>&1 | tee "$RUNNER_TEMP/check.log"
+          # -x writes each command before it runs, so the log says which test the last lines belong to.
+          zsh -x ./check.command 2>&1 | tee "$RUNNER_TEMP/check.log"
           rc=${PIPESTATUS[0]}
           if [ "$rc" -ne 0 ]; then
-            # Put the end of the output in a public annotation, so the failure is readable without signing in.
-            msg=$(tail -n 25 "$RUNNER_TEMP/check.log" | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-            echo "::error title=check.command failed (exit $rc)::$msg"
+            # Put the name and the output of the failing test in a public annotation, so the failure is readable without signing in.
+            awk '/^\+[^ ]*check\.command:[0-9]+> /{n=0} {line[n++]=$0} END{for(i=(n>41?n-40:1);i<n;i++)print line[i]}' "$RUNNER_TEMP/check.log" > "$RUNNER_TEMP/failed.log"
+            test=$(grep -E '^\+[^ ]*check\.command:[0-9]+> ' "$RUNNER_TEMP/check.log" | tail -n 1 | sed -e 's/.* //' | tr -cd 'A-Za-z0-9_./-')
+            msg=$(tr -d '\r' < "$RUNNER_TEMP/failed.log" | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            if [ "$rc" -eq 75 ]; then echo "::error title=check.command did not check everything, macOS refused to read pictures (exit 75)::$(grep '^NOT CHECKED, ' "$RUNNER_TEMP/check.log" | sed -e 's/%/%25/g')"
+            else echo "::error title=check.command failed at $test (exit $rc)::$msg"; fi
           fi
           exit "$rc"
+      - name: Keep the whole log of a failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-log
+          path: ${{ runner.temp }}/check.log
+          retention-days: 7
+          if-no-files-found: ignore

@@ -9,6 +9,8 @@ import numpy as np
 RATE, FRAME = 16000, 480            # 30 ms
 HELPER = 'microphone/DENBOX Microphone.app'
 QUIET_LIMIT = 300                   # seconds without speech before the microphone is switched off
+DEAF = 15                           # seconds in which a microphone that is on sends nothing at all, not even silence
+ENGINE_LIMIT = 240                  # seconds for writing down one turn, with loading Whisper and waiting for the graphics chip
 
 
 class Turns:
@@ -97,8 +99,22 @@ def voices():
     return found
 
 
-def open_helper(path):
-    subprocess.run(['/usr/bin/open', '-n', '-g', str(pathlib.Path(HELPER).resolve()), '--args', path], check=True, capture_output=True, timeout=20)
+def open_helper(path, *more):
+    subprocess.run(['/usr/bin/open', '-n', '-g', str(pathlib.Path(HELPER).resolve()), '--args', path, *more], check=True, capture_output=True, timeout=20)
+
+
+def permission(helper=open_helper, wait=10):
+    """What macOS says about the microphone now: allowed, denied, restricted or notasked, or '' if there was no answer. The helper only
+    looks: it does not listen, and no question of macOS appears."""
+    with tempfile.TemporaryDirectory(prefix='dv') as d, socket.socket(socket.AF_UNIX) as door:
+        try:
+            door.bind(d + '/s'); door.listen(1); door.settimeout(wait); helper(d + '/s', 'check'); link, _ = door.accept()
+            with link, link.makefile('rb') as f:
+                link.settimeout(wait); head = f.read(5)
+                if len(head) < 5 or head[:1] != b'J' or not 0 < (n := struct.unpack('>I', head[1:])[0]) < 1000: return ''
+                word = json.loads(f.read(n))['status']
+                return word if word in ('allowed', 'denied', 'restricted', 'notasked') else ''
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError): return ''
 
 
 class Voice:
@@ -106,21 +122,29 @@ class Voice:
     def __init__(self, tell, ready, helper=open_helper, command=('speech/bin/python', '-I', 'transcribe.py')):
         self.tell, self.ready, self.helper, self.command = tell, ready, helper, command
         self.over, self.link, self.proc, self.turns = False, None, None, Turns()
+        self.folder, self.gate = tempfile.mkdtemp(prefix='dv'), threading.RLock()
         self.began, self.sound, self.count = time.time(), 0, dict(start=0, turn=0, nothing=0, wrote=0)
         threading.Thread(target=self.work, daemon=True).start()
 
     def stop(self):
+        """Ends the session at once. Everything that matters happens here, because Quit leaves the background thread no time: without the
+        folder a microphone helper that is still starting finds nobody and quits before it listens."""
         self.over = True
+        shutil.rmtree(self.folder, ignore_errors=True)
         if self.link:
             try: self.link.shutdown(socket.SHUT_RDWR)
             except OSError: pass
+        with self.gate: self.silence()
+
+    def silence(self):
+        """Ends Whisper with everything it started. By force: it has nothing to save, and one that hangs would not listen."""
         p = self.proc
         if p and p.poll() is None:
             # The helper can end between poll() and killpg(); macOS then answers EPERM for a group whose leader
             # has exited but is not yet reaped. Either way it is ending: fall back to the process itself.
-            try: os.killpg(p.pid, signal.SIGTERM)
+            try: os.killpg(p.pid, signal.SIGKILL)
             except (ProcessLookupError, PermissionError):
-                try: p.terminate()
+                try: p.kill()
                 except OSError: pass
 
     def done(self):
@@ -135,29 +159,37 @@ class Voice:
 
     def write_down(self, sound):
         """Sends one turn to Whisper, which stays loaded for the session. Returns its text or ''."""
-        if not self.proc or self.proc.poll() is not None:
-            self.proc = subprocess.Popen(self.command, stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, start_new_session=True,
-                                         env={**os.environ, 'HF_HUB_OFFLINE': '1', 'TRANSFORMERS_OFFLINE': '1'})
-        data = sound.tobytes()
-        self.proc.stdin.write(struct.pack('>I', len(data)) + data)
-        self.proc.stdin.flush()
-        line = self.proc.stdout.readline()
+        with self.gate:   # Stop comes before the start or after it, never in between
+            if self.over: return ''
+            if not self.proc or self.proc.poll() is not None:
+                self.proc = subprocess.Popen(self.command, stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, start_new_session=True,
+                                             env={**os.environ, 'HF_HUB_OFFLINE': '1', 'TRANSFORMERS_OFFLINE': '1'})
+            if self.over: self.silence()
+        data, late = sound.tobytes(), threading.Timer(ENGINE_LIMIT, self.silence); late.daemon = True; late.start()
+        try:
+            self.proc.stdin.write(struct.pack('>I', len(data)) + data)
+            self.proc.stdin.flush()
+            line = self.proc.stdout.readline()
+        finally: late.cancel()
         if not line:
             raise RuntimeError('writing down failed')
         return json.loads(line)['text']
 
     def work(self):
-        folder, end = tempfile.mkdtemp(prefix='dv'), 'ended'
+        folder, end = self.folder, 'ended'
         try:
             with socket.socket(socket.AF_UNIX) as door:
-                door.bind(folder + '/s'); door.listen(1); door.settimeout(20)
+                door.bind(folder + '/s'); door.listen(1); door.settimeout(.2)
                 try: self.helper(folder + '/s')
                 except (subprocess.SubprocessError, OSError): end = 'nohelper'; return
-                try: self.link, _ = door.accept()
-                except TimeoutError: end = 'nohelper'; return
+                by = time.monotonic() + 20
+                while not self.link and not self.over:
+                    try: self.link, _ = door.accept()
+                    except TimeoutError:
+                        if time.monotonic() > by: end = 'nohelper'; return
             if self.over: return
             end = self.hear() or 'ended'
-        except (OSError, ValueError, RuntimeError):
+        except Exception:   # whatever the helper or Whisper answered: the session ends, and it says that something went wrong
             end = 'broken'
         finally:
             if self.over: end = 'ended'
@@ -170,13 +202,15 @@ class Voice:
     def take(self, n):
         out = b''
         while len(out) < n:
-            part = self.link.recv(n - len(out))
+            try: part = self.link.recv(n - len(out))
+            except TimeoutError: return None
             if not part: return None
             out += part
         return out
 
     def hear(self):
         turns, last, shown, was, mute = self.turns, time.time(), 0, False, False
+        self.link.settimeout(DEAF)
         while not self.over:
             head = self.take(5)
             if not head: return 'ended' if self.over else 'lost'
@@ -187,6 +221,8 @@ class Voice:
             if head[:1] == b'J':
                 state = json.loads(body)['status']
                 if state in ('denied', 'restricted', 'nodevice', 'changed'): return state
+                if state not in ('asking', 'listening'): return 'broken'
+                self.link.settimeout(None if state == 'asking' else DEAF)   # the owner may take their time to answer macOS
                 self.tell(dict(state=state)); last = time.time()
                 continue
             self.sound += size // 2
@@ -224,7 +260,7 @@ class Voice:
                 if not part: break
                 kept += part
         except BlockingIOError: pass
-        finally: self.link.setblocking(True)
+        finally: self.link.settimeout(DEAF)
         while len(kept) >= 5:   # finish a message that was cut in half
             size = struct.unpack('>I', kept[1:5])[0]
             if len(kept) < 5 + size: self.take(5 + size - len(kept)); return

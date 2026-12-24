@@ -5,8 +5,9 @@ source = pathlib.Path.cwd()
 fx = runpy.run_path(str(source / 'tests' / 'make_library_fixtures.py'))
 assert 'knowledge' in runpy.run_path(str(source / 'store.py'))['PREFS']   # the switch below the message box is kept
 with tempfile.TemporaryDirectory() as folder:
-    for name in ('knowledge.py', 'own.py', 'caseingest.py', 'casestore.py', 'ocr.py'):
+    for name in ('knowledge.py', 'own.py', 'caseingest.py', 'casestore.py'):
         shutil.copy(source / name, folder)
+    runpy.run_path(str(source / 'tests/real_vision.py'))['put'](folder, source)
     os.chdir(folder)
     os.mkdir('own')
     fx['make']('own')
@@ -151,5 +152,31 @@ with tempfile.TemporaryDirectory() as folder:
         assert new and row['meaning'] == 0
         assert any(h['name'] == 'words.txt' for h in k.search(db, 'Where is the bicycle pump?'))
         k._model[:] = saved
+
+    # A kept copy whose name in the list is not the app's own: adding the file again writes to a name of the app, never there
+    import hashlib, sqlite3
+    c = types.SimpleNamespace(**runpy.run_path('casestore.py')); o = runpy.run_path('own.py'); mine = pathlib.Path(os.getcwd()).parent / ('mine-%d.txt' % os.getpid()); mine.write_text('mine'); cases = c.connect(); text = 'The rope lies in the boat house, near the red door.'
+    src = pathlib.Path('own/rope.txt'); src.write_text(text); sha = hashlib.sha256(src.read_bytes()).hexdigest(); doc, _ = k.add(db, src); cid = c.case_id(cases, 'Rope'); case, _ = c.add_document(cases, cid, src, 'rope.txt', [[text]])
+    try:
+        for up, label in (('../../../' + mine.name, 'D1'), (str(mine), '../../../x'), ('../' + mine.name, 'D1'), ('0' * 24 + '.txt', 'D1'), ('', 'D1')):
+            for restored in (False, True):
+                pathlib.Path('knowledge/originals', '0' * 24 + '.txt').write_text('other'); db.execute('update docs set stored=? where id=?', (up, doc['id'])); cases.execute('update documents set stored=?,label=?', (up, label)); db.commit(); cases.commit()
+                if up.endswith(mine.name):   # exactly the file that the row speaks of, only elsewhere: it is not opened either
+                    mine.write_text(text); there = db.execute('select * from docs where id=?', (doc['id'],)).fetchone(); assert there['bytes'] == mine.stat().st_size and there['sha256'] == sha and k.state(there) == 'missing' and c.state(cases.execute('select * from documents where id=?', (case['id'],)).fetchone()) == 'missing'
+                    try: k.original(db, doc['id']); raise SystemExit('opened a file outside')
+                    except k.Refused: mine.write_text('mine')
+                if restored: o['places'](db, 2); o['places'](cases, 1); assert k.state(db.execute('select * from docs where id=?', (doc['id'],)).fetchone())
+                row, new = k.add(db, src); assert not new and row['stored'] == sha[:24] + '.txt' and not k.state(row), (up, dict(row))
+                row, new = c.add_document(cases, cid, src, 'rope.txt', [[text]]); assert not new and o['name']('case', row['stored'], cid) and not c.state(row), (up, dict(row))
+                assert mine.read_text() == 'mine' and pathlib.Path('knowledge/originals', '0' * 24 + '.txt').read_text() == 'other', up
+        # A link inside the folder that leads outside: a kept copy that is a link is replaced, and through a folder that is a link nothing is written
+        for where, table, handle in ((pathlib.Path('knowledge/originals'), 'docs', db), (pathlib.Path('cases/%d/originals' % cid), 'documents', cases)):
+            again = lambda: k.add(db, src) if table == 'docs' else c.add_document(cases, cid, src, 'rope.txt', [[text]])
+            f = where / pathlib.Path(again()[0]['stored']).name; f.unlink(); f.symlink_to(mine); again(); assert mine.read_text() == 'mine' and not f.is_symlink() and f.read_text() == text
+            out = mine.with_suffix('.d'); out.mkdir(); (out / f.name).write_text('mine'); where.rename(where.with_name('away')); where.symlink_to(out)
+            try: again(); raise SystemExit('written through a link')
+            except (k.Refused, OSError) as e: assert 'link' in str(e), e
+            assert (out / f.name).read_text() == 'mine' and len(list(out.iterdir())) == 1; where.unlink(); where.with_name('away').rename(where); shutil.rmtree(out)
+    finally: mine.unlink(missing_ok=True); cases.close()
     db.close()
 print('PASS knowledge')

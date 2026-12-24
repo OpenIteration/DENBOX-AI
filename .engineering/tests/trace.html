@@ -1,0 +1,12 @@
+<script>
+(async()=>{
+ const wait=ms=>new Promise(r=>setTimeout(r,ms)),mark=t=>post('error',{text:'MARK '+t}),until=async(f,what,ms=90000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what);await wait(4)}}
+ const send=async t=>{let n=rows.length;$('q').value=t;$('q').oninput();await wait(700);mark('send');$('go').click();await until(()=>rows.length>n,'message');await until(()=>stream?.innerText.trim()&&stream.innerText!=='Working…'||rows.at(-1)[2],'first text');mark('text')}
+ try{
+  await until(()=>all.length&&!$('q').disabled&&$('go').offsetWidth,'usable');mark('usable');await until(()=>window.goOn,'driver')
+  await send(REQUEST_HERE);await until(()=>!busy&&rows.at(-1)[2],'answer');mark('answered');await until(()=>window.goOn>1,'driver')
+  await send('Count from 1 to 2000 in digits, separated by commas.');await wait(600);mark('stop');$('go').click();await until(()=>!busy,'stopped');mark('free '+/Stopped before this answer was finished/.test(rows.at(-1)[2]));await until(()=>window.goOn>2,'driver')
+  post('test',{result:'DONE'})
+ }catch(e){post('test',{result:'BROKEN '+e.message})}
+})()
+</script>

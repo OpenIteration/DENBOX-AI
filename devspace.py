@@ -29,6 +29,13 @@ class Problem(Exception):
     """A refusal or failure worded for the owner."""
 
 
+class Locked(Problem):
+    """Git found a lock in its way."""
+    def __init__(self, lock):
+        super().__init__('Another program is using Git in this folder, or was a few minutes ago. Wait a little, then try again.')
+        self.lock = lock
+
+
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
@@ -43,6 +50,10 @@ class Terminal:
         env = {k: v for k, v in os.environ.items() if not k.startswith(('HARBOR_', 'PYTHON', '__PY', 'VIRTUAL_ENV'))}
         env.update(TERM='xterm-256color', TERM_PROGRAM='DENBOX', SHELL=shell, HOME=user.pw_dir, USER=user.pw_name)
         env.setdefault('LANG', 'en_US.UTF-8')
+        # An ordinary folder of a project can be laid out like a repository, and Git would follow its settings. One that really is a bare repository has to be named: git --git-dir=.
+        n = env.get('GIT_CONFIG_COUNT', '')
+        n = int(n) if n.isdecimal() else 0
+        env.update({'GIT_CONFIG_COUNT': str(n + 1), 'GIT_CONFIG_KEY_%d' % n: 'safe.bareRepository', 'GIT_CONFIG_VALUE_%d' % n: 'explicit'})
         # A tiny first program takes ownership of the terminal and then becomes the shell.
         # Doing that between fork and exec in this threaded app would not be safe.
         start = 'import fcntl,os,sys,termios;fcntl.ioctl(0,termios.TIOCSCTTY,0);os.execv(sys.argv[1],["-"+os.path.basename(sys.argv[1])])'
@@ -98,7 +109,26 @@ class Terminal:
 
     def resize(self, cols, rows):
         cols, rows = max(2, min(500, int(cols))), max(2, min(300, int(rows)))
-        fcntl.ioctl(self.master, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
+        self.size = struct.pack('HHHH', rows, cols, 0, 0)
+        fcntl.ioctl(self.master, termios.TIOCSWINSZ, self.size)
+
+    def fit(self, cols, rows):
+        """A new size from the page, while the shell is running.
+        macOS's bash reads the size and writes it back each time it hands the terminal to a program or takes it back. A change that falls
+        in between is undone, so the size is looked at again a moment later."""
+        self.resize(cols, rows)
+        for after in (.05, .5):
+            threading.Timer(after, self.keep, (self.size,)).start()
+
+    def keep(self, size):
+        with self.room:   # close() marks the terminal under this lock before the descriptor is closed
+            if self.closed or size != self.size:
+                return
+            try:
+                if fcntl.ioctl(self.master, termios.TIOCGWINSZ, bytes(8))[:4] != size[:4]:
+                    fcntl.ioctl(self.master, termios.TIOCSWINSZ, size)
+            except OSError:
+                pass
 
     def running(self):
         """True while a command, not just the shell prompt, is in front."""
@@ -141,7 +171,7 @@ class Dev:
         db.execute('create table if not exists folders(path text primary key,opened real default 0,trusted int default 0,state text default "{}")')
         db.commit()
         self.root, self.trusted, self.unsaved = None, False, 0
-        self.terms, self.count, self.git_lock = {}, 0, threading.Lock()
+        self.terms, self.count, self.locks, self.has, self.naming = {}, 0, {}, False, 0
 
     # ---- folders (main thread only: these use the database)
     def recent(self):
@@ -357,35 +387,40 @@ class Dev:
         self.trash(p)
         return dict(path=path)
 
-    def walk(self, root):
-        seen = 0
+    LOOK = 8   # seconds for going through a folder
+
+    def walk(self, root, end):
+        """The files of a folder, as paths inside it. The last one is None if the time ended before all were seen."""
+        cut = len(os.path.join(root, ''))
         for here, folders, files in os.walk(root):
             folders[:] = sorted(d for d in folders if d not in SKIP and not os.path.islink(os.path.join(here, d)))
-            for f in sorted(files):
-                if f in SKIP:
-                    continue
-                seen += 1
-                if seen > 20000:
+            for f in ['', *sorted(files)]:   # '': a look at the time also in a folder without files
+                if time.time() > end:
+                    yield None
                     return
-                yield P(here) / f
+                if f and f not in SKIP:
+                    yield os.path.join(here, f)[cut:]
 
     def names(self, root, term):
-        words = term.lower().split()
-        found = []
-        for p in self.walk(root):
-            rel = str(p.relative_to(root))
+        self.naming = turn = self.naming + 1
+        words, found, whole = term.lower().split(), [], True
+        for rel in self.walk(root, time.time() + self.LOOK):
+            if rel is None or self.naming != turn:   # the next letter was typed: nobody waits for this list any more
+                whole = False
+                break
             if all(w in rel.lower() for w in words):
                 found.append(rel)
         found.sort(key=lambda r: (words[0] not in P(r).name.lower() if words else 0, len(r), r))
-        return dict(files=found[:80])
+        return dict(files=found[:80], cut=not whole)
 
     def search(self, root, term, case=False):
         if len(term) < 2:
             return dict(hits=[], files=0, cut=False)
-        needle, hits, files, end = term if case else term.lower(), [], 0, time.time() + 8
-        for p in self.walk(root):
-            if time.time() > end or len(hits) >= 500:
+        needle, hits, files = term if case else term.lower(), [], 0
+        for rel in self.walk(root, time.time() + self.LOOK):
+            if rel is None or len(hits) >= 500:
                 return dict(hits=hits, files=files, cut=True)
+            p = root / rel
             try:
                 if p.is_symlink() or p.stat().st_size > MAX_TEXT:
                     continue
@@ -401,12 +436,36 @@ class Dev:
             for n, line in enumerate(text.replace('\r\n', '\n').split('\n'), 1):
                 at = (line if case else line.lower()).find(needle)
                 if at >= 0 and len(hits) < 500:
-                    hits.append([str(p.relative_to(root)), n, at, line[max(0, at - 40):at + 120].strip()])
+                    hits.append([rel, n, at, line[max(0, at - 40):at + 120].strip()])
         return dict(hits=hits, files=files, cut=False)
 
     # ---- Git (worker threads, one at a time)
+    PROGRAM, SELECT, OPEN, DISK = '/usr/bin/git', '/usr/bin/xcode-select', '/usr/sbin/lsof', '/bin/df'
+    LONG, QUIET, LAST = 1800, 180, 43200   # seconds: for a step that changes something, for a push or pull in which nothing moves any more, and for one in all. Films and slow Macs need minutes; a step that is stopped halfway helps nobody
+    MUCH, TAIL = 50_000_000, 65536   # bytes: what the other side may say in all (hours of progress are less), and how much of the end is read
     CALM = [a for s in ('safe.bareRepository=explicit', 'core.quotepath=false', 'core.fsmonitor=false', 'core.hooksPath=/dev/null', 'submodule.recurse=false', 'fetch.recurseSubmodules=false',
                         'push.recurseSubmodules=no', 'diff.ignoreSubmodules=dirty', 'log.showSignature=false', 'commit.verbose=false') for a in ('-c', s)]
+
+    def ready(self):
+        """Whether this Mac has Git. Without Apple's command line tools the program of that name only makes macOS ask for them, each time. Looking here asks nothing."""
+        if not self.has:
+            try:
+                at = subprocess.run([self.SELECT, '-p'], capture_output=True, text=True, timeout=10).stdout.strip()
+            except (OSError, subprocess.SubprocessError):
+                at = ''
+            self.has = bool(at) and os.access(os.path.join(at, 'usr/bin/git'), os.X_OK)
+        return self.has
+
+    def tools(self, root):
+        """Has macOS ask the owner about Apple's command line tools. Only for a press of the button."""
+        if self.ready():
+            return dict(said='Apple’s command line tools are already on this Mac.')
+        try:
+            if subprocess.run([self.SELECT, '--install'], capture_output=True, timeout=60).returncode == 0:
+                return dict(said='macOS asks now whether to install Apple’s command line tools. Choose Install there, and come back here when it has finished.')
+        except (OSError, subprocess.SubprocessError):
+            pass
+        raise Problem('macOS did not start the installation. Look for Command Line Tools in System Settings, General, Software Update.')
 
     def programs(self, root, net):
         """Refuses when the folder's own settings name a program that Git would run. Reading the list runs nothing."""
@@ -430,6 +489,13 @@ class Dev:
                 seen = (*seen, d, *self.inner(d, seen=(*seen, d)))
         return seen
 
+    def apart(self, root):
+        """Projects inside this one of which Git keeps only a pointer that leads nowhere: a copy of this project gets an empty folder in their place. A real submodule says where it comes from."""
+        found = [x.split('\t', 1)[1] for x in self.call(root, 'ls-files', '-s', '-z', '--full-name').split('\0') if x.startswith('160000 ')]
+        file = P(self.call(root, 'rev-parse', '--show-toplevel').rstrip('\n')) / '.gitmodules' if found else None
+        known = self.call(root, 'config', '-z', '-f', str(file), '--get-regexp', r'^submodule\..*\.path$', ok=(0, 1)).split('\0') if file and file.is_file() else []
+        return [p for p in found if p not in {x.partition('\n')[2] for x in known}]
+
     def hook(self, root, *names):
         """Refuses a step before which a program of the folder should run. It is not run, and the step is not done without it either."""
         folder = P(root) / self.call(root, 'rev-parse', '--git-path', 'hooks', calm=False).rstrip('\n')
@@ -442,24 +508,109 @@ class Dev:
         folder = P(root) / self.call(root, 'rev-parse', '--git-path', 'hooks', calm=False).rstrip('\n'); left = [n for n in names if (folder / n).is_file() and os.access(folder / n, os.X_OK)]
         return '. Not run: the program that this folder has for afterwards (%s). Start it in the terminal if you need it.' % ', '.join(left) if left else ''
 
-    def git(self, root, *args, text=None, ok=(0,), timeout=30):
+    def git(self, root, *args, text=None, ok=(0,)):
         if not self.trusted:
             raise Problem('Trust this folder first to use Git in it.')
         self.programs(root, args[0] in ('pull', 'push'))
         if args[0] in ('add', 'commit', 'switch', 'pull', 'restore', 'reset'):
             self.inner(root)
-        return self.call(root, *args, text=text, ok=ok, timeout=timeout)
+        timeout = self.QUIET if args[0] in ('pull', 'push') else self.LONG if args[0] in ('add', 'commit', 'switch', 'reset', 'rm', 'checkout-index') else 30
+        try:
+            return self.call(root, *args, text=text, ok=ok, timeout=timeout)
+        except Locked as e:
+            if not self.left(root, e.lock):
+                raise
+            self.trash(P(e.lock))
+            return self.call(root, *args, text=text, ok=ok, timeout=timeout)
+
+    def left(self, root, lock):
+        """Whether it is certain that nobody holds this lock of the repository any more. A crash, a power cut or an earlier version can leave one behind, and with it Git refuses every step for good."""
+        def inside(path, folders):   # by the folders themselves: their names can be written in several ways
+            real, known = P(os.path.realpath(path)), [os.stat(f) for f in folders]
+            return any(os.path.samestat(os.stat(p), k) for p in (real, *real.parents) for k in known)
+        def look(*a):
+            """Who has what open: (process, program, path). An answer in which this app itself is missing is none."""
+            rows, pid, name = [], 0, ''
+            for x in subprocess.run([self.OPEN, '-w', '-Fpcn', *a], capture_output=True, timeout=30, env={**os.environ, 'LC_ALL': 'en_US.UTF-8'}).stdout.decode('utf-8', 'surrogateescape').splitlines():
+                pid, name = int(x[1:]) if x[0] == 'p' else pid, x[1:] if x[0] == 'c' else name
+                if x[0] == 'n':
+                    rows.append((pid, name, x[1:]))
+            if not any(r[0] == os.getpid() for r in rows):
+                raise OSError('nobody could look')
+            return rows
+        try:
+            kept = [self.call(root, 'rev-parse', *a).rstrip('\n') for a in (['--absolute-git-dir'], ['--path-format=absolute', '--git-common-dir'])]
+            at = os.lstat(lock)
+            if os.path.islink(lock) or not os.path.isfile(lock) or not inside(os.path.dirname(lock), kept) or at.st_uid != os.getuid() or time.time() - at.st_mtime < 600:
+                return False
+            if subprocess.run([self.DISK, '-l', lock], capture_output=True, timeout=10).returncode:   # on a disk of another computer nobody here can see who works there
+                return False
+            work = [x[9:] for x in self.call(root, 'worktree', 'list', '--porcelain', '-z').split('\0') if x.startswith('worktree ') and os.path.isdir(x[9:])]   # several folders can share one repository
+            with tempfile.NamedTemporaryFile() as mine:
+                if any(not os.path.samefile(path, mine.name) for _, _, path in look('--', lock, mine.name)):
+                    return False
+            return not any(name.startswith('git') and inside(path, kept + work) for _, name, path in look('-d', 'cwd'))
+        except (OSError, ValueError, subprocess.SubprocessError, Problem):
+            return False
+
+    @staticmethod
+    def halt(p):
+        """Ends a step of Git with all its helpers. Asked politely first: then Git takes its own locks away. True once nobody of them is left."""
+        for sign, wait in ((signal.SIGTERM, 10), (signal.SIGKILL, 5)):
+            try:
+                os.killpg(p.pid, sign)
+                end = time.time() + wait
+                while time.time() < end:
+                    p.poll()
+                    os.killpg(p.pid, 0)
+                    time.sleep(.05)
+            except (ProcessLookupError, PermissionError):   # macOS says the second for a group in which nobody is alive
+                return True
+        return False
 
     def call(self, root, *args, text=None, ok=(0,), timeout=30, calm=True):
+        if not self.ready():
+            raise Problem('Git needs Apple’s free command line tools, and they are not on this Mac yet.')
         env = {**os.environ, 'GIT_ALLOW_PROTOCOL': 'https:ssh', 'GIT_TERMINAL_PROMPT': '0', 'GIT_EDITOR': 'true', 'GIT_OPTIONAL_LOCKS': '0' if args[0] in ('status', 'diff', 'log', 'for-each-ref') else '1', 'LC_ALL': 'en_US.UTF-8'}
-        try:
-            r = subprocess.run(['/usr/bin/git', '-C', str(root), *(self.CALM if calm else self.CALM[:4]), *args], input=text.encode() if text is not None else None, stdin=subprocess.DEVNULL if text is None else None, capture_output=True, env=env, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            raise Problem('Git took too long and was stopped.')
-        if r.returncode not in ok:
-            said = (r.stderr or r.stdout).decode('utf-8', 'replace').strip()
+        given, moves = None if text is None else text.encode(), '--progress' in args
+        with tempfile.TemporaryFile() as err:   # not a pipe: a step that tells how far it is must not break when DENBOX AI is closed meanwhile
+            p = subprocess.Popen([self.PROGRAM, '-C', str(root), *(self.CALM if calm else self.CALM[:4]), *args], stdin=subprocess.DEVNULL if text is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, env=env, start_new_session=True)
+            began = last = time.monotonic()
+            heard = 0
+            try:
+                while True:
+                    try:
+                        out = p.communicate(given, timeout=1 if moves else timeout)[0]
+                        break
+                    except subprocess.TimeoutExpired:
+                        given, now, size = None, time.monotonic(), os.fstat(err.fileno()).st_size
+                        if size > heard:
+                            last, heard = now, size
+                        if not moves or now - last > timeout or now - began > self.LAST or size > self.MUCH:
+                            raise
+            except BaseException as e:
+                gone = self.halt(p)
+                for pipe in (p.stdin, p.stdout):
+                    if pipe:
+                        pipe.close()
+                if not isinstance(e, subprocess.TimeoutExpired):
+                    raise
+                if not gone:
+                    raise Problem('Git took too long and cannot be stopped. Restart this Mac before you go on in this folder.')
+                if moves and now - last <= timeout:
+                    raise Problem('This came to no end, so Git was stopped. Try again. If it happens again, ask the people who run the other side.')
+                raise Problem('Nothing moved any more between this Mac and the other side, so Git was stopped. Check the connection, then try again.' if moves else 'Git took too long and was stopped.' + ' Look at the list of changes, then try again.' * (timeout == self.LONG))
+            err.seek(max(0, os.fstat(err.fileno()).st_size - self.TAIL))
+            said = err.read()
+        if p.returncode not in ok:
+            # Of a line that was written over again and again, only the last version. All this may come from the other side: whatever it is, reading it must be quick
+            said = '\n'.join(x.removesuffix('\r').rsplit('\r', 1)[-1] for x in (said or out[-self.TAIL:]).decode('utf-8', 'replace').split('\n')).strip()
+            lock = re.search(r"Unable to create '(/.{1,1100}?\.lock)': File exists", said)
+            if lock:
+                raise Locked(lock[1])
+            said = '\n'.join(x for x in said.split('\n') if not moves or not re.match(r'(remote: )?(Enumerating|Counting|Compressing|Writing|Receiving|Resolving|Unpacking|Updating) [\w ]+: |Delta compression using|Total \d+ \(', x))
             raise Problem('Git: ' + re.sub(r'(://)[^/@\s]+@', r'\1', said)[-600:])  # never show a password kept in a remote address
-        return r.stdout.decode('utf-8', 'replace')
+        return out.decode('utf-8', 'replace')
 
     @staticmethod
     def spec(paths):
@@ -472,10 +623,12 @@ class Dev:
     def status(self, root):
         if not self.trusted:
             return dict(trusted=False)
+        if not self.ready():
+            return dict(trusted=True, tools=False)
         if not self.repository():
             return dict(trusted=True, repo=False)
         prefix = self.git(root, 'rev-parse', '--show-prefix').rstrip('\n')
-        out = dict(trusted=True, repo=True, prefix=prefix, branch='', upstream='', ahead=0, behind=0, staged=[], changed=[], conflicts=[])
+        out = dict(trusted=True, repo=True, prefix=prefix, branch='', upstream='', ahead=0, behind=0, staged=[], changed=[], conflicts=[], inner=[])
         items = iter(self.git(root, 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=dirty', '--', '.').split('\0'))
         for line in items:
             if line.startswith('# branch.head '):
@@ -487,16 +640,21 @@ class Dev:
                 out['ahead'], out['behind'] = int(a[1:]), int(b[1:])
             elif line[:2] in ('1 ', '2 '):
                 fields = line.split(' ', 8 if line[0] == '1' else 9)
-                path, (x, y) = fields[-1], fields[1]
-                old = next(items) if line[0] == '2' else None
-                if x != '.':
-                    out['staged'].append([path, x, old])
-                if y != '.':
-                    out['changed'].append([path, y, None])
-            elif line.startswith('u '):
-                out['conflicts'].append([line.split(' ', 10)[-1], 'U', None])
+                if line[0] == '2':
+                    next(items)
+                if fields[1][1] != '.':
+                    out['changed'].append([fields[-1], fields[1][1], None])
             elif line.startswith('? '):
-                out['changed'].append([line[2:], '?', None])
+                out['inner' if line.endswith('/') else 'changed'].append(line[2:-1] if line.endswith('/') else [line[2:], '?', None])
+        # A commit takes everything that is staged, so this list goes beyond the opened folder. What lies outside comes first: a long list must not hide it.
+        items = iter(self.git(root, 'diff', '--cached', '--name-status', '-z', '-M', '--no-relative', '--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty').split('\0')[:-1])
+        for kind in items:
+            old = next(items) if kind[0] in 'RC' else None
+            out['conflicts' if kind == 'U' else 'staged'].append([next(items), kind[0], old])
+        out['staged'].sort(key=lambda x: x[0].startswith(prefix))
+        out['inner'] = sorted({*out['inner'], *self.apart(root)})
+        out['changed'] = [x for x in out['changed'] if x[0] not in out['inner']]
+        out['who'] = self.who(root)
         for key in ('staged', 'changed'):
             out[key + 'More'] = max(0, len(out[key]) - 500)
             out[key] = out[key][:500]
@@ -515,33 +673,75 @@ class Dev:
         return dict(path=path, staged=staged, text=text[:400000], cut=len(text) > 400000)
 
     def stage(self, root, paths):
-        spec = self.spec(paths)
+        self.spec(paths)
         if self.trusted:
             self.inner(root, paths)   # also those that are new
-        self.git(root, 'add', '-A', *spec)
+            mine = [p for p in paths if p.rstrip('/') not in self.status(root)['inner']]   # Git would add a project of its own as a pointer, without its files
+            if not mine:
+                raise Problem(self.OWN % P(paths[0]).name)
+            paths = mine
+        self.git(root, 'add', '-A', *self.spec(paths))
 
     def unstage(self, root, paths):
         born = self.git(root, 'rev-parse', '--verify', '-q', 'HEAD', ok=(0, 1))
         self.git(root, *(['reset', '-q'] if born else ['rm', '-r', '-q', '--cached']), *self.spec(paths), ok=(0, 1) if born else (0,))
 
+    OWN = '“%s” is a project of its own, with its own history, so it is not part of this one. Open that folder to work with it.'
+
     def discard(self, root, path):
-        """Puts the current file in the Trash, then brings back the last staged or committed version."""
-        status = self.status(root)
-        kind = next((k for p, k, _ in status['changed'] if p == path), None)
+        """Puts the current file in the Trash and the last staged or committed version in its place. Nothing is moved before that version is there."""
+        self.spec([path])
+        top = P(self.git(root, 'rev-parse', '--show-toplevel').rstrip('\n'))
+        p = self.place(root, os.path.relpath(top / path, root), follow=False, change=True)
+        if os.path.lexists(p / '.git'):
+            raise Problem(self.OWN % p.name)
+        kind = next((k for q, k, _ in self.status(root)['changed'] if q == path), None)
         if not kind:
             raise Problem('That file has no unstaged changes.')
-        p = P(self.git(root, 'rev-parse', '--show-toplevel').rstrip('\n')) / path
-        self.place(root, os.path.relpath(p, root), follow=False, change=True)
-        if os.path.lexists(p):
-            self.trash(p)
-        if kind != '?':
-            self.git(root, 'restore', '--worktree', *self.spec([path]))
+        if p.is_dir() and not p.is_symlink():
+            raise Problem('A folder with that name is in its place now. Move the folder away first.')
+        if kind in '?A':   # new: there is no earlier version
+            return self.trash(p)
+        with tempfile.TemporaryDirectory(dir=next(d for d in p.parents if d.is_dir()), prefix='.denbox-') as aside:
+            self.git(top, 'checkout-index', '--prefix=%s/' % aside, '--', path)
+            earlier = P(aside) / path
+            if not os.path.lexists(earlier):
+                raise Problem('Git has no earlier version of that file.')
+            p.parent.mkdir(parents=True, exist_ok=True)
+            if os.path.lexists(p):
+                self.trash(p)
+            os.rename(earlier, p)
+        try:   # Git goes by the size it noted for the file, which may be another one where line endings are converted. Without the note it compares the contents
+            mode, blob, _ = self.git(top, 'ls-files', '-s', *self.spec([path])).split(' ', 2)
+            self.git(top, 'update-index', '--cacheinfo', ','.join((mode, blob, path)))
+        except Problem:
+            pass
+
+    def who(self, root):
+        """The name and address that a commit here carries. known: somebody chose them. If nobody did, Git takes the names of the Mac account and of the Mac."""
+        said = [re.match('(.*) <(.*)> [0-9]', self.git(root, '-c', 'user.useConfigOnly=true', 'var', v, ok=(0, 128))) for v in ('GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT')]
+        if all(said):
+            return dict(name=said[0][1], email=said[0][2], known=True)
+        return dict(name=self.call(root, 'config', '--get', 'user.name', ok=(0, 1)).strip(), email=self.call(root, 'config', '--get', 'user.email', ok=(0, 1)).strip(), known=False)
+
+    def identify(self, root, name, email=''):
+        """Keeps the name and address for the commits of this project, and only of this one."""
+        name, email = str(name).strip(), str(email).strip()
+        if not re.search(r'\w', name) or len(name) > 100 or re.search(r'[<>\x00-\x1f\x7f]', name):
+            raise Problem('Write a name of up to 100 characters, without < and >.')
+        if email and (len(email) > 200 or not re.fullmatch(r'[^\s<>@\x00-\x1f\x7f]+@[^\s<>@\x00-\x1f\x7f]+', email)):
+            raise Problem('That is not an email address. You can also leave it empty.')
+        self.git(root, 'config', '--local', 'user.name', name)
+        self.git(root, 'config', '--local', 'user.email', email)
+        return self.who(root)
 
     def commit(self, root, text):
         if not text.strip():
             raise Problem('Write a short commit message first.')
+        if not self.who(root)['known']:
+            raise Problem('Say first which name should stand in your commits. Everyone who gets a copy of this project can read it.')
         self.hook(root, 'pre-commit', 'prepare-commit-msg', 'commit-msg')
-        self.git(root, 'commit', '-F', '-', text=text.strip() + '\n', timeout=180)
+        self.git(root, 'commit', '-F', '-', text=text.strip() + '\n')
         return dict(commit=self.git(root, 'log', '-1', '--format=%h %s').strip() + self.later(root, 'post-commit', 'post-index-change', 'reference-transaction'))
 
     def log(self, root):
@@ -583,7 +783,7 @@ class Dev:
     def pull(self, root):
         if self.remotes(root)['remotes']:   # without one, Git says itself what is missing
             self.far(self.git(root, 'ls-remote', '--get-url'))
-        return dict(said=self.git(root, 'pull', '--ff-only', timeout=180).strip()[-300:].rstrip('.') + self.later(root, 'post-merge', 'post-index-change', 'reference-transaction'))
+        return dict(said=self.git(root, 'pull', '--ff-only', '--progress').strip()[-300:].rstrip('.') + self.later(root, 'post-merge', 'post-index-change', 'reference-transaction'))
 
     def push(self, root, remote):
         head = self.git(root, 'symbolic-ref', 'HEAD').rstrip('\n')   # every name goes to Git in full or behind "--": it comes from the folder and could look like an option
@@ -593,7 +793,7 @@ class Dev:
             raise Problem('That remote is not set up.')
         self.hook(root, 'pre-push')
         self.far(self.git(root, 'remote', 'get-url', '--push', '--all', '--', remote))
-        self.git(root, 'push', '-u', '--', remote, head + ':' + head, timeout=180)   # both ends, or a rule of the folder names the other one
+        self.git(root, 'push', '--progress', '--no-follow-tags', '-u', '--', remote, head + ':' + head)   # both ends, or a rule of the folder names the other one
         return dict(said='Pushed %s to %s' % (head[11:], remote) + self.later(root, 'reference-transaction'))
 
     # ---- terminals (main thread)
@@ -612,7 +812,7 @@ class Dev:
     # ---- requests from the page
     QUICK = {'start', 'open', 'trust', 'forget', 'terminal'}
     FILES = {'tree', 'read', 'write', 'state', 'create', 'move', 'delete', 'names', 'search'}
-    GIT = {'status', 'diff', 'stage', 'unstage', 'discard', 'commit', 'log', 'show', 'branches', 'switch', 'init', 'remotes', 'pull', 'push'}
+    GIT = {'tools', 'identify', 'status', 'diff', 'stage', 'unstage', 'discard', 'commit', 'log', 'show', 'branches', 'switch', 'init', 'remotes', 'pull', 'push'}
 
     def handle(self, x):
         op, number, args = x.get('op'), x.get('id'), x.get('args') or {}
@@ -623,7 +823,7 @@ class Dev:
             elif t and op == 'ack':
                 t.ack(int(x['n']))
             elif t and op == 'size':
-                t.resize(x['cols'], x['rows'])
+                t.fit(x['cols'], x['rows'])
             elif t:
                 self.terms.pop(t.id).close()
             return
@@ -646,8 +846,9 @@ class Dev:
         if not root or x.get('root') != str(root):
             return self.emit({'dev': {'id': number, 'error': 'That folder is no longer open.'}})
         if op in self.GIT:
+            lock = self.locks.setdefault(str(self.repository() or root), threading.Lock())   # one step at a time in a repository; a long push does not hold up another project
             def work(**a):
-                with self.git_lock:
+                with lock:
                     return getattr(self, op)(root, **a)
         else:
             def work(**a):

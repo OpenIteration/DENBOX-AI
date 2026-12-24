@@ -28,8 +28,11 @@ notarize() {
   [[ "$st" == "Accepted" ]] || { echo "RELEASE BLOCKER: Apple did not accept the $2 (status: ${st:-no answer}); see dist/notary-${2// /-}-log.json"; return 4 }
   echo "Apple accepted the $2 (submission $id)"
 }
+[[ -x "$RT/llama/llama-server" && -f "$RT/llama/VERSION" ]] || { echo "The runtime has no GGUF engine: run package/llama.command first"; exit 1 }
+"$PY" -I package/engine.py own "$RT/llama" || { echo "Only the engine that package/llama.command builds from the pinned source goes into the app. Run it again: it empties the folder first."; exit 1 }
 TOO_NEW=$(grep -l "macosx_1[5-9]\|macosx_2[0-9]" "$RT"/lib/python3.12/site-packages/*.dist-info/WHEEL || true)
 [[ -z "$TOO_NEW" ]] || { echo "The runtime holds packages built for a macOS newer than 14: $TOO_NEW. Run package/runtime.command again."; exit 1 }
+"$PY" -I package/lock.py runtime || { echo "Run package/runtime.command again."; exit 1 }
 ./check.command >/dev/null || { echo "check.command failed; nothing built"; exit 1 }
 T=$(mktemp -d "${TMPDIR:-/tmp}/DenboxBuild.XXXXXXXX")
 A="$T/DENBOX AI.app"; R="$A/Contents/Resources/denbox"
@@ -43,7 +46,7 @@ cp Harbor.icns "$A/Contents/Resources/Harbor.icns"
 # Program files only: no tests, build tools, records, rollbacks or private data.
 # studio.py is the development twin of release.py and bundle.py builds the page; neither runs in the app.
 for f in *.py; do [[ "$f" == bundle.py || "$f" == studio.py ]] || cp -p "$f" "$R/"; done
-cp -p q4run q4.json built.html Harbor.icns "$R/"
+cp -p q4run q4.json tested.json built.html Harbor.icns "$R/"
 # The app's own Python runtime: models answer on this Mac without installing anything else.
 ditto "$RT" "$A/Contents/Resources/runtime"
 # The runtime's command scripts (pip, mlx_lm.server and so on) start with the absolute path of the folder they were
@@ -54,12 +57,14 @@ for f in "$A/Contents/Resources/runtime/bin"/*; do
 done
 rm -rf "$A/Contents/Resources/runtime/lib/python3.12/site-packages/bin"   # two more such scripts (mlx.launch, mlx.distributed_config)
 cp -Rp donate "$R/donate"
+mkdir -p "$R/shared/perf"; cp -p shared/schema.py "$R/shared/"; cp -p shared/perf/{check.py,schema.json,prompts.json} "$R/shared/perf/"   # the rules bench.py measures by
+cp -Rp samples "$R/samples"
 for h in browser control microphone; do
   mkdir "$R/$h"; ditto "$h/DENBOX ${(C)h}.app" "$R/$h/DENBOX ${(C)h}.app"
   codesign --verify --strict "$R/$h/DENBOX ${(C)h}.app"
 done
-# The parts package/runtime.command leaves out must not come back, for example from a runtime that was built before 0.16.3.
-[[ -z "$(print -r -- "$A"/Contents/Resources/runtime/lib/python3.12/site-packages/{cv2,opencv*,reportlab/fonts,mlx_audio/ui,scipy/odr,scipy/.dylibs,mlx_vlm/models/d1*,*/models/sapiens2,*/models/tipsv2_dpt}(N))" ]] || { echo "The runtime is from before 0.16.3. Run package/runtime.command again."; exit 1 }
+# The parts package/runtime.command leaves out must not come back, for example from a runtime that was built before 0.17.0.
+[[ -z "$(print -r -- "$A"/Contents/Resources/runtime/lib/python3.12/site-packages/{cv2,opencv*,reportlab/fonts,mlx_audio/{ui,v2a,sts,stt,tts,codec},scipy/odr,scipy/.dylibs,mlx_vlm/models/{d1*,yolo11*,sam3*,indic_ocr,fastvlm,depth_pro_2,moondream*,jina_vlm,kimi_k*},*/models/sapiens2,*/models/tipsv2_dpt,transformers/models/[b-z]*/modeling_*}(N))" ]] || { echo "The runtime holds a part that is left out since 0.17.0. Run package/runtime.command again."; exit 1 }
 # Every licence text goes into the app. A package, native file or text that licences/ does not list stops the build here.
 "$PY" -I package/licences.py fill "$A/Contents/Resources/runtime" "$A/Contents/Resources/licences" || { echo "The licence texts are not complete (above); nothing built"; exit 1 }
 "$PY" -I package/gpl.py "$A" || { echo "The app would hold something under the GPL (above); nothing built"; exit 1 }
@@ -74,13 +79,14 @@ done
 # (/Users/runner) is inside upstream wheels that were themselves built on such runners.
 LEAK=$( { grep -rlF "$HOME" "$A/Contents"; grep -rlF "$PWD" "$A/Contents"; } 2>/dev/null | sort -u | head -5 || true)
 [[ -z "$LEAK" ]] || { echo "The app would contain this Mac's home or source folder path in: $LEAK"; exit 1 }
+rm -rf "$R"/samples/*/__pycache__(N)   # the samples are readable source and nothing else
 # File list for Preferences > Diagnostics > Check Application Integrity (helper apps carry their own signatures).
 ( cd "$R" && find . -type f ! -name MANIFEST.sha256 ! -path './browser/*' ! -path './control/*' ! -path './microphone/*' | sed 's#^\./##' | LC_ALL=C sort | while IFS= read -r f; do print -r -- "$(shasum -a 256 "$f" | cut -d' ' -f1)  $f"; done ) >"$R/MANIFEST.sha256"
 # Native code inside the runtime, deepest first, so each signature is made before what contains it.
 machos() { find "$A/Contents/Resources/runtime" -type f \( -name '*.so' -o -name '*.dylib' -o -perm -u+x \) -print0 |
   xargs -0 /usr/bin/file --no-pad -F $'\t' | awk -F $'\t' '/Mach-O/{sub(/ \(for architecture [^)]*\):?$/,"",$1); print $1}' | sort -u |
   awk '{print gsub("/","/"), $0}' | sort -rn | cut -d' ' -f2- }
-chmod -R go-w "$A"
+chmod -R go+rX,go-w "$A"
 xattr -cr "$A"
 # Public distribution needs the owner's Apple Developer ID and notarization. Without them this is a development build.
 if [[ -n "${DENBOX_SIGN_ID:-}" ]]; then
@@ -96,6 +102,7 @@ else
   echo "RELEASE BLOCKER: signed ad hoc only. Set DENBOX_SIGN_ID to a Developer ID Application identity for public distribution."
 fi
 codesign --verify --strict --deep "$A"
+"$PY" -I tests/test_icon.py "$A" || { echo "The app does not show its icon (above); nothing built"; exit 1 }
 mkdir -p dist
 if [[ -n "${DENBOX_SIGN_ID:-}" && -n "${DENBOX_NOTARY_PROFILE:-}" ]]; then
   # The app gets its own ticket so a copy dragged out of the image opens without a network check.
@@ -110,7 +117,7 @@ sed "s/VERSION/$V/" "package/READ ME FIRST.txt" >"$T/READ ME FIRST.txt"
 "$PY" -I package/background.py "$V" "$T"
 # The disk image layout (window, background, icon places) is written by dmgbuild, a build-only tool kept out of the app.
 TOOLS="$PWD/build/tools"
-[[ -x "$TOOLS/bin/dmgbuild" ]] || { "$PY" -I -m venv "$TOOLS" && "$TOOLS/bin/python" -I -m pip install -q --disable-pip-version-check --only-binary=:all: dmgbuild==2.0.0 ds-store==1.3.4 mac-alias==2.2.4 }
+cmp -s package/dmgbuild.lock "$TOOLS/dmgbuild.lock" || { rm -rf "$TOOLS"; "$PY" -I -m venv "$TOOLS" && "$TOOLS/bin/python" -I -m pip install -q --disable-pip-version-check --require-hashes --no-deps --only-binary=:all: -r package/dmgbuild.lock && cp package/dmgbuild.lock "$TOOLS/" }
 rm -f "$D"
 "$TOOLS/bin/dmgbuild" -s package/dmg-settings.py -D app="$A" -D readme="$T/READ ME FIRST.txt" -D background="$T/background.png" "DENBOX AI $V" "$D" >/dev/null
 hdiutil verify -quiet "$D"

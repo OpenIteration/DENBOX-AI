@@ -46,7 +46,7 @@
   await until(()=>!busy,'answer');await wait(300)
   let sec=document.getElementById('t'+rows.at(-1)[0])
   check('my message shows both attachments',sec&&sec.textContent.includes('sign.png')&&sec.textContent.includes('note-a.txt'),sec&&sec.textContent.slice(0,300))
-  check('answer shown',sec&&sec.textContent.includes('Stand-in answer.'),'')
+  check('answer shown',sec&&sec.textContent.includes('Made-up test answer.'),'')
   post('snapshot',{file:'shot-attach-sent'});await wait(600)
   // drop, paste and input-method composing, with real DOM events
   let dt=new DataTransfer();dt.items.add(text('dropped.txt','dropped body'))

@@ -68,11 +68,17 @@ def main(base):
 
     def quit_after_failed_send(a):
         a.type(TEXT)
-        a.backend.model = None                                        # no model chosen: the send is refused, the text handed back
+        a.backend.ns['agent'].busy = lambda: True                      # the agent uses the model: the send is refused, the text handed back
         a.send()
-        assert a.notices() == ['Choose an AI model first: Preferences, Models.'] and a.composer()['text'] == TEXT
+        assert a.notices() == ['The agent is using the model. Stop it or wait for it to finish.'] and a.composer()['text'] == TEXT
+        a.backend.ns['agent'].busy = lambda: False
         a.quit()
         text_is(a, TEXT)
+        a.backend.model = None                                        # no model chosen: the question waits, also after quitting
+        a.send()
+        a.quit()
+        text_is(a, '')
+        assert a.js('waits.q') == TEXT
 
     def quit_after_clear(a):
         one = a.js('current')
@@ -92,12 +98,12 @@ def main(base):
 
     def quit_other_chat_and_cap(a):
         one = a.js('current')
-        a.type('x' * 13000)                                           # longer than a saved draft may be
+        a.type('x' * 13000)                                           # longer than a message may be
         a.backend.handle({'action': 'typing', 'id': True, 'text': 'malformed'})            # True would pass for chat 1
         a.backend.handle({'action': 'typing', 'id': 987654, 'text': 'for a chat that does not exist'})
         a.backend.sent.clear()
         a.quit()
-        text_is(a, 'x' * 12000)
+        text_is(a, 'x' * 13000)
         assert [r[0] for r in a.backend.store.db.execute('select id from rooms')] == [one], 'a chat appeared from nowhere'
 
     def quit_with_later_failure(a):
@@ -224,7 +230,10 @@ def main(base):
             def __getattr__(self, name):
                 return getattr(real, name)
         a.backend.ns['db'] = Failing()
-        a.backend.ns['app'].terminate_(None)                          # must not raise
+        a.backend.ns['app'].terminate_(None)                          # must not raise; asks, because the text would be lost
+        assert a.backend.alerts == 1 and not a.backend.terminated and a.composer()['text'] == TEXT, 'Cancel keeps the app and the text'
+        a.backend.alert_answer = 1001                                 # Quit Anyway
+        a.backend.ns['app'].terminate_(None)
         assert a.backend.terminated, 'the app did not finish quitting'
         assert all(isinstance(e, sqlite3.OperationalError) for e in a.backend.errors), a.backend.errors
         a.page.close()
@@ -267,7 +276,7 @@ def main(base):
     case('Q4 a refused send hands the text back, quit at once: the text is there', quit_after_failed_send)
     case('Q5 Clear draft, quit at once: the cleared text does not come back', quit_after_clear)
     case('Q6 type while an answer is running, quit at once: the text is there', quit_while_answering)
-    case('Q7 13,000 characters and two malformed reports, quit at once: 12,000 kept as for any draft, nothing else written', quit_other_chat_and_cap)
+    case('Q7 13,000 characters and two malformed reports, quit at once: all of it kept as for any draft, nothing else written', quit_other_chat_and_cap)
     case('Q8 a later shutdown step fails: the text typed just before is still there', quit_with_later_failure)
     case('P1 typing 47 characters writes nothing to the database; the timer then saves once', keep_no_write_per_key)
     case('P2 successful send, quit at once: the sent text is in the chat and not back in the composer', keep_sent_not_restored)
@@ -278,7 +287,7 @@ def main(base):
     case('P7 editing a sent message, quit: the saved draft returns, the edit is not stored as a draft', keep_edit_not_a_draft)
     case('P8 quit and close answered Cancel: the app keeps running, text intact, the timer still saves', keep_cancelled_quit)
     case('P10 a waiting message is sent when the answer ends, then quit: it is not back in the composer', keep_queue_sent)
-    case('P11 the save at quit itself fails: the app still quits and the earlier saved draft is intact', keep_quit_when_save_fails)
+    case('P11 the save at quit itself fails: the app asks once, still quits and the earlier saved draft is intact', keep_quit_when_save_fails)
     case('L1 limit, stated as a test: after an abrupt stop only the text saved by the timer returns', crash_is_not_covered)
     case('P9 quit with nothing pending: saved drafts unchanged', keep_quit_untouched)
 

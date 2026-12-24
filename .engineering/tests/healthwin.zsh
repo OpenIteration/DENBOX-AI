@@ -17,9 +17,9 @@ cat > coordinator.py <<'PY'
 # The project's test asks for the word "lantern"; the stand-in supplies it, so that check shows the recovery state only.
 import sys, json, time
 sys.stdin.readline()
-print(json.dumps({'stream': 'Stand-in '}), flush=True)
+print(json.dumps({'stream': 'Made-up test '}), flush=True)
 time.sleep(4)
-print(json.dumps({'answer': 'Stand-in answer: lantern.'}), flush=True)
+print(json.dumps({'answer': 'Made-up test answer: lantern.'}), flush=True)
 PY
 "$PY" -IB - <<'PY'
 # The project's own diagnostics window test (tests/health.html, three launches with injected crashes),
@@ -37,7 +37,7 @@ s=s.replace(needle,"""def prevent_network(event,args):
   raise AssertionError('Unexpected network request')
 sys.addaudithook(prevent_network)
 """+needle)
-p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='local',key='fixture')"))
+p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='bundled',key='fixture')"))
 r=subprocess.run([sys.executable,'-IB','verify_health.py'],capture_output=True,text=True,timeout=600)
 print(r.stdout[-6000:],r.stderr[-800:])
 bad=r.returncode!=0

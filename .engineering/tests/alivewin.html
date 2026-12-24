@@ -1,0 +1,79 @@
+<script>
+let loaded=0;addEventListener('load',()=>loaded=performance.now());
+const PART=REQUEST_HERE,made=[],setLater=setTimeout
+if(PART==='order'||PART==='first')window.setTimeout=(f,ms,...a)=>setLater(f,ms===120000?1500:ms,...a)   // his two minutes behind another app
+{const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(...a){let g=get.apply(this,a);if(a[0]==='webgl2'&&g&&!made.some(m=>m.g===g)){made.push({g,ext:g.getExtension('WEBGL_lose_context')})
+ if(PART==='first'&&made.length===1)made[0].ext.loseContext();if(PART==='first'&&made.length===2)queueMicrotask(()=>made[1].ext.loseContext())}return g}}
+if(PART==='busy')setInterval(()=>{let t=performance.now();while(performance.now()-t<220);},260);   // a page that hardly gets a turn
+(async()=>{
+ const part=PART,log=[],wait=ms=>new Promise(r=>setTimeout(r,ms)),check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,900)])
+ const until=async(f,what,ms=30000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what+' | '+[$('setupBar').innerText,statusText.textContent,JSON.stringify({focus:document.hasFocus(),hidden:document.hidden,modal:modal.open,seen:alive.seen,run:alive.denbo?.running(),broken:alive.broken,spot:alive.spot?.className,there:alive.spot?.isConnected,canvas:alive.canvas?.parentNode===alive.spot,rect:alive.spot&&rect(alive.spot).toJSON(),face:!!document.querySelector('.charwait .charface')})].join(' / ').slice(-700));await wait(50)}}
+ const snap=async f=>{await wait(200);post('snapshot',{file:'alive-'+f});await wait(700)},write=async(f,t)=>{post('harness',{write:f,text:t});await wait(250)},say=t=>{q.value=t;q.dispatchEvent(new Event('input'))}
+ const bar=()=>$('setupBar'),line=()=>bar().innerText,button=(root,t)=>[...root.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith(t)),him=()=>alive.spot,rect=n=>n.getBoundingClientRect()
+ const over=(a,b)=>a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1
+ const front=n=>{let r=rect(n);return r.width>0&&r.top>=0&&r.bottom<=innerHeight+1&&n.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))}
+ const lives=()=>!!alive.denbo?.running()&&him()?.classList.contains('drawn')&&alive.canvas?.parentNode===him()
+ // He stands free: his body covers no text, no button and not the message box, and every button takes its click.
+ const free=name=>{let r=rect(him()),body={left:r.left+r.width*.1,right:r.right-r.width*.1,top:r.top,bottom:r.bottom},things=[q,...(bar().hidden?[]:[bar(),...bar().querySelectorAll('button')]),...document.querySelectorAll('#easypage button,#easypage p,#easypage h1,.waits,#thread h1,#thread h2,.starts button')].filter(n=>rect(n).width&&!n.contains(him()))
+  let hit=things.filter(n=>over(body,rect(n))),dead=things.filter(n=>n.tagName==='BUTTON'&&rect(n).top<innerHeight&&rect(n).bottom>0&&!n.disabled&&!front(n));check(name+': he covers nothing',!hit.length,hit.map(n=>n.id||n.className||n.innerText).join());check(name+': every button takes its click',!dead.length,dead.map(n=>n.innerText+' '+JSON.stringify(rect(n))).join());check(name+': nothing is wider than the window',chat.scrollWidth<=chat.clientWidth+1,chat.scrollWidth+' '+chat.clientWidth)}
+ const measure=async(scene,sec=14)=>{post('error',{text:'MEASURE '+scene+' '+sec});await wait(sec*1000+1500)}
+ const done=()=>post('test',{result:JSON.stringify(log)})
+ try{
+  await until(()=>all.length,'load');await until(()=>part==='start'||part==='first'||lives()||!him(),'alive',part==='busy'?40000:8000)
+  if(part==='start'){await wait(2500);check('start',true,'page ready after '+Math.round(loaded)+' ms, he is '+(typeof alive==='object'&&alive.denbo?'there':'not there')+(window.shownAt?' '+window.shownAt:''));done();return}
+  // At every moment either the drawing or he himself is visible in his place, whatever the order. The pictures are looked at by alivewin.py.
+  const place=()=>{let s=document.querySelector('.empty .charface,.charwait .charface,#easypage .charface');if(!s)return'no place';let c=s.querySelector('canvas'),g=made.find(m=>c&&m.g.canvas===c)?.g,svg=s.querySelector('svg');return s.classList.contains('drawn')?(c&&g&&!g.isContextLost()?'he':'NEITHER'):svg&&getComputedStyle(s).display!=='none'?'drawing':'NEITHER'}
+  if(part==='order'||part==='first'){
+   let n=0,shut=false,did=[],worst='',seen=new Set();const watch=setInterval(()=>{if(shut||chatOpen())return;let p=place();seen.add(p);if(p==='NEITHER'){bad++;if(bad>3&&!worst)worst=did.slice(-6).join(' ')}else bad=0},16),chatOpen=()=>rows.length>0;let bad=0
+   const look=async()=>{await wait(320);if(shut||chatOpen())return;let b=document.querySelector('.empty .charface,.charwait .charface,#easypage .charface')?.getBoundingClientRect();if(!b)return;n++;post('error',{text:'PLACE '+JSON.stringify({file:'order-'+part+n,did:did.slice(-6).join(' '),state:place(),at:[b.left,b.top,b.right,b.bottom],wide:innerWidth})});post('snapshot',{file:'order-'+part+n});await wait(250)}
+   const mine=current,other=all.find(r=>r[0]!==current)?.[0],go=async id=>{post('select',{id});await until(()=>current===id,'chat '+id)}
+   const ways={hide:async()=>{post('harness',{window:'hide'});await wait(300);shut=document.hidden},show:async()=>{post('harness',{window:'show'});await until(()=>!document.hidden&&document.hasFocus(),'in front');shut=false},lose:async()=>{made.at(-1)?.ext.loseContext()},restore:async()=>{try{made.at(-1)?.ext.restoreContext()}catch{}},long:async()=>{await wait(1900)},leave:async()=>{if(other)await go(other)},home:async()=>{await go(mine)},look:async()=>{},cover:async()=>{settings('General');await wait(250);modal.close()}}
+   const run=async list=>{for(let w of list.split(' ')){did.push(w);await ways[w]();await wait(w==='lose'?0:60);if(!shut&&!chatOpen())await look()}}
+   if(part==='first'){await look();await wait(3500);await look();await wait(3500);await look();check('lost twice in the first moment: then he is alive',lives(),place()+' '+made.length)}
+   else{check('there is another chat',!!other);await until(lives,'alive');alive.lost=-99   // so that the end of his tries does not hide the rest
+    await run('hide lose show long look');await until(lives,'after waking up');await run('hide long show');await until(lives,'after a long time away');await run('hide long lose restore show');await until(lives,'away, lost, restored')
+    await run('leave hide long show home');await until(lives,'another chat and back while he stands');await run('leave hide lose show home');await until(lives,'the same, lost');await run('lose restore look long long');await until(lives,'lost and restored in front')
+    let dice=11;const roll=k=>(dice=(dice*1103515245+12345)%2147483648)%k,names=Object.keys(ways);for(let i=0;i<40;i++)await run(names[roll(names.length)]);await run('show home');await until(lives,'after everything')
+    alive.lost=0;for(let i=0;i<3;i++){await run('lose look');if(i<2)await until(lives,'try '+i)}await wait(4000);await look();check('lost three times: he stays a drawing',place()==='drawing'&&alive.broken,place())}
+   clearInterval(watch);check('never neither the drawing nor he',!worst&&!bad,worst);log.push(['looked at '+n+' pictures; seen: '+[...seen].join(', '),true,'']);done();return}
+  if(part==='read'){   // what VoiceOver gets of each page; alivewin.py reads it from outside with axread.py
+   const heard=[];new MutationObserver(()=>{let t=announce.textContent;if(t&&heard.at(-1)!==t)heard.push(t)}).observe(announce,{childList:true,characterData:true,subtree:true})
+   const read=async name=>{await wait(500);post('error',{text:'READ '+name});await wait(6000)}
+   await until(lives,'alive');q.focus();alive.denbo.say({text:'Would you rather fold or unfold? Trick question. Both.',act:'curious',ask:'What is origami?'});let shown=0;const see=setInterval(()=>shown+=!!alive.say,100);await read('start');clearInterval(see);check('his bubble was there while it was read',shown>20,shown)
+   await write('hub','offline');say('Why is there a tide twice a day?');$('go').click();await until(()=>waits&&bar().dataset.step==='need'&&/No internet/.test(line()),'waits without internet');await until(lives,'alive beside the question');await read('waiting')
+   await write('hub','');heard.length=0;await until(()=>bar().dataset.step==='load'&&bar().querySelector('progress')?.value>2e6,'download',40000);await read('download');await until(()=>rows.length&&!busy&&rows.at(-1)[2],'answered',90000);await wait(600);await read('answered')
+   log.push(['said by itself from the download to the answer: '+heard.length+' sentences: '+heard.join(' | '),heard.length<12,'too many']);newChat('',false,null,'mascot');await until(lives,'alive in his own chat');await read('his-chat')
+   settings('Characters');await wait(500);await read('settings');modal.close();getStarted();await until(()=>modal.querySelector('#firstcard button'),'first start');await read('more-choices');modal.close();done();return}
+  if(part==='scenes'||part==='busy'){
+   await until(lives,'he is alive on the start page');setPref('theme','DENBOX Light');await wait(300);check('start page: alive, window in front',document.hasFocus());await wait(3500);free('start page');await snap('1-start')
+   for(let [w,h] of [[900,640],[760,540]]){post('harness',{size:[w,h]});await until(()=>innerWidth<=w,w+' px');await wait(700);if(lives())free(w+' px');else check(w+' px: the drawing or him',!!document.querySelector('.charface'));await snap('1-start-'+w)}
+   post('harness',{size:[1230,790]});await until(()=>innerWidth>1200,'wide');await wait(600)
+   await write('hub','offline');say('Why is there a tide twice a day?');$('go').click();await until(()=>waits&&bar().dataset.step==='need'&&/No internet/.test(line()),'waits without internet');await until(lives,'alive beside the question');await wait(1200)
+   free('without internet');check('without internet: he waits along, and does not work',alive.job==='waiting',alive.job);await snap('2-offline')
+   setPref('theme','DENBOX Dark');await wait(900);await snap('2-offline-dark');setPref('theme','DENBOX Light')
+   await write('hub','');await until(()=>bar().dataset.step==='load'&&bar().querySelector('progress')?.value>2e6,'download',40000);await until(lives,'alive during the download');await wait(1600)
+   check('download: he works along',alive.job==='progress',alive.job);free('download');check('Pause and Cancel are in front',['Pause','Cancel'].every(t=>button(bar(),t)&&front(button(bar(),t))),line());await snap('3-download')
+   post('harness',{size:[900,640]});await until(()=>innerWidth<=900,'900 px');await wait(700);if(lives())free('download at 900 px');check('900 px: Pause and Cancel are in front',['Pause','Cancel'].every(t=>button(bar(),t)&&front(button(bar(),t))),line());await snap('3-download-900');post('harness',{size:[1230,790]});await until(()=>innerWidth>1200,'wide')
+   let seen=new Set(),eye=setInterval(()=>{let s=alive.denbo?.state();if(s)seen.add(s.act)},40);await until(()=>rows.length&&!busy&&rows.at(-1)[2],'answered',90000);clearInterval(eye);check('the question is answered once by itself',rows.length===1&&!waits,rows.length);log.push(['what he did until the answer: '+[...seen].join(' '),true,'']);await wait(800);await snap('4-answered');check('beside an answer he does not run',!alive.denbo?.running())
+   newChat();await until(lives,'alive in the next empty chat');await wait(2600);free('afterwards');await snap('5-after')
+   for(let t of ['Say something'])alive.denbo.say({text:'Would you rather fold or unfold? Trick question. Both.',act:'curious',ask:''});await wait(500);check('the bubble covers nothing',!alive.say||![q,...document.querySelectorAll('.starts button,#thread h1')].some(n=>rect(n).width&&over(rect(alive.say),rect(n))),!!alive.say);check('the bubble is not read out',!alive.say||!!alive.say.closest('[aria-hidden=true]'));await snap('5-bubble')
+   setPref('theme','DENBOX Dark');await wait(900);await snap('5-after-dark');setPref('theme','DENBOX Light')
+   settings('General');await wait(300);check('a window over him: he stands',modal.open&&!alive.denbo?.running());let n=alive.denbo?.pictures();await wait(900);check('and draws nothing',alive.denbo?.pictures()===n);modal.close();await until(lives,'goes on')
+   post('harness',{window:'hide'});await until(()=>!alive.denbo?.running(),'hidden');n=alive.denbo?.pictures();await wait(1500);check('hidden window: nothing is drawn',alive.denbo?.pictures()===n);post('harness',{window:'show'});await until(lives,'back',8000)
+   let g=alive.canvas.getContext('webgl2');g.getExtension('WEBGL_lose_context').loseContext();await until(()=>!him().classList.contains('drawn'),'lost');await wait(300);check('WebGL2 lost: the drawing stands there',!!him().querySelector('svg')&&!alive.canvas);await snap('6-lost');done();return}
+  // ---- what he costs. The app's own cost without him is the first line of each pair.
+  setPref('chatter','On');await until(lives,'alive');post('harness',{ids:1});await wait(3000)
+  const way=v=>{setPref('mascot.alive',v);draw()},settle=()=>wait(4000);const caret=q.style;q.blur()
+  way('Still');await settle();await measure('drawing',14);way('Lively');await until(lives,'alive');await settle();await measure('at-rest',30)
+  let dance=setInterval(()=>alive.denbo?.play('dance',1),3000);alive.denbo.play('dance',1);await measure('dancing',14);clearInterval(dance)
+  let t=0,move=setInterval(()=>{t+=.05;document.body.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:600+300*Math.cos(t),clientY:400+200*Math.sin(t),isPrimary:true}))},16);await measure('pointer-moving',14);clearInterval(move)
+  way('Calm');await until(lives,'calm');await settle();await measure('Calm',14);way('Lively');await until(lives,'alive')
+  alive.denbo.mind.set({talk:false});for(let i=0;i<3000&&!alive.denbo.state().asleep;i++)alive.denbo.mind.step(1/30);await measure('asleep',14)
+  setPref('power','Battery saver');await settle();check('Battery saver: only the drawing',!alive.denbo);await measure('Battery-saver',14);setPref('power','Balanced');draw();await until(lives,'alive again');await settle()
+  post('harness',{window:'hide'});await until(()=>!alive.denbo?.running(),'hidden');await wait(3000);await measure('hidden',20);post('harness',{window:'show'});await until(lives,'back',8000)
+  // Typing: from the key to the end of all listeners, and to the next picture
+  const typing=async name=>{q.focus();say('');let a=[],b=[];const on=()=>{let s=performance.now();setTimeout(()=>a.push(performance.now()-s),0);requestAnimationFrame(()=>b.push(performance.now()-s))};addEventListener('keydown',on,true);for(let i=0;i<50;i++){post('harness',{type:'e'});await wait(110)}removeEventListener('keydown',on,true);let mid=l=>[...l].sort((x,y)=>x-y)[l.length>>1]?.toFixed(1),top=l=>[...l].sort((x,y)=>x-y)[Math.floor(l.length*.95)]?.toFixed(1);check('typing '+name,q.value.length===50,`${a.length} keys, middle ${mid(a)} ms and 95 of 100 under ${top(a)} ms until the listeners are done; next picture ${mid(b)} ms, ${top(b)} ms`);say('')}
+  await typing('with him');way('Still');await wait(1500);await typing('with the drawing');done()
+ }catch(e){check('ran to the end',false,e.message+' '+(e.stack||'').slice(0,200));done()}
+})()
+</script>

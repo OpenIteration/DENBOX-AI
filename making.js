@@ -51,7 +51,7 @@ function makingShow(kind,text){
  if(!stream||!busy)return
  makingFor=stream.closest('section')?.id||null;makingKind=kind;makingText=text
  makingCard(stream,kind,text)
- if(followLatest)requestAnimationFrame(()=>chat.scrollTop=chat.scrollHeight)
+ if(followLatest)requestAnimationFrame(chatEnd)
 }
 function makingStatus(text){let t=document.querySelector('.making .makingtext');if(t&&text)t.textContent=makingText=text}
 function makingRedraw(){if(stream&&busy&&makingFor&&stream.closest('section')?.id===makingFor)makingCard(stream,makingKind,makingText);else makingFor=null}

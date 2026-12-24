@@ -5,16 +5,14 @@ Drag DENBOX AI to Applications, then open it from Applications. Nothing else nee
 the app carries its own runtime.
 
 FIRST LAUNCH
-DENBOX AI asks how you want to use AI:
-  - Recommended local AI: downloads one model picked for your Mac (about 1 to 5 GB) from Hugging Face.
-    After that, answers are made on this Mac and work without an internet connection.
-  - Browse AI models: search Hugging Face and pick another model. DENBOX AI shows the download size,
-    the estimated memory, the license, and whether it can run here before anything is downloaded.
-  - Cloud AI: no download. Uses Hugging Face Inference Providers with your own Hugging Face token.
-    Your messages are then sent to the provider you choose, and charges may apply to your Hugging Face
-    account. This is off until you turn it on.
-Downloads are checked against the publisher's checksums and tested with a short answer before use.
-Models that would need to run program code from the internet are not offered.
+Write a message and send it. If there is no AI model yet, DENBOX AI picks a free one that suits your
+Mac, downloads it once from Hugging Face (about 1 to 3 GB), checks it, and then answers. The line
+above the message box says before you send which model it is and how large. The button "Download and
+start chatting" does the same. You can pause or cancel the download at any time.
+After that, answers are made on this Mac and work without an internet connection.
+"More choices" has other models, a model file you already have, and cloud models. A cloud model needs
+your own account; you see every text before it is sent.
+The model is small. It can be wrong and sound certain, so check what matters.
 
 SIGNING
 This build is not signed with an Apple Developer ID and not notarized. On another Mac, macOS will
@@ -28,13 +26,14 @@ Removing the app does not remove them. Models can be deleted in Preferences, Mod
 
 OPTIONAL PERMISSIONS
 Computer use and live voice use small helper apps inside DENBOX AI. macOS asks for your permission
-(Accessibility, Screen Recording, Microphone) only when you turn those features on.
+(Accessibility, Microphone and, if you like, Screen Recording) only when you turn those features on.
 After updating from an earlier version, macOS asks again for Accessibility and Screen Recording,
 because the app-control helper is new. If a switch is on but nothing happens, remove the old entry
 with the minus button and allow it again.
 
 STOPPING THE AGENT
-Press Stop in the chat, or Control-Option-Command-period from any app.
+Press Stop in the chat. In a task in Mac apps, Control-Option-Command-period works too, from any app.
+In a Browse task, press Stop Agent in the browser window.
 
 NOT IN THIS BUILD
 Reading videos and recordings, voice chat, and making pictures and videos need engines that are not

@@ -4,7 +4,7 @@ import email.message, http.client, importlib.util, io, json, os, pathlib, sys, t
 HERE = pathlib.Path(__file__).resolve().parent
 PROJECT = HERE.parents[2]
 results = []
-KEYS = ['downloads', 'format', 'gated', 'library', 'license', 'likes', 'pipeline', 'repo', 'updated', 'weightBytes', 'weightCeiling']
+KEYS = ['architecture', 'commit', 'custom_code', 'downloads', 'format', 'gated', 'library', 'license', 'likes', 'pipeline', 'repo', 'updated', 'weightBytes', 'weightCeiling']
 TOKEN = 'hf_' + 'S' * 30                                              # made up; never leaves this process
 
 
@@ -206,11 +206,11 @@ def main(base):
         rows = M.search('  Model  ', 'image-text-to-text', 'likes', token=TOKEN)
         assert len(hub.requests) == 1 and hub.asked()[0] == dict(search='Model', filter='mlx', sort='likes', direction='-1', limit='30', expand='tags', pipeline_tag='image-text-to-text'), hub.asked()[0]
         asked = urllib.parse.parse_qs(urllib.parse.urlsplit(hub.requests[0].full_url).query)
-        assert asked['expand'] == sorted(asked['expand']) and set(asked['expand']) == {'downloads', 'gated', 'lastModified', 'library_name', 'likes', 'pipeline_tag', 'safetensors', 'siblings', 'tags'} and 'full' not in asked
+        assert asked['expand'] == sorted(asked['expand']) and set(asked['expand']) == {'downloads', 'gated', 'gguf', 'lastModified', 'library_name', 'likes', 'pipeline_tag', 'safetensors', 'sha', 'siblings', 'tags'} and 'full' not in asked
         req = hub.requests[0]
         assert req.get_header('User-agent') == M.UA and req.get_header('Authorization') == 'Bearer ' + TOKEN and req.get_method() == 'GET' and req.data is None
         assert names(rows) == ['org/model-%03d' % i for i in range(0, 45, 3)]
-        assert rows[0] == dict(repo='org/model-000', format=None, weightBytes=None, weightCeiling=None, downloads=100000, likes=5000, updated='2026-01-01T00:00:00.000Z', pipeline='image-text-to-text', gated=False, license='mit', library='mlx')
+        assert rows[0] == dict(repo='org/model-000', format=None, weightBytes=None, weightCeiling=None, downloads=100000, likes=5000, updated='2026-01-01T00:00:00.000Z', pipeline='image-text-to-text', gated=False, license='mit', library='mlx', commit=None, architecture=None, custom_code=False)
         hub.requests.clear()
         full = M.search()
         assert len(full) == 30 and len(hub.requests) == 1 and 'skip' not in hub.asked()[0] and 'pipeline_tag' not in hub.asked()[0] and full[4]['gated'] == 'auto'

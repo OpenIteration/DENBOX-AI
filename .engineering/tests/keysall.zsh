@@ -18,9 +18,9 @@ cat > coordinator.py <<'PY'
 # Stand-in engine: answers. No model.
 import sys, json, time
 sys.stdin.readline()
-print(json.dumps({'stream': 'Stand-in '}), flush=True)
+print(json.dumps({'stream': 'Made-up test '}), flush=True)
 time.sleep(0.4)
-print(json.dumps({'answer': 'Stand-in answer.'}), flush=True)
+print(json.dumps({'answer': 'Made-up test answer.'}), flush=True)
 PY
 "$PY" -IB - <<'PY'
 import subprocess,sys,pathlib,json
@@ -37,7 +37,7 @@ s=s.replace(needle,"""def prevent_network(event,args):
   raise AssertionError('Unexpected network request')
 sys.addaudithook(prevent_network)
 """+needle)
-s=s.replace('   model=hub.active()', "   model=dict(runtime='local',key='fixture')")
+s=s.replace('   model=hub.active()', "   model=dict(runtime='bundled',key='fixture')")
 s=s.replace("   elif op=='recommend':","   elif op=='recommend':reply(dict(listing(),recommended=[]))\n   elif op=='search':reply(dict(rows=[]))\n   elif False:")
 # real key events, to this window only: [characters, key code, modifier flags]
 harness="   if x.get('type'):\n"

@@ -9,10 +9,10 @@ from pathlib import Path
 cs = types.SimpleNamespace(**runpy.run_path('casestore.py'))
 
 BANNER = 'CONFIDENTIAL · DRAFT FOR REVIEW BY THE APPLICANT AND QUALIFIED COUNSEL'
-DISCLAIMER = ('Prepared locally by Harbor as an analytical aid. Harbor is not an attorney and this is not legal advice. '
+DISCLAIMER = ('Prepared locally by DENBOX AI as an analytical aid. DENBOX AI is not an attorney and this is not legal advice. '
               'Importing a document does not authenticate it. Every statement must be verified by the applicant and '
               'reviewed by qualified counsel before it is relied on or filed. Nothing here predicts an outcome.')
-AUTHORITY_NOTE = ('Harbor did not apply any legal authority in this document. It cannot retrieve court or Board decisions '
+AUTHORITY_NOTE = ('DENBOX AI did not apply any legal authority in this document. It cannot retrieve court or Board decisions '
                   'yet, and the language model is deliberately not allowed to cite law from memory. The provisions '
                   'below are the general statutory and regulatory framework for counsel to confirm for currency and '
                   'applicability: INA § 101(a)(42)(A), 8 U.S.C. § 1101(a)(42)(A) (refugee definition); INA § 208(b)(1)(B)(i)–(iii), '
@@ -25,6 +25,25 @@ ASSESS = {'possible_translation_or_ocr': 'Possibly a translation or text-recogni
           'different_perspective': 'Possibly a difference of perspective',
           'omission': 'One document omits what another states',
           'unresolved_conflict': 'Unresolved conflict'}
+BY_MODEL = 'Written by the model, meaning not checked: '   # stands right before every sentence of which that is true
+COMPARED = ('Sentences behind the words “written by the model” are the model\'s. DENBOX AI compared the dates, times, numbers, names, sides of the body, quotations '
+            'and laws in them with the passages they cite, and in the nexus analysis, when they cite none, with the evidence listed for the incident. What is not there '
+            'is marked behind the sentence as NOT FOUND. A sentence with a law, a '
+            'decision or a quotation that stands nowhere in this case was taken out, and a line says so. Whether a sentence means the same as its passage '
+            'was not checked: read the passage.')
+
+
+LISTED = 'Listed by the model, not checked:'
+
+
+def compared(data):
+    """One sentence for the chat: what was done with the model's sentences."""
+    marked, gone = data.get('marked', 0), data.get('gone', 0)
+    return ('The sentences in it are written by the model. Their dates, numbers, names, quotations and laws were compared with the passages they belong to' +
+            (f': {marked} sentence(s) are marked because something was not found there, {gone} taken out' if marked or gone else ', and nothing was missing there') +
+            '. Whether they mean the same was not checked, so read the passages.')
+
+
 POINT_TITLES = (('occurred', '1. What allegedly occurred'), ('perpetrator', '2. Who allegedly committed the act'),
                 ('identification', '3. Evidence identifying the perpetrator'),
                 ('knowledge', '4. What the perpetrator demonstrably knew or believed'),
@@ -145,7 +164,7 @@ def write_pdf(path, title, case, blocks):
         canvas.setFont('HarborSerif', 9)
         canvas.drawCentredString(306, 40, f'{case} · Page {doc.page}')
 
-    SimpleDocTemplate(str(path), pagesize=letter, title=title, author='Harbor (local draft)',
+    SimpleDocTemplate(str(path), pagesize=letter, title=title, author='DENBOX AI (local draft)',
                       leftMargin=72, rightMargin=72, topMargin=80, bottomMargin=66).build(flow, onFirstPage=page, onLaterPages=page)
     assert path.read_bytes().rstrip().endswith(b'%%EOF')
 
@@ -166,71 +185,133 @@ def cite(ids, by_id):
     return ' [' + '; '.join(refs) + ']' if refs else ' [no indexed evidence cited]'
 
 
+def from_pictures(docs):
+    """One sentence naming the documents (and pages) that were read from pictures, or ''."""
+    read = [cs.named(d['filename'], pages, d['label']) for d in docs if (pages := cs.pictured(d['note'], d['pages']))]
+    return '; '.join(read) + ': ' + cs.CAREFUL if read else ''
+
+
 def document_blocks(docs):
     rows = [[d['label'], d['filename'], d['category'], str(d['pages']), d['sha256'][:16] + '…'] for d in docs]
+    gone = [f"{d['label']} ({d['filename']}): its original is {s}" for d in docs if (s := cs.state(d))]
+    part = [f"{d['label']} ({d['filename']}): page {', '.join(map(str, g))}" for d in docs if (g := cs.gaps(d['note']))]
+    read = from_pictures(docs)
     return [('h', 'Documents reviewed'),
             ('table', ['ID', 'File', 'Category (suggested)', 'Pages', 'SHA-256'], rows, [.08, .37, .25, .08, .22]),
             ('note', 'Categories are suggestions from file names and wording. Originals are stored read-only and '
-                     'identified by their SHA-256 fingerprint.')]
-
-
-MONTHS = {m: i for i, m in enumerate('january february march april may june july august september october november december'.split(), 1)}
-MONTHS.update({k[:3]: v for k, v in list(MONTHS.items())})
+                     'identified by their SHA-256 fingerprint.')] + ([
+            ('note', 'These originals can no longer be checked, so statements that cite them rest only on the text stored '
+                     'earlier: ' + '; '.join(gone) + '.')] if gone else []) + ([
+            ('note', read)] if read else []) + ([
+            ('note', 'These scans could not be read completely, so something may be missing in what this report says about them: ' +
+                     '; '.join(part) + '.')] if part else [])
 
 
 def date_key(text):
     """Best-effort sortable key for a date as written; '' when it cannot be read."""
-    t = text.lower()
-    m = re.search(r'\b(\d{4})-(\d{1,2})-(\d{1,2})\b', t)
-    if m:
-        return '%04d-%02d-%02d' % tuple(map(int, m.groups()))
-    m = re.search(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)\.?,?\s+(\d{4})\b', t)
-    if m and m.group(2) in MONTHS:
-        return '%04d-%02d-%02d' % (int(m.group(3)), MONTHS[m.group(2)], int(m.group(1)))
-    m = re.search(r'\b([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b', t)
-    if m and m.group(1) in MONTHS:
-        return '%04d-%02d-%02d' % (int(m.group(3)), MONTHS[m.group(1)], int(m.group(2)))
-    m = re.search(r'\b([a-z]+)\.?,?\s+(\d{4})\b', t)
-    if m and m.group(1) in MONTHS:
-        return '%04d-%02d-00' % (int(m.group(2)), MONTHS[m.group(1)])
-    m = re.search(r'\b(19|20)\d{2}\b', t)
+    found = next((d for d in cs.dates(text) if d[1] and d[2]), None)
+    if found:
+        return '%04d-%02d-%02d' % (found[2], found[1], found[0] or 0)
+    m = re.search(r'\b(19|20)\d{2}\b', text)
     return m.group(0) + '-00-00' if m else ''
+
+
+# ---------------------------------------------------------------- what an analysis did not cover
+
+AGAIN = 'There was no time for it. Send the same request again, and it goes on from there.'
+OTHER = 'The model gave no complete answer, also not to a smaller part. Another model may manage it.'
+
+
+def some(names, most=12):
+    names = list(dict.fromkeys(names))
+    return ', '.join(names[:most]) + (f' and {len(names) - most} more' if len(names) > most else '')
+
+
+def unindexed(unread):
+    """Sentences about documents and passages that no analysis could take into account."""
+    silent, lost, _ = unread
+    return ([f'No statement was indexed in {some(silent)}, so nothing in it was taken into account.'] if silent else []) + (
+        [f'{len(lost)} passage(s) could not be indexed, so nothing in them was taken into account: {some(lost)}.'] if lost else [])
+
+
+def not_compared(contra, unread):
+    """Sentences that say what the contradiction review did not compare; [] when all indexed statements of different documents were compared."""
+    lines = []
+    if len(contra['labels']) < 2:
+        lines.append(f'Nothing was compared. That needs indexed statements of two documents, and only {some(contra["labels"]) or "none"} has some.')
+    for late, why in ((True, AGAIN), (False, OTHER)):
+        groups = [' with '.join(labels) if len(labels) == 2 else ', '.join(labels) + ' with each other' for labels, over in contra['open'] if over == late]
+        if groups:
+            lines.append(f'Not compared, or not completely: {some(groups)}. {why}')
+    return lines + unindexed(unread)
+
+
+def not_analysed(data, by_id, unread):
+    """The same for the nexus analysis."""
+    lines, refs = [], lambda ids: some(source(by_id[i]) for i in ids if i in by_id)
+    if not data['grouped']:
+        return ['The statements were not sorted into incidents, so no incident was analysed. ' + (AGAIN if data['late'] else OTHER)] + unindexed(unread)
+    if not data['all_grouped']:
+        lines.append('The model\'s list of incidents broke off. There may be more incidents than the report shows.')
+    for late, why in ((True, AGAIN), (False, OTHER)):
+        names = [i['label'] for i in data['incidents'] if not i['analysis'] and i.get('late', False) == late]
+        if names:
+            lines.append(f'Not analysed: {some(names)}. {why}')
+    if data['more']:
+        lines.append(f'Only the first {len(data["incidents"])} incidents are analysed. Not analysed: {some(data["more"])}.')
+    if data['loose']:
+        lines.append(f'{len(data["loose"])} statement(s) about an event were not assigned to an incident: {refs(data["loose"])}.')
+    if data['unseen']:
+        lines.append(f'{data["unseen"]} further statement(s) about events were not shown to the model, because one request does not hold more.')
+    if data['background'][0] < data['background'][1]:
+        lines.append(f'Only {data["background"][0]} of {data["background"][1]} statements about the background of the applicant were shown to the model.')
+    return lines + unindexed(unread)
+
+
+def told_gaps(lines, title='Not covered'):
+    """These sentences for the chat; '' without any."""
+    return f'\n\n⚠️ **{title}**\n\n' + '\n'.join('- ' + line for line in lines) if lines else ''
+
+
+def gap_blocks(lines, title='What was not covered'):
+    return [('h', title), ('bullets', lines)] if lines else []
 
 
 # ---------------------------------------------------------------- contradictions
 
-def contradiction_report(case, docs, by_id, data):
-    items = data['items']
+def contradiction_report(case, docs, by_id, data, unread):
+    items, gaps, count = data['items'], not_compared(data, unread), len(data['labels'])
+    nothing = count > 1 and not items and len(data['open']) == data['parts']   # not one part came to an end
     blocks = [('note', DISCLAIMER),
               ('h', 'Scope and method'),
-              ('p', f'Harbor indexed {data["facts"]} factual assertions from {data["documents"]} document(s), each matched '
-                    'word-for-word to its source passage, and compared assertions across documents. A difference listed '
-                    'here is a point to examine. It is not a finding that anyone was untruthful: dates may be approximate, '
-                    'translations and text recognition can introduce errors, and witnesses see events differently.'),
+              ('p', f'DENBOX AI indexed {data["facts"]} factual assertions from {count} document(s) ({some(data["labels"])}), each matched word for word to its '
+                    'source passage. The model was shown the assertions of different documents side by side and asked for differences. It can '
+                    'overlook one. A difference listed here is a point to examine. It is not a finding that anyone was untruthful: dates may be '
+                    'approximate, translations and text recognition can introduce errors, and witnesses see events differently.')
+              ] + gap_blocks(gaps, 'What was not compared') + [
               ('h', f'Potential discrepancies ({len(items)})')]
     lines = []
     if not items:
-        blocks.append(('p', 'No cross-document discrepancy was identified among the indexed assertions. This does not '
-                            'establish that the documents are consistent; assertions that were not indexed, or that use '
+        blocks.append(('p', ('No comparison came to an end, so nothing can be said about differences.' if nothing or count < 2 else 'The part that was compared shows no difference.' if gaps else 'No cross-document discrepancy was identified among the indexed assertions.') +
+                            ' This does not establish that the documents are consistent; assertions that were not indexed, or that use '
                             'different wording for the same event, may have been missed.'))
     for n, item in enumerate(items, 1):
         a, b = by_id[item['a']], by_id[item['b']]
         blocks += [('h2', f'{n}. {item["issue"].capitalize()}'),
-                   ('p', item['difference']),
+                   ('p', BY_MODEL + item['difference']),
                    ('table', [f'{source(a)} — {a["filename"]}', f'{source(b)} — {b["filename"]}'],
                     [['“' + a['quote'] + '”', '“' + b['quote'] + '”']], [.5, .5]),
-                   ('p', 'Preliminary characterisation: ' + ASSESS[item['assessment']] + '. This is a suggestion for review, not a conclusion.'),
+                   ('p', 'Preliminary characterisation by the model: ' + ASSESS[item['assessment']] + '. This is a suggestion for review, not a conclusion.'),
                    ('p', 'Question for the applicant: ' + (item['question'] or 'Please explain the difference in your own words.'))]
         lines.append(f'{n}. **{item["issue"].capitalize()}** — {item["difference"]} *({source(a)} vs {source(b)}; {ASSESS[item["assessment"]].lower()})*')
-    blocks += [('note', 'Harbor does not supply explanations and does not change any declaration to remove a difference. '
+    blocks += [('note', 'DENBOX AI does not supply explanations and does not change any declaration to remove a difference. '
                         'Only the applicant can explain what happened.')]
-    if data.get('batched'):
-        blocks.append(('note', 'This case has more assertions than fit in one comparison; they were compared in parts, so '
-                               'some cross-part differences may not have been examined.'))
     blocks += document_blocks(docs)
-    answer = (f'**Contradiction review · {case}**\n\nCompared {data["facts"]} indexed assertions across {data["documents"]} documents. '
-              f'{len(items)} potential discrepanc{"y" if len(items) == 1 else "ies"} found. Each is shown side by side with the original '
-              'passages in the attached report.\n\n' + '\n'.join(lines[:12]) +
+    answer = (f'**Contradiction review · {case}**\n\n' + (f'The model looked for differences between the {data["facts"]} indexed assertions of {count} documents ({some(data["labels"])}). '
+              f'{len(items)} potential discrepanc{"y" if len(items) == 1 else "ies"} found{" so far" if gaps else ""}. ' if count > 1 and not nothing else '') +
+              ('The comparison did not come to an end, so it cannot be said whether the documents differ.' if nothing else 'Each is shown side by side with the original passages in the attached report. The descriptions are written by the model, so read the passages.' if items else
+               'That does not mean that the documents agree: the model can overlook a difference, and only the indexed assertions were compared.' if count > 1 else '') +
+              told_gaps(gaps, 'Not compared') + '\n\n' * bool(lines) + '\n'.join(lines[:12]) +
               ('\n\n…and more in the report.' if len(lines) > 12 else '') +
               '\n\n*These are points to examine, not findings of dishonesty. Not legal advice; documents are not authenticated by import.*')
     return 'Contradiction and Consistency Review', blocks, answer
@@ -238,39 +319,39 @@ def contradiction_report(case, docs, by_id, data):
 
 # ---------------------------------------------------------------- nexus
 
-def nexus_report(case, docs, by_id, data):
+def nexus_report(case, docs, by_id, data, unread):
+    gaps = not_analysed(data, by_id, unread)
     blocks = [('note', DISCLAIMER),
               ('h', 'Scope and method'),
-              ('p', 'For each incident Harbor asks what the indexed evidence actually shows about who acted, what they '
-                    'knew, what was said, and whether the harm is connected to a protected ground. Statements are tied '
-                    'to source passages. Where the evidence does not establish a point, the report says so rather than '
-                    'filling the gap. Inferences are labelled as inferences.')]
+              ('p', 'For each incident DENBOX AI asks what the indexed evidence actually shows about who acted, what they '
+                    'knew, what was said, and whether the harm is connected to a protected ground. Read each point together '
+                    'with the passages it names; they are quoted under “Evidence cited”.'),
+              ('p', COMPARED)] + gap_blocks(gaps, 'What was not analysed')
     lines = []
     for n, incident in enumerate(data['incidents'], 1):
         a = incident.get('analysis')
         blocks.append(('h', f'Incident {n}: {incident["label"]}'))
         blocks.append(('p', 'Indexed evidence for this incident:' + cite(incident['facts'], by_id)))
         if not a:
-            blocks.append(('p', 'The analysis for this incident did not complete. Run the nexus analysis again.'))
+            blocks.append(('p', 'This incident was not analysed. ' + (AGAIN if incident.get('late') else OTHER)))
+            lines.append(f'{n}. **{incident["label"]}** — not analysed.')
             continue
         for key, heading in POINT_TITLES:
-            blocks += [('h2', heading), ('p', a[key]['text'] + cite(a[key]['facts'], by_id))]
+            blocks += [('h2', heading), ('p', BY_MODEL + a[key]['text'] + cite(a[key]['facts'], by_id))]
         blocks += [('h2', '6. Protected ground that may be implicated'),
-                   ('p', ', '.join(a['grounds']).capitalize() + '. Basis: ' + a['inference_level'] + '.'),
+                   ('p', 'The model\'s assessment, not checked: ' + ', '.join(a['grounds']) + '. Basis: ' + a['inference_level'] + '.'),
                    ('h2', '7. Evidence supporting the causal connection'),
-                   ('p', a['causal_link']['text'] + cite(a['causal_link']['facts'], by_id)),
+                   ('p', BY_MODEL + a['causal_link']['text'] + cite(a['causal_link']['facts'], by_id)),
                    ('h2', '8. Contrary interpretations'),
-                   ('p', a['contrary']['text'] + cite(a['contrary']['facts'], by_id)),
+                   ('p', BY_MODEL + a['contrary']['text'] + cite(a['contrary']['facts'], by_id)),
                    ('h2', '9. Applicable legal authorities'), ('p', 'Not retrieved. See “Legal authorities” below.'),
-                   ('h2', '10. What remains unproven'), ('bullets', a['unproven'] or ['Nothing listed by the analysis.']),
-                   ('h2', '11. Additional genuine evidence that could be gathered if it exists'),
-                   ('bullets', a['additional_evidence'] or ['Nothing listed by the analysis.'])]
-        lines.append(f'{n}. **{incident["label"]}** — ground: {", ".join(a["grounds"])} ({a["inference_level"]}); '
+                   ('h2', '10. What remains unproven'), ('note', LISTED), ('bullets', a['unproven'] or ['Nothing listed.']),
+                   ('h2', '11. Additional genuine evidence that could be gathered if it exists'), ('note', LISTED),
+                   ('bullets', a['additional_evidence'] or ['Nothing listed.'])]
+        lines.append(f'{n}. **{incident["label"]}** — ground according to the model: {", ".join(a["grounds"])} ({a["inference_level"]}); '
                      f'{len(a["unproven"])} point(s) unproven.')
-    if not data['incidents']:
+    if not data['incidents'] and data['grouped']:
         blocks.append(('p', 'No incident of harm or threat was found among the indexed assertions.'))
-    if data.get('truncated'):
-        blocks.append(('note', 'More incidents were identified than this build analyses in one run; only the first 12 are shown.'))
     blocks += [('h', 'Cumulative view'),
                ('p', 'Incidents are analysed one at a time above. Whether they should be considered cumulatively, and '
                      'what weight each carries, is a legal judgement for counsel.'),
@@ -284,15 +365,15 @@ def nexus_report(case, docs, by_id, data):
     if rows:
         blocks += [('h', 'Evidence cited'), ('table', ['Source', 'Passage quoted from the original'], rows, [.2, .8])]
     blocks += document_blocks(docs)
-    answer = (f'**Nexus analysis · {case}**\n\n{len(data["incidents"])} incident(s) analysed against the eleven-point structure. '
-              'The attached report ties each statement to its source passage and separates evidence from inference.\n\n' +
+    answer = (f'**Nexus analysis · {case}**\n\n{sum(bool(i["analysis"]) for i in data["incidents"])} incident(s) analysed against the eleven-point structure. '
+              'The attached report names the passages behind each point. ' + compared(data) + told_gaps(gaps, 'Not analysed') + '\n\n' +
               '\n'.join(lines) +
               '\n\n*Legal authorities were not retrieved or verified in this build. Not legal advice; requires review by qualified counsel.*')
     return 'Protected-Ground Nexus Analysis', blocks, answer
 
 
 def retrieved_authorities(docs):
-    found = [d for d in docs if d['category'].startswith('Legal authority')]
+    found = [d for d in docs if d['category'] == cs.RETRIEVED]
     if not found:
         return [('p', 'No authority has been retrieved into this case.')]
     return [('h2', 'Retrieved into this case from official sources'),
@@ -303,29 +384,34 @@ def retrieved_authorities(docs):
 
 # ---------------------------------------------------------------- adversarial review
 
-def adversarial_report(case, docs, by_id, data):
+def adversarial_report(case, docs, by_id, data, unread, contra, nexus):
+    gaps = [('The perspective of the %s is missing. ' if len(gone) == 1 else 'These perspectives are missing: %s. ') % some(gone) + why for late, why in ((True, AGAIN), (False, OTHER))
+            if (gone := [who for who, over in data['failed'] if over == late])]
+    if data['shown'] < data['facts']:
+        gaps.append(f'{data["shown"]} of the {data["facts"]} indexed assertions were shown to the model, some from every document. One request does not hold more.')
+    gaps += ['The contradiction review, which this review uses: ' + line for line in not_compared(contra, unread)] if contra else []
+    gaps += ['The nexus analysis, which this review uses: ' + line for line in not_analysed(nexus, by_id, ([], [], []))] if nexus else []
     blocks = [('note', DISCLAIMER),
               ('h', 'Purpose and limits'),
               ('p', 'This review tests the case file from six analytical perspectives so that weaknesses are found before an adjudicator '
                     'finds them. The perspectives are analytical devices. They are not predictions of what any officer, attorney, judge or '
-                    'court will decide, and no probability of success is given. Adverse points are stated plainly on purpose.')]
+                    'court will decide, and no probability of success is given. Adverse points are stated plainly on purpose.'),
+              ('p', COMPARED)] + gap_blocks(gaps)
     lines, tally = [], {}
     for view in data['views']:
-        blocks += [('h', view['who']), ('note', 'Focus: ' + view['focus'] + '.'), ('h2', 'Concerns')]
+        blocks += [('h', view['who']), ('note', 'Focus: ' + view['focus'] + '.'), ('h2', 'Concerns'), ('note', BY_MODEL)]
         blocks.append(('bullets', [f'[{c["issue"].capitalize()}] {c["text"]}{cite(c["facts"], by_id)}' for c in view['concerns']] or ['None raised.']))
-        blocks += [('h2', 'Responses the existing evidence supports'),
+        blocks += [('h2', 'Possible responses from the existing evidence'), ('note', BY_MODEL),
                    ('bullets', [r['text'] + cite(r['facts'], by_id) for r in view['responses']] or ['None identified in the indexed evidence.'])]
         for c in view['concerns']:
             tally[c['issue']] = tally.get(c['issue'], 0) + 1
         lines.append(f'- **{view["who"]}** — {len(view["concerns"])} concern(s), {len(view["responses"])} response(s)')
     if data.get('removed_predictions'):
         blocks.append(('note', f'{data["removed_predictions"]} statement(s) were removed because they predicted an outcome or gave a probability.'))
-    if data.get('facts_capped'):
-        blocks.append(('note', 'This case has more indexed assertions than one review pass can hold; only the first 140 were considered.'))
     blocks += [('h', 'Legal authorities'), ('p', AUTHORITY_NOTE)] + retrieved_authorities(docs) + document_blocks(docs)
     top = ', '.join(f'{k} ({v})' for k, v in sorted(tally.items(), key=lambda kv: -kv[1])[:5]) or 'none'
-    answer = (f'**Adversarial review · {case}**\n\nSix analytical perspectives examined the indexed evidence. Most frequent concern areas: {top}.\n\n' +
-              '\n'.join(lines) + '\n\nThe attached report states each concern with its source passages, followed by the responses the existing evidence supports.'
+    answer = (f'**Adversarial review · {case}**\n\n{len(data["views"])} of 6 analytical perspectives examined the indexed evidence. Most frequent concern areas: {top}.\n\n' +
+              '\n'.join(lines) + '\n\nThe attached report names the passages behind each concern and each possible response. ' + compared(data) + told_gaps(gaps) +
               '\n\n*Analytical perspectives, not predictions. No probability of success is given. Legal authorities were not applied. Not legal advice.*')
     return 'Adversarial Case Review', blocks, answer
 
@@ -338,94 +424,142 @@ def conflict_notes(ids, by_id, contra):
         if item['a'] in ids or item['b'] in ids:
             other = by_id.get(item['b'] if item['a'] in ids else item['a'])
             if other:
-                notes.append(f'{source(other)} ({other["category"]}) states: “{other["quote"]}” — {item["difference"]}')
+                notes.append(f'{source(other)} ({other["category"]}) states: “{other["quote"]}” {BY_MODEL}{item["difference"]}')
     return list(dict.fromkeys(notes))
 
 
-def declaration_draft(case, docs, by_id, data, ctx):
+def told(facts):
+    """The indexed statements in the order of the documents, sentences that follow each other taken together: [dict(text, facts=[ids], f=the first of them, date=sort key)].
+    A draft consists of these. Nothing is reworded, so nothing can be added, changed or smoothed over on the way."""
+    runs = []
+    for at, f in sorted(((cs.norm(f['passage']).find(f['quote']), f) for f in facts), key=lambda pair: (pair[1]['doc_id'], pair[1]['page'], pair[1]['para'], pair[0], pair[1]['id'])):
+        text, end, last = cs.norm(f['passage']), at + len(f['quote']), runs[-1] if runs else None
+        if last and last['f']['passage_id'] == f['passage_id'] and not text[last['end']:at].strip():
+            last['end'] = max(last['end'], end)
+            last.update(text=text[last['start']:last['end']], facts=last['facts'] + [f['id']], date=last['date'] or date_key(f['date']))
+        else:
+            runs.append(dict(text=f['quote'], facts=[f['id']], f=f, date=date_key(f['date']), start=at, end=end))
+    return runs
+
+
+def untold(passages, runs):
+    """[(passage, sentence)] of these passages that the draft does not contain. Headings in capitals and bare numbers are none."""
+    out = []
+    for p in passages:
+        text, at = cs.norm(p['text']), 0
+        for s in cs.sentences(text):
+            a = text.index(s, at); at = a + len(s)
+            if re.search('[a-z]{2}', s) and not any(r['f']['passage_id'] == p['id'] and r['start'] < at and r['end'] > a for r in runs):
+                out.append((p, s))
+    return out
+
+
+def declaration_draft(case, docs, by_id, ctx):
+    own = [d for d in docs if (d['label'] in ctx['named'] if ctx['named'] else d['category'] == 'Applicant declaration')]
+    others = '; '.join(f'{d["label"]} ({d["filename"]}) is filed as “{d["category"]}”' for d in own if d['category'] != 'Applicant declaration')
+    others = others and f'{others} and was used because your request names it. Make sure that these are the applicant\'s own words.'
+    names = '; '.join(f'{d["label"]} ({d["filename"]})' for d in own)
+    runs = told([f for f in by_id.values() if f['doc_id'] in {d['id'] for d in own}])
+    gaps = not_compared(ctx['contra'], ctx['unread'])
+    rest = untold([dict(p, label=d['label']) for d in own for p in ctx['passages'][d['id']]], runs)
     blocks = [('note', DISCLAIMER),
-              ('note', 'WORKING DRAFT. Harbor reorganised statements already made in the applicant\'s own imported document(s). It added '
-                       'no event, date, name, reason or feeling. Bracketed source references and review notes are for checking and must be '
-                       'removed before the declaration is finalised. The applicant must read every paragraph, correct anything that is not '
-                       'accurate in their own words, and add what is missing. Harbor does not sign, date or file anything.'),
+              ('note', f'WORKING DRAFT. The numbered paragraphs repeat, word for word and in the same order, what stands in {names}. DENBOX AI chose and '
+                       'numbered the sentences. It reworded nothing and added no event, date, name, reason or feeling. Bracketed source '
+                       'references and review notes are for checking and must be removed before the declaration is finalised. The applicant must '
+                       'read every paragraph, correct anything that is not accurate in their own words, and add what is missing. DENBOX AI does not '
+                       'sign, date or file anything.'),
+              *([('note', others)] if others else []),
               ('p', 'I, [FULL NAME — to be confirmed by the applicant], declare as follows:')]
-    rows, flagged = [], 0
-    for n, para in enumerate(data['paragraphs'], 1):
-        blocks.append(('p', f'{n}. {para["text"]}{cite(para["facts"], by_id)}'))
-        for note in conflict_notes(para['facts'], by_id, ctx['contra']):
+    flagged = 0
+    for n, run in enumerate(runs, 1):
+        blocks.append(('p', f'{n}. {run["text"]}{cite(run["facts"], by_id)}'))
+        for note in conflict_notes(run['facts'], by_id, ctx['contra']):
             flagged += 1
-            blocks.append(('note', f'[REVIEW NOTE for paragraph {n} — not part of the declaration: {note} Harbor has not changed your statement. '
+            blocks.append(('note', f'[REVIEW NOTE for paragraph {n} — not part of the declaration: {note} DENBOX AI has not changed your statement. '
                                    'Confirm in your own words what is accurate.]'))
-        for i in para['facts']:
-            if i in by_id:
-                rows.append([str(n), source(by_id[i]), '“' + by_id[i]['quote'] + '”', 'Source wording kept' if para['verbatim'] else 'Reworded; details checked'])
     blocks += [('p', '[Closing statement under penalty of perjury, date, signature and, if the declaration was read to the applicant in another '
-                     'language, the interpreter\'s certificate — to be completed by the applicant with counsel.]'),
-               ('h', 'Source table (remove before filing)'),
-               ('table', ['¶', 'Source', 'Applicant\'s original words', 'How the paragraph was produced'], rows, [.06, .16, .56, .22]),
-               ('note', '“Details checked” means every number, date word, name, side of the body and quotation in the paragraph appears in the '
-                        'source words shown. It does not prove the rewording kept the full meaning; compare each paragraph with its source.')]
-    blocks += document_blocks(docs)
-    answer = (f'**Draft declaration · {case}**\n\n{len(data["paragraphs"])} numbered paragraph(s) built from {data["facts"]} statement(s) in the '
-              f'applicant\'s own document(s). {data["written"]} were reworded and passed the detail check; '
-              f'{len(data["paragraphs"]) - data["written"]} use the source wording unchanged'
-              + (f' ({data["replaced"]} model paragraph(s) were rejected for adding or changing a detail)' if data['replaced'] else '') +
-              f'. {flagged} review note(s) mark places where another document differs; nothing was changed to reconcile them.\n\n'
-              '*A working draft for the applicant and counsel. Harbor added no facts, does not sign or file, and is not an attorney.*')
+                     'language, the interpreter\'s certificate — to be completed by the applicant with counsel.]')]
+    if rest:
+        blocks += [('h', 'Not in this draft (remove before filing)'),
+                   ('p', f'These {len(rest)} sentence(s) of {names} are not in the draft, because they were not indexed as statements. Add what belongs in it.'),
+                   ('bullets', [f'{s} [{source(p)}]' for p, s in rest])]
+    blocks += gap_blocks(gaps, 'What was not compared with this draft (remove before filing)') + document_blocks(docs)
+    answer = (f'**Draft declaration · {case}**\n\n{len(runs)} numbered paragraph(s), word for word from {names}. Nothing was reworded or added.' + (' ' + others if others else '')
+              + (f' {len(rest)} sentence(s) of these documents are not in the draft; they are listed at its end.' if rest else '')
+              + f' {flagged} review note(s) mark places where another document differs; nothing was changed to reconcile them.' + told_gaps(gaps, 'Not compared, so a review note may be missing') + '\n\n'
+              '*A working draft for the applicant and counsel. DENBOX AI does not sign or file, and is not an attorney.*')
     return 'Draft Declaration', blocks, answer
 
 
-def memo_draft(case, docs, by_id, data, ctx):
-    contra, nexus = ctx['contra'] or {}, ctx['nexus'] or {}
+def in_time(runs):
+    """In the order of their written dates. A statement without a date stays behind the one before it in its document, or stands first."""
+    key, doc, order = '', None, []
+    for n, run in enumerate(runs):
+        if run['f']['doc_id'] != doc:
+            key, doc = '', run['f']['doc_id']
+        key = run['date'] or key
+        order.append((key, n, run))
+    return [run for _, _, run in sorted(order, key=lambda o: o[:2])]
+
+
+def memo_draft(case, docs, by_id, ctx):
+    contra, nexus, runs = ctx['contra'], ctx['nexus'], in_time(told(by_id.values()))
+    differ, open_ = not_compared(contra, ctx['unread']), not_analysed(nexus, by_id, ([], [], []))
     blocks = [('note', DISCLAIMER),
               ('h', '1. Purpose and limits'),
               ('p', 'This internal memorandum organises the imported record for counsel. It states what each document says, where documents '
-                    'differ, what the nexus analysis found and what remains open. It contains no legal argument, because Harbor cannot yet '
+                    'differ, what the nexus analysis found and what remains open. It contains no legal argument, because DENBOX AI cannot yet '
                     'retrieve or verify court and Board decisions and does not cite law from memory.'),
-              ('h', '2. Statement of facts as stated in the record')]
-    for para in data['paragraphs']:
-        blocks.append(('p', para['text'] + cite(para['facts'], by_id)))
-    blocks.append(('note', f'{data["written"]} paragraph(s) were written by the local model and kept because every number, date word, name and '
-                           f'quotation in them appears in the cited source words; {len(data["paragraphs"]) - data["written"]} quote the source directly.'))
-    blocks.append(('h', f'3. Points of conflict in the record ({len(contra.get("items", []))})'))
+              ('p', 'Parts 3, 4, 6 and 7 come from the contradiction review and the nexus analysis. ' + COMPARED),
+              ('h', '2. Statement of facts as stated in the record'),
+              ('note', 'Every statement repeats the words of its document. The order follows the dates that are written in the documents; a statement '
+                       'without a written date stands behind the one before it in its document.')]
+    blocks += [('p', f'{run["f"]["category"]} ({run["f"]["label"]}) states: “{run["text"]}”{cite(run["facts"], by_id)}') for run in runs]
+    blocks.append(('h', f'3. Points of conflict in the record ({len(contra["items"])})'))
+    blocks.append(('note', BY_MODEL))
     blocks.append(('bullets', [f'{c["difference"]} [{source(by_id[c["a"]])} vs {source(by_id[c["b"]])}] — {ASSESS[c["assessment"]]}.'
-                               for c in contra.get('items', []) if c['a'] in by_id and c['b'] in by_id] or ['None identified among the indexed assertions.']))
+                               for c in contra['items'] if c['a'] in by_id and c['b'] in by_id] or ['None identified among the assertions that were compared.']))
+    blocks += [('note', 'Not everything was compared:'), ('bullets', differ)] if differ else []
     blocks.append(('h', '4. Nexus summary by incident'))
+    blocks += [('note', 'Not everything was analysed:'), ('bullets', open_)] if open_ else []
     open_items, gather = [], []
-    for n, inc in enumerate(nexus.get('incidents', []), 1):
+    for n, inc in enumerate(nexus['incidents'], 1):
         a = inc.get('analysis')
         if not a:
+            blocks.append(('p', f'Incident {n}, {inc["label"]}: not analysed.'))
             continue
-        blocks.append(('p', f'Incident {n}, {inc["label"]}: ground that may be implicated — {", ".join(a["grounds"])} ({a["inference_level"]}). '
-                            f'{a["causal_link"]["text"]}{cite(a["causal_link"]["facts"], by_id)}'))
+        blocks.append(('p', f'Incident {n}, {inc["label"]}: ground that may be implicated according to the model — {", ".join(a["grounds"])} ({a["inference_level"]}). '
+                            f'{BY_MODEL}{a["causal_link"]["text"]}{cite(a["causal_link"]["facts"], by_id)}'))
         open_items += [f'{inc["label"]}: {u}' for u in a['unproven']]
         gather += a['additional_evidence']
-    if not nexus.get('incidents'):
-        blocks.append(('p', 'No incident analysis is stored for this case.'))
+    if not nexus['incidents'] and nexus['grouped']:
+        blocks.append(('p', 'No incident of harm or threat was found among the indexed assertions.'))
     blocks += [('h', '5. Legal framework'), ('p', AUTHORITY_NOTE)] + retrieved_authorities(docs)
-    for label, name, texts in ctx['authorities']:
-        blocks += [('h2', f'{label}: {name}'), ('p', 'Text as retrieved: “' + ' '.join(texts)[:1100] + ('…' if len(' '.join(texts)) > 1100 else '') + '”')]
-    blocks += [('h', '6. Open points'), ('bullets', list(dict.fromkeys(open_items))[:24] or ['None listed.']),
-               ('h', '7. Genuine evidence to look for, if it exists'), ('bullets', list(dict.fromkeys(gather))[:24] or ['None listed.'])]
+    laws = [d for d in docs if d['category'] == cs.RETRIEVED]
+    for d in laws:
+        text = ' '.join(p['text'] for p in ctx['passages'][d['id']][:4])
+        blocks += [('h2', f'{d["label"]}: {d["filename"].rsplit(".", 1)[0]}'), ('p', 'Text as retrieved: “' + text[:1100] + ('…' if len(text) > 1100 else '') + '”')]
+    blocks += [('h', '6. Open points'), ('note', LISTED), ('bullets', list(dict.fromkeys(open_items)) or ['None listed.']),
+               ('h', '7. Genuine evidence to look for, if it exists'), ('note', LISTED), ('bullets', list(dict.fromkeys(gather)) or ['None listed.'])]
     blocks += document_blocks(docs)
-    answer = (f'**Case preparation memorandum · {case}**\n\nStatement of facts in {len(data["paragraphs"])} paragraph(s) from {data["facts"]} indexed '
-              f'assertion(s), {len(contra.get("items", []))} point(s) of conflict, {len(nexus.get("incidents", []))} incident(s) summarised, '
-              f'{len(ctx["authorities"])} retrieved regulation(s) quoted, and the open points.'
-              + (f' {data["replaced"]} model paragraph(s) were rejected for adding or changing a detail and replaced with the source wording.' if data['replaced'] else '') +
+    answer = (f'**Case preparation memorandum · {case}**\n\nStatement of facts in {len(runs)} paragraph(s), each in the words of its document, '
+              f'{len(contra["items"])} point(s) of conflict, {sum(bool(i["analysis"]) for i in nexus["incidents"])} incident(s) summarised, '
+              f'{len(laws)} retrieved regulation(s) quoted, and the open points. The points of conflict and the incidents are written by the model.'
+              + told_gaps(differ + open_) +
               '\n\n*No legal argument is drafted: court and Board decisions cannot be verified in this build. Not legal advice.*')
     return 'Case Preparation Memorandum', blocks, answer
 
 
 # ---------------------------------------------------------------- matrix workbook
 
-MATRIX_COLUMNS = ['Incident ID', 'Date (as stated)', 'Location', 'Factual allegation', 'Source document', 'Page / paragraph',
-                  'Alleged perpetrator', 'Protected ground (analysis)', 'Nexus evidence', 'Nature of harm', 'Firsthand witnesses',
+MATRIX_COLUMNS = ['Incident ID', 'Date (as stated)', 'Location (chosen by the model)', 'Factual allegation', 'Source document', 'Page / paragraph',
+                  'Alleged perpetrator (chosen by the model)', 'Protected ground (assessed by the model)', 'Nexus evidence (written by the model)', 'Nature of harm', 'Firsthand witnesses',
                   'Secondary witnesses', 'Medical evidence', 'Police evidence', 'Independent corroboration', 'Country conditions',
-                  'Relevant precedent', 'Government response', 'Contradictions', 'Missing evidence', 'Verification status',
-                  'Legal significance']
+                  'Relevant precedent', 'Government response', 'Contradictions (written by the model)', 'Missing evidence (listed by the model)', 'Verification status',
+                  'Legal significance (written by the model)']
 
 
-def write_matrix(path, case, docs, facts, by_id, nexus, contra):
+def write_matrix(path, case, docs, facts, by_id, nexus, contra, unread):
     from openpyxl import Workbook, load_workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -451,94 +585,102 @@ def write_matrix(path, case, docs, facts, by_id, nexus, contra):
             ws.auto_filter.ref = ws.dimensions
         return ws
 
+    differ, open_ = not_compared(contra, unread), not_analysed(nexus, by_id, ([], [], []))
     joined = lambda values: '; '.join(dict.fromkeys(v for v in values if v)) or 'Not stated'
     conflicts = {}
-    for item in (contra or {}).get('items', []):
+    for item in contra['items']:
         for side in ('a', 'b'):
             conflicts.setdefault(item[side], []).append(item)
     rows = []
-    for n, incident in enumerate((nexus or {}).get('incidents', []), 1):
+    for n, incident in enumerate(nexus['incidents'], 1):
         fs = [by_id[i] for i in incident['facts'] if i in by_id]
         a = incident.get('analysis') or {}
         from_cat = lambda *cats: '; '.join(dict.fromkeys(source(f) for f in fs if f['category'] in cats)) or 'None imported'
         other = '; '.join(dict.fromkeys(source(f) for f in fs if f['category'] not in
-                                        ('Applicant declaration', 'Immigration form', 'Witness declaration', 'Medical record', 'Police report'))) or 'None imported'
+                                        ('Applicant declaration', 'Immigration form', 'Witness declaration', 'Declaration (author unknown)', 'Medical record', 'Police report'))) or 'None imported'
+        whose = from_cat('Declaration (author unknown)')
+        quoted = lambda *types: ' '.join(f'“{run["text"]}”{cite(run["facts"], by_id)}' for run in told([f for f in fs if f['type'] in types]))
         issues = list({id(c): c for f in fs for c in conflicts.get(f['id'], [])}.values())
         rows.append([
             f'I-{n:02d}', joined(f['date'] for f in fs), joined(f['place'] for f in fs),
-            incident['label'] + ': ' + ' '.join(dict.fromkeys(f['summary'] for f in fs if f['type'] in ('incident', 'threat')))[:900],
+            incident['label'] + ': ' + quoted('incident', 'threat'),
             joined(f"{f['label']} {f['filename']}" for f in fs), joined(source(f) for f in fs),
             joined(f['actor'] for f in fs if f['type'] in ('incident', 'threat')),
             (', '.join(a['grounds']) + ' (' + a['inference_level'] + ')') if a else 'Not analysed',
             (a['causal_link']['text'] + cite(a['causal_link']['facts'], by_id)) if a else 'Not analysed',
-            ' '.join(dict.fromkeys(f['summary'] for f in fs if f['type'] == 'injury')) or 'See allegation',
-            from_cat('Witness declaration'), 'Not determined by Harbor', from_cat('Medical record'), from_cat('Police report'), other,
+            quoted('injury') or 'See allegation',
+            from_cat('Witness declaration') + ('' if whose == 'None imported' else '. Whose declaration this is, is not known: ' + whose), 'Not determined by DENBOX AI', from_cat('Medical record'), from_cat('Police report'), other,
             'Not researched in this build', 'Not retrieved in this build',
-            ' '.join(dict.fromkeys(f['summary'] + ' [' + source(f) + ']' for f in fs if f['type'] == 'official_response')) or 'Not stated in indexed evidence',
-            ' | '.join(c['difference'] for c in issues) or ('None identified' if contra else 'Not reviewed'),
+            quoted('official_response') or 'Not stated in indexed evidence',
+            ' | '.join(c['difference'] for c in issues) or ('None found, but not everything was compared: see Read me' if differ else 'None identified'),
             '; '.join(a.get('additional_evidence', [])) if a else '',
-            'Quotes matched to source text. Documents not authenticated.',
+            'Quotes matched to source text. Documents not authenticated.' + (' Read from a picture: ' + seen + '. Compare important numbers with the original.' if (seen := '; '.join(dict.fromkeys(source(f) for f in fs if cs.marked(f)))) else ''),
             ('Unproven: ' + '; '.join(a['unproven'])) if a and a['unproven'] else ('For counsel to assess' if a else 'Not analysed')])
     sheet('Matrix', MATRIX_COLUMNS, rows, [10, 16, 18, 48, 26, 20, 22, 24, 44, 28, 20, 18, 20, 20, 22, 18, 18, 30, 40, 36, 28, 36], first=True)
     dated = sorted(((date_key(f['date']) or '9999', f) for f in facts if f['date']), key=lambda pair: (pair[0], pair[1]['id']))
     sheet('Chronology', ['Sort key', 'Date (as stated)', 'What the document states', 'Type', 'Source', 'Document'],
-          [[k if k != '9999' else 'unreadable', f['date'], f['summary'], f['type'], source(f), f['filename']] for k, f in dated],
+          [[k if k != '9999' else 'unreadable', f['date'], f['quote'], f['type'], source(f), f['filename']] for k, f in dated],
           [12, 20, 70, 16, 16, 34])
-    sheet('Contradictions', ['Issue', 'Difference', 'Source A', 'Quote A', 'Source B', 'Quote B', 'Preliminary characterisation', 'Question for applicant'],
+    sheet('Contradictions', ['Issue', 'Difference (written by the model)', 'Source A', 'Quote A', 'Source B', 'Quote B', 'Preliminary characterisation (by the model)', 'Question for applicant (written by the model)'],
           [[c['issue'], c['difference'], source(by_id[c['a']]), by_id[c['a']]['quote'], source(by_id[c['b']]), by_id[c['b']]['quote'],
-            ASSESS[c['assessment']], c['question']] for c in (contra or {}).get('items', [])],
+            ASSESS[c['assessment']], c['question']] for c in contra['items']],
           [14, 44, 14, 50, 14, 50, 30, 44])
     sheet('Documents', ['ID', 'File', 'Category (suggested)', 'Pages', 'SHA-256', 'Imported', 'Notes'],
           [[d['label'], d['filename'], d['category'], d['pages'], d['sha256'],
-            datetime.datetime.fromtimestamp(d['added']).strftime('%Y-%m-%d %H:%M'), d['note']] for d in docs],
+            datetime.datetime.fromtimestamp(d['added']).strftime('%Y-%m-%d %H:%M'), (f'ORIGINAL {s.upper()}. ' if (s := cs.state(d)) else '') + d['note'] + ('. ' + cs.CAREFUL if cs.pictured(d['note'], d['pages']) else '')] for d in docs],
           [8, 40, 26, 8, 68, 18, 60])
     sheet('Read me', ['About this workbook'],
-          [[DISCLAIMER], ['Dates are shown as written in the documents. The sort key is a best-effort reading; '
-                          'dates in other calendars are not converted.'],
+          [[DISCLAIMER], ['Dates are shown as written in the documents, and only where one is written: words such as “two days later” are not turned '
+                          f'into a date. {len(facts) - len(dated)} of {len(facts)} indexed assertion(s) have no written date and are not in the chronology. '
+                          'The sort key is a best-effort reading; dates in other calendars are not converted.'],
+           ['Allegations are the words of the documents. The words under “Location” and “Alleged perpetrator” stand in these documents too, but the '
+            'model chose them. Nobody checked whether they are the place and the person meant.'],
+           [COMPARED],
            ['“None imported” means no document of that category in this case supports the incident; it does not mean no such evidence exists.'],
-           [AUTHORITY_NOTE]], [140])
+           [AUTHORITY_NOTE]] + [[line] for line in (['Not everything was compared:'] + differ if differ else []) + (['Not everything was analysed:'] + open_ if open_ else [])] + ([[read]] if (read := from_pictures(docs)) else []), [140])
     book.save(path)
     assert load_workbook(path)['Matrix'].max_row == len(rows) + 1
-    return len(rows), len(dated)
+    return len(rows), len(dated), differ + open_
 
 
 # ---------------------------------------------------------------- entry
 
-def render(turn_id, kind, case_name):
-    """Create the files for one finished analysis. Returns (answer text, [file names])."""
+def render(turn_id, kind, case_name, named=()):
+    """Create the files for one finished analysis. named: the documents a request gave as the source of a draft. Returns (answer text, [file names])."""
     db = cs.connect()
     try:
         cid = cs.case_id(db, case_name, create=False)
         docs = cs.documents(db, cid)
         facts = cs.facts(db, cid)
         by_id = {f['id']: f for f in facts}
-        contra, _ = cs.latest(db, cid, 'contradictions')
-        adverse, _ = cs.latest(db, cid, 'adversarial')
-        nexus, _ = cs.latest(db, cid, 'nexus')
-        drafts = {k: cs.latest(db, cid, k)[0] for k in ('declaration', 'memo')}
-        authorities = [(d['label'], d['filename'].rsplit('.', 1)[0], [p['text'] for p in cs.passages(db, d['id'])[:4]])
-                       for d in docs if d['category'].startswith('Legal authority')]
+        contra, nexus, adverse = (cs.current(db, cid, k) for k in ('contradictions', 'nexus', 'adversarial'))
+        unread = cs.unread(db, cid)
+        passages = {d['id']: cs.passages(db, d['id']) for d in docs} if kind in ('declaration', 'memo') else {}
     finally:
         db.close()
+    needed = dict(contradictions=[contra], nexus=[nexus], adversarial=[adverse], matrix=[contra, nexus], memo=[contra, nexus], declaration=[contra])[kind]
+    if None in needed:
+        return ('There is no result for the documents as they are now, so no file was made. The documents of this case changed in the meantime, or the analysis did not come '
+                'to an end. Send the same request again.'), []
     Path('artifacts').mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir='artifacts') as folder:
+    with tempfile.TemporaryDirectory(dir='artifacts', prefix='making-') as folder:
         made = []
         if kind == 'matrix':
             target = Path(folder) / f'Harbor-{turn_id}.xlsx'
-            incidents, dated = write_matrix(target, case_name, docs, facts, by_id, nexus, contra)
+            incidents, dated, gaps = write_matrix(target, case_name, docs, facts, by_id, nexus, contra, unread)
             made.append(target)
             answer = (f'**Corroboration matrix · {case_name}**\n\nThe workbook has {incidents} incident row(s) with every requested '
-                      f'column, a chronology of {dated} dated assertion(s), the contradiction list and the document register. '
-                      'Each cell points to its source page and paragraph. Columns Harbor cannot fill honestly yet '
-                      '(country conditions, precedent, secondary witnesses) say so instead of guessing.\n\n'
+                      f'column, a chronology of {dated} dated assertion(s){f" ({len(facts) - dated} others have no written date)" if dated < len(facts) else ""}, the contradiction list and the document register. '
+                      'Each row names its source pages and paragraphs. Columns that the model filled say so. Columns DENBOX AI cannot fill honestly yet '
+                      f'(country conditions, precedent, secondary witnesses) say so instead of guessing.{told_gaps(gaps)}\n\n'
                       '*Not legal advice. Documents are not authenticated by import.*')
         else:
-            if kind in drafts:
-                ctx = dict(contra=contra, nexus=nexus, authorities=authorities)
-                title, blocks, answer = (declaration_draft if kind == 'declaration' else memo_draft)(case_name, docs, by_id, drafts[kind], ctx)
+            if kind in ('declaration', 'memo'):
+                title, blocks, answer = (declaration_draft if kind == 'declaration' else memo_draft)(case_name, docs, by_id, dict(contra=contra, nexus=nexus, passages=passages, unread=unread, named=named))
+            elif kind == 'adversarial':
+                title, blocks, answer = adversarial_report(case_name, docs, by_id, adverse, unread, contra, nexus)
             else:
-                builder, data = dict(contradictions=(contradiction_report, contra), nexus=(nexus_report, nexus), adversarial=(adversarial_report, adverse))[kind]
-                title, blocks, answer = builder(case_name, docs, by_id, data)
+                title, blocks, answer = (contradiction_report if kind == 'contradictions' else nexus_report)(case_name, docs, by_id, contra if kind == 'contradictions' else nexus, unread)
             for suffix, writer in (('.docx', write_docx), ('.pdf', write_pdf)):
                 target = Path(folder) / f'Harbor-{turn_id}{suffix}'
                 writer(target, title, case_name, blocks)

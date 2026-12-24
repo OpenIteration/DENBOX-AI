@@ -1,4 +1,31 @@
-# Customer install tests (2026-12-14)
+# Customer install tests
+
+## 0.17.0 (2026-12-23): new installation, update, removal, restored data
+
+`.engineering/tests/package/journey.py <0.16.3 image> <0.17.0 image>`. **This is a simulation and not a real new user:** the same Mac (M4 Max, 48 GB, macOS 27) and the same macOS user, with a
+made-up home folder, "Applications" in it, a folder for the Trash, and a tiny model with random weights. Real are both apps with their launcher, Python and engine, every start and
+end, and the window. The data comes from 0.16.3's own code: 7 chats with 9 messages, a pinned, an archived and a deleted one, a branch, attached and made files, typed text with a waiting file,
+an assistant, a prompt, a note, a skill, a Knowledge document, a legal case, settings and the chosen model.
+
+| What was tried | Result |
+|---|---|
+| New installation: start without data, Quit, start again | PASS; empty history, no model chosen, folder for this user only |
+| 0.17.0 put over 0.16.3; the first start ended by force after two seconds | PASS; nothing lost |
+| Start again: every row of every database and every file compared with before | PASS; the same |
+| In the window: typed text and waiting file, look and text size, the chat with its files, the chosen model, a new question | PASS; the model of before answers in the old chat |
+| Back to 0.16.3 with data that 0.17.0 has used, then 0.17.0 again | PASS; the same |
+| App removed: the data stays. Installed again: it opens it | PASS |
+| "Remove data", everything ticked, then a start | PASS; no word of the chats and files is left, all of it is in the Trash, the start is like the first one |
+| A backup made by 0.16.3 and one made by 0.17.0, each restored on an empty installation | PASS. 0.16.3's backups leave out skills and files that wait at the message box; 0.17.0's do not. Models are in neither |
+
+**Seen so far with a stand-in for the 0.17.0 image:** the package of 0.16.3 with the program files of this version in it, because the image of 0.17.0 with its GGUF engine is built on GitHub only.
+The older side was a real image of 0.16.3, built on this Mac. The same test with the real image of 0.17.0 is still open.
+
+**Not done, and not claimed:** a Mac that never had the app, another macOS user, the message of macOS about a downloaded copy, /Applications, macOS 14 or 15 with a person at it, a Mac with 8 or 16 GB.
+Steps for somebody who has such a Mac: download from the release page, compare the checksum, install as in [INSTALL.md](INSTALL.md), note word for word what macOS says, send a first message,
+wait for the answer, quit and open again, then remove the data and the app.
+
+# Earlier: 0.10.0 (2026-12-14)
 
 Test Mac: Apple M4 Max, 48 GB, macOS 27.2.1. The only Mac available. **No other Mac, no older macOS, no fresh macOS user
 account and no 8/16 GB machine was available.** "New customer" below means: an empty data folder, and no Harbor

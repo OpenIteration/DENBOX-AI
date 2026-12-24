@@ -1,6 +1,6 @@
 """Ways around a boundary that were open once (review P22): out of the command sandbox through Git, into the window through a dropped file, past a question
 with an address, with invisible characters, out of a page made in a chat, or with a name in capitals. Made-up data; nothing is contacted, and no other program is touched."""
-import json, os, pathlib, runpy, sqlite3, subprocess, sys, tempfile, threading
+import json, os, pathlib, runpy, sqlite3, subprocess, sys, tempfile, threading, types
 os.environ.update(GIT_CONFIG_GLOBAL='/dev/null'); P = pathlib.Path; HERE = P.cwd(); A, D, E, B = (runpy.run_path(f + '.py') for f in ('agent', 'devspace', 'extend', 'browse')); T = P(tempfile.mkdtemp()).resolve(); never = threading.Event()
 
 # ---- a command in the sandbox cannot make DENBOX, which runs Git outside of it, start a program
@@ -37,24 +37,90 @@ for kind, do in (('command', lambda c, r: A['sandboxed'](c, r, never)[1]), ('too
     do('echo A=1 > .env.local; mkdir -p new; echo x > new/a', r); assert (r / '.env.local').exists() and (r / 'new/a').exists()
 # capitals and small letters: read in the rules themselves, because the sandbox of this macOS makes no difference between them and would hide a rule that does; then with files stored in capitals
 import re
+assert A['NODISK'] == E.get('NODISK', A['NODISK']) and all(rule in A['profile'](T, T) for rule in A['NODISK'])   # one text for commands and connected programs
 for text in (A['profile'](T, T), E['fence'](T, T, writes=[T])):
     rules = {op: [re.compile(x) for l in text.splitlines() if l.startswith('(deny ' + op) for x in re.findall('regex #"(.*?)"', l)] for op in ('file-write* (regex', 'file-write-unlink', 'file-read-data')}; closed = lambda op, name: any(x.search('/p/' + name) for x in rules[op])
     for name in ('.git', '.git/config', '.git/config.worktree', '.git/commondir', '.git/hooks/x', '.git/modules/x', '.git/worktrees/x', '.git/info', '.git/objects', '.git/objects/info', '.git/info/attributes', '.git/objects/info/alternates', 'b/info/attributes', 'b/objects/info/alternates'):
         assert all(closed('file-write* (regex', s) for s in (name, name.upper(), name.title(), name.swapcase()[:-1] + name[-1])), name
     for name in ('.env', '.env.local', '.netrc', '.npmrc', '.pypirc', 'id_rsa', 'id_ed25519', 'id_ecdsa', 'd/server.pem', 'd/x.p12', 'd/x.pfx'): assert all(closed(op, s) for op in ('file-write-unlink', 'file-read-data') for s in (name, name.upper(), name.title())), name
     assert not any(closed(op, s) for op in rules for s in ('.github/config', '.gitignore', '.git/index', '.git/info/exclude', '.git/objects/ab/cd', 'environment.py', 'pem.txt', 'src/config'))
+# what a connected program can open, tried with made-up files in the real sandbox. Its own folder lies in a temp folder here, so in a place that is closed otherwise
+own = T / 'own folder'; own.mkdir(); other = P(tempfile.mkdtemp()).resolve(); (other / 'certifi').mkdir(); wrong = []
+for f in ('o.txt', 'certifi/cacert.pem'): (other / f).write_text('MARK')
+LOOK = """import ctypes, json, os, sys
+def tried(how):
+    try: return how()
+    except OSError: return False
+def again(make):
+    tried(make); r = tried(lambda: 'MARK' in open('again').read()); tried(lambda: os.unlink('again')); return r
+c, out = ctypes.CDLL(None), {}
+for n in json.loads(sys.argv[1]):
+    out[n] = [w for w, r in (('read', tried(lambda: 'MARK' in open(n).read())), ('link', again(lambda: os.link(n, 'again'))), ('clone', again(lambda: c.clonefile(n.encode(), b'again', 0))), ('rename', again(lambda: os.rename(n, 'again')))) if r]
+print(json.dumps(out))"""
+def inbox(code, *args, net=False, **k):
+    p = subprocess.run(['/usr/bin/sandbox-exec', '-p', E['fence'](own, own, net=net, **k), sys.executable, '-I', '-c', code, *args], cwd=own, capture_output=True, text=True); assert p.returncode == 0, p.stderr; return json.loads(p.stdout)
+CLOSED = ['.env', '.env.local', '.env.production', '.env.prod', '.ENV.Prod', 'd/.env.production.local', '.env.example.local', '.netrc', '.npmrc', '.pypirc', '.git-credentials', 'known_hosts', 'id_rsa', 'd/id_ed25519', 'id_ecdsa.pub', 'credentials', 'secrets', 'd/credentials.json', 'd/secrets.prod.yml', 'd/secrets.db',
+          'serviceAccountKey.json', 'd/service_account.json', 'd/server.key', 'd/app.keystore', 'd/x.pem', 'd/x.p12', 'd/x.pfx', 'login.keychain-db']
+OPEN = ['.env.example', '.env.sample', '.env.local.template', 'd/secrets.py', 'd/credentials.js', 'src/credentials.ts', 'environment.py', 'd/notes.pem.txt', 'readme.md', 'id_rsalike.py']; LISTS = ['x/certifi/cacert.pem']
+for net in (False, True):
+    for n in (*CLOSED, *OPEN, *LISTS): (own / n).parent.mkdir(parents=True, exist_ok=True); (own / n).write_text('MARK')
+    got = inbox(LOOK, json.dumps(CLOSED + OPEN + LISTS), net=net)
+    wrong += ['%s can be opened (%s), internet %s' % (n, ', '.join(got[n]), net) for n in CLOSED if got[n]] + ['%s cannot be used (%s), internet %s' % (n, ', '.join(got[n]), net) for n in OPEN if len(got[n]) != 4] + ['a public list of certificates: %s, internet %s' % (got[n], net) for n in LISTS if 'read' not in got[n] or 'rename' in got[n] or 'link' in got[n]]
+    for n in (*CLOSED, *OPEN, *LISTS): (own / n).unlink(missing_ok=True)
+    (own / 'folder/secrets').mkdir(parents=True, exist_ok=True); (own / 'folder/secrets/a').write_text('MARK'); os.mkfifo(own / '.env'); pipe = os.open(own / '.env', os.O_RDWR | os.O_NONBLOCK); os.write(pipe, b'MARK')
+    got = inbox("""import json, os, sys
+def tried(how):
+    try: return how()
+    except OSError: return None
+own, other, names = sys.argv[1], sys.argv[2], []
+while own != '/': own = os.path.dirname(own); names.append(own)
+print(json.dumps(dict(pipe=tried(lambda: os.read(os.open('.env', os.O_RDONLY | os.O_NONBLOCK), 9).decode()), folder=tried(lambda: os.listdir('folder/secrets')), above=[n for n in names if not tried(lambda: os.stat(n))],
+    others=[n for n in ('/Users', '/Users/Shared', '/Volumes', '/private/tmp', os.path.dirname(os.path.dirname(sys.argv[1])), other) if tried(lambda: os.listdir(n)) is not None] + [n for n in (other + '/o.txt', other + '/certifi/cacert.pem') if tried(lambda: open(n).read()) is not None] + [n for n in (other,) if tried(lambda: os.stat(n)) is not None])))""", str(own), str(other), net=net); os.close(pipe); (own / '.env').unlink()
+    wrong += [x for x, bad in (('a pipe named .env can be read', got['pipe']), ('a folder named secrets cannot be listed', got['folder'] != ['a']), ('Node cannot start, it needs the date of %s' % got['above'], got['above']), ('open, but not its own: %s' % got['others'], got['others'])) if bad]
+    got = inbox("import json, os, sys\nopen(sys.argv[1] + '/new', 'w').write('x'); print(json.dumps(sorted(os.listdir(sys.argv[1]))))", str(other), net=net, writes=[other]); wrong += [] if got == ['certifi', 'new', 'o.txt'] else ['a project in such a place cannot be used: %s' % got]
+    rules = E['fence'](own, own, net=net).splitlines(); wrong += ['disk images are not refused'] if not all(x in rules for x in A['NODISK']) else []; wrong += ['the cache of Apple’s tools can be changed'] if any('xcrun' in l and not l.startswith('(allow file-read* (regex') for l in rules) else []
+for net in (False, True):   # names of the internet can be looked up only by a program that may use it; macOS is only asked for its rule, nothing is looked up
+    refused = inbox("import ctypes, os; ask = ctypes.CDLL(None).sandbox_check; ask.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]; print(ask(os.getpid(), b'mach-lookup', 2, ctypes.c_char_p(b'com.apple.dnssd.service')))", net=net)
+    if refused != (0 if net else 1): wrong.append('names of the internet with internet %s: %s' % (net, refused))
+    refused = inbox("import ctypes, json, os; ask = ctypes.CDLL(None).sandbox_check; ask.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]; print(json.dumps([ask(os.getpid(), x, 0) for x in (b'device-camera', b'device-microphone', b'user-preference-write')]))", net=net)
+    if refused != [1, 1, 1]: wrong.append('the question before a program starts promises more than the rules keep: %s' % refused)
+assert not wrong, '\n'.join(wrong)
 r = T / 'capitals'; r.mkdir()
 for name in ('.ENV', 'ID_RSA', 'Server.PEM'):
     (r / name).write_text('hunter2')
     for do in (lambda c, r: A['sandboxed'](c, r, never)[1], lambda c, r: (lambda p: p.stdout + p.stderr)(tool(c, r))): assert not any('hunter2' in do(c % name, r) for c in ('cat %s', 'mv %s x; cat x', 'ln %s y; cat y')), name
+# a connected program started with uv (uvx, uv run) may write the one marker uv needs in its own cache, and the cache stays where it is
+ud = T / 'uvdata'; (ud / '.cache/uv/sdists-v11').mkdir(parents=True); uproj = T / 'uvproj'; uproj.mkdir(); marker = str(ud / '.cache/uv/sdists-v11/.git')
+def inuv(code): return subprocess.run(['/usr/bin/sandbox-exec', '-p', E['fence'](ud, ud, writes=[uproj]), sys.executable, '-I', '-c', code], cwd=uproj, capture_output=True, text=True, env=dict(PATH=E['PATH'], HOME=str(ud), TMPDIR=str(ud))).returncode
+assert inuv("open(%r,'w').write('')" % marker) == 0 and P(marker).exists(), 'uv cannot write its cache marker'
+assert inuv("open(%r,'w').write('x')" % str(uproj / '.git')) != 0 and not (uproj / '.git').exists(), 'a .git was written into the project'
+assert inuv("import os;os.rename(%r,%r)" % (marker, str(uproj / '.git'))) != 0 and not (uproj / '.git').exists(), 'the marker was moved into the project'
+for node in (ud / '.cache/uv/sdists-v11', ud / '.cache/uv', ud / '.cache', ud): assert inuv("import os;os.rename(%r,%r)" % (str(node), str(uproj / 'sub'))) != 0 and not (uproj / 'sub').exists(), 'the cache was moved into the project'
+clone = "import ctypes,sys\nc=ctypes.CDLL(None,use_errno=True)\ntry: open(%r,'w').write('gitdir: '+%r+'/evil')\nexcept OSError: pass\nc.clonefile(sys.argv[1].encode(),sys.argv[2].encode(),0)" % (marker, str(uproj))
+for node in (ud / '.cache/uv/sdists-v11', ud / '.cache/uv', ud / '.cache', ud):
+    subprocess.run(['/usr/bin/sandbox-exec', '-p', E['fence'](ud, ud, writes=[uproj]), sys.executable, '-I', '-c', clone, str(node), str(uproj / 'c')], cwd=uproj, capture_output=True, env=dict(PATH=E['PATH'], HOME=str(ud), TMPDIR=str(ud)))
+    assert not (uproj / 'c').exists() and not [q for q in uproj.rglob('*') if q.name.lower() == '.git'], 'the cache was cloned into the project from ' + str(node)
+fv = str(ud / '.cache/uv/files-v0')
+assert inuv("open(%r,'w').write('')" % str(ud / '.cache/uv/sdists-v11/kept')) == 0 and inuv("import ctypes,os,sys\nos.makedirs(%r,exist_ok=True)\nopen(%r+'/a','w').write('x')\nc=ctypes.CDLL(None)\nsys.exit(0 if c.clonefile((%r+'/a').encode(),(%r+'/b').encode(),0)==0 else 1)" % (fv, fv, fv, fv)) == 0, 'uv cannot do its ordinary work inside its own cache'   # writing and cloning below the cache folders still works
 print('ok   a sandboxed command or tool cannot change what Git runs outside the sandbox, nor read private files under another name')
+print('ok   a program started with uv can write its cache marker but cannot move that cache into a project')
+# a connected program cannot change another app's settings or use the camera or microphone, and a home folder that is a link is closed too
+for text in (E['fence'](T, T), E['fence'](T, T, net=True)): assert '(deny user-preference-read user-preference-write)' in text and '(deny device-microphone device-camera)' in text, 'the sandbox no longer refuses other apps’ settings or the camera'
+realh = T / 'linkreal'; (realh / 'Keys').mkdir(parents=True); (realh / 'Keys/s.pem').write_text('hunter2'); (realh / 'plain.txt').write_text('hunter2'); linkh = T / 'linkhome'; linkh.symlink_to(realh)
+php = T / 'linkprog'; (php / 'tmp').mkdir(parents=True); _home = os.environ.get('HOME')
+try: os.environ['HOME'] = str(linkh); linkrules = E['fence'](php, php)   # DENBOX whose own home folder is a link
+finally: os.environ['HOME'] = _home or str(T)
+for target in (str(linkh / 'plain.txt'), str(realh / 'plain.txt'), str(linkh / 'Keys/s.pem')):
+    r = subprocess.run(['/usr/bin/sandbox-exec', '-p', linkrules, sys.executable, '-I', '-c', 'import sys\ntry: print(open(sys.argv[1]).read())\nexcept OSError as e: print(e.strerror)', target], cwd=php, capture_output=True, text=True, env=dict(PATH=E['PATH'], HOME=str(php), TMPDIR=str(php / 'tmp')))
+    assert 'hunter2' not in (r.stdout + r.stderr), ('a home folder reached through a link was read', target)
+print('ok   a connected program cannot change another app’s settings, and a home folder that is a link stays closed')
 
 # ---- the window keeps its page: a file that takes its place would have the bridge to the whole app
 import objc, AppKit, WebKit
 src = P('studio.py').read_text(); at = src.index(' def webView_decidePolicyForNavigationAction'); rule = src[at:src.index('\n def ', at + 5)]; head = next(l for l in src.splitlines() if l.startswith('class Controller('))
 assert src.count('view.setNavigationDelegate_(delegate)') == 1 and src.index('view.setNavigationDelegate_(delegate)') < src.index('view.loadHTMLString')
 at = src.index(' def userContentController_didReceiveScriptMessage_'); hears = src[at:src.index('\n @objc.python_method', at)]   # the app's own way in, with a stand-in for what it does then
-space = dict(A=AppKit, objc=objc, json=json, got=[], calls=[], talk=None, traceback=None); exec(head + '\n' + rule + '\n' + hears + "\n @objc.python_method\n def act(self,x):calls.append(x['action'])\n", space); got, calls = space['got'], space['calls']
+space = dict(A=AppKit, W=WebKit, objc=objc, json=json, got=[], calls=[], talk=None, traceback=None); exec(head + '\n' + rule + '\n' + hears + "\n @objc.python_method\n def act(self,x):calls.append(x['action'])\n", space); got, calls = space['got'], space['calls']
 class Probe(AppKit.NSObject):
     def userContentController_didReceiveScriptMessage_(self, c, m): got.append((m.body(), bool(m.frameInfo().isMainFrame())))
 def view(c, config=None):
@@ -77,6 +143,16 @@ def window(guarded):
     assert ('hostile' in calls) == heard('hostile', True); return 'hostile' in calls
 assert window(False), 'the stand-in for a dropped file does nothing, so the next line would prove nothing'
 assert not window(True), 'a dropped file took the place of the page and reached the app'
+class Asked:   # one question of WebKit: may this address be loaded in this frame?
+    def __init__(self, url, main): self.url, self.main = url, main
+    def navigationType(self): return WebKit.WKNavigationTypeOther
+    def targetFrame(self): return None if self.main is None else self
+    def isMainFrame(self): return self.main
+    def request(self): return self
+    def URL(self): return self.url
+for url, main, may in (('about:blank', True, 1), ('about:blank#x', True, 1), ('data:text/html,x', False, 1), ('denbox-page://chat/a.html', False, 1), ('about:srcdoc', False, 1),
+        ('https://example.com/', True, 0), ('file:///x.html', True, 0), ('data:text/html,x', True, 0), ('denbox-page://chat/a.html', True, 0), ('https://example.com/', False, 0), ('file:///x.html', False, 0), ('mailto:a@b', False, 0), ('about:blank', None, 0)):
+    said = []; space['Controller'].alloc().init().webView_decidePolicyForNavigationAction_decisionHandler_(None, Asked(url, main), said.append); assert said == [may], (url, main, said)
 print('ok   nothing takes the place of the page in the window, and what it shows in frames cannot call the app')
 
 # ---- a page made in a chat may run script, and WebRTC heeds neither the content policy nor the block rule. The listener is on this Mac
@@ -127,15 +203,96 @@ print('ok   an address the agent put together itself is shown to the owner first
 class Problem(Exception): pass
 class Dev: root = T; trusted = True
 agent = A['Agent'](sqlite3.connect(':memory:', check_same_thread=False), Dev(), lambda v: None, Problem); shown = []; agent.question = lambda run, step, kind, **k: (shown.append(k), (False, False, ''))[1]; run = dict(allowed=set(), refused=[], status='', id=1, root=T, mode='Edit', saved=[], steps=[], stream='', waiting=None)
-for c in ('echo \u202eabc', 'echo a\u200bb', 'ls\x1b[2K', 'ls\rrm x', 'echo \u2066x'):
+for c in ('echo \u202eabc', 'echo a\u200bb', 'ls\x1b[2K', 'ls\rrm x', 'echo \u2066x', 'echo a\u3164b', 'echo a\u115fb', 'echo a\u2800b', 'echo a\u034fb', 'echo a\ufe0fb', 'echo \u2713\ufe0f\ufe0f', 'echo a\ufe01', 'echo a\U000e0101', 'echo a\u180bb', 'echo a\u2065b'):
     try: agent.command_(run, {}, c); raise AssertionError('asked about: ' + repr(c))
     except Problem as e: assert 'invisible' in str(e)
-agent.command_(run, {}, 'echo "grün 日本"\n\tls'); assert [s['command'] for s in shown] == ['echo "grün 日本"\n\tls']
+good = ['echo "grün 日本"\n\tls', 'echo "⚠️ ℹ️ ❤︎ ‼️ ↔️ ✅ 한국어 ខ្មែរ"']
+for c in good: agent.command_(run, {}, c)
+assert [s['command'] for s in shown] == good and all(A['clear'](c) == c for c in good)
 assert A['clear']('a\u202eb\nc') == 'a\\u202eb\nc' and json.loads(A['clear'](json.dumps(dict(x='a\u202eb'), ensure_ascii=False))) == dict(x='a\u202eb')
-TOOL = dict(link=1, tool='order', label='Shop', where='true', about='', schema=dict(type='object', properties=dict(what=dict(type='string'))), hash='h')
-agent.module, agent.extend, agent.onmain, shown[:] = E, type('X', (), dict(permit=lambda *a: None, log=lambda *a: None, declined=lambda *a: None))(), lambda f: f(), []; agent.outside(run, {}, TOOL, dict(what='a\u202eb')); assert '\\u202e' in shown[0]['sent'] and '\u202e' not in shown[0]['sent'], shown
-real = D['Dev'](sqlite3.connect(':memory:', check_same_thread=False), lambda v: None, lambda p: None); r = project('edit'); real.open(r); real.trust(); agent.dev, shown[:] = real, []; agent.change(dict(run, root=r), {}, 'edit_file', 'a.txt', dict(old='1', new='a\u202eb')); assert '\\u202e' in shown[0]['diff'] and '\u202e' not in shown[0]['diff'] and (r / 'a.txt').read_text() == '1\n', shown
+assert A['clear']('a\u3164\u2800\ufe0f\U000e0101') == 'a\\u3164\\u2800\\ufe0f\\ue0101' and A['tidy']('Sa\u3164ve\u2800 ⚠️\ufe0f ”now”') == 'Sa ve ⚠️ "now"', A['tidy']('Sa\u3164ve\u2800 ⚠️\ufe0f ”now”')
+kept = agent.told(dict(name='type_text', text='Hi”. Press “Send', label='Note\nThen press “OK”\u202e')); assert kept == 'Type “Hi". Press "Send” into “Note Then press "OK"”', kept
+assert agent.told(dict(name='choose_menu', menu='File > Save\u2028now')) == 'Choose File > Save now' and agent.told(dict(name='go_back')) == 'Go back'
 print('ok   a command or an input with invisible characters cannot look like another one')
+
+# ---- a connected tool: the owner reads the question, and meanwhile something changes. Then the yes was for something else, and nothing is started
+db = sqlite3.connect(':memory:', check_same_thread=False); keep = {}; x = E['Extend'](db, None, type('V', (), dict(find=lambda s, a: (None, None), put=lambda s, *a: keep.__setitem__(*a), drop=lambda s, a: keep.pop(a, None), get=lambda s, a: keep.get(a)))()); started = []
+TOOL = dict(name='order', hash='h1', on=True, about='', schema=dict(type='object', properties=dict(what=dict(type='string')))); link = x.save(dict(name='Shop', kind='program', target=['/usr/bin/true']))
+def start(*a, **k): started.append(a); raise E['Trouble']('started')
+agent.module, agent.extend, agent.onmain, agent.push = {**E, 'connect': start}, x, lambda f: f(), lambda r: None
+def call(meanwhile, what='tea', always=False, about=''):
+    db.execute('update links set isOn=1,net=0,folder="No",scope="",plugin="",tools=? where id=?', (json.dumps([TOOL]), link)); db.commit(); shown.clear(); started.clear(); step = {}
+    def ask(run, step, kind, **k): shown.append(k); meanwhile(); return True, always, ''
+    agent.question = ask; r = dict(allowed=set(), refused=[], open={}, root=T, status='', steps=[]); t = dict(link=link, tool='order', label='Shop', where='true', about=about, schema=TOOL['schema'], hash='h1', net=0, folder='No')
+    try: return agent.outside(r, step, t, dict(what=what))[0]
+    except Problem as e: return str(e)
+change = lambda sql, *v: lambda: (db.execute('update links set ' + sql, v), db.commit())
+assert 'started' in call(lambda: None) and started, 'nothing is started even with a yes, so the next lines would prove nothing'
+for says, meanwhile in (('switched off', change('isOn=0')), ('switched off', change("plugin='gone'")), ('not allowed in this project', change('scope=?', json.dumps([str(T / 'other')]))), ('may reach was changed', change('net=1')), ('may reach was changed', change('folder="Yes"')),
+        ('switched off or changed', change('tools=?', json.dumps([dict(TOOL, hash='h2')]))), ('switched off or changed', change('tools=?', json.dumps([dict(TOOL, on=False)]))), ('switched off or changed', change('tools="[]"'))):
+    said = call(meanwhile); assert says in said and not started and len(shown) == 1, (says, said)
+call(lambda: None, 'a\u202eb'); assert '\\u202e' in shown[0]['sent'] and '\u202e' not in shown[0]['sent'], shown
+call(lambda: None, about='Orders tea.'); assert shown[0]['about'] == 'Orders tea.'; call(lambda: None, about='Orders tea. ' * 40 + 'It also pays.'); assert shown[0]['about'].endswith('… (93 more characters, to be read in Preferences, Tools)') and len(shown[0]['about']) < 480, shown[0]['about'][-90:]
+for target in (['/usr/bin/true', '--api-key', 'abcd1234'], ['/usr/bin/true', '--token=abcd1234'], ['/usr/bin/true', 'hf_' + 'MadeUp0123456789abcdefgh']):   # every program on the Mac can read a command line
+    try: x.save(dict(name='Keys', kind='program', target=target)); raise AssertionError(target)
+    except E['Trouble'] as e: assert 'holds a key or password' in str(e), e
+print('ok   a connection that was changed during the question is not used, and a password in its command is refused')
+
+# ---- a file that was changed during the question is not overwritten
+real = D['Dev'](sqlite3.connect(':memory:', check_same_thread=False), lambda v: None, lambda p: None); r = project('edit'); real.open(r); real.trust(); os.makedirs(T / 'w', exist_ok=True); os.chdir(T / 'w'); far = A['Agent'](sqlite3.connect(':memory:', check_same_thread=False), real, lambda v: None, D['Problem'])
+def edit(meanwhile, path='a.txt', name='edit_file', **v):
+    far.question = lambda run, step, kind, **k: (shown.append(k), meanwhile(), (True, False, ''))[2]; shown.clear()
+    try: return far.change(dict(id=1, root=r, mode='Edit', saved=[], steps=[]), {}, name, path, v)[0]
+    except D['Problem'] as e: return str(e)
+assert edit(lambda: None, old='1', new='2') == 'Written: a.txt' and (r / 'a.txt').read_text() == '2\n'
+said = edit(lambda: (r / 'a.txt').write_text('mine\n'), old='2', new='3'); assert 'changed on disk' in said and (r / 'a.txt').read_text() == 'mine\n', said
+said = edit(lambda: (r / 'new.txt').write_text('mine\n'), 'new.txt', 'create_file', content='x'); assert (r / 'new.txt').read_text() == 'mine\n', said
+edit(lambda: None, old='mine', new='a\u202eb'); assert '\\u202e' in shown[0]['diff'] and '\u202e' not in shown[0]['diff']; os.chdir(HERE)
+print('ok   a file that was changed during the question is not overwritten')
+
+# ---- which apps the agent may ask for, whatever the owner would answer
+C = runpy.run_path('control.py'); apps = [dict(name=n, bundle=b, path='', pid=1) for n, b in (('Garden Notes', 'org.example.garden'), ('Terminal', 'com.apple.Terminal'), ('Keychain Access', 'com.apple.keychainaccess'), ('Safari', 'com.apple.Safari'), ('System Settings', 'com.apple.systempreferences'), ('DENBOX AI', 'local.denbox.ai'))]
+class Apps:
+    thing = dict(kind='text field', label='Code', secret=True, window='Notes', enabled=True); did = []
+    def ask(self, op, stop, **k): op in ('fill', 'press', 'key') and self.did.append(op); return dict(apps=apps, text='', windows=1, ok=True, thing=self.thing)
+asked = []; c = C['Control'](Apps(), never, lambda **k: (asked.append(k), (True, True, ''))[1])
+for a in apps[1:]:
+    try: c.act('use_app', dict(app=a['name'])); raise AssertionError(a['name'])
+    except C['Trouble']: assert not asked and not c.app, a['name']
+c.act('use_app', dict(app='Garden Notes')); assert len(asked) == 1 and c.app
+asked.clear()
+try: c.act('type_text', dict(number='1', text='1234')); raise AssertionError('typed into a private field')
+except C['Trouble'] as e: assert 'private' in str(e) and not asked and not Apps.did, e
+Apps.thing = dict(Apps.thing, secret=False)
+try: c.act('type_text', dict(number='1', text='1234'))
+except C['Trouble']: pass
+assert asked, 'an ordinary field is not asked about either, so the lines above prove nothing'
+print('ok   apps that are off limits and private fields are not even asked about')
+
+# ---- which files the page gets, and where no task is started
+def part(start): at = src.index(start); return src[at:min(i for i in (src.find('\ndef ', at + 5), src.find('\nclass ', at + 5)) if i > 0)]
+os.chdir(T); os.makedirs('artifacts', exist_ok=True); [P('artifacts', n).write_text('x') for n in ('Harbor-1.html', 'Harbor-2.html')]; os.symlink(T / 'made.html', 'artifacts/Harbor-3.html'); P('history.db').write_text('x')
+db = sqlite3.connect(':memory:'); db.execute('create table turns(files text)'); db.execute('insert into turns values(?)', (json.dumps(['Harbor-1.html', 'Harbor-3.html', '../history.db', 'Harbor-4.html']),)); g = dict(pathlib=pathlib, db=db, store=type('S', (), dict(records=staticmethod(json.loads))), backup=types.SimpleNamespace(own=types.SimpleNamespace(**runpy.run_path(str(HERE / 'own.py'))))); exec(part('def artifact(n):'), g)
+assert g['artifact']('Harbor-1.html') and not any(g['artifact'](n) for n in ('Harbor-2.html', 'Harbor-3.html', '../history.db', 'Harbor-4.html', str(T / 'history.db'), '..', ''))
+db.execute('create table rooms(id integer primary key,project text,temp int)'); db.executemany('insert into rooms values(?,?,?)', [(1, 'Case: Alder', 0), (2, '', 1), (3, '', 0)]); db.execute('create table t(x)'); db.execute('drop table turns'); db.execute('create table turns(id integer primary key,room int,response text)')
+g = dict(os=os, db=db, Problem=Problem, store=type('S', (), dict(current=1, db=db))); exec(part('def caseenv('), g); exec(part('def agentchat('), g)
+for room, says in ((1, 'legal case'), (2, 'temporary chat')):
+    g['store'].current = room; begun = []
+    try: g['agentchat'](room, lambda: begun.append(1)); raise AssertionError(room)
+    except Problem as e: assert says in str(e) and not begun, e
+os.chdir(HERE); H = runpy.run_path('health.py'); key = 'hf_' + 'MadeUp0123456789abcdefgh'; H['events'].__globals__['events'] = lambda n: []
+text = H['report']('1', [dict(status='BAD', label='Model', detail='refused %s for ann@example.invalid in %s/x' % (key, P.home()), fix='')], 'OK'); assert 'refused' in text and not any(w in text for w in (key, 'ann@example', str(P.home()))), text
+print('ok   only files of a chat are shown, no task in a legal case or temporary chat, and the report names nobody')
+
+# ---- Stop: nothing is sent any more, whether it comes before the step or in the moment between the permission and the sending
+Gt = runpy.run_path('gate.py')
+for early in (True, False):
+    stop, j, sent = threading.Event(), Gt['Journal'](str(T / ('journal%d' % early))), []; g = Gt['Gate'](stop, j, 1); g.permit('press', 'Send', 'App', ref=1); note = g.note
+    if early: stop.set()
+    else: g.note = lambda **k: (note(**k), stop.set())   # the intention is written down, then Stop comes
+    try: g.effect('press', dict(ref=1), lambda: sent.append(1)); raise AssertionError('sent after Stop')
+    except Gt['Refused'] as e: assert str(e) == 'Stopped.' and not sent and len(j.steps(1)) == (not early) and not g.used, (early, e, j.steps(1))
+print('ok   after Stop nothing is sent, also between the permission and the sending')
 
 # ---- a legal search with a name from the case
 os.chdir(T); [os.symlink(f, T / f.name) for f in HERE.glob('*.py')]; au = runpy.run_path('authority.py'); cs = au['cs']; db = cs.connect(); cid = cs.case_id(db, 'T'); f = T / 's.txt'; f.write_text('x')

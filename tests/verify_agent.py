@@ -11,7 +11,7 @@ for name, text in {'prices.py': 'def final_price(price, percent):\n    return pr
 bad = 0
 for part in ('first', 'second'):
     out = subprocess.run([sys.executable, '-I', 'stageapp.py', 'agent.html', part], stdout=-1, text=True, timeout=900).stdout
-    lines = [l for l in out.splitlines() if not l.startswith('snapshot')]
+    lines = [l for l in out.splitlines() if not l.startswith(('snapshot', 'TEST MARK True'))]
     result = next((l for l in lines if l.startswith('[[')), '[["no result",false,""]]')
     for extra in lines:
         if extra != result: print('PAGE ERROR', extra); bad += 1

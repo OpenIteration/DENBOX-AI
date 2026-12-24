@@ -1,6 +1,6 @@
 """package/licences.py: a build stops when a package, a native file, a part of the page or a text is new, missing or changed. A small made-up app, then
 the real list of this repository (its texts and checksums; the finished app is checked by package/build.command)."""
-import hashlib, json, pathlib, re, runpy, shutil, subprocess, sys, tempfile
+import hashlib, json, os, pathlib, re, runpy, shutil, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]; L = runpy.run_path(str(ROOT / 'package/licences.py')); problems, fill = L['problems'], L['fill']
 sha = lambda t: hashlib.sha256(t.encode()).hexdigest()
 with tempfile.TemporaryDirectory() as tmp:
@@ -12,17 +12,18 @@ with tempfile.TemporaryDirectory() as tmp:
         if text: write(at / ('%s-%s.dist-info/licenses/LICENSE' % (name, version)), text)
     package(sp, 'Alpha_One', '1.0', 'alpha text'); package(sp, 'beta', '2.0'); write(sp / 'beta/core.so', b'\xcf\xfa\xed\xfe code'); write(app / 'lib/python3.12/LICENSE.txt', 'python text'); write(app / 'bin/python3.12', b'\xcf\xfa\xed\xfe python')
     for n in ('beta', 'zlib', 'crate', 'python'): write(base / ('licences/texts/%s.txt' % n), n + ' text')
-    write(base / 'vendor/page.js', 'code'); write(base / 'vendor/page.license', 'page text'); write(base / 'vendor/page.npm', '{"name":"page","version":"3.0"}'); write(base / 'LICENSE', 'own text'); write(base / 'THIRD_PARTY_NOTICES.md', 'notices')
+    write(base / 'vendor/page.js', 'code'); write(base / 'vendor/page.license', 'page text'); write(base / 'vendor/page.npm', '{"name":"page","version":"3.0"}'); write(base / 'LICENSE', 'own text'); write(base / 'docs/ARTWORK-LICENSE.md', 'artwork text'); write(base / 'THIRD_PARTY_NOTICES.md', 'notices')
     write(base / 'licences/index.json', json.dumps(dict(
         packages={'alpha-one': dict(licence='MIT'), 'beta': dict(licence='MIT', texts=['beta.txt'], version='2.0', parts=['beta/zlib', 'rust/beta'])},
         parts={'python': dict(name='Python', version='3.12', licence='PSF-2.0', texts=['python.txt'], own='lib/python3.12/LICENSE.txt'), 'beta/zlib': dict(name='zlib', version='1.4', licence='Zlib', texts=['zlib.txt'], source='https://example.org/zlib')},
         files={'lib/python3.12/site-packages/beta/core.so': 'beta', 'bin/python3.12': ['python']}, page={'page': dict(name='Page', npm='page', version='3.0', licence='ISC', texts=['vendor:page.license'], files=['page.js'])},
         left_out=[dict(what='Old', paths=['old*'])], incomplete=[dict(what='beta', why='made up')], texts={n + '.txt': {'from': 'https://example.org/' + n, 'sha256': sha(n + ' text')} for n in ('beta', 'zlib', 'crate', 'python')})))
+    write(base / 'licences/origins.json', json.dumps(dict(kinds={}, only={}, projects={}, looked_at=[])))   # tests/test_origins.py tries this part
     write(base / 'licences/rust.json', json.dumps(dict(crates={'crate 0.1.0': dict(licence='MIT', texts=['crate.txt'])}, inside=dict(beta=['crate 0.1.0']))))
     assert problems(app, base) == [], problems(app, base)
 
     out = fill(app, tmp / 'out', base); text = (out / 'LICENCES.txt').read_text()
-    for f, t in (('LICENSE', 'own text'), ('THIRD_PARTY_NOTICES.md', 'notices'), ('packages/alpha-one-1.0/LICENSE', 'alpha text'), ('page/page.license', 'page text'), ('texts/zlib.txt', 'zlib text'), ('packages/python/LICENSE.txt', 'python text')): assert (out / f).read_text() == t, f
+    for f, t in (('LICENSE', 'own text'), ('ARTWORK-LICENSE.md', 'artwork text'), ('THIRD_PARTY_NOTICES.md', 'notices'), ('packages/alpha-one-1.0/LICENSE', 'alpha text'), ('page/page.license', 'page text'), ('texts/zlib.txt', 'zlib text'), ('packages/python/LICENSE.txt', 'python text')): assert (out / f).read_text() == t, f
     for line in ('Alpha_One 1.0 | MIT | packages/alpha-one-1.0/', 'beta 2.0 | MIT | texts/beta.txt', '    zlib 1.4 | Zlib | texts/zlib.txt | source: https://example.org/zlib', 'crate 0.1.0 | MIT | in beta | texts/crate.txt', 'Page 3.0 | ISC | page/page.license', 'beta: made up', 'Python 3.12 | PSF-2.0'): assert line in text, line
     write(tmp / 'out/old.txt', 'x'); fill(app, tmp / 'out', base); assert not (tmp / 'out/old.txt').exists(), 'the folder keeps old files'
 
@@ -65,7 +66,7 @@ with tempfile.TemporaryDirectory() as tmp:
         copy = tmp / str(n); shutil.copytree(base, copy); spoil(copy); got = problems(copy / 'runtime', copy); assert sorted(got) == sorted(want), (name, got)
 
     # The command: it stops with an error and writes nothing when something is wrong.
-    copy = tmp / 'command'; shutil.copytree(base, copy); (copy / 'package').mkdir(); shutil.copyfile(ROOT / 'package/licences.py', copy / 'package/licences.py')
+    copy = tmp / 'command'; shutil.copytree(base, copy); (copy / 'package').mkdir(); [shutil.copyfile(ROOT / 'package' / f, copy / 'package' / f) for f in ('licences.py', 'origins.py', 'replaced.py')]
     run = lambda *a: subprocess.run([sys.executable, '-I', str(copy / 'package/licences.py'), *map(str, a)], capture_output=True, text=True)
     r = run('fill', copy / 'runtime', copy / 'app'); assert r.returncode == 0 and (copy / 'app/LICENCES.txt').is_file(), r
     shutil.rmtree(copy / 'app'); (copy / 'licences/texts/zlib.txt').unlink(); r = run('fill', copy / 'runtime', copy / 'app'); assert r.returncode == 1 and 'text missing: zlib.txt' in r.stdout and not (copy / 'app').exists(), r
@@ -79,6 +80,18 @@ with tempfile.TemporaryDirectory() as tmp:
 index, rust = L['load'](); assert all(t['from'].startswith(('https://', 'the notice inside')) for t in index['texts'].values()) and all(e['texts'] for e in rust['crates'].values())
 mail = re.compile(runpy.run_path(str(ROOT / 'package/scan_release.py'))['TEXT_RULES']['e-mail address'])   # the release scan lets listed texts hold an address: these texts, and no others
 named = sorted(n + ' ' + e['sha256'] for n, e in index['texts'].items() if mail.search((ROOT / 'licences/texts' / n).read_bytes()))
-assert (len(named), sha('\n'.join(named))) == (43, '11cfa4a77f609d9f2cd31ebb47f7d338095416775ea85572837527885360b6e8'), 'other texts hold an address than those looked at. Look at every new address; if it is the public one of an author, change the two values here'
+assert (len(named), sha('\n'.join(named))) == (45, 'e27190335932f954684b75b3fcf11033f65b454eaea9a4ffdc2b8958557c4a38'), 'other texts hold an address than those looked at. Look at every new address; if it is the public one of an author, change the two values here'
 built = (ROOT / 'package/build.command').read_text(); assert 'package/licences.py fill "$A/Contents/Resources/runtime"' in built, 'the build does not run the check'
+# Preferences, About leads to that folder of the finished app, and names the licence that asks to be named there.
+page = (ROOT / 'studio.html').read_text(); act = (ROOT / 'studio.py').read_text(); assert '"$A/Contents/Resources/licences"' in built and "post('licences')" in page and 'GNU libiconv, Copyright (c) Free Software Foundation, Inc., under the GNU Lesser General Public License 2.1 or later' in page
+line = next(l for l in act.split("elif action=='licences':")[1].splitlines() if l.strip().startswith('f='))
+with tempfile.TemporaryDirectory() as t:
+    app = pathlib.Path(t).resolve() / 'Contents/Resources'; (app / 'runtime').mkdir(parents=True); (app / 'licences').mkdir(); (app / 'licences/LICENCES.txt').write_text('x'); (app / 'data').mkdir(); (app / 'data/denbox-runtime').symlink_to(app / 'runtime')
+    was = os.getcwd(); os.chdir(app / 'data'); got = {'pathlib': pathlib}; exec(line.strip(), got); assert got['f'] == app / 'licences/LICENCES.txt' and got['f'].is_file(), got['f']; os.chdir(was)
+# What the build leaves is open to read for every account of the Mac, and to change for nobody else. The tests before it make folders that only one account can open.
+with tempfile.TemporaryDirectory() as t:
+    A = pathlib.Path(t, 'made up.app'); (A / 'lib/__pycache__').mkdir(parents=True); (A / 'lib/x.py').write_text(''); (A / 'run').write_text('')
+    for f, m in (('lib/__pycache__', 0o700), ('lib', 0o777), ('lib/x.py', 0o600), ('run', 0o700)): (A / f).chmod(m)
+    subprocess.run(['/bin/zsh', '-c', next(l for l in built.splitlines() if l.startswith('chmod -R go'))], env=dict(A=str(A)), check=True)
+    assert [oct((A / f).stat().st_mode & 0o777) for f in ('lib/__pycache__', 'lib', 'lib/x.py', 'run')] == ['0o755', '0o755', '0o644', '0o755']
 print('PASS licences: %d ways to miss one stop the build, and the %d texts of the real list are there and unchanged' % (len(cases), len(index['texts'])))

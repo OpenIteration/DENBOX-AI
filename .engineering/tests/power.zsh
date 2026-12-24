@@ -32,7 +32,7 @@ s=s.replace(needle,"   pathlib.Path('started.log').open('a').write(json.dumps({k
 p.write_text(s)
 s=p.read_text();b='   model=hub.active()\n';assert s.count(b)==1;p.write_text(s.replace(b,"   model=dict(runtime='omlx')\n"))
 pathlib.Path('watching/v0').mkdir(parents=True)
-pathlib.Path('coordinator.py').write_text("import json,sys,os,time\nprint(json.dumps(dict(left=os.path.exists('watching'))),file=open('left.log','a'));os.makedirs('watching/v0')\nsys.stdin.readline();print(json.dumps(dict(answer='Made-up answer.',stats=dict(tokens=40,speed=61.5,read=10,load=2.5))))\n")
+pathlib.Path('coordinator.py').write_text("import json,sys,os,time\nprint(json.dumps(dict(left=os.path.exists('watching'))),file=open('left.log','a'));os.makedirs('watching/v0')\nsys.stdin.readline();print(json.dumps(dict(answer='Made-up test answer.',stats=dict(tokens=40,speed=61.5,read=10,load=2.5))))\n")
 r=subprocess.run([sys.executable,'-IB','stageapp.py','power.html',''],capture_output=True,text=True,timeout=90)
 out=r.stdout.strip().splitlines()
 print('\n'.join(l for l in out if l.startswith(('PASS','FAIL'))) or 'FAIL no result: '+r.stdout[-400:]+r.stderr[-400:])
