@@ -78,6 +78,10 @@ jobs:
           git show "$SHA:docs/CHANGELOG.md" | grep -E "^## $VERSION " | grep -viq unreleased \
             || fail "docs/CHANGELOG.md at $TAG has no released '## $VERSION' entry"
           git cat-file -e "$SHA:docs/RELEASE-$VERSION.md" 2>/dev/null || fail "docs/RELEASE-$VERSION.md is missing at $TAG"
+          # Where README.md names what this version corrects, readers are sent to SECURITY.md for it, and the release notes link the one inside the tag.
+          if git show "$SHA:README.md" | grep -F "that v$VERSION corrects" >/dev/null; then
+            git show "$SHA:SECURITY.md" | grep -xF "## Corrected in $VERSION" >/dev/null || fail "SECURITY.md at $TAG has no '## Corrected in $VERSION' section, which README.md sends readers to"
+          fi
           state=$(gh api "repos/$REPO/releases" --paginate --jq '.[] | select(.tag_name == env.TAG) | if .draft then "draft" else "published" end' | head -1)
           if [[ "$state" == published ]]; then
             if [[ "$DRY_RUN" == true ]]; then echo "::notice::$TAG is already published; dry run continues and changes nothing"
@@ -122,6 +126,10 @@ jobs:
         run: zsh package/runtime.command
       - name: Build the app and disk image (runs the unit tests first)
         shell: bash
+        env:
+          # This runner gives the app's helper no Accessibility permission and the checkout has no video decoder, so those parts of the tests
+          # cannot run here. build.command names them, and BUILD_VERIFICATION.md repeats the lines.
+          DENBOX_PARTIAL_OK: "1"
         run: |
           set -o pipefail
           export HOME="$RUNNER_TEMP/buildhome"; mkdir -p "$HOME"
@@ -198,6 +206,9 @@ jobs:
             echo "| Disk image | \`$DMG\`, $(stat -f %z "$R/$DMG") bytes |"
             echo "| SHA-256 | \`$(cut -d' ' -f1 "$R/SHA256SUMS.txt" | head -1)\` |"
             echo "| Developer ID signature | $SIGNED |"; echo "| Notarized and stapled | $NOTARIZED |"; echo
+            echo "## Unit tests (check.command, on the machine of this run)"; echo; echo '```'
+            grep -aE '^NOT CHECKED|PARTIAL|SKIPPED' "$RUNNER_TEMP/build.log" || echo 'every test ran in full'
+            echo '```'; echo
             echo "## Image inspection (real launch, empty data folder, no network)"; echo; echo '```'
             grep -E '^(PASS|FAIL|NOTE  signature|NOTE  Gatekeeper|image inspection)' "$RUNNER_TEMP/inspect.log"; echo '```'; echo
             echo "## The engine for GGUF models in this image, with a real small model on the machine of this run"; echo; echo '```'
@@ -274,6 +285,9 @@ jobs:
             if [[ "$got" == "$want" ]]; then echo "match  $f  $got"; else echo "::error::$f on GitHub is '$got', expected '$want'"; fails=1; fi
           done
           [[ $fails == 0 ]] || { echo "::error::the draft is kept unpublished"; exit 1; }
+          # Only what this run built may be published: a reused draft can hold a file that was added by hand or left by an earlier run.
+          extra=$(gh api "repos/$GH_REPO/releases/$id/assets" --paginate --jq '.[].name' | while IFS= read -r n; do [[ -f "$n" ]] || printf "'%s' " "$n"; done)
+          [[ -z "$extra" ]] || { echo "::error::the draft holds files that this run did not build: $extra- remove them from the draft and run this job again; the draft is kept unpublished"; exit 1; }
           url=$(gh api -X PATCH "repos/$GH_REPO/releases/$id" -F draft=false -F prerelease=$prerelease -f make_latest=$latest --jq .html_url)
           echo "url=$url" >> "$GITHUB_OUTPUT"; echo "::notice title=published::$url ($CHANNEL)"
 

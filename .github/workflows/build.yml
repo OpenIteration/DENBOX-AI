@@ -28,6 +28,9 @@ jobs:
       - name: Build the bundled runtime (checksum-checked Python, pinned wheels)
         run: zsh package/runtime.command
       - name: Build the app and disk image
+        env:
+          # This runner gives the app's helper no Accessibility permission and the checkout has no video decoder: build.command names those parts.
+          DENBOX_PARTIAL_OK: "1"
         run: |
           V=$(sed -n 's/^## \([0-9][0-9.]*\) .*/\1/p' docs/CHANGELOG.md | head -1)
           echo "VERSION=$V" >> "$GITHUB_ENV"

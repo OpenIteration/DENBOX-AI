@@ -33,7 +33,11 @@ notarize() {
 TOO_NEW=$(grep -l "macosx_1[5-9]\|macosx_2[0-9]" "$RT"/lib/python3.12/site-packages/*.dist-info/WHEEL || true)
 [[ -z "$TOO_NEW" ]] || { echo "The runtime holds packages built for a macOS newer than 14: $TOO_NEW. Run package/runtime.command again."; exit 1 }
 "$PY" -I package/lock.py runtime || { echo "Run package/runtime.command again."; exit 1 }
-./check.command >/dev/null || { echo "check.command failed; nothing built"; exit 1 }
+# What the checks print is long and is kept aside. After a failure its last lines are shown; after a pass, the parts that could not be checked here.
+L=$(mktemp "${TMPDIR:-/tmp}/DenboxCheck.XXXXXXXX")
+./check.command >"$L" 2>&1 || { tail -n 20 "$L"; echo "check.command failed; nothing built. All it printed: $L"; exit 1 }
+grep -aE '^NOT CHECKED|PARTIAL|SKIPPED' "$L" || true
+rm -f "$L"
 T=$(mktemp -d "${TMPDIR:-/tmp}/DenboxBuild.XXXXXXXX")
 A="$T/DENBOX AI.app"; R="$A/Contents/Resources/denbox"
 mkdir -p "$A/Contents/MacOS" "$R"

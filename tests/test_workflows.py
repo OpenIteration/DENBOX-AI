@@ -1,7 +1,7 @@
 """The rules for .github/workflows, tested on the real files and on copies with one thing spoiled. Reads files only, no network.
 Read-only permissions, no secret where a pull request can reach it, one run per branch, no run for each worker's branch, nothing paid,
 pinned actions, time limits. And check.yml still runs everything, skips only documents no test reads, and shows what failed."""
-import os, pathlib, re, runpy, subprocess, sys, tempfile
+import hashlib, json, os, pathlib, re, runpy, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]; FOLDER = ROOT / '.github/workflows'
 
 # ---- YAML, only what workflows need. What it does not know is an error, so nothing can hide behind it.
@@ -83,6 +83,8 @@ def problems(w):
         if not isinstance(j.get('runs-on'), str) or not FREE.fullmatch(j['runs-on']): out.append('runner that is not free: %s' % j.get('runs-on'))
         for s in [j, *j.get('steps', [])]:
             uses = s.get('uses')
+            if 'build.command' in (s.get('run') or '') and not any((x.get('env') or {}).get('DENBOX_PARTIAL_OK') == '1' for x in (w, j, s)):
+                out.append('a build that stops where a test can only check a part: ' + name)
             if uses and not re.fullmatch(r'actions/[\w-]+@[0-9a-f]{40}', uses): out.append('not pinned, or not from GitHub: ' + uses)
             if uses and uses.startswith('actions/checkout@') and (s.get('with') or {}).get('persist-credentials') is not False: out.append('checkout keeps the token')
             if re.search(r'\$\{\{[^}]*(github\.event|head_ref|inputs)\b', s.get('run') or ''): out.append('text from outside becomes part of a command')
@@ -128,6 +130,7 @@ bad(check, 'persist-credentials: false', 'fetch-depth: 1', 'checkout keeps the t
 bad(check, 'set +e', 'echo "${{ github.event.pull_request.title }}"', 'text from outside')
 bad(release, 'permissions:\n  contents: read', 'permissions:\n  contents: write', 'permissions of the workflow')
 bad(release, "    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-*']\n", '    branches: [main]\n', 'permissions of job publish', 'permissions of job verify', 'older runs are not cancelled')
+for text in (release, files['build.yml']): bad(text, 'DENBOX_PARTIAL_OK: "1"\n', '\n', 'a build that stops where a test can only check a part')
 for odd in ('a: &x 1', 'a: *x', 'a: 1\na: 2', 'a:\n  b: 1\n c: 2', 'a: {b: 1}', '\ta: 1', 'a: b: c', '- a\nb: 1'):
     try: yaml(odd)
     except AssertionError: continue
@@ -195,4 +198,51 @@ with tempfile.TemporaryDirectory() as t:
     users = {n for n, text in others.items() if "tests/real_vision.py'" in text}; assert users == set(re.findall(r'(?m)^vision tests/(\S+)$', real)) and len(users) == 8, users
     assert [n for n in users if "['put'](" not in others[n]] == ['test_ocr.py'], 'one of them has no ocr.py that says when macOS refuses'
     loose = [n for n, text in others.items() if re.search(r"'ocr\.py'[^\n]*(?:\n[^\n]*)?copy", text)]; assert not loose, loose
+# ---- the release steps themselves, run with made-up files, a made-up history and a stand-in for gh
+GH = """import hashlib, json, pathlib, re, sys
+a = sys.argv[1:]; here = pathlib.Path(__file__).parent; store = here / 'assets.json'; assets = json.loads(store.read_text()) if store.exists() else {}
+jq = a[a.index('--jq') + 1] if '--jq' in a else ''
+if a[:2] == ['release', 'upload']:
+    d = pathlib.Path(a[3]).read_bytes(); assets[a[3]] = [len(d), 'sha256:' + hashlib.sha256(d).hexdigest()]; store.write_text(json.dumps(assets))
+elif a[0] == 'release': pass
+elif 'PATCH' in a: (here / 'published').write_text('yes'); print('https://example.invalid/release')
+elif a[1].endswith('/assets'):
+    if jq == '.[].name': print('\\n'.join(assets))
+    else:
+        name = re.search(r'name == "([^"]*)"', jq)[1]
+        if name in assets: print('1 %s uploaded' % assets[name][1] if '.id)' in jq else '%d %s uploaded' % tuple(assets[name]))
+elif (here / 'draft').exists(): print('7 true' if '.draft)' in jq else '7')
+"""
+with tempfile.TemporaryDirectory() as t:
+    t = pathlib.Path(t).resolve(); tools = t / 'tools'; tools.mkdir(); (tools / 'gh.py').write_text(GH); (tools / 'draft').touch()
+    (tools / 'gh').write_text('#!/bin/sh\nexec "%s" -I "%s" "$@"\n' % (sys.executable, tools / 'gh.py')); (tools / 'stat').write_text('#!/bin/sh\nwc -c < "$3" | tr -d " "\n')   # the step runs on Linux, where stat -c %s gives the size
+    for f in tools.iterdir(): f.chmod(0o755)
+    env = dict(PATH='%s:%s' % (tools, os.environ['PATH']), HOME=str(t), GITHUB_OUTPUT=str(t / 'out'), GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1')
+    def step(job, word, cwd, **more):
+        (t / 'step.sh').write_text(next(s for s in jobs[job]['steps'] if word in s.get('run', ''))['run'])
+        return subprocess.run(['/bin/bash', str(t / 'step.sh')], cwd=cwd, env=dict(env, **more), capture_output=True, text=True)
+    # publish: a draft that holds only what was built is published; one with a file of another run or added by hand stays a draft
+    made = t / 'made'; (made / 'release').mkdir(parents=True); (made / 'release/a.dmg').write_bytes(b'image'); (made / 'release/RELEASE_NOTES.md').write_text('notes')
+    (made / 'release/SHA256SUMS.txt').write_text(hashlib.sha256(b'image').hexdigest() + '  a.dmg\n')
+    more = dict(TAG='v9.9.9', CHANNEL='preview', TITLE='x', GH_REPO='o/r', GH_TOKEN='none')
+    r = step('publish', 'gh release upload', made, **more); assert r.returncode == 0 and (tools / 'published').exists(), r
+    (tools / 'published').unlink(); (tools / 'assets.json').write_text(json.dumps({'older build.dmg': [1, 'sha256:0']}))
+    r = step('publish', 'gh release upload', made, **more); assert r.returncode == 1 and not (tools / 'published').exists() and "did not build: 'older build.dmg'" in r.stdout, r
+    # validate: where README.md names what the version corrects, the tag needs the section of SECURITY.md that says it
+    (tools / 'draft').unlink(); g = t / 'history'; (g / 'docs').mkdir(parents=True)
+    git = lambda *a: subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', *a], cwd=g, env=env, check=True, capture_output=True)
+    git('init', '-q'); (g / 'docs/CHANGELOG.md').write_text('## 9.9.9 (developer preview)\n'); (g / 'docs/RELEASE-9.9.9.md').write_text('notes')
+    for n, (readme, security, passes) in enumerate((('has faults that v9.9.9 corrects', '## Corrected in 9.9.8', False), ('has faults that v9.9.9 corrects', '## Corrected in 9.9.9', True), ('new things only', '## Corrected in 9.9.8', True))):
+        [(g / name).write_text(text + '\n') for name, text in zip(('README.md', 'SECURITY.md'), (readme, security))]; git('add', '-A'); git('commit', '-qm', str(n)); git('update-ref', 'refs/remotes/origin/main', 'HEAD'); git('tag', '-f', 'v9.9.9')
+        r = step('validate', 'git merge-base', g, TAG='v9.9.9', DRY_RUN='false', REPO='o/r'); assert (r.returncode == 0) == passes and ('no \'## Corrected in 9.9.9\' section' in r.stdout) == (not passes), (readme, security, r)
+    # build.command: what the checks print is kept aside; the parts that could not run are named, and a failure shows its last lines
+    built = (ROOT / 'package/build.command').read_text(); a = built.index('L=$(mktemp '); b = built.index('rm -f "$L"\n', a) + 11
+    for code, body in ((0, 'echo "PASS quiet"; echo "PASS half (PARTIAL: nothing was pressed)"; echo "NOT CHECKED in full: half ran only in part." >&2'), (1, 'echo "the reason" >&2; exit 75')):
+        (t / 'check.command').write_text('#!/bin/sh\n%s\n' % body); (t / 'check.command').chmod(0o755)
+        r = subprocess.run(['/bin/zsh', '-f', '-c', 'set -eu\n' + built[a:b] + 'echo goes on\n'], cwd=t, env=dict(env, TMPDIR=str(t)), capture_output=True, text=True)
+        assert r.returncode == code, r
+        if code: assert 'the reason' in r.stdout and 'nothing built' in r.stdout and 'goes on' not in r.stdout, r
+        else: assert 'PARTIAL: nothing was pressed' in r.stdout and 'NOT CHECKED in full' in r.stdout and 'PASS quiet' not in r.stdout and 'goes on' in r.stdout and not list(t.glob('DenboxCheck.*')), r
+    # BUILD_VERIFICATION.md repeats those lines
+    assert 'grep -aE \'^NOT CHECKED|PARTIAL|SKIPPED\' "$RUNNER_TEMP/build.log"' in next(s['run'] for s in jobs['build']['steps'] if 'BUILD_VERIFICATION.md' in s.get('run', ''))
 print('PASS workflows: %d files keep the rules, %d spoiled ones are refused, %d documents start the check because a test reads them, a failing test is named' % (len(files), len(spoiled), len(read)))
