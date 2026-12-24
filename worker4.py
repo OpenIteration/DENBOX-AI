@@ -26,7 +26,7 @@ def main():
  grant=json.loads(sys.stdin.readline() or 'null')   # only for a cloud model or another program: where to, with which key, and what the owner said yes to
  told=dict(instructions=os.environ.get('HARBOR_INSTRUCTIONS',''),notes=json.loads(os.environ.get('HARBOR_MEMORY') or '[]'),style=os.environ.get('HARBOR_STYLE',''),skill=os.environ.get('HARBOR_SKILL',''))
  signal.alarm(480)
- if int(subprocess.check_output(['sysctl','-n','kern.memorystatus_vm_pressure_level']))>1:raise ValueError('Memory pressure is elevated. Close unused applications and retry.')
+ if int(subprocess.check_output(['sysctl','-n','kern.memorystatus_vm_pressure_level']))>1:raise ValueError('macOS reports that memory is short now. Close other apps and try again.')
  from backends import chosen,loading,own;entry=chosen();engine=entry['runtime']
  if not own(engine):
   mark=outgoing.mark(entry,q,past,attached_text,**told);check=lambda:outgoing.gate(entry,grant,i,mark);check()
