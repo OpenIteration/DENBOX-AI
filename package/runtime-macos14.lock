@@ -1,0 +1,8 @@
+# mlx and mlx-metal in the files for macOS 14, the oldest macOS the app runs on.
+# Written by package/lock.py renew from what PyPI publishes. Do not edit by hand (docs/DEPENDENCIES.md).
+# Above each package: its licence as declared, what it needs, and the one file that is accepted.
+
+# MIT | needs: mlx-metal | mlx-0.32.5-cp312-cp312-macosx_14_0_arm64.whl
+mlx==0.32.5 --hash=sha256:d3564cd8286642ce93d74f7a303899c15a45705278766a09c34fa155da4489c4
+# MIT | needs: nothing | mlx_metal-0.32.5-py3-none-macosx_14_0_arm64.whl
+mlx-metal==0.32.5 --hash=sha256:c662c3543b9c5da2cbe121269cdf099d14447a48dac2d4d3e96965df3629c787

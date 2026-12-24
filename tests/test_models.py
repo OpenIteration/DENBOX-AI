@@ -1,5 +1,5 @@
 """Model hub rules on made-up files, offline: integrity checks, compatibility, safe deletion, the active model."""
-import hashlib, json, os, pathlib, runpy, struct, tempfile
+import hashlib, json, os, pathlib, re, runpy, struct, tempfile
 
 here = pathlib.Path.cwd()
 M = runpy.run_path(str(here / 'models.py'))
@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory() as d:
     assert M['compatibility'](dict(base, model_type=None), SUP, None)[0] == 'unknown'
     # Memory estimate counts every weight (also for mixture-of-experts) plus the attention cache
     cfg = dict(num_hidden_layers=36, num_key_value_heads=8, head_dim=128)
-    assert M['estimate'](dict(size=10 * 2**30), cfg, 8192) > 10 and M['estimate'](dict(size=10 * 2**30), None) == 25   # a config that says nothing counts as a large model
+    assert M['estimate'](dict(size=10 * 2**30), cfg, 8192) > 10 and M['estimate'](dict(size=10 * 2**30), None) == 25 and M['estimate'](dict(size=40 * 2**30), None) > 40   # a config that says nothing counts as a large model
 
     # Only huggingface.co over HTTPS; names are validated
     for bad in ('http://huggingface.co/api/models', 'https://evil.example/x', 'https://huggingface.co.evil.example/x'):
@@ -94,7 +94,14 @@ with tempfile.TemporaryDirectory() as d:
     M['update']('q__r@bbbbbbbbbbbb', repo='q/r', commit='b' * 40, state='DOWNLOADING', path=str(M['ROOT'] / 'q__r@bbbbbbbbbbbb'))
     (M['STAGING'] / 'q__r@bbbbbbbbbbbb').mkdir(parents=True); (M['STAGING'] / 'q__r@bbbbbbbbbbbb' / 'part').write_bytes(b'x')
     M['recover'](); assert M['registry']()['q__r@bbbbbbbbbbbb']['state'] == 'PAUSED'
-    M['discard']('q__r@bbbbbbbbbbbb'); assert 'q__r@bbbbbbbbbbbb' not in M['registry']() and not (M['STAGING'] / 'q__r@bbbbbbbbbbbb').exists()
+    G = M['update'].__globals__; save = G['_save']
+    def full(reg):   # a full disk: the list can be saved only once the partial files are gone
+        if (M['STAGING'] / 'q__r@bbbbbbbbbbbb').exists(): raise OSError(28, 'No space left on device')
+        save(reg)
+    G['_save'] = full; M['discard']('q__r@bbbbbbbbbbbb'); G['_save'] = save; assert 'q__r@bbbbbbbbbbbb' not in M['registry']() and not (M['STAGING'] / 'q__r@bbbbbbbbbbbb').exists()
+    for state in ('CANCELED', 'PAUSED', 'DOWNLOADING'):   # a second download of a model that is here was ended, by a person or with the app: the model is still here
+        (M['ROOT'] / 'q__r@cccccccccccc').mkdir(exist_ok=True); M['update']('q__r@cccccccccccc', state=state, installed=1.0, path=str(M['ROOT'] / 'q__r@cccccccccccc')); M['recover'](); e = M['installed']()['q__r@cccccccccccc']; assert e['state'] == 'FAILED' and 'Check again' in e['error'], (state, e)
+    M['remove']('q__r@cccccccccccc')
     os.remove('active-model.json')
 
     # Cloud choice is recorded as cloud, never as local
@@ -126,10 +133,43 @@ print('PASS models: file checks, corrupt and truncated weights, compatibility re
 
 gib = 2**30
 space = M['download_space']
-assert space(3*gib, 5*gib) == dict(required=5*gib, shortfall=0)
-assert space(3*gib, 5*gib-1)['shortfall'] == 1
-assert space(3*gib, 4*gib, gib)['shortfall'] == 0
-assert space(3*gib, 0, 4*gib)['required'] == 2*gib
+import io, ssl, types, urllib.error
+G = M['_get'].__globals__; opener = G['_opener']; waits = []; G['time'] = types.SimpleNamespace(sleep=waits.append, time=__import__('time').time)
+def refused(error, token=None):
+    def no(req, timeout=None): raise error
+    G['_opener'] = types.SimpleNamespace(open=no)
+    try: M['_json']('https://huggingface.co/api/models/a/b', token)
+    except M['HubError'] as e: return e
+    finally: G['_opener'] = opener
+http = lambda code: urllib.error.HTTPError('https://huggingface.co', code, 'no', {}, io.BytesIO())
+strange = ssl.SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate')
+for error in (urllib.error.URLError(strange), strange): e = refused(error); assert 'really huggingface.co' in str(e) and 'another network' in str(e) and 'internet connection' not in str(e) and e.retry, str(e)   # another certificate: a company network, a sign-in page, a wrong date
+assert 'internet connection' in str(refused(urllib.error.URLError(OSError(51, 'Network is unreachable')))) and 'internet connection' in str(refused(ssl.SSLError(1, 'UNEXPECTED_EOF')))
+assert 'no longer on Hugging Face, or it is not public' in str(refused(http(401))) and 'access token' in str(refused(http(401), 'hf_made_up')) and refused(http(401)).status == 401
+# A file that anybody may have written, with lists inside each other a hundred thousand times: refused like any other that cannot be read
+DEEP = b'[' * 99000 + b']' * 99000
+class Answer(io.BytesIO): status = 200; headers = {}; length = 0
+G['_opener'] = types.SimpleNamespace(open=lambda req, timeout=None: Answer(DEEP))
+try:
+    try: M['_json']('https://huggingface.co/a/b/resolve/%s/config.json' % ('c' * 40), most=200000); raise SystemExit('taken')
+    except M['HubError'] as e: assert 'could not be read' in str(e), e
+    assert M['config'](dict(repo='a/b', commit='c' * 40)) is None   # as for a model without one
+finally: G['_opener'] = opener
+G['time'] = __import__('time'); print('PASS why Hugging Face could not be used is said as it is')
+with tempfile.TemporaryDirectory() as t:
+    w = pathlib.Path(t, 'model.safetensors'); w.write_bytes(len(DEEP).to_bytes(8, 'little') + DEEP + b'1234')
+    try: M['_check_safetensors'](w); raise SystemExit('taken')
+    except M['HubError'] as e: assert 'damaged header' in str(e), e
+    dl = object.__new__(M['Download']); dl.stop = __import__('threading').Event(); dl.stage = pathlib.Path(t); (dl.stage / 'config.json').write_bytes(DEEP); dl._progress = lambda *a, **k: None
+    try: dl._verify(dict(name='config.json', size=len(DEEP), sha256=hashlib.sha256(DEEP).hexdigest(), blob=None)); raise SystemExit('taken')
+    except M['HubError'] as e: assert 'not valid JSON' in str(e), e
+print('PASS files of a model that are nested too deep are refused with a sentence')
+
+keep = M['KEEP']; assert keep > int(re.search(r"\['available_disk'\]<(\d+)\*G", (here / 'resources.py').read_text())[1]) * gib   # what a download leaves free is enough to start the model afterwards
+assert space(3*gib, 3*gib+keep) == dict(required=3*gib+keep, shortfall=0)
+assert space(3*gib, 3*gib+keep-1)['shortfall'] == 1
+assert space(3*gib, 2*gib+keep, gib)['shortfall'] == 0
+assert space(3*gib, 0, 4*gib)['required'] == keep
 print('PASS storage reserve, fresh and resumed downloads')
 
 choices = [
@@ -147,3 +187,12 @@ assert choose(choices,48)=='a/light'
 choices[2]['status']='incompatible'
 assert choose(choices,48) is None
 print('PASS model defaults respect memory guidance, runtime support and free storage')
+
+# Which kinds of models the built-in runtime can load: those with code of their own, and those that its libraries load with the code of another one
+with tempfile.TemporaryDirectory() as t:
+    for lib, kinds, other in (('mlx_lm', ('llama.py', 'qwen3.py', '_part.py'), dict(mistral='llama', gone='removed')), ('mlx_vlm', ('qwen3_vl', '_parts'), {'qwen-old-vl': 'qwen3_vl', 'lost': 'removed_vl'})):
+        at = pathlib.Path(t, lib, 'models'); at.mkdir(parents=True); (at.parent / '__init__.py').write_text(''); (at.parent / 'utils.py').write_text('MODEL_REMAPPING = %r\n' % other)
+        for k in kinds: (at / k).write_text('') if k.endswith('.py') else (at / k).mkdir()
+    import subprocess, sys; r = subprocess.run([sys.executable, str(here / 'modelcheck.py'), 'supported'], capture_output=True, text=True, env=dict(os.environ, PYTHONPATH=t), timeout=60)
+    assert json.loads(r.stdout) == dict(lm=['llama', 'mistral', 'qwen3'], vlm=['qwen-old-vl', 'qwen3_vl']), (r.stdout, r.stderr[-300:])
+print('PASS kinds of models that a library loads with the code of another kind are known, and none whose code is missing')

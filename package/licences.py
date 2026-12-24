@@ -6,7 +6,7 @@
 licences/index.json names every Python package, every native file, the libraries inside them and the parts of the page, with licence, version and text.
 licences/rust.json does the same for the Rust libraries. Each text is stored with the address it comes from and its SHA-256. A new package, a new native
 file, another version of a package with foreign parts, a part that was left out on purpose, or a missing or changed text stops the build: look at what is new, then add it (docs/DEPENDENCIES.md)."""
-import fnmatch, hashlib, importlib.metadata, json, pathlib, re, shutil, sys
+import fnmatch, hashlib, importlib.metadata, json, pathlib, re, runpy, shutil, sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OWN = re.compile(r'(?i)licen[cs]e|copying|notice|authors')
 NATIVE = (b'\xcf\xfa\xed\xfe', b'\xce\xfa\xed\xfe', b'\xca\xfe\xba\xbe', b'\xca\xfe\xba\xbf', b'\x7fELF', b'!<ar', b'MTLB', b'\0asm', b'wOF2', b'wOFF', b'OTTO', b'ttcf', b'\0\1\0\0', b'GGUF')
@@ -89,8 +89,7 @@ def problems(runtime, root=ROOT):
         if f not in index['files']: out.append('new native file: ' + f)
         elif isinstance(index['files'][f], str) and index['files'][f] not in here: out.append('%s belongs to a package that is not in the app' % f)
     out += ['listed, but not in the app: ' + f for f in sorted(set(index['files']) - seen)]
-    for e in index.get('left_out', []):
-        out += ['left out on purpose, but in the app: %s (%s)' % (e['what'], f.relative_to(b)) for g in e['paths'] for b in runtime.glob('lib/python3.*/site-packages') for f in sorted(b.glob(g))]
+    out += runpy.run_path(str(pathlib.Path(__file__).with_name('origins.py')))['problems'](runtime, root)   # what was left out, and program code whose origin nobody looked at
     for f in sorted((root / 'vendor').rglob('*')):
         rel = str(f.relative_to(root / 'vendor'))
         if f.is_file() and f.suffix in ('.js', '.css', '.mjs', '.wasm') + FONTS and not any(fnmatch.fnmatch(rel, g) for e in index['page'].values() for g in e['files']): out.append('new part of the page: vendor/' + rel)
@@ -105,7 +104,7 @@ def fill(runtime, target, root=ROOT):
     root, target = pathlib.Path(root), pathlib.Path(target); index, rust = load(root); here = packages(runtime)
     if target.exists(): shutil.rmtree(target)
     shutil.copytree(root / 'licences/texts', target / 'texts', ignore=shutil.ignore_patterns('.DS_Store'))
-    for n in ('LICENSE', 'THIRD_PARTY_NOTICES.md'): shutil.copyfile(root / n, target / n)
+    for n in ('LICENSE', 'docs/ARTWORK-LICENSE.md', 'THIRD_PARTY_NOTICES.md'): shutil.copyfile(root / n, target / pathlib.Path(n).name)     # beside MIT at the top GitHub would no longer name MIT
     for e in index['page'].values():
         for t in e['texts']:
             if t.startswith('vendor:'): (target / 'page').mkdir(exist_ok=True); shutil.copyfile(root / 'vendor' / t[7:], target / 'page' / t[7:])
@@ -119,12 +118,13 @@ def fill(runtime, target, root=ROOT):
 
     def where(texts, name=''):
         return ', '.join('page/' + t[7:] if t.startswith('vendor:') else folder.get(name, '') + '/' if t == 'own' else folder[t[4:]] + '/' if t.startswith('own:') else 'texts/' + t for t in texts)
-    lines = ['Licences in DENBOX AI', '', "DENBOX AI's own code: MIT (LICENSE). Everything below keeps its own licence. Each line: name, version, licence, and the file with the text.",
+    lines = ['Licences in DENBOX AI', '', "DENBOX AI's own code: MIT (LICENSE). The artwork of the character: Copyright (c) 2026 Lochan Pokharel, all rights reserved (ARTWORK-LICENSE.md). Everything below keeps its own licence. Each line: name, version, licence, and the file with the text.",
              'What each part is for, and where the source of some parts can be found: THIRD_PARTY_NOTICES.md.', '', '== The page', '']
     row = lambda e, tx, name='': '%s %s | %s | %s' % (e['name'], e['version'], e['licence'], where(tx, name)) + (' | source: ' + e['source'] if e.get('source') else '')
     lines += [row(e, e['texts']) for e in index['page'].values()] + ['', '== Python and what comes with it', '']
     named = {p for e in index['packages'].values() for p in e.get('parts', [])}
-    lines += [row(e, e['texts']) + (' | packages/%s/' % p if 'own' in e else '') for p, e in index['parts'].items() if p not in named] + ['', '== Python packages, and the libraries inside them', '']
+    apart = [(p, row(e, e['texts']) + (' | packages/%s/' % p if 'own' in e else '')) for p, e in index['parts'].items() if p not in named]; engine = [r for p, r in apart if p.split('/')[0] == 'llama']
+    lines += [r for _, r in apart if r not in engine] + (['', '== The engine for GGUF models, and what is inside it', ''] + engine if engine else []) + ['', '== Python packages, and the libraries inside them', '']
     for name, (written, version, own, _) in sorted(here.items()):
         e = index['packages'][name]; lines.append('%s %s | %s | %s' % (written, version, e['licence'], ', '.join(x for x in ((folder[name] + '/') if own else '', where(e.get('texts', []), name)) if x)) + (' | source: ' + e['source'] if e.get('source') else ''))
         for p in e.get('parts', []): lines.append('    ' + ('%d Rust libraries, listed below' % len(rust['inside'][p[5:]]) if p.startswith('rust/') and p != 'rust/std' else row(index['parts'][p], index['parts'][p]['texts'], name)))

@@ -1,5 +1,5 @@
 {
- "about": "What the bundled runtime and the page contain, under which licence, and where each text comes from. Checked and copied into the app by package/licences.py.",
+ "about": "What the bundled runtime and the page contain, under which licence, and where each text comes from. Checked and copied into the app by package/licences.py. `left_out` names what is not in the app, and why. What counts for a kind of model is its program code: it stays when the code is shown to come from a source under a permissive licence (code of the same name in transformers or mlx-lm, or the publisher's own code). The licence of the model weights is another matter; the app shows it with each model.",
  "packages": {
   "annotated-doc": {
    "licence": "MIT"
@@ -42,10 +42,14 @@
    "licence": "PSF-2.0"
   },
   "dill": {
-   "licence": "BSD-3-Clause"
+   "licence": "BSD-3-Clause",
+   "parts": [
+    "dill/cloudpickle"
+   ],
+   "version": "0.4.1"
   },
   "et-xmlfile": {
-   "licence": "MIT"
+   "licence": "MIT AND PSF-2.0"
   },
   "fastapi": {
    "licence": "MIT"
@@ -142,16 +146,14 @@
    "version": "0.32.5"
   },
   "mlx-audio": {
-   "licence": "MIT",
-   "parts": [
-    "mlx-audio/nemotron",
-    "mlx-audio/moshi",
-    "mlx-audio/apache"
-   ],
-   "version": "0.6.13"
+   "licence": "MIT"
   },
   "mlx-lm": {
-   "licence": "MIT"
+   "licence": "MIT",
+   "parts": [
+    "mlx-lm/pieces"
+   ],
+   "version": "0.32.2"
   },
   "mlx-metal": {
    "licence": "MIT",
@@ -167,8 +169,8 @@
   "mlx-vlm": {
    "licence": "MIT",
    "parts": [
-    "mlx-vlm/nemotron",
-    "mlx-vlm/apache"
+    "mlx-vlm/apache",
+    "mlx-vlm/pieces"
    ],
    "version": "0.8.1"
   },
@@ -190,7 +192,11 @@
    "version": "2.3.5"
   },
   "openpyxl": {
-   "licence": "MIT"
+   "licence": "MIT",
+   "parts": [
+    "openpyxl/tokenizer"
+   ],
+   "version": "3.1.5"
   },
   "opentelemetry-api": {
    "licence": "Apache-2.0"
@@ -448,7 +454,11 @@
    "source": "https://github.com/tqdm/tqdm"
   },
   "transformers": {
-   "licence": "Apache-2.0"
+   "licence": "Apache-2.0",
+   "parts": [
+    "transformers/pieces"
+   ],
+   "version": "5.25.1"
   },
   "truststore": {
    "licence": "MIT"
@@ -494,13 +504,219 @@
     "cryptography/openssl.txt"
    ]
   },
-  "itcl": {
-   "name": "[incr Tcl]",
-   "version": "4.3.9",
-   "licence": "TCL",
+  "llama": {
+   "name": "llama.cpp and ggml (llama-server)",
+   "version": "1.2.0 (b13368)",
+   "licence": "MIT",
    "texts": [
-    "tcl/itcl.txt"
+    "llama/llama.cpp.txt"
+   ],
+   "source": "https://github.com/ggml-org/llama.cpp/tree/7b923e60af99239b876f33c192b736623ab573cf",
+   "sources": [
+    "vendor/hash/hash.*"
    ]
+  },
+  "llama/arm-optimized-routines": {
+   "name": "Arm Optimized Routines (parts of it)",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "MIT OR Apache-2.0 WITH LLVM-exception",
+   "texts": [
+    "llama/arm-optimized-routines.txt"
+   ],
+   "says": "(?i)arm limited"
+  },
+  "llama/base64.hpp": {
+   "name": "base64.hpp",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "Unlicense (public domain)",
+   "texts": [
+    "llama/base64.hpp.txt"
+   ],
+   "sources": [
+    "common/base64.hpp"
+   ]
+  },
+  "llama/cpp-httplib": {
+   "name": "cpp-httplib",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "MIT",
+   "texts": [
+    "llama/cpp-httplib.txt"
+   ],
+   "sources": [
+    "vendor/cpp-httplib/*"
+   ]
+  },
+  "llama/ggllm": {
+   "name": "BPE tokenizer from ggllm.cpp",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "MIT",
+   "texts": [
+    "llama/ggllm.txt"
+   ],
+   "says": "github\\.com/cmp-nct/ggllm\\.cpp",
+   "source": "https://github.com/cmp-nct/ggllm.cpp"
+  },
+  "llama/json": {
+   "name": "JSON for Modern C++ (nlohmann/json)",
+   "version": "3.12.0",
+   "licence": "MIT AND Apache-2.0",
+   "texts": [
+    "llama/nlohmann-json.txt",
+    "llama/json-parts.txt",
+    "general/Apache-2.0.txt"
+   ],
+   "sources": [
+    "vendor/nlohmann/*"
+   ]
+  },
+  "llama/koboldcpp-dry": {
+   "name": "DRY sampler, written by pi6am for KoboldCpp",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "MIT",
+   "texts": [
+    "llama/llama.cpp.txt"
+   ],
+   "says": "Koboldcpp.+pi6am",
+   "source": "https://github.com/ggml-org/llama.cpp/pull/9702#discussion_r1805786189"
+  },
+  "llama/llamafile": {
+   "name": "Matrix code from llamafile",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "MIT",
+   "texts": [
+    "llama/llamafile-sgemm.txt"
+   ],
+   "sources": [
+    "ggml/src/ggml-cpu/llamafile/sgemm.cpp"
+   ],
+   "says": "Mozilla Foundation"
+  },
+  "llama/miniaudio": {
+   "name": "miniaudio",
+   "version": "0.11.26",
+   "licence": "Unlicense OR MIT-0",
+   "texts": [
+    "llama/miniaudio.txt"
+   ],
+   "sources": [
+    "vendor/miniaudio/*"
+   ]
+  },
+  "llama/openvino": {
+   "name": "Function exp_ps_sve from OpenVINO (only for processors with SVE)",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "Apache-2.0",
+   "texts": [
+    "llama/openvino.txt",
+    "general/Apache-2.0.txt"
+   ],
+   "says": "borrowed from the GitHub repository",
+   "source": "https://github.com/openvinotoolkit/openvino"
+  },
+  "llama/pillow": {
+   "name": "Resizing of pictures from Pillow (Resample.c)",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "MIT-CMU",
+   "texts": [
+    "llama/pillow.txt"
+   ],
+   "says": "github\\.com/python-pillow/Pillow",
+   "source": "https://github.com/python-pillow/Pillow"
+  },
+  "llama/rotate-bits": {
+   "name": "rotate-bits",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "MIT",
+   "texts": [
+    "llama/rotate-bits.txt"
+   ],
+   "sources": [
+    "vendor/hash/rotate-bits/*"
+   ]
+  },
+  "llama/sha1": {
+   "name": "SHA-1 in C",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "public domain",
+   "texts": [
+    "llama/sha1.txt"
+   ],
+   "sources": [
+    "vendor/hash/sha1/*"
+   ]
+  },
+  "llama/sha256": {
+   "name": "SHA-256 (vendor/hash/sha256)",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "public domain",
+   "texts": [
+    "llama/sha256.txt"
+   ],
+   "sources": [
+    "vendor/hash/sha256/*"
+   ]
+  },
+  "llama/whisper": {
+   "name": "Sound code from whisper.cpp",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "MIT",
+   "texts": [
+    "llama/llama.cpp.txt"
+   ],
+   "says": "copied from whisper\\.cpp",
+   "source": "https://github.com/ggml-org/whisper.cpp"
+  },
+  "llama/wuffs": {
+   "name": "Wuffs",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "Apache-2.0 OR MIT",
+   "texts": [
+    "llama/wuffs.txt"
+   ],
+   "sources": [
+    "vendor/wuffs/*"
+   ]
+  },
+  "llama/xxhash": {
+   "name": "xxHash",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "BSD-2-Clause",
+   "texts": [
+    "llama/xxhash.txt"
+   ],
+   "sources": [
+    "vendor/hash/xxhash/*"
+   ]
+  },
+  "llama/yarn": {
+   "name": "YaRN",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "MIT",
+   "texts": [
+    "llama/yarn.txt"
+   ],
+   "says": "Jeffrey Quesnelle"
+  },
+  "llama/z-algorithm": {
+   "name": "Z-algorithm from string-algorithms, by ivanyu",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "Unlicense (public domain)",
+   "texts": [
+    "llama/z-algorithm.txt"
+   ],
+   "says": "public domain implementation by the same author",
+   "source": "https://github.com/ivanyu/string-algorithms"
+  },
+  "llama/zonos3": {
+   "name": "Voice code from ZONOS3-Mini",
+   "version": "as in llama.cpp 1.2.0",
+   "licence": "MIT",
+   "texts": [
+    "llama/zonos3.txt"
+   ],
+   "says": "ported from the reference ggml runtime \\((?:spk-encoder|zac)\\.cpp\\)",
+   "source": "https://github.com/Zyphra/ZONOS3-Mini"
   },
   "lxml/libiconv": {
    "name": "GNU libiconv",
@@ -546,55 +762,12 @@
     "own"
    ]
   },
-  "mlx-audio/apache": {
-   "name": "Files with an Apache header (Spark-TTS, OmniVoice and others; the holder is named in each file)",
-   "version": "as in mlx-audio 0.6.13",
-   "licence": "Apache-2.0",
-   "texts": [
-    "general/Apache-2.0.txt"
-   ]
-  },
-  "mlx-audio/moshi": {
-   "name": "Moshi and Mimi code by Kyutai",
-   "version": "version not named by mlx-audio",
-   "licence": "MIT",
-   "texts": [
-    "kyutai/moshi_mlx.txt"
-   ],
-   "files": [
-    "mlx_audio/codec/models/mimi",
-    "mlx_audio/sts/models/moshi"
-   ]
-  },
-  "mlx-audio/nemotron": {
-   "name": "Nemotron audio code",
-   "version": "as in mlx-audio 0.6.13",
-   "licence": "OpenMDW-1.1",
-   "texts": [
-    "mlx_vlm/openmdw-1.1.txt"
-   ],
-   "files": [
-    "mlx_audio/sts/models/nemotron_reuse",
-    "mlx_audio/vad/models/nemotron_diarization"
-   ]
-  },
   "mlx-vlm/apache": {
    "name": "Files with an Apache header (LFM3, Inkling, LLaDA and others; the holder is named in each file)",
    "version": "as in mlx-vlm 0.8.1",
    "licence": "Apache-2.0",
    "texts": [
     "mlx_vlm/lfm3-apache.txt"
-   ]
-  },
-  "mlx-vlm/nemotron": {
-   "name": "Nemotron Parse code",
-   "version": "as in mlx-vlm 0.8.1",
-   "licence": "OpenMDW-1.1",
-   "texts": [
-    "mlx_vlm/openmdw-1.1.txt"
-   ],
-   "files": [
-    "mlx_vlm/models/nemotron_parse_v3_5"
    ]
   },
   "mlx/acknowledged": {
@@ -721,7 +894,8 @@
     "numpy/random-pcg64.md",
     "numpy/random-philox.md",
     "numpy/random-sfc64.md",
-    "numpy/random-splitmix64.md"
+    "numpy/random-splitmix64.md",
+    "general/CC0-1.0.txt"
    ]
   },
   "pandas/own": {
@@ -1162,7 +1336,7 @@
   },
   "python/libffi": {
    "name": "libffi",
-   "version": "version not stated in the file",
+   "version": "3.8.3",
    "licence": "MIT",
    "texts": [
     "python/libffi.txt"
@@ -1170,7 +1344,7 @@
   },
   "python/mpdecimal": {
    "name": "mpdecimal",
-   "version": "version not stated in the file",
+   "version": "4.0.0",
    "licence": "BSD-2-Clause",
    "texts": [
     "python/mpdecimal.txt"
@@ -1277,7 +1451,7 @@
   "scipy/dop": {
    "name": "DOP853 and DOPRI5",
    "version": "as in SciPy 1.18.1",
-   "licence": "BSD-2-Clause",
+   "licence": "BSD-3-Clause",
    "texts": [
     "scipy/dop.txt"
    ]
@@ -1336,7 +1510,7 @@
   "scipy/packaging": {
    "name": "packaging.version",
    "version": "as in SciPy 1.18.1",
-   "licence": "BSD-3-Clause",
+   "licence": "BSD-2-Clause",
    "texts": [
     "scipy/packaging.txt"
    ]
@@ -1416,10 +1590,11 @@
   "scipy/xsf": {
    "name": "xsf",
    "version": "as in SciPy 1.18.1",
-   "licence": "BSD-3-Clause AND MIT AND Apache-2.0 WITH LLVM-exception",
+   "licence": "BSD-3-Clause AND BSD-3-Clause-LBNL AND MIT AND Apache-2.0 WITH LLVM-exception",
    "texts": [
     "scipy/xsf.txt",
-    "scipy/xsf-bundled.txt"
+    "scipy/xsf-bundled.txt",
+    "llama/arm-optimized-routines.txt"
    ]
   },
   "sentencepiece/abseil": {
@@ -1433,7 +1608,7 @@
   "sentencepiece/darts-clone": {
    "name": "Darts-clone",
    "version": "as in sentencepiece 0.2.3",
-   "licence": "BSD-2-Clause",
+   "licence": "BSD-3-Clause",
    "texts": [
     "sentencepiece/darts_clone.txt"
    ]
@@ -1462,56 +1637,53 @@
     "sentencepiece/rapidhash.txt"
    ]
   },
-  "tcl": {
-   "name": "Tcl",
-   "version": "9.0.5",
-   "licence": "TCL",
-   "texts": [
-    "tcl/tcl.txt"
-   ]
-  },
-  "tcl/public-suffix-list": {
-   "name": "Public Suffix List (in Tcl's cookiejar)",
-   "version": "as in Tcl 9.0.5",
-   "licence": "MPL-2.0",
-   "texts": [
-    "general/MPL-2.0.txt"
-   ],
-   "source": "https://github.com/publicsuffix/list",
-   "files": [
-    "lib/tcl9.0/cookiejar0.2/public_suffix_list.dat.gz"
-   ]
-  },
-  "tcl/zlib": {
-   "name": "zlib",
-   "version": "1.4",
-   "licence": "Zlib",
-   "texts": [
-    "python/zlib.txt"
-   ]
-  },
-  "thread": {
-   "name": "Tcl Thread",
-   "version": "3.0.7",
-   "licence": "TCL",
-   "texts": [
-    "tcl/thread.txt"
-   ]
-  },
-  "tk": {
-   "name": "Tk",
-   "version": "9.0.5",
-   "licence": "TCL",
-   "texts": [
-    "tcl/tk.txt"
-   ]
-  },
   "xxhash/xxHash": {
    "name": "xxHash",
    "version": "0.8.4",
    "licence": "BSD-2-Clause",
    "texts": [
     "xxhash/xxHash-0.8.4.txt"
+   ]
+  },
+  "dill/cloudpickle": {
+   "name": "cloudpickle (two functions)",
+   "version": "as in dill 0.4.1",
+   "licence": "BSD-3-Clause",
+   "texts": [
+    "general/pieces.txt"
+   ],
+   "source": "https://github.com/cloudpipe/cloudpickle"
+  },
+  "openpyxl/tokenizer": {
+   "name": "Tokenizer for formulas by Eric Bachtal",
+   "version": "as in openpyxl 3.1.5",
+   "licence": "MIT",
+   "texts": [
+    "general/pieces.txt"
+   ]
+  },
+  "transformers/pieces": {
+   "name": "Pieces of other projects in transformers, named in the text",
+   "version": "as in transformers 5.25.1",
+   "licence": "MIT AND BSD-3-Clause AND BSD-2-Clause AND BSD-2-Clause-Views AND ISC",
+   "texts": [
+    "general/pieces.txt"
+   ]
+  },
+  "mlx-vlm/pieces": {
+   "name": "Pieces of other projects in mlx-vlm, named in the text",
+   "version": "as in mlx-vlm 0.8.1",
+   "licence": "MIT AND LicenseRef-GPT-2 AND BSD-3-Clause",
+   "texts": [
+    "general/pieces.txt"
+   ]
+  },
+  "mlx-lm/pieces": {
+   "name": "Pieces of other projects in mlx-lm, named in the text",
+   "version": "as in mlx-lm 0.32.2",
+   "licence": "MIT AND LicenseRef-GPT-2",
+   "texts": [
+    "general/pieces.txt"
    ]
   }
  },
@@ -1521,29 +1693,10 @@
    "python/openssl",
    "python/blake2"
   ],
-  "lib/itcl4.3.9/libitcl4.3.9.dylib": [
-   "itcl"
-  ],
-  "lib/itcl4.3.9/libitclstub.a": [
-   "itcl"
-  ],
-  "lib/itcl4.3.9/libitclstub4.3.9.a": [
-   "itcl"
-  ],
-  "lib/itcl4.3.9/libtcl9itcl4.3.9.dylib": [
-   "itcl"
-  ],
   "lib/libpython3.12.dylib": [
    "python",
    "python/openssl",
    "python/blake2"
-  ],
-  "lib/libtcl9.0.dylib": [
-   "tcl",
-   "tcl/zlib"
-  ],
-  "lib/libtcl9tk9.0.dylib": [
-   "tk"
   ],
   "lib/python3.12/lib-dynload/_asyncio.cpython-312-darwin.so": [
    "python"
@@ -1676,9 +1829,6 @@
    "python"
   ],
   "lib/python3.12/lib-dynload/_struct.cpython-312-darwin.so": [
-   "python"
-  ],
-  "lib/python3.12/lib-dynload/_tkinter.cpython-312-darwin.so": [
    "python"
   ],
   "lib/python3.12/lib-dynload/_uuid.cpython-312-darwin.so": [
@@ -2043,11 +2193,62 @@
   "lib/python3.12/site-packages/websockets/speedups.cpython-312-darwin.so": "websockets",
   "lib/python3.12/site-packages/xxhash/_xxhash.cpython-312-darwin.so": "xxhash",
   "lib/python3.12/site-packages/yaml/_yaml.cpython-312-darwin.so": "pyyaml",
-  "lib/thread3.0.7/libtcl9thread3.0.7.dylib": [
-   "thread"
+  "llama/libggml-base.1.dylib": [
+   "llama"
   ],
-  "lib/thread3.0.7/libthread3.0.7.dylib": [
-   "thread"
+  "llama/libggml-blas.1.dylib": [
+   "llama"
+  ],
+  "llama/libggml-cpu.1.dylib": [
+   "llama",
+   "llama/llamafile",
+   "llama/yarn",
+   "llama/arm-optimized-routines",
+   "llama/openvino"
+  ],
+  "llama/libggml-metal.1.dylib": [
+   "llama",
+   "llama/yarn"
+  ],
+  "llama/libggml.1.dylib": [
+   "llama"
+  ],
+  "llama/libllama-common.1.dylib": [
+   "llama",
+   "llama/cpp-httplib",
+   "llama/json",
+   "llama/base64.hpp"
+  ],
+  "llama/libllama-server-impl.dylib": [
+   "llama",
+   "llama/cpp-httplib",
+   "llama/json",
+   "llama/base64.hpp",
+   "llama/sha1",
+   "llama/sha256",
+   "llama/rotate-bits",
+   "llama/xxhash"
+  ],
+  "llama/libllama.1.dylib": [
+   "llama",
+   "llama/ggllm",
+   "llama/koboldcpp-dry",
+   "llama/z-algorithm"
+  ],
+  "llama/libmtmd.1.dylib": [
+   "llama",
+   "llama/wuffs",
+   "llama/miniaudio",
+   "llama/sha1",
+   "llama/sha256",
+   "llama/rotate-bits",
+   "llama/xxhash",
+   "llama/whisper",
+   "llama/pillow",
+   "llama/zonos3"
+  ],
+  "llama/llama-server": [
+   "llama"
   ]
  },
  "page": {
@@ -2133,18 +2334,37 @@
    "paths": [
     "cv2",
     "opencv*"
-   ]
+   ],
+   "why": "These libraries say of themselves that they are under the GPL"
   },
   {
    "what": "reportlab's own fonts",
    "paths": [
     "reportlab/fonts"
-   ]
+   ],
+   "why": "One is under the GPL; 16 are marked \"All Rights Reserved\" without a permission in the package"
   },
   {
-   "what": "the web page of mlx-audio",
+   "what": "The models of mlx-audio, with v2a, and its server and web page",
+   "why": "The app uses only its functions for sound files. v2a is a port of HunyuanVideo-Foley, whose licence does not cover the EU, the UK and South Korea; some of the others have terms of their own",
    "paths": [
-    "mlx_audio/ui"
+    "mlx_audio/codec",
+    "mlx_audio/convert.py",
+    "mlx_audio/lid",
+    "mlx_audio/lm",
+    "mlx_audio/music",
+    "mlx_audio/quantization",
+    "mlx_audio/realtime_vad.py",
+    "mlx_audio/server.py",
+    "mlx_audio/server_inference.py",
+    "mlx_audio/server_ui.py",
+    "mlx_audio/sts",
+    "mlx_audio/stt",
+    "mlx_audio/tts",
+    "mlx_audio/ui",
+    "mlx_audio/v2a",
+    "mlx_audio/vad",
+    "mlx_audio/base.py"
    ]
   },
   {
@@ -2152,20 +2372,23 @@
    "paths": [
     "scipy/odr",
     "scipy/.dylibs"
-   ]
+   ],
+   "why": "libquadmath is under the LGPL, the GCC libraries under the GPL 3 with GCC's exception; nothing in the app uses them"
   },
   {
    "what": "PortAudio for Windows",
    "paths": [
     "_sounddevice_data/portaudio-binaries/*.dll"
-   ]
+   ],
+   "why": "Not used on a Mac"
   },
   {
    "what": "D1 of Liquid AI",
    "paths": [
     "mlx_vlm/models/d1*",
     "mlx_vlm/decide.py"
-   ]
+   ],
+   "why": "d1_lfm3_vl is under the LFM Open License v1.0, which limits commercial use by revenue; d1 and d1_omni name no licence; the others need these"
   },
   {
    "what": "Sapiens2, and tipsv2_dpt, which needs it",
@@ -2173,6 +2396,263 @@
     "mlx_vlm/models/sapiens2",
     "transformers/models/sapiens2",
     "transformers/models/tipsv2_dpt"
+   ],
+   "why": "The Sapiens2 License allows passing it on only under the same terms, with a list of forbidden uses; tipsv2_dpt needs its code"
+  },
+  {
+   "what": "YOLO11",
+   "why": "Its own text calls it a port of the code of Ultralytics, which is under the AGPL-3.0",
+   "paths": [
+    "mlx_vlm/models/yolo11"
+   ]
+  },
+  {
+   "what": "SAM 3, SAM 3.1, SAM 3D Objects and SAM 3D Body",
+   "why": "SAM 3.1 says that it is a port of code of Meta, which is under the SAM License. SAM 3D Objects names Meta, NVIDIA and that licence for the weights. For SAM 3 and SAM 3D Body no source is named; Meta's own code for them is under the same licence",
+   "paths": [
+    "mlx_vlm/models/sam3",
+    "mlx_vlm/models/sam3_1",
+    "mlx_vlm/models/sam3d_objects",
+    "mlx_vlm/models/sam3d_body"
+   ]
+  },
+  {
+   "what": "IndicOCR",
+   "why": "It says that it is a port of bodhan-ai/indic-ocr, which is under the Indic Open Model License v1.0 and can be read only after asking for access",
+   "paths": [
+    "mlx_vlm/models/indic_ocr"
+   ]
+  },
+  {
+   "what": "Depth Pro 2",
+   "why": "Its own text names a licence for non-commercial research",
+   "paths": [
+    "mlx_vlm/models/depth_pro_2"
+   ]
+  },
+  {
+   "what": "FastVLM",
+   "why": "Apple's own terms; the models are for research only",
+   "paths": [
+    "mlx_vlm/models/fastvlm"
+   ]
+  },
+  {
+   "what": "Falcon Perception",
+   "why": "It holds a port of AnyUp, taken over through Falcon Perception. AnyUp is under CC BY 4.0. Creative Commons says: \"We recommend against using Creative Commons licenses for software.\"",
+   "paths": [
+    "mlx_vlm/models/falcon_perception"
+   ]
+  },
+  {
+   "what": "Kimi K2.5 and Kimi K3",
+   "why": "The publisher's own licences, with duties for large services",
+   "paths": [
+    "mlx_vlm/models/kimi_k25",
+    "mlx_vlm/models/kimi_k3"
+   ]
+  },
+  {
+   "what": "Jina VLM",
+   "why": "No source is named in the files; the publisher names CC BY-NC 4.0",
+   "paths": [
+    "mlx_vlm/models/jina_vlm"
+   ]
+  },
+  {
+   "what": "LocateAnything",
+   "why": "No source is named in the files; the publisher names a licence for non-commercial use",
+   "paths": [
+    "mlx_vlm/models/locateanything"
+   ]
+  },
+  {
+   "what": "Moondream 2 and 3",
+   "why": "The models of version 3 are under the Business Source License 1.1, and we found no licence for its code; version 2 needs the code of version 3",
+   "paths": [
+    "mlx_vlm/models/moondream3",
+    "mlx_vlm/models/moondream2"
+   ]
+  },
+  {
+   "what": "PLaMo 2.1 VL",
+   "why": "No source is named in the files; the PLaMo community license limits commercial use",
+   "paths": [
+    "mlx_vlm/models/plamo2vl"
+   ]
+  },
+  {
+   "what": "Youtu-VL",
+   "why": "No source is named in the files; the publisher has a licence of its own",
+   "paths": [
+    "mlx_vlm/models/youtu_vl"
+   ]
+  },
+  {
+   "what": "Kimi-VL, Nemotron 3 Nano Omni, Nemotron Parse, SoMark OXR and Llama Nemotron VL Embedding",
+   "why": "For at least one piece no source or no licence is named",
+   "paths": [
+    "mlx_vlm/models/kimi_vl",
+    "mlx_vlm/models/nemotron_h_nano_omni",
+    "mlx_vlm/models/nemotron_parse",
+    "mlx_vlm/models/oxr",
+    "mlx_vlm/models/llama_nemotron_vl_embedding"
+   ]
+  },
+  {
+   "what": "Nemotron Parse 3.5",
+   "why": "Code of NVIDIA under OpenMDW-1.1. It cannot run without the code of Nemotron Parse, for which no source is named",
+   "paths": [
+    "mlx_vlm/models/nemotron_parse_v3_5"
+   ]
+  },
+  {
+   "what": "LFM3 Audio and LFM3 Omni",
+   "why": "The publisher's code is under the LFM Open License v1.0, which limits commercial use by revenue; the files in mlx-vlm name Apache-2.0",
+   "paths": [
+    "mlx_vlm/models/lfm3_audio",
+    "mlx_vlm/models/lfm3_omni"
+   ]
+  },
+  {
+   "what": "Mage-VL",
+   "why": "The publisher says that it is for research only",
+   "paths": [
+    "mlx_vlm/models/mage_vl"
+   ]
+  },
+  {
+   "what": "MolmoPoint",
+   "why": "The publisher's page names research and education as its use",
+   "paths": [
+    "mlx_vlm/models/molmo_point"
+   ]
+  },
+  {
+   "what": "MiMo-V2 with pictures and sound",
+   "why": "It needs parts of mlx-audio that are left out",
+   "paths": [
+    "mlx_vlm/models/mimo_v2"
+   ]
+  },
+  {
+   "what": "EAGLE-3 in mlx-vlm",
+   "why": "The origin is not shown",
+   "paths": [
+    "mlx_vlm/speculative/drafters/eagle3*"
+   ]
+  },
+  {
+   "what": "Kinds of mlx-vlm that make pictures, videos or 3D shapes, measure depth or find objects",
+   "why": "DENBOX AI does not use them, and not for all of them origin and licence are shown",
+   "paths": [
+    "mlx_vlm/models/bonsai",
+    "mlx_vlm/models/ernie_image",
+    "mlx_vlm/models/flux2",
+    "mlx_vlm/models/flux3",
+    "mlx_vlm/models/ideogram4",
+    "mlx_vlm/models/llada_image",
+    "mlx_vlm/models/mage_flow",
+    "mlx_vlm/models/ming_image",
+    "mlx_vlm/models/minimax_h3",
+    "mlx_vlm/models/minimax_h3_image",
+    "mlx_vlm/models/moss_image",
+    "mlx_vlm/models/qwen_image",
+    "mlx_vlm/models/z_image",
+    "mlx_vlm/models/idol",
+    "mlx_vlm/models/moge3",
+    "mlx_vlm/models/video_depth_anything",
+    "mlx_vlm/models/rfdetr",
+    "mlx_vlm/models/embedding_gemma2"
+   ]
+  },
+  {
+   "what": "Kinds of mlx-vlm that DENBOX AI never loads",
+   "why": "Text models are loaded by mlx-lm, not by mlx-vlm. Not for all of them origin and licence are shown",
+   "paths": [
+    "mlx_vlm/models/clef",
+    "mlx_vlm/models/colidefics3",
+    "mlx_vlm/models/colqwen2_5",
+    "mlx_vlm/models/decider2",
+    "mlx_vlm/models/ernie5_5_moe",
+    "mlx_vlm/models/gemma3_embedding",
+    "mlx_vlm/models/gliner2_5",
+    "mlx_vlm/models/k2_horizon",
+    "mlx_vlm/models/laya",
+    "mlx_vlm/models/lfm2_colbert",
+    "mlx_vlm/models/lfm2_embedding",
+    "mlx_vlm/models/lfm2_encoder",
+    "mlx_vlm/models/limite",
+    "mlx_vlm/models/llada2_moe",
+    "mlx_vlm/models/llama_bidirec",
+    "mlx_vlm/models/longcat_flash_sparse",
+    "mlx_vlm/models/minicpm_ocr_jev",
+    "mlx_vlm/models/minimax_m3",
+    "mlx_vlm/models/ministral3_embedding",
+    "mlx_vlm/models/nemotron_labs_diffusion",
+    "mlx_vlm/models/nemotron_voicechat",
+    "mlx_vlm/models/qwen3_embedding",
+    "mlx_vlm/models/qwen3_vl_embedding",
+    "mlx_vlm/models/ricursive",
+    "mlx_vlm/models/xing4_0",
+    "mlx_vlm/speculative/drafters/ernie5_5_mtp*",
+    "mlx_vlm/speculative/drafters/bailing_hybrid_mtp*"
+   ]
+  },
+  {
+   "what": "Second copies of text models in mlx-vlm",
+   "why": "mlx-lm has its own part for each of them and loads them as before. No source is named in the copies",
+   "paths": [
+    "mlx_vlm/models/afm7",
+    "mlx_vlm/models/baichuan_m1",
+    "mlx_vlm/models/bailing_hybrid",
+    "mlx_vlm/models/bailing_moe",
+    "mlx_vlm/models/bailing_moe_linear",
+    "mlx_vlm/models/deepseek",
+    "mlx_vlm/models/hunyuan",
+    "mlx_vlm/models/internlm2",
+    "mlx_vlm/models/iquestloopcoder",
+    "mlx_vlm/models/klear",
+    "mlx_vlm/models/lille_130m",
+    "mlx_vlm/models/longcat_flash_ngram",
+    "mlx_vlm/models/mimo",
+    "mlx_vlm/models/minicpm",
+    "mlx_vlm/models/nemotron_nas",
+    "mlx_vlm/models/openelm",
+    "mlx_vlm/models/phi3small",
+    "mlx_vlm/models/phixtral",
+    "mlx_vlm/models/plamo",
+    "mlx_vlm/models/plamo2",
+    "mlx_vlm/models/prism_hadamard_qwen35",
+    "mlx_vlm/models/qwen",
+    "mlx_vlm/models/rwkv7",
+    "mlx_vlm/models/spark2_5",
+    "mlx_vlm/models/step3p5",
+    "mlx_vlm/models/telechat3",
+    "mlx_vlm/models/youtu_llm"
+   ]
+  },
+  {
+   "what": "XLM, FlauBERT, FSMT and Pop2Piano in transformers",
+   "why": "Their tokenizers say that they come from code under CC BY-NC 4.0 (XLM), under the LGPL-2.1 (Moses) or without a licence (Pop2Piano)",
+   "paths": [
+    "transformers/models/xlm/tokenization_xlm.py",
+    "transformers/models/flaubert/tokenization_flaubert.py",
+    "transformers/models/fsmt/tokenization_fsmt.py",
+    "transformers/models/pop2piano/tokenization_pop2piano.py"
+   ]
+  },
+  {
+   "what": "Tcl and Tk",
+   "why": "The app has no use for them",
+   "paths": [],
+   "runtime": [
+    "lib/libtcl9*",
+    "lib/tcl9*",
+    "lib/tk9*",
+    "lib/itcl4*",
+    "lib/thread3*",
+    "lib/python3.*/lib-dynload/_tkinter*"
    ]
   }
  ],
@@ -2222,12 +2702,16 @@
    "why": "SciPy's list names the BSD-3-Clause licence and points to a file that is not in SciPy 1.18.1; its C file has no licence header."
   },
   {
-   "what": "Moshi and Mimi code in mlx-audio 0.6.13",
-   "why": "The files point to a LICENSE file that is not in the package. The text included is the one in the publisher's repository on 2026-12-23; the version of the copied code is not known."
-  },
-  {
    "what": "PortAudio in sounddevice 0.5.6",
    "why": "The library says \"19.7.0-devel, revision unknown\". The text included is the one of the published version 19.7.0."
+  },
+  {
+   "what": "huBarcode in reportlab",
+   "why": "reportlab and the setup file of huBarcode name the BSD licence; the project gives no licence text."
+  },
+  {
+   "what": "Lines from Stack Overflow in transformers, huggingface-hub, python-docx and python-pptx",
+   "why": "The authors of these packages took a few lines from answers on Stack Overflow and name the address. Such answers are under CC BY-SA."
   }
  ],
  "texts": {
@@ -2295,6 +2779,10 @@
    "from": "https://www.mozilla.org/media/MPL/2.0/index.txt",
    "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04"
   },
+  "general/pieces.txt": {
+   "from": "the notice inside each project, read on 2026-12-23; the terms are the usual texts of these licences",
+   "sha256": "558d78f0a9c9ddfb96b5d9830ad4849b08d84848e26c5e60dea4ffcdf63324da"
+  },
   "katex/OFL-openfontlicense.txt": {
    "from": "https://openfontlicense.org/documents/OFL.txt",
    "sha256": "1d361a8f8e8ce6e68457dcd93fb56e162e6baa3bbb7e7573a290d44399f6b57e"
@@ -2303,14 +2791,96 @@
    "from": "the notice inside each font of KaTeX 0.19.1 (vendor/fonts, name table, entry 13)",
    "sha256": "253dec29171bc6656906f9688cbc646bd04ef9590d39cabc28ccfdbb61f36708"
   },
-  "kyutai/moshi_mlx.txt": {
-   "from": "https://raw.githubusercontent.com/kyutai-labs/moshi/main/moshi_mlx/LICENSE",
-   "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
-   "note": "The publisher's repository on 2026-12-23 (commit e6a55d2722a65870ef52a6c9f6ecfc0e90f38362); mlx-audio does not say which version its copy comes from."
-  },
   "lgpl/libiconv-COPYING.LIB": {
    "from": "https://git.savannah.gnu.org/cgit/libiconv.git/plain/COPYING.LIB?h=v1.18",
    "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95"
+  },
+  "llama/arm-optimized-routines.txt": {
+   "from": "https://raw.githubusercontent.com/ARM-software/optimized-routines/master/LICENSE",
+   "sha256": "650afbf29f214451e02241adc42534e82c9d6ae2b38e2444b92b5a1ffcaf9346",
+   "note": "as published on 2026-12-23; llama.cpp does not say which version it took"
+  },
+  "llama/base64.hpp.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/common/base64.hpp",
+   "sha256": "a5e1a235759d6131a1e9e5443a7fa611dc1030dcbb617387ccd037752ee8161a",
+   "lines": "1-26"
+  },
+  "llama/cpp-httplib.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/cpp-httplib/LICENSE",
+   "sha256": "4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b"
+  },
+  "llama/ggllm.txt": {
+   "from": "https://raw.githubusercontent.com/cmp-nct/ggllm.cpp/3e4c0214c749df55c98c4cc161c7df862b4bb66c/LICENSE",
+   "sha256": "03871befb92d000a22dd5d5fe89381afe4ae461a219d2d4f79912dfdb5e56a23"
+  },
+  "llama/json-parts.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/nlohmann/json.hpp",
+   "lines": "341, 3199, 3233-3234, 17609, 17635, 17663, 19869",
+   "sha256": "b7232a44c8a9f2b7fc7abb950d612027ee12e7a716d1869b7ffd0eaa86cbd2e4"
+  },
+  "llama/llama.cpp.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/LICENSE",
+   "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"
+  },
+  "llama/llamafile-sgemm.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/ggml/src/ggml-cpu/llamafile/sgemm.cpp",
+   "sha256": "733a637fc0bd23db9abe25e821ff4e90b277626e4095aabfe473d62ab4d242b5",
+   "lines": "1-22"
+  },
+  "llama/miniaudio.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/miniaudio/miniaudio.h",
+   "sha256": "3a0fd41237bf8341d1e4cdd89a52ff4a96228c4fad26e272840ed0ee03efcaf7",
+   "lines": "96901-96949"
+  },
+  "llama/nlohmann-json.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/licenses/LICENSE-jsonhpp",
+   "sha256": "c0d068392ea65358b798b8c165103560f06e9e3b38c4ab4e2d8810a7b931af86"
+  },
+  "llama/openvino.txt": {
+   "from": "https://raw.githubusercontent.com/openvinotoolkit/openvino/a35798e955fc748e7d716f37b2688374fd454221/src/plugins/intel_cpu/src/nodes/kernels/scaled_attn/common.hpp",
+   "lines": "1-2",
+   "sha256": "b695b1d666ec6ad87a8df34984a7e538f7388181cd4ae25f4967120bb5cb5dbd",
+   "note": "as published on 2026-12-23; llama.cpp does not say which version it took"
+  },
+  "llama/pillow.txt": {
+   "from": "https://raw.githubusercontent.com/python-pillow/Pillow/3cec7fd2431650b5b0e86b7cd99bcb32ae27bbb3/LICENSE",
+   "sha256": "15181e7363dca9aed78b79bebebc7fde7f1814b8bd311ea3b87ae8ccadfc185b",
+   "note": "as published on 2026-12-23; llama.cpp does not say which version it took"
+  },
+  "llama/rotate-bits.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/hash/rotate-bits/LICENSE.md",
+   "sha256": "ca0b44aec101afb6b46f4c39b23369fa06a64fb9c0add37c2689d702156fee55"
+  },
+  "llama/sha1.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/hash/sha1/sha1.h",
+   "sha256": "d03f7b3acb89b459aeb77ec4b2394bf1ae14da110fb4daeb728377fd4c328fb0",
+   "lines": "4-8"
+  },
+  "llama/sha256.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/hash/sha256/LICENSE",
+   "sha256": "b81d0022ca6367918c67b57e9647d3513ee58809fd4b0ef0b3492f1356bced25"
+  },
+  "llama/wuffs.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/wuffs/LICENSE",
+   "sha256": "f8ac2c75e7f629a87565c80d61ff9fe5aa15cdea0bda997d52a4dc13fdbd19cb"
+  },
+  "llama/xxhash.txt": {
+   "from": "https://raw.githubusercontent.com/ggml-org/llama.cpp/7b923e60af99239b876f33c192b736623ab573cf/vendor/hash/xxhash/LICENSE",
+   "sha256": "6ffedbc0f7878612d2b23589f1ff2ab15633e1df7963a5d9fc750ec5500c7e7a"
+  },
+  "llama/yarn.txt": {
+   "from": "https://raw.githubusercontent.com/jquesnelle/yarn/master/LICENSE",
+   "sha256": "c3ec00ded224ebaaa673373961babc2d79f3081914897f3325cb7927a76234c1",
+   "note": "as published on 2026-12-23; llama.cpp does not say which version it took"
+  },
+  "llama/z-algorithm.txt": {
+   "from": "https://raw.githubusercontent.com/ivanyu/string-algorithms/70a15fdbb1705250891479b0f3f52ca2afffd48b/LICENSE",
+   "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+  },
+  "llama/zonos3.txt": {
+   "from": "https://raw.githubusercontent.com/Zyphra/ZONOS3-Mini/afa8e4b23138a195817116ac0ae2dc572f5e0131/LICENSE",
+   "sha256": "98216c34413fa17aeaaba8aeec41d157609b6b8f6c07cf6250239128cf616bb5",
+   "note": "as published on 2026-12-23; llama.cpp does not say which version it took"
   },
   "lxml/libxml2-2.14.6-backport1.patch": {
    "from": "https://raw.githubusercontent.com/lxml/lxml/lxml-6.2.1/libxml2-2.14.6-backport1.patch",
@@ -2360,10 +2930,6 @@
   "mlx_vlm/lfm3-apache.txt": {
    "from": "https://raw.githubusercontent.com/Blaizzy/mlx-vlm/v0.8.1/mlx_vlm/models/lfm3/LICENSE",
    "sha256": "77fd4710def9ec3c0f6225800e0235f15a425abd4a8b03559127fcd782612049"
-  },
-  "mlx_vlm/openmdw-1.1.txt": {
-   "from": "https://raw.githubusercontent.com/Blaizzy/mlx-vlm/v0.8.1/mlx_vlm/models/nemotron_parse_v3_5/LICENSE",
-   "sha256": "3375384ee1050a54d69c98c74d6499841166cd7db823ed90358f430df8c39856"
   },
   "numpy/highway-LICENSE": {
    "from": "https://raw.githubusercontent.com/google/highway/37c08e5528f63ead9c7e4fd99ba454c1b1a3e3f7/LICENSE",
@@ -2695,12 +3261,12 @@
    "lines": "1-13"
   },
   "python/bzip2.txt": {
-   "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.bzip2.txt",
-   "sha256": "1f38bbc7caacafd65169276d759c0d88c991b753b643ce35d0e45ea1971dd441"
+   "from": "https://sourceware.org/git/?p=bzip2.git;a=blob_plain;f=LICENSE;hb=refs/tags/bzip2-1.0.8",
+   "sha256": "c6dbbf828498be844a89eaa3b84adbab3199e342eb5cb2ed2f0d4ba7ec0f38a3"
   },
   "python/expat.txt": {
-   "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.expat.txt",
-   "sha256": "122f2c27000472a201d337b9b31f7eb2b52d091b02857061a8880371612d9534"
+   "from": "https://raw.githubusercontent.com/libexpat/libexpat/R_2_11_0/expat/COPYING",
+   "sha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87"
   },
   "python/hacl-sha3.txt": {
    "from": "https://raw.githubusercontent.com/python/cpython/v3.12.16/Modules/_hacl/Hacl_Hash_SHA3.c",
@@ -2712,16 +3278,16 @@
    "sha256": "341832873fd316a37927e79385093fbbfd40a467428480835fe435a80cadf4e5"
   },
   "python/libffi.txt": {
-   "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.libffi.txt",
-   "sha256": "deaf3a42effb551a5b140fa9afefed183a27f1341c6d1bf430d106a5e6931fc0"
+   "from": "https://raw.githubusercontent.com/libffi/libffi/v3.8.3/LICENSE",
+   "sha256": "17b64dc60f3b6897a60f971e288b973f655c2edcdf08b25f3c3dd5549857881c"
   },
   "python/liblzma.txt": {
    "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.liblzma.txt",
    "sha256": "9a4062de0a2c388a98cf35a35d348b62fa97c838a71c3c28ee1a2d7d0a565b02"
   },
   "python/mpdecimal.txt": {
-   "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.mpdecimal.txt",
-   "sha256": "669512af7219f58be03a398766d7c9da11a3b3df9d3f05cb74c5ceca25c8da3b"
+   "from": "https://raw.githubusercontent.com/python/cpython-source-deps/mpdecimal-4.0.0/COPYRIGHT.txt",
+   "sha256": "2713324211652ce4a60e6e21e54f9dc3004299e591b0933a352f1a89c5fb53c2"
   },
   "python/openssl-3.txt": {
    "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.openssl-3.txt",
@@ -2730,10 +3296,6 @@
   "python/sqlite.txt": {
    "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.sqlite.txt",
    "sha256": "38bef3d28b24f145ea293bd3b6eb4b20396982abc8303128fb493986ea5bc719"
-  },
-  "python/zlib.txt": {
-   "from": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/8e4de408f392/LICENSE.zlib.txt",
-   "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
   },
   "rust/000cbb5bea6f2182.txt": {
    "from": "https://static.crates.io/crates/system-configuration/0.7.0/download",
@@ -4259,22 +4821,6 @@
    "from": "https://raw.githubusercontent.com/google/sentencepiece/v0.2.3/third_party/rapidhash/rapidhash.h",
    "sha256": "db672df7faf793fbe28b8074fdd10822363e1525816b45c9627754885de842b0",
    "lines": "1-34"
-  },
-  "tcl/itcl.txt": {
-   "from": "https://raw.githubusercontent.com/tcltk/itcl/itcl-4-3-9/license.terms",
-   "sha256": "b61edfaeead97546bc62b1f205b046f2e440b83bfc517bc0932b93bc3d505865"
-  },
-  "tcl/tcl.txt": {
-   "from": "https://raw.githubusercontent.com/tcltk/tcl/core-9-0-5/license.terms",
-   "sha256": "c0a69a2bfd757361ec7e6143973b103c90409316b49e9c88db26ad6388e79f16"
-  },
-  "tcl/thread.txt": {
-   "from": "https://raw.githubusercontent.com/tcltk/thread/thread-3-0-7/license.terms",
-   "sha256": "0a03981c40f7813ce6ddbdfce9882020bcfd696ea044b21ef07619ed9b86abae"
-  },
-  "tcl/tk.txt": {
-   "from": "https://raw.githubusercontent.com/tcltk/tk/core-9-0-5/license.terms",
-   "sha256": "2cde822b93ca16ae535c954b7dfe658b4ad10df2a193628d1b358f1765e8b198"
   },
   "xxhash/xxHash-0.8.4.txt": {
    "from": "https://raw.githubusercontent.com/Cyan4973/xxHash/v0.8.4/LICENSE",

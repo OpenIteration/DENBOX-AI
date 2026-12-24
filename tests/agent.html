@@ -4,7 +4,7 @@ const until=async(f,what,ms=90000)=>{let t=Date.now();while(!f()){if(Date.now()-
 const beat=async()=>{post('harness',{wake:1});await wait(250)},undo=async()=>{await beat();document.execCommand('undo');await beat()},menuKey=async k=>{post('harness',{menu:k});await wait(400)}
 const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,600)])
 const byTitle=(root,t)=>[...root.querySelectorAll('button')].find(b=>b.title===t||b.textContent.trim()===t)
-const press=(root,t)=>{let b=byTitle(root,t);if(!b)throw Error('no control: '+t);if(b.disabled)throw Error('disabled: '+t);b.click()}
+const press=(root,t)=>{let b=byTitle(root,t);if(!b)throw Error('no control: '+t);if(b.disabled)root.querySelector('.askedmore:not([hidden]) button')?.click();if(b.disabled)throw Error('disabled: '+t);b.click()}
 const pop=()=>document.getElementById('menu'),room=id=>rooms.querySelector('.room[data-id="'+id+'"]')
 const titleOf=id=>all.find(r=>r[0]===id)?.[1],rec=id=>all.find(r=>r[0]===id)
 const menuOf=id=>{room(id).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:120,clientY:300}))}

@@ -1,0 +1,68 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Agent records",
+ "description": "What one agent task wanted, asked, was allowed, did and could not do. A task is a list of these records in the order they happened. check.py adds the rules between records. README.md says how they relate to the Mac app of today.",
+ "oneOf": [{"$ref": "#/$defs/request"}, {"$ref": "#/$defs/question"}, {"$ref": "#/$defs/answer"}, {"$ref": "#/$defs/result"}, {"$ref": "#/$defs/failure"}],
+ "$defs": {
+  "task": {"type": "integer", "minimum": 1},
+  "step": {"type": "string", "pattern": "^[1-9][0-9]*-[1-9][0-9]*$", "description": "task-number, as in the journal of the Mac"},
+  "asked": {"type": "string", "pattern": "^[1-9][0-9]*-[1-9][0-9]*-q[1-9][0-9]*$"},
+  "time": {"type": "string", "pattern": "^20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9]\\.[0-9]{3}Z$", "description": "UTC with milliseconds"},
+  "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the exact step in UTF-8: the command, the new file text, or the control with what is typed into it. It ties a permission to one content without storing it."},
+  "line": {"type": "string", "minLength": 1, "maxLength": 300, "description": "For people. Cleaned of secrets before it is written."},
+  "request": {
+   "type": "object", "additionalProperties": false,
+   "required": ["v", "kind", "id", "task", "at", "platform", "mode", "tool", "through", "title", "where", "risk", "permission", "allowed_by", "digest", "sends", "undo", "expects"],
+   "properties": {
+    "v": {"const": 1}, "kind": {"const": "request"}, "id": {"$ref": "#/$defs/step"}, "task": {"$ref": "#/$defs/task"}, "at": {"$ref": "#/$defs/time"},
+    "platform": {"enum": ["mac", "windows"]},
+    "mode": {"enum": ["Ask", "Plan", "Edit", "Agent", "Browse", "Computer"]},
+    "tool": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.$:-]{0,99}$", "description": "The tool the model asked for, such as edit_file or press"},
+    "through": {"enum": ["files", "command", "browser", "controls", "picture", "connection"], "description": "What does it. controls: Accessibility on the Mac, UI Automation on Windows"},
+    "title": {"$ref": "#/$defs/line"},
+    "where": {"type": "string", "maxLength": 200, "description": "Project, app, site or connection. Names, not full paths"},
+    "risk": {"enum": ["read", "change", "grave"], "description": "read: changes nothing. grave: sending, deleting, buying, quitting and the like, and everything whose effect is not known"},
+    "permission": {"enum": ["none", "ask", "remembered"]},
+    "allowed_by": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/asked"}], "description": "Only for remembered: the question whose answer covers this step too"},
+    "digest": {"$ref": "#/$defs/digest"},
+    "sends": {"type": "object", "additionalProperties": false, "required": ["characters", "to"], "properties": {"characters": {"type": "integer", "minimum": 0}, "to": {"type": ["string", "null"], "maxLength": 200, "description": "Who gets it outside this computer: a host or service. null: it stays here"}}},
+    "undo": {"type": "boolean", "description": "The original was saved first, so the step can be taken back"},
+    "expects": {"type": "string", "maxLength": 300, "description": "What will be there if it worked, said before the step. Empty: the app did not say, or only reads"}}},
+  "question": {
+   "type": "object", "additionalProperties": false,
+   "required": ["v", "kind", "id", "task", "at", "request", "title", "note", "remember", "digest"],
+   "properties": {
+    "v": {"const": 1}, "kind": {"const": "question"}, "id": {"$ref": "#/$defs/asked"}, "task": {"$ref": "#/$defs/task"}, "at": {"$ref": "#/$defs/time"},
+    "request": {"$ref": "#/$defs/step"}, "title": {"$ref": "#/$defs/line"}, "note": {"type": "string", "maxLength": 600},
+    "remember": {"type": ["string", "null"], "maxLength": 200, "description": "What else a yes for the rest of the task would cover, or null if that is not offered"},
+    "digest": {"$ref": "#/$defs/digest"}}},
+  "answer": {
+   "type": "object", "additionalProperties": false,
+   "required": ["v", "kind", "task", "at", "question", "by", "allowed", "remember", "note", "digest"],
+   "properties": {
+    "v": {"const": 1}, "kind": {"const": "answer"}, "task": {"$ref": "#/$defs/task"}, "at": {"$ref": "#/$defs/time"},
+    "question": {"$ref": "#/$defs/asked"}, "by": {"const": "owner", "description": "Nobody else can answer: no model, no document, no page"},
+    "allowed": {"type": "boolean"}, "remember": {"type": "boolean"}, "note": {"type": "string", "maxLength": 1000}, "digest": {"$ref": "#/$defs/digest"}}},
+  "result": {
+   "type": "object", "additionalProperties": false,
+   "required": ["v", "kind", "task", "at", "request", "state", "sent", "evidence", "took_ms"],
+   "properties": {
+    "v": {"const": 1}, "kind": {"const": "result"}, "task": {"$ref": "#/$defs/task"}, "at": {"$ref": "#/$defs/time"}, "request": {"$ref": "#/$defs/step"},
+    "state": {"enum": ["done", "unknown", "failed", "declined"], "description": "done: seen to have worked. unknown: sent, and nothing shows whether it worked. failed: seen not to have worked. declined: the owner said no"},
+    "sent": {"type": "boolean"},
+    "evidence": {"type": "object", "additionalProperties": false, "required": ["from", "says", "sha256", "exit_code"], "properties": {
+     "from": {"enum": ["file", "exit_code", "control", "page", "reading", "reply", "changed_screen", "owner", "none"], "description": "What the app looked at afterwards. changed_screen: something looks different, which alone does not prove that the step worked"},
+     "says": {"type": "string", "maxLength": 500}, "sha256": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/digest"}], "description": "Of the file after the step"}, "exit_code": {"type": ["integer", "null"]}}},
+    "took_ms": {"type": "integer", "minimum": 0}}},
+  "failure": {
+   "type": "object", "additionalProperties": false,
+   "required": ["v", "kind", "task", "at", "request", "code", "happened", "says", "next"],
+   "properties": {
+    "v": {"const": 1}, "kind": {"const": "failure"}, "task": {"$ref": "#/$defs/task"}, "at": {"$ref": "#/$defs/time"},
+    "request": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/step"}], "description": "null: the task itself could not go on"},
+    "code": {"enum": ["stopped", "paused", "not_allowed", "private", "target_changed", "target_gone", "system_permission", "screen_locked", "no_sandbox", "limit", "too_old", "no_answer", "helper_ended", "model_ended", "app_closed", "timeout", "bad_request"]},
+    "happened": {"enum": ["no", "unknown"], "description": "Whether the step may have had an effect although it was cut short"},
+    "says": {"$ref": "#/$defs/line"},
+    "next": {"enum": ["try_again", "look_first", "owner", "end"], "description": "What may follow. After an unknown effect never try_again"}}}
+ }
+}

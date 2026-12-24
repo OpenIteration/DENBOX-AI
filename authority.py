@@ -2,14 +2,14 @@
 
 Runs under the app interpreter, coordinator side. The model process stays offline.
 Nothing is sent unless the owner has enabled online legal research for that case, and
-a search is refused when it contains names or places taken from the case documents.
+a search is refused when a name, a place, a date or a longer number from the case documents is recognised in it.
 
 Sources that work without an account: eCFR (current regulation text and amendment
 history) and the Federal Register (rules and notices with publication and effective
-dates). Court decisions need a CourtListener token, which only the owner can create;
-without it Harbor says so instead of guessing. No citator (later treatment) is available.
+dates). Decisions of courts and of the Board, and statutes, cannot be checked: the answer says so
+instead of guessing. No citator (later treatment) is available.
 """
-import html, json, re, runpy, subprocess, tempfile, time, types, urllib.parse
+import html, json, re, runpy, subprocess, tempfile, time, types, unicodedata, urllib.parse
 from pathlib import Path
 
 cs = types.SimpleNamespace(**runpy.run_path('casestore.py'))
@@ -22,7 +22,8 @@ COMMON = set('asylum withholding removal convention against torture persecution 
              'justice employment authorization country conditions evidence standard standards officer officers police office district station clinic hospital government party member members unknown applicant witness'.split())
 
 ORDINARY = set('the and but for nor not you she her his him its our their they them this that these those there here when where what who whom why how which while then than after before from with '
-               'without into onto over under about are was were has had have did does will would can could may might must shall any all some each every both declaration affidavit statement exhibit page law act'.split())
+               'without into onto over under about are was were has had have did does will would can could may might must shall any all some each every both declaration affidavit statement exhibit page law act '
+               'in on at it we he my no so if as or by to of is an do go up us me be am'.split())
 
 
 def get(url, post=None):
@@ -44,17 +45,33 @@ def set_online(db, cid, enabled):
     db.commit()
 
 
+def spellings(word):
+    """How a name can be typed: small letters without accents, ü also as ue, in the pieces between hyphens and apostrophes and as one word."""
+    out = set()
+    for form in (word, re.sub('[äöüßøæå]', lambda m: dict(zip('äöüßøæå', ('ae', 'oe', 'ue', 'ss', 'oe', 'ae', 'aa')))[m[0]], unicodedata.normalize('NFC', word).lower())):
+        form = ''.join(c for c in unicodedata.normalize('NFKD', form).lower() if not unicodedata.combining(c)).replace('ß', 'ss').replace('ø', 'o').replace('æ', 'ae')
+        for part in (form, *form.split('-')): out |= {re.sub(r"[-'’]", '', part), *re.split(r"[-'’]", part)}
+    return {w for w in out if len(w) > 1}
+
+
 def private_terms(db, cid, query):
-    """Words in `query` that also appear as names or places in the case evidence."""
-    known = set()
+    """What of `query` stands as a name, a place, a date or a longer number in the documents of the case, and every mail address."""
+    word = re.compile(r"[^\W\d_][^\W\d_\u0300-\u036f]*(?:[\u0300-\u036f'’-]*[^\W\d_])*")
+    texts = [str(r[0]) for r in db.execute('select text from passages p join documents d on d.id=p.doc_id where d.case_id=? and d.category<>?', (cid, cs.RETRIEVED))]
+    known, big, small, numbers, days = set(), set(), set(), [re.sub(r'\D', '', t) for t in texts], [d for t in texts for d in cs.dates(t)]
     for row in db.execute('select actor,place from facts where case_id=?', (cid,)):
-        known.update(w.lower() for w in re.findall(r"[^\W\d_]{4,}", (row[0] or '') + ' ' + (row[1] or '')))
-    for row in db.execute('select text from passages p join documents d on d.id=p.doc_id where d.case_id=? and d.category not like ?', (cid, 'Legal authority%')):
-        known.update(w.lower() for w in re.findall(r'(?<=[a-z,;] )[A-Z][a-z]{3,}\b', row[0]) if w.lower() not in COMMON)
-    # Names also stand at the start of a sentence and in capitals: every word that these documents write with a capital and never without one.
-    words = [w for row in db.execute('select text from passages p join documents d on d.id=p.doc_id where d.case_id=? and d.category not like ?', (cid, 'Legal authority%')) for w in re.findall(r"[^\W\d_]{3,}", row[0])]
-    known |= {w.lower() for w in words if w[0].isupper()} - {w for w in words if w[0].islower()} - ORDINARY
-    return sorted({w for w in re.findall(r"[^\W\d_]{3,}", query.lower()) if w in known and w not in COMMON})
+        for w in word.findall(f'{row[0] or ""} {row[1] or ""}'): known |= spellings(w)
+    for t in texts:   # a capital inside a sentence, and every word that these documents write with a capital, or in a script without them, and never small
+        for m in word.finditer(t):
+            forms = spellings(m[0])
+            if m[0][0].islower(): small |= forms
+            else:
+                big |= forms
+                if re.search(r'[a-z,;] $', t[max(0, m.start() - 2):m.start()]): known |= forms
+    known = (known | big - small - ORDINARY) - COMMON
+    out = [m[0] for m in word.finditer(query) if any(f in known or len(f) > 4 and f[-1] == 's' and f[:-1] in known for f in spellings(m[0]) - COMMON)] + re.findall(r'\S+@\S+', query)
+    out += [n for n in re.findall(r'\d(?:[\s./()-]?\d)+', query) if len(d := re.sub(r'\D', '', n)) > 4 and any(d in x for x in numbers)]
+    return sorted({w.lower() for w in out + [d[3] for d in cs.dates(query) if all(d[:3]) and cs.dated(d, days)]})
 
 
 def cfr_section(db, cid, title, section):
@@ -88,7 +105,7 @@ def cfr_section(db, cid, title, section):
         tmp.write(raw)
         tmp.flush()
         row, new = cs.add_document(db, cid, tmp.name, name, [[heading] + paragraphs],
-                                   f'Retrieved from {url} on {time.strftime("%Y-%m-%d")}', 'Legal authority (regulation, retrieved)')
+                                   f'Retrieved from {url} on {time.strftime("%Y-%m-%d")}', cs.RETRIEVED)
     return dict(label=row['label'], heading=heading, as_of=as_of, amended=amended, versions=versions, url=url,
                 paragraphs=paragraphs, new=new, citation=f'{int(title)} C.F.R. § {section}')
 
@@ -119,18 +136,6 @@ def register_search(query, limit=5):
             if str(d.get('html_url', '')).startswith('https://www.federalregister.gov/')]
 
 
-def court_token():
-    """The owner's CourtListener token from the macOS Keychain, if they stored one. Never logged."""
-    try:
-        return subprocess.check_output(['/usr/bin/security', 'find-generic-password', '-s', 'HarborCourtListener', '-w'],
-                                       stderr=subprocess.DEVNULL, timeout=10).decode().strip() or None
-    except Exception:
-        return None
-
-
-CASE_CITE = re.compile(r'\b\d{1,3}\s+(?:U\.\s?S\.|S\.\s?Ct\.|F\.\s?(?:2d|3d|4th)|I\.\s?&\s?N\.\s?Dec\.)\s+\d{1,4}\b')
-
-
 def handle(db, cid, question):
     """Deterministic online-research commands. Returns markdown, or None if the request is something else."""
     q = question.strip()
@@ -138,26 +143,23 @@ def handle(db, cid, question):
     if switch:
         enabled = switch.group(1).lower() in ('enable', 'allow', 'turn on')
         set_online(db, cid, enabled)
-        return ('Online legal research is now **on** for this case. Harbor will contact ecfr.gov and federalregister.gov only when you ask '
-                'for a regulation or an authority search, sends only the citation or the search words you type, and refuses a search that '
-                'contains names or places from your documents. Say “disable online research” to turn it off.' if enabled else
+        return ('Online legal research is now **on** for this case. DENBOX AI will contact ecfr.gov and federalregister.gov only when you ask '
+                'for a regulation or an authority search, sends only the citation or the search words you type, and refuses a search in which '
+                'it recognises a name, a place, a date or a longer number from your documents. It cannot recognise every spelling, so type only general legal words. Say “disable online research” to turn it off.' if enabled else
                 'Online legal research is now **off** for this case. Nothing will be sent anywhere.')
     cite = CFR.search(q)
     search = re.match(r'(?:please\s+)?(?:find|search|look up|research)\b.{0,40}?\b(?:authorit\w+|regulations?|rules?|cfr|federal register)\b\s*(?:on|about|for|regarding|concerning)?\s*(.{3,160})', q, re.I)
-    wants_case = CASE_CITE.search(q) and re.search(r'\b(verify|check|look up|find|retrieve|show)\b', q, re.I)
-    if not (cite or search or wants_case):
+    named = [] if cite or re.search(r'\bquot|\bD\s?\d', q, re.I) else [w for *_, w in cs.laws(q)]
+    if named and (re.search(r'\b(verify|check|confirm|validate|real|exists?|valid|good law)\b', q, re.I) or
+                  re.search(r'\b(look up|find|retrieve|show|cite|citation)\b', q, re.I) and not any(cs.standing(db, cid)(w, True) for w in named)):   # else it can be about a paper that names it
+        return ('This version cannot check decisions of courts or of the Board of Immigration Appeals, or statutes, and nothing was sent. Treat such a citation as '
+                '**unverified** until you or counsel have found it in an official reporter. What can be fetched here is a section of federal regulations, for example “show 8 CFR 208.13”.')
+    if not (cite or search):
         return None
     if not online(db, cid):
         return ('That needs an online lookup, and online legal research is **off** for this case. Nothing was sent. '
                 'If you want it, say “enable online research”. Only the citation or the general legal search words you type are sent, '
                 'never your documents.')
-    if wants_case and not cite:
-        if not court_token():
-            return ('Harbor cannot verify court or Board decisions yet: CourtListener requires a free account token, and only you can '
-                    'create one. Nothing was sent. Until a token is stored in your Keychain under the name HarborCourtListener, treat every '
-                    'case citation as **unverified** and confirm it with counsel or an official reporter.')
-        return ('A CourtListener token is present, but case-law lookup has not been tested against the live service in this build, so it is '
-                'switched off rather than risk a false “verified”. Treat the citation as **unverified**.')
     try:
         if cite:
             a = cfr_section(db, cid, cite.group(1), cite.group(2))
@@ -173,7 +175,7 @@ def handle(db, cid, question):
         topic = cs.norm(search.group(1)).rstrip('.?!')
         blocked = private_terms(db, cid, topic)
         if blocked:
-            return ('Nothing was sent. Your search contains words that appear as names or places in this case’s documents: **' +
+            return ('Nothing was sent. Your search contains names, places or numbers that stand in this case’s documents: **' +
                     ', '.join(blocked[:8]) + '**. Rephrase it as a general legal topic, for example “corroboration requirement asylum”.')
         sections, rules = cfr_search(topic), register_search(topic)
         lines = [f'**Authority search · “{topic}”**', '', f'Sent to ecfr.gov and federalregister.gov: “{topic}” and nothing else.', '',

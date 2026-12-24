@@ -1,7 +1,7 @@
 // DENBOX Control: reads and presses the controls of one app at a time, for the DENBOX app that opened it, over a private local socket.
 // It works through macOS Accessibility and never moves the pointer. Where Accessibility sees nothing it can read the picture of the window
 // (Apple Vision, on this Mac) and press one marked place in it. The stop key and button also end it here, without waiting for DENBOX. It has no network code, stores nothing but a requested window
-// picture, and quits when DENBOX closes the connection. Which apps and steps are allowed is decided in control.py, with the owner.
+// picture, and quits when DENBOX closes the connection. Which apps and steps are allowed is decided in control.py, with the owner; the apps that nobody may use are refused here as well.
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
@@ -18,6 +18,51 @@ withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: path) }
 guard withUnsafePointer(to: &address, { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(link, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }) == 0 else { exit(3) }
 let wire = FileHandle(fileDescriptor: link), outbox = DispatchQueue(label: "send"), work = DispatchQueue(label: "work")
 func emit(_ v: [String: Any]) { outbox.async { if let d = try? JSONSerialization.data(withJSONObject: v) { do { try wire.write(contentsOf: d + Data([10])) } catch { exit(0) } } } }
+
+// ---- for whom it works. macOS gives this helper permissions of its own, so it serves DENBOX AI alone. When a program runs it as a part of itself, as the
+// tests do, macOS counts only what that program is allowed already, and nobody gains anything by it.
+func own() -> Bool {
+    typealias Asks = @convention(c) (pid_t) -> pid_t
+    guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid") else { return true }
+    return unsafeBitCast(f, to: Asks.self)(getpid()) == getpid()
+}
+/// The program at the other end, which macOS names: the Python inside DENBOX AI, or the one of the folder this helper was built in.
+func known(_ at: String, _ here: URL = Bundle.main.bundleURL) -> Bool {
+    // A Python that was installed as a framework runs from another place in it than the one it is started by.
+    let real = { (u: URL) -> String in let t = u.resolvingSymlinksInPath().path; return t.range(of: "^.*/Python\\.framework/Versions/[^/]+/", options: .regularExpression).map { String(t[$0]) } ?? t }
+    let p = URL(fileURLWithPath: at).pathComponents
+    if p.count > 6, p[p.count - 1].hasPrefix("python3"), p[(p.count - 6)..<(p.count - 1)].elementsEqual([p[p.count - 6], "Contents", "Resources", "runtime", "bin"]), p[p.count - 6].hasSuffix(".app") {
+        let app = URL(fileURLWithPath: NSString.path(withComponents: Array(p[0..<(p.count - 5)])))
+        return NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["CFBundleIdentifier"] as? String == "local.denbox.ai"
+    }
+    let tree = here.deletingLastPathComponent().deletingLastPathComponent()
+    return ["build/runtime/bin/python3", ".venv/bin/python"].contains { FileManager.default.fileExists(atPath: tree.appendingPathComponent($0).path) && real(tree.appendingPathComponent($0)) == real(URL(fileURLWithPath: at)) }
+}
+func caller() -> String {
+    var t = audit_token_t(), n = socklen_t(MemoryLayout<audit_token_t>.size), p = [CChar](repeating: 0, count: 4096)
+    return getsockopt(link, SOL_LOCAL, LOCAL_PEERTOKEN, &t, &n) == 0 && proc_pidpath_audittoken(&t, &p, UInt32(p.count)) > 0 ? String(cString: p) : ""
+}
+let serves = !own() || known(caller())
+
+// ---- apps that are left alone whoever asks. control.py has the same list and tells the owner why (tests/test_control.py compares the two).
+let NEVER = [
+    #"^local\.(denbox|harbor)|denbox|harbor"#,
+    #"^com\.(anthropic|openai)\.|^ai\.|chatgpt|claude|codex|copilot|ollama|msty|quora\.poe|^poe$|^jan(\.ai|$)"#,
+    #"terminal|iterm|warp|alacritty|kitty|ghostty|hyper|tabby|wezterm|termius|raphaelamorim|^rio$|royal.?tsx|waveterm|^wave$"#,
+    #"scripteditor|automator|shortcuts|keyboardmaestro|hammerspoon|raycast|alfred|bettertouch|com\.apple\.dt\.|vscode|vscodium|cursor|todesktop|jetbrains|sublime|zed|android\.studio"#,
+    #"systempreferences|systemsettings|keychain|passwords|1password|agilebits|bitwarden|lastpass|dashlane|keepass|strongbox|enpass|authy|authenticator|yubi|okta|proton.?pass|nordpass|keepersecurity|keeper password|roboform|macpass|elpass"#,
+    #"installer|diskutility|activitymonitor|console$|migration|bootcamp|directoryutility|securityagent|screensharing|teamviewer|anydesk|remotedesktop|rdc|vnc|parallels|vmware|utm"#,
+    #"safari|chrome|chromium|firefox|mozilla|edgemac|brave|opera|vivaldi|thebrowser|arc$|duckduckgo|torbrowser|orion|zen.?browser|librewolf|waterfox|mullvad.?browser"#,
+    #"wallet|ledger|trezor|metamask|electrum|exodus|coinbase|binance|kraken|bitcoin|monero|stocks|robinhood|tradingview|quicken|moneydance|banktivity"#]
+let never = try! NSRegularExpression(pattern: NEVER.joined(separator: "|"), options: .caseInsensitive)
+func barred(_ bundle: String, _ name: String, _ at: URL?) -> Bool {
+    let hit = { (t: String) in never.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) != nil }
+    if bundle.isEmpty || hit(bundle) || hit(name) { return true }
+    guard let says = at.flatMap({ NSDictionary(contentsOf: $0.appendingPathComponent("Contents/Info.plist")) }) else { return false }
+    let of = { (key: String, parts: [String]) in (says[key] as? [[String: Any]] ?? []).flatMap { d in parts.flatMap { d[$0] as? [String] ?? [] } }.map { $0.lowercased() } }
+    return (says["LSApplicationCategoryType"] as? String ?? "").contains("finance") || of("CFBundleURLTypes", ["CFBundleURLSchemes"]).contains("https")
+        && !Set(of("CFBundleDocumentTypes", ["LSItemContentTypes", "CFBundleTypeExtensions", "CFBundleTypeMIMETypes"])).isDisjoint(with: ["public.html", "public.xhtml", "html", "xhtml", "htm", "xhtm", "text/html"])
+}
 
 // ---- accessibility
 func get(_ e: AXUIElement, _ name: String) -> AnyObject? { var v: AnyObject?; return AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success ? v : nil }
@@ -55,18 +100,84 @@ func hint(_ e: AXUIElement) -> String {
     }
     return out.joined(separator: ", ")
 }
+// ---- private fields, by their names and by the look of what stands in them
+/// The words of a name with one blank around each. labels.py and page.js do the same (tests/test_control.py compares them).
+func part(_ t: String) -> String {
+    var out = String.UnicodeScalarView()
+    for c in t.unicodeScalars {
+        switch c.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber, .letterNumber, .otherNumber, .nonspacingMark, .spacingMark, .enclosingMark: out.append(c)
+        case .format: break
+        default: out.append(" ")
+        }
+    }
+    return String(out)
+}
+let MARKS: [ClosedRange<UInt32>] = [0x300...0x36F, 0x591...0x5C7, 0x64B...0x65F, 0x670...0x670], SAME: [Unicode.Scalar: String] = ["ł": "l", "ø": "o", "đ": "d", "ı": "i", "ß": "ss", "æ": "ae", "œ": "oe", "ς": "σ"]
+func wordsOf(_ t: String) -> String {
+    let apart = part(t).replacingOccurrences(of: "(?<=[a-z])(?=[A-Z])", with: " ", options: .regularExpression).decomposedStringWithCompatibilityMapping
+    let bare = String(String.UnicodeScalarView(apart.unicodeScalars.filter { c in !MARKS.contains { $0.contains(c.value) } })).precomposedStringWithCanonicalMapping.lowercased()
+    let low = bare.replacingOccurrences(of: "i\u{307}", with: "i", options: .literal).unicodeScalars.map { SAME[$0] ?? String($0) }.joined()
+    return " " + part(low).unicodeScalars.split(separator: " ").map { String(String.UnicodeScalarView($0)) }.joined(separator: " ") + " "
+}
+/// The number of a payment card or bank account.
+func looksPrivate(_ v: String) -> Bool {
+    let t = v.replacingOccurrences(of: #"[\s.-]"#, with: "", options: .regularExpression), c = Array(t.utf8); func fits(_ p: String) -> Bool { t.range(of: "^(?:\(p))$", options: .regularExpression) != nil }
+    if fits("4[0-9]{15}(?:[0-9]{3})?|5[1-5][0-9]{14}|2[2-7][0-9]{14}|3[47][0-9]{13}|3(?:0[0-5]|[689][0-9])[0-9]{11}|35[0-9]{14}|6[0-9]{15}(?:[0-9]{3})?") {
+        return Set(c).count > 1 && c.reversed().enumerated().reduce(0) { let d = (Int($1.element) - 48) * (1 + $1.offset % 2); return $0 + (d > 9 ? d - 9 : d) } % 10 == 0
+    }
+    return fits("[A-Za-z]{2}[0-9]{2}[A-Za-z0-9]{11,30}") && (c[4...] + c[..<4]).reduce(0) { let n = Int(String(UnicodeScalar($1)), radix: 36) ?? 0; return ($0 * (n > 9 ? 100 : 10) + n) % 97 } == 1
+}
+// Words for them in many languages come from DENBOX with each request. These here count in any case.
+let NAMES = try! NSRegularExpression(pattern: "password|passcode|passphrase| pin | cvv| cvc| iban|card num|card no|cardnumber|security code|verification code|one time| otp |seed phrase|recovery phrase|private key|api ?key|secret")
+var secrets = "", hush: NSRegularExpression?
+func named(_ t: String) -> Bool { let w = wordsOf(t), all = NSRange(w.startIndex..., in: w); return NAMES.firstMatch(in: w, range: all) != nil || hush?.firstMatch(in: w, range: all) != nil }
+func hidden(_ e: AXUIElement, _ label: String) -> Bool {
+    let id = text(e, "AXIdentifier")
+    return named(label) || named(text(e, "AXPlaceholderValue")) || id.lowercased() != "code" && named(id) || looksPrivate(get(e, "AXValue") as? String ?? "")
+}
 func bar(_ e: AXUIElement, _ across: Bool) -> AXUIElement? { let b = element(get(e, across ? "AXHorizontalScrollBar" : "AXVerticalScrollBar")); return b != nil && get(b!, "AXValue") is NSNumber && (get(b!, "AXEnabled") as? Bool) != false ? b : nil }
 func share(_ b: AXUIElement?) -> Double? { (b.flatMap { get($0, "AXValue") } as? NSNumber)?.doubleValue }
 func describe(_ e: AXUIElement) -> [String: Any] {
     let role = text(e, "AXRole"), sub = text(e, "AXSubrole"); var d: [String: Any] = ["kind": KINDS[role] ?? "", "label": label(e)]
     if role == "AXRow" || role == "AXCell" { d["label"] = squash(words(e, 0)) }
-    let secret = sub == "AXSecureTextField" || role == "AXSecureTextField"
+    let secret = sub == "AXSecureTextField" || role == "AXSecureTextField" || d["kind"] as? String == "text field" && hidden(e, d["label"] as? String ?? "")
     d["secret"] = secret
-    if !secret, let v = get(e, "AXValue") { d["value"] = (v as? String).map { squash($0, 2000) } ?? (v as? NSNumber).map { d["kind"] as? String == "tick box" ? ($0.boolValue ? "on" : "off") : $0.stringValue } ?? "" }
+    if !secret, let v = get(e, "AXValue") { d["value"] = (v as? String).map { squash($0, 20000) } ?? (v as? NSNumber).map { d["kind"] as? String == "tick box" ? ($0.boolValue ? "on" : "off") : $0.stringValue } ?? "" }
     if role == "AXScrollArea" { d["value"] = ([share(bar(e, false)).map { "\(Int($0 * 100))% down" }, share(bar(e, true)).map { "\(Int($0 * 100))% across" }].compactMap { $0 }).joined(separator: ", ") }
     if let w = element(get(e, "AXWindow")) { d["window"] = text(w, "AXTitle") }
     if (d["label"] as! String).isEmpty && role != "AXScrollArea" { d["hint"] = hint(e) }
     d["enabled"] = (get(e, "AXEnabled") as? Bool) ?? true
+    return d
+}
+/// Typing replaces all that stands in a field. So this says when there is more in it than is read, or something else than plain text of one look.
+let MOST = 4000
+func limits(_ e: AXUIElement) -> [String: Any] {
+    guard let t = get(e, "AXValue") as? String, !t.isEmpty else { return [:] }
+    var d: [String: Any] = t.count > MOST ? ["long": true] : [:]
+    if t.contains("\u{FFFC}") { d["rich"] = true; return d }   // the sign that stands for a picture or file
+    var all = CFRange(location: 0, length: min(20000, (get(e, "AXNumberOfCharacters") as? Int) ?? t.utf16.count)), v: AnyObject?
+    guard let r = AXValueCreate(.cfRange, &all), AXUIElementCopyParameterizedAttributeValue(e, "AXAttributedStringForRange" as CFString, r, &v) == .success, let s = v as? NSAttributedString else {
+        if text(e, "AXRole") == "AXTextArea" { d["unsure"] = true }; return d
+    }
+    var looks = Set<String>(), families = Set<String>()
+    s.enumerateAttributes(in: NSRange(location: 0, length: s.length)) { a, range, _ in
+        let a = Dictionary(uniqueKeysWithValues: a.map { ($0.key.rawValue, $0.value) }), part = (s.string as NSString).substring(with: range), font = a["AXFont"] as? [String: Any] ?? [:], name = font["AXFontName"] as? String ?? ""
+        if ["AXLink", "AXAttachment", "AXListItemPrefix"].contains(where: { a[$0] != nil }) { d["rich"] = true }
+        guard part.contains(where: { !$0.isWhitespace }) else { return }
+        // Another font for signs that the first one does not have, such as emoji, is no formatting.
+        if part.unicodeScalars.contains(where: { $0.value < 0x250 && $0.properties.isAlphabetic }) { families.insert(font["AXFontFamily"] as? String ?? "") }
+        looks.insert(["\(font["AXFontSize"] ?? "")", "\(name.range(of: "bold|heavy|black", options: [.regularExpression, .caseInsensitive]) != nil)", "\(name.range(of: "italic|oblique", options: [.regularExpression, .caseInsensitive]) != nil)"]
+            .joined(separator: " ") + ["AXForegroundColor", "AXBackgroundColor", "AXUnderline", "AXStrikethrough", "AXSuperscript"].map { k in a[k].map { " \(k) \($0)" } ?? "" }.joined())
+    }
+    if looks.count > 1 || families.count > 1 { d["rich"] = true }
+    return d
+}
+/// What the window itself says about pressing it: that a row cannot just be chosen, where a link leads.
+func nature(_ e: AXUIElement) -> [String: Any] {
+    let role = text(e, "AXRole"); var d: [String: Any] = [:]
+    if KINDS[role] == "row" && !settable(e, "AXSelected") { d["acts"] = true }
+    if role == "AXLink" { let u = get(e, "AXURL"); d["to"] = squash((u as? URL)?.absoluteString ?? u as? String ?? "", 2000) }
     return d
 }
 func words(_ e: AXUIElement, _ depth: Int) -> String {
@@ -74,6 +185,7 @@ func words(_ e: AXUIElement, _ depth: Int) -> String {
     let own = text(e, "AXRole") == "AXStaticText" || text(e, "AXRole") == "AXTextField" && text(e, "AXSubrole") != "AXSecureTextField" ? text(e, "AXValue") : ""
     return ([own] + list(e, "AXChildren").prefix(20).map { words($0, depth + 1) }).filter { !$0.isEmpty }.joined(separator: " ")
 }
+func held(_ t: String) -> String { " = \"\(t.prefix(MOST))\"" + (t.count > MOST ? ", cut here: the field holds \(t.count - MOST) more characters" : "") }
 func read(_ pid: pid_t) -> [String: Any] {
     let app = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(app, 2)
     refs = [:]; spots = [:]; var out: [String] = [], seen = 0; let end = Date().addingTimeInterval(8); var cut = false
@@ -87,7 +199,7 @@ func read(_ pid: pid_t) -> [String: Any] {
         else if let kind = KINDS[role], role != "AXCell" {
             let d = describe(e), name = d["label"] as! String, value = d["value"] as? String ?? ""
             if !(name.isEmpty && role == "AXRow") {
-                out.append("[\(mark(e)) \(kind) \"\(name)\"" + (d["secret"] as! Bool ? ", private: only the owner fills it" : kind == "text field" ? " = \"\(String((get(e, "AXValue") as? String ?? "").prefix(4000)))\"" : value.isEmpty || kind == "row" ? "" : " = \(value)") + ((d["hint"] as? String).map { $0.isEmpty ? "" : ", no name: \($0)" } ?? "") + (d["enabled"] as! Bool ? "" : ", switched off") + "]")
+                out.append("[\(mark(e)) \(kind) \"\(name)\"" + (d["secret"] as! Bool ? ", private: only the owner fills it" : kind == "text field" ? held(get(e, "AXValue") as? String ?? "") : value.isEmpty || kind == "row" ? "" : " = \(value)") + ((d["hint"] as? String).map { $0.isEmpty ? "" : ", no name: \($0)" } ?? "") + (d["enabled"] as! Bool ? "" : ", switched off") + "]")
             }
             if !["AXRow", "AXComboBox"].contains(role) { return }
             if role == "AXRow" { for c in list(e, "AXChildren") { for x in [c] + list(c, "AXChildren") where ["AXButton", "AXCheckBox", "AXPopUpButton"].contains(text(x, "AXRole")) { walk(x, depth + 1) } }; return }
@@ -208,21 +320,28 @@ let hotkey = RegisterEventHotKey(UInt32(kVK_ANSI_Period), UInt32(cmdKey | option
 
 let KEYS: [String: Int] = ["return": kVK_Return, "escape": kVK_Escape, "tab": kVK_Tab, "space": kVK_Space, "up": kVK_UpArrow, "down": kVK_DownArrow, "left": kVK_LeftArrow, "right": kVK_RightArrow, "page up": kVK_PageUp, "page down": kVK_PageDown, "home": kVK_Home, "end": kVK_End]
 func take(_ q: [String: Any]) {
+    if let s = q["secrets"] as? String, s != secrets { secrets = s; hush = s.isEmpty ? nil : try? NSRegularExpression(pattern: s) }
     let id = q["id"] ?? 0, op = q["op"] as? String ?? "", pid = pid_t(q["pid"] as? Int ?? 0), reply = { (v: [String: Any]) in emit(v.merging(["id": id]) { $1 }) }
     func show(_ a: NSRunningApplication) -> [String: Any] { ["name": a.localizedName ?? "", "bundle": a.bundleIdentifier ?? "", "pid": Int(a.processIdentifier), "path": a.bundleURL?.resolvingSymlinksInPath().path ?? ""] }
+    if !serves { return reply(["stranger": true]) }
     if EFFECTS.contains(op) && ended() { return reply(["stopped": true]) }
     switch op {
+    case "known": return reply(["known": known(q["at"] as? String ?? "", URL(fileURLWithPath: q["here"] as? String ?? "/")), "own": own(), "caller": caller()])   // these two only answer, for the tests
+    case "barred": return reply(["barred": barred(q["bundle"] as? String ?? "", q["name"] as? String ?? "", (q["path"] as? String).map { URL(fileURLWithPath: $0) })])
     case "status": return reply(["access": AXIsProcessTrusted(), "screen": CGPreflightScreenCaptureAccess(), "hotkey": hotkey])
     case "ask": if q["what"] as? String == "screen" { CGRequestScreenCaptureAccess() } else { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) }; return reply([:])
+    case "words": let t = q["value"] as? String ?? ""; return reply(["words": wordsOf(t), "private": looksPrivate(t)])
     case "apps": return reply(["apps": NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.map(show)])
     case "busy": guardLock.lock(); atWork = !(q["text"] as? String ?? "").isEmpty; guardLock.unlock(); DispatchQueue.main.async { banner.show(q["text"] as? String ?? ""); reply([:]) }; return
     case "open":
-        let c = NSWorkspace.OpenConfiguration(); c.activates = false; c.addsToRecentItems = false
-        NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: q["path"] as? String ?? ""), configuration: c) { a, e in DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { reply(a.map { ["app": show($0)] } ?? ["failed": true]) } }; return
+        let at = URL(fileURLWithPath: q["path"] as? String ?? "").resolvingSymlinksInPath(), about = Bundle(url: at)?.infoDictionary ?? [:], c = NSWorkspace.OpenConfiguration(); c.activates = false; c.addsToRecentItems = false
+        if [at.deletingPathExtension().lastPathComponent, about["CFBundleName"] as? String ?? "", about["CFBundleDisplayName"] as? String ?? ""].contains(where: { barred(about["CFBundleIdentifier"] as? String ?? "", $0, at) }) { return reply(["barred": true]) }
+        NSWorkspace.shared.openApplication(at: at, configuration: c) { a, e in DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { reply(a.map { ["app": show($0)] } ?? ["failed": true]) } }; return
     default: break
     }
     if locked() { return reply(["locked": true]) }
     guard let target = NSRunningApplication(processIdentifier: pid), !target.isTerminated else { return reply(["quit": true]) }
+    if barred(target.bundleIdentifier ?? "", target.localizedName ?? "", target.bundleURL) { return reply(["barred": true]) }
     if op == "shot" { return reply(["ok": picture(pid).map { save($0.0, q["path"] as? String ?? "/dev/null") } ?? false]) }
     guard AXIsProcessTrusted() else { return reply(["noaccess": true]) }
     let want = q["path"] as? [String] ?? []
@@ -306,7 +425,8 @@ func take(_ q: [String: Any]) {
     default: break
     }
     guard let e = refs[q["ref"] as? Int ?? 0] else { return reply(["gone": true]) }
-    var owner: pid_t = 0; AXUIElementGetPid(e, &owner); let now = describe(e)
+    var owner: pid_t = 0; AXUIElementGetPid(e, &owner); var now = describe(e)
+    if now["kind"] as? String != "text field" { now.merge(nature(e)) { $1 } } else if now["secret"] as? Bool != true { now.merge(limits(e)) { $1 } }
     if owner != pid || text(e, "AXRole").isEmpty { return reply(["gone": true]) }
     if op == "describe" { return reply(["thing": now]) }
     // What the owner agreed to must still be what is there.

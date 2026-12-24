@@ -2,12 +2,16 @@
 
 Endpoint (OpenAI-compatible, documented at huggingface.co/docs/inference-providers/tasks/chat-completion):
   POST https://router.huggingface.co/v1/chat/completions   with  Authorization: Bearer <the owner's own token>
-The token comes from the macOS Keychain through the app (environment of this one worker), never from a file.
-Only text is sent: the message, what a cloud model was asked earlier in the chat, notes and instructions. Files are not sent.
+The token comes from the macOS Keychain through the app and a pipe to this one worker: never from a file, an environment or an
+argument. Only text is sent, and only the text the owner saw and said yes to for this one answer (outgoing.py): without that
+yes, `allow` was not called and nothing is sent, whichever worker asks. Pictures are not sent.
 """
-import json, os, ssl, time, urllib.error, urllib.request
+import http.client, json, os, ssl, urllib.error, urllib.request
+import outgoing, redact, servers
 
 ROUTER = 'https://router.huggingface.co/v1/chat/completions'
+MOST = 4096   # tokens of one answer, what the model thinks included: they are paid by the owner
+LOST = 'The connection to the provider was lost in the middle of the answer. Check your internet connection and try again.'
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -22,21 +26,20 @@ class CloudError(Exception):
     pass
 
 
-class Processor:
-    cloud = True
-    tokenizer = None
-
-    def __init__(self, a): self.model = a.get('model')
-
-
-class Chunk:
-    def __init__(self, text, tps, prompt_tokens=0):
-        self.text, self.generation_tps, self.prompt_tokens = text, tps, prompt_tokens
-
-
 def _text(content):
     if isinstance(content, str): return content
     return '\n'.join(p.get('text', '') for p in content if isinstance(p, dict) and p.get('type') == 'text')
+
+
+_yes = {}   # what the owner allowed for this one worker
+
+
+def allow(grant, mark, check=None):
+    """Opens the way for one answer. `mark` is computed by the worker from what it is about to send; `check` looks into the history again
+    before every single request (outgoing.before)."""
+    if not isinstance(grant, dict) or grant.get('mark') != mark:
+        raise CloudError('What would be sent is not what you were shown, so nothing was sent. Send the message again to see it.')
+    _yes.clear(); _yes.update(grant, check=check)
 
 
 def request(model, messages, limit, temperature, token, stream=True):
@@ -52,25 +55,46 @@ def request(model, messages, limit, temperature, token, stream=True):
                           402: 'Your Hugging Face account has no credit left for this provider. Add credit on huggingface.co or choose a model on this Mac.',
                           403: 'Your token is not allowed to use Inference Providers, or this model needs access approval.',
                           404: 'This model is not available from any inference provider right now.',
-                          429: 'The provider is limiting requests. Wait a moment and try again.'}.get(e.code, 'The provider answered %d: %s' % (e.code, detail[:160])))
+                          429: 'The provider is limiting requests. Wait a moment and try again.'}.get(e.code, 'The provider answered %d: %s' % (e.code, redact.redact(detail.replace(token, '[removed]'))[:160])))
     except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
         raise CloudError('The connection to Hugging Face failed, so no answer arrived. Check your connection and try again.')
 
 
-class Model:
+class Model(servers.Told):
     def __init__(self, a):
-        self.model = a['model']; self.token = os.environ.pop('HARBOR_CLOUD_TOKEN', '')   # not passed on to any program this worker starts
+        self.model = a['model']; self.token = _yes.get('token')
+        if os.environ.get('HARBOR_CASE'): raise CloudError('Legal cases stay on this Mac, so nothing was sent to the cloud model.')
+        if os.environ.get('HARBOR_KNOWLEDGE'): raise CloudError('Knowledge answers stay on this Mac, so nothing was sent to the cloud model.')
+        if _yes.get('model') != self.model: raise CloudError('Nothing was sent. A cloud answer needs your yes after you have seen what would be sent to this model.')
         if not self.token: raise CloudError('No Hugging Face token is stored. Add one in Preferences, Models.')
 
-    def stream(self, messages, limit, temperature=0.0):
-        start = time.time(); n = 0
-        with request(self.model, messages, min(limit, 4096), temperature, self.token) as r:
-            for raw in r:
-                line = raw.decode('utf-8', 'replace').strip()
-                if not line.startswith('data:'): continue
-                data = line[5:].strip()
-                if data == '[DONE]': break
-                try: delta = json.loads(data)['choices'][0].get('delta', {}).get('content') or ''
-                except (ValueError, KeyError, IndexError): continue
-                if delta:
-                    n += 1; yield Chunk(delta, n / max(0.01, time.time() - start))
+    sees = False   # pictures are never sent
+
+    def close(self): pass
+
+    def room(self, limit): return 0   # how much a hosted model can hold is not known here
+
+    def stream(self, messages, limit, temperature=0.0, think=False, images=()):
+        if images: raise CloudError('Pictures are not sent to a cloud model.')
+        outgoing.before(_yes, dict(runtime='cloud', model=self.model), [_text(m['content']) for m in messages])
+        yield from self.told(self.steps(messages, min(limit + self.extra(think), MOST), temperature), limit, think, lambda text: CloudError(text.replace('NAME', 'The provider')), LOST)
+
+    def steps(self, messages, limit, temperature):
+        """(reasoning, text, why it ended or None, numbers) for each step, as in servers.py."""
+        words = servers.words; why, done = None, False
+        with request(self.model, messages, limit, temperature, self.token) as r:
+            try:
+                for raw in r:
+                    line = raw.decode('utf-8', 'replace').strip(); data = line[5:].strip() if line.startswith('data:') else ''
+                    if data == '[DONE]': done = True; break
+                    try: v = json.loads(data)
+                    except (ValueError, RecursionError): continue
+                    if not isinstance(v, dict): continue
+                    if v.get('error'):
+                        e = v['error']; e = e.get('message') if isinstance(e, dict) else e
+                        raise CloudError('The provider ended the answer with an error: ' + redact.redact(servers.plain(e or 'no reason was given', 400).replace(self.token, '[removed]'))[:160])
+                    c = v['choices'][0] if isinstance(v.get('choices'), list) and v['choices'] and isinstance(v['choices'][0], dict) else {}
+                    d = c['delta'] if isinstance(c.get('delta'), dict) else {}; why = words(c.get('finish_reason')) or why
+                    yield words(d.get('reasoning_content')) or words(d.get('reasoning')), words(d.get('content')), None, {}
+            except (OSError, http.client.HTTPException): raise CloudError(LOST)
+        if done or why: yield '', '', why or 'stop', {}

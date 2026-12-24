@@ -11,6 +11,10 @@ func emit(_ v: [String: Any]) {
     guard let d = try? JSONSerialization.data(withJSONObject: v) else { return }
     FileHandle.standardOutput.write(d + Data([10]))
 }
+/// Words from a page or of a file in one of our sentences: in one line, and nothing in them ends our quotation marks.
+func quoted(_ t: String, _ most: Int = 300) -> String {
+    let line = String(t.map { "“”„‟".contains($0) ? "\"" : $0.isNewline ? " " : $0 }); return "“" + line.prefix(most) + (line.count > most ? "…" : "") + "”"
+}
 func sameSite(_ a: String, _ b: String) -> Bool {
     let x = a.hasPrefix("www.") ? String(a.dropFirst(4)) : a, y = b.hasPrefix("www.") ? String(b.dropFirst(4)) : b
     return x == y || x.hasSuffix("." + y) || y.hasSuffix("." + x)
@@ -22,9 +26,13 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     let script = try! String(contentsOf: Bundle.main.url(forResource: "page", withExtension: "js")!, encoding: .utf8)
     var allowed: [String] = [], working = false, touched = Date.distantPast, blocked = "", notes: [String] = [], failed = "", ready = false, waiting: [[String: Any]] = []
     var saving: [ObjectIdentifier: URL] = [:]
+    // hand: the window is the person's, because no task runs or it is paused. way: a page is on its way that the agent (1) or the person (2) began.
+    var hand = false, way = 0, begun = 0, resend = false, words = "", told = 0
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let c = WKWebViewConfiguration(); c.websiteDataStore = .nonPersistent(); c.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // There is one window only. A form meant for a second one is sent from here, with what is in it.
+        c.userContentController.addUserScript(WKUserScript(source: "addEventListener('submit', e => { const b = e.submitter, [o, k] = b?.hasAttribute('formtarget') ? [b, 'formtarget'] : [e.target, 'target'], t = o.getAttribute(k); if (t && !/^_(self|top|parent)$/i.test(t) && ![...document.querySelectorAll('iframe,frame')].some(f => f.name === t)) o.setAttribute(k, '_self') }, true)", injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
         view = WKWebView(frame: .zero, configuration: c); view.navigationDelegate = self; view.uiDelegate = self; view.allowsBackForwardNavigationGestures = true
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1080, height: 780), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "DENBOX Browser"; window.delegate = self; window.minSize = NSSize(width: 560, height: 400); window.isReleasedWhenClosed = false
@@ -74,6 +82,17 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     func windowWillClose(_ n: Notification) { emit(["event": "closed"]); exit(0) }
     func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { true }
 
+    /// What was stopped, for whoever looks at the window. The line about the agent comes back after it.
+    func show(_ t: String) {
+        bar.stringValue = t; bar.isHidden = false; told += 1; let n = told
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { if n == self.told { self.told = 0; self.bar.stringValue = self.words; self.bar.isHidden = self.words.isEmpty } }
+    }
+    func again(_ done: @escaping (Bool) -> Void) {
+        if let test { return done(FileManager.default.fileExists(atPath: test + "/again")) }
+        let a = NSAlert(); a.messageText = "Send this form again?"; a.informativeText = "This page is the answer to a form that was sent. Loading it again sends the form once more. That can be a second order or payment."
+        a.addButton(withTitle: "Do Not Send"); a.addButton(withTitle: "Send Again"); a.beginSheetModal(for: window) { done($0 == .alertSecondButtonReturn) }
+    }
+
     // ---- where pages may go
     func plain(_ u: URL) -> Bool {
         if test != nil, u.scheme == "http", ["127.0.0.1", "localhost"].contains(u.host ?? "") { return true }
@@ -84,29 +103,48 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         guard let u = a.request.url else { return decisionHandler(.cancel) }
         if let f = a.targetFrame, !f.isMainFrame { return decisionHandler(["https", "about", "data", "blob"].contains(u.scheme ?? "") || plain(u) ? .allow : .cancel) }
         if u.absoluteString == "about:blank" { return decisionHandler(.allow) }
-        guard plain(u) else { blocked = u.scheme == "http" ? "an unprotected http page" : "an address that is not a public https page"; return decisionHandler(.cancel) }
-        let owner = !working && Date().timeIntervalSince(touched) < 5, host = u.host!.lowercased()
-        if !owner && !allowed.contains(where: { sameSite($0, host) }) { blocked = host; return decisionHandler(.cancel) }
-        if a.targetFrame == nil { decisionHandler(.cancel); view.load(a.request); return }
-        decisionHandler(a.shouldPerformDownload ? .download : .allow)
+        let sends = a.request.httpMethod.map { $0 != "GET" } ?? false
+        guard plain(u) else {
+            blocked = u.scheme == "http" ? "an unprotected http page" : "an address that is not a public https page"
+            show("Stopped: the page wanted to open \(blocked)." + (sends ? " Nothing was sent." : "")); return decisionHandler(.cancel)
+        }
+        // What the person began goes on for as long as it takes, also after the agent works again.
+        let owner = !working && (hand || way == 2 || Date().timeIntervalSince(touched) < 5), host = u.host!.lowercased()
+        if !owner && !allowed.contains(where: { sameSite($0, host) }) {
+            blocked = host; show("Stopped: the page wanted to go to \(host), which is not allowed in this task."); return decisionHandler(.cancel)
+        }
+        if a.targetFrame == nil {
+            decisionHandler(.cancel)
+            if sends { notes.append("The page wanted to send a form to a second window, which this browser does not have. Nothing was sent."); show("The page wanted to send this to a second window, which DENBOX Browser does not have. Nothing was sent.") } else { view.load(a.request) }
+            return
+        }
+        let go = { self.begun = owner ? 2 : 1; decisionHandler(a.shouldPerformDownload ? .download : .allow) }
+        guard a.navigationType == .formResubmitted else { return go() }
+        if !owner { resend = true; notes.append("Loading that page again would send its form again, so it was not done."); return decisionHandler(.cancel) }
+        again { $0 ? go() : decisionHandler(.cancel) }
     }
     func webView(_ v: WKWebView, decidePolicyFor r: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         let h = (r.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition") ?? ""
         decisionHandler(r.isForMainFrame && (!r.canShowMIMEType || h.lowercased().hasPrefix("attachment")) ? .download : .allow)
     }
-    func webView(_ v: WKWebView, didCommit n: WKNavigation!) { failed = ""; field.stringValue = v.url?.absoluteString ?? "" }
+    func webView(_ v: WKWebView, didStartProvisionalNavigation n: WKNavigation!) { way = begun }
+    func webView(_ v: WKWebView, didCommit n: WKNavigation!) { failed = ""; way = 0; field.stringValue = v.url?.absoluteString ?? "" }
     func webView(_ v: WKWebView, didFinish n: WKNavigation!) { field.stringValue = v.url?.absoluteString ?? ""; window.title = (v.title ?? "").isEmpty ? "DENBOX Browser" : v.title! }
-    func fail(_ e: Error) { let e = e as NSError; if e.code != NSURLErrorCancelled && e.code != 102 { failed = e.localizedDescription } }
+    func fail(_ e: Error) { let e = e as NSError; if e.code != NSURLErrorCancelled { way = 0 }; if e.code != NSURLErrorCancelled && e.code != 102 { failed = e.localizedDescription } }
     func webView(_ v: WKWebView, didFail n: WKNavigation!, withError e: Error) { fail(e) }
     func webView(_ v: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { fail(e) }
     func webViewWebContentProcessDidTerminate(_ v: WKWebView) { failed = "The page crashed." }
 
     // ---- what pages may ask for
-    func webView(_ v: WKWebView, createWebViewWith c: WKWebViewConfiguration, for a: WKNavigationAction, windowFeatures f: WKWindowFeatures) -> WKWebView? { if a.targetFrame == nil { v.load(a.request) }; return nil }
+    func webView(_ v: WKWebView, createWebViewWith c: WKWebViewConfiguration, for a: WKNavigationAction, windowFeatures f: WKWindowFeatures) -> WKWebView? {
+        if a.targetFrame == nil, let u = a.request.url, !["", "about:blank"].contains(u.absoluteString) { v.load(a.request) }
+        else { notes.append("The page wanted to open a second window, which this browser does not have."); show("The page wanted to open a second window, which DENBOX Browser does not have. The page here stays as it is.") }
+        return nil
+    }
     func webView(_ v: WKWebView, requestMediaCapturePermissionFor o: WKSecurityOrigin, initiatedByFrame f: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) { notes.append("The page asked for the camera or microphone and was refused."); decisionHandler(.deny) }
     func say(_ text: String, _ f: WKFrameInfo, _ buttons: [String], _ done: @escaping (Bool) -> Void) {
         // While the agent works, a question from the page is answered no and reported. The owner can repeat the step by hand.
-        if working || test != nil { notes.append("The page showed a message: “\(text.prefix(300))”" + (buttons.count > 1 ? " It was answered with Cancel." : "")); return done(false) }
+        if working || test != nil { notes.append("The page showed a message: " + quoted(text) + (buttons.count > 1 ? " It was answered with Cancel." : "")); return done(false) }
         let a = NSAlert(); a.messageText = "Message from \(f.securityOrigin.host)"; a.informativeText = String(text.prefix(2000)); for b in buttons { a.addButton(withTitle: b) }
         a.beginSheetModal(for: window) { done($0 == .alertFirstButtonReturn) }
     }
@@ -119,28 +157,29 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
 
     // ---- downloads: always the owner's choice, never opened, marked as coming from the internet
-    func webView(_ v: WKWebView, navigationAction a: WKNavigationAction, didBecome d: WKDownload) { d.delegate = self }
-    func webView(_ v: WKWebView, navigationResponse r: WKNavigationResponse, didBecome d: WKDownload) { d.delegate = self }
+    func webView(_ v: WKWebView, navigationAction a: WKNavigationAction, didBecome d: WKDownload) { d.delegate = self; way = 0 }
+    func webView(_ v: WKWebView, navigationResponse r: WKNavigationResponse, didBecome d: WKDownload) { d.delegate = self; way = 0 }
     func download(_ d: WKDownload, decideDestinationUsing r: URLResponse, suggestedFilename name: String, completionHandler: @escaping (URL?) -> Void) {
         func use(_ u: URL?) {
-            guard let u else { notes.append("The owner did not save the file “\(name)”."); return completionHandler(nil) }
+            guard let u else { notes.append("The owner did not save the file \(quoted(name))."); return completionHandler(nil) }
             saving[ObjectIdentifier(d)] = u; try? FileManager.default.removeItem(at: u); completionHandler(u)
         }
         if let test { return use(URL(fileURLWithPath: test).appendingPathComponent(name)) }
-        notes.append("The owner was asked where to save the file “\(name)”.")
+        notes.append("The owner was asked where to save the file \(quoted(name)).")
         let s = NSSavePanel(); s.nameFieldStringValue = name; s.message = "Save this file from \(r.url?.host ?? "the page")? It will not be opened."; s.prompt = "Save"; NSApp.activate(ignoringOtherApps: true)
         s.beginSheetModal(for: window) { use($0 == .OK ? s.url : nil) }
     }
     func downloadDidFinish(_ d: WKDownload) {
         guard var u = saving.removeValue(forKey: ObjectIdentifier(d)) else { return }
         var v = URLResourceValues(); v.quarantineProperties = ["LSQuarantineAgentName": "DENBOX Browser", "LSQuarantineType": "LSQuarantineTypeWebDownload"]; try? u.setResourceValues(v)
-        notes.append("Saved the file “\(u.lastPathComponent)”.")
+        notes.append("Saved the file \(quoted(u.lastPathComponent)).")
     }
     func download(_ d: WKDownload, didFailWithError e: Error, resumeData: Data?) { saving.removeValue(forKey: ObjectIdentifier(d)); notes.append("A download did not finish.") }
 
     // ---- requests
-    func state(_ more: [String: Any] = [:]) -> [String: Any] {
-        defer { blocked = ""; notes = [] }
+    /// keep: an answer in which nobody looks for what happened meanwhile. It is told with the next one.
+    func state(_ more: [String: Any] = [:], keep: Bool = false) -> [String: Any] {
+        defer { if !keep { blocked = ""; notes = [] } }
         return ["url": view.url?.absoluteString ?? "", "title": String((view.title ?? "").prefix(200)), "blocked": blocked, "notes": notes, "failed": failed].merging(more) { $1 }
     }
     func settle(_ least: Double, _ done: @escaping () -> Void) {
@@ -149,7 +188,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         look()
     }
     func js(_ args: [String: Any], _ done: @escaping ([String: Any]) -> Void) {
-        let a = ["op": "", "ref": 0, "value": "", "expect": ""].merging(args) { $1 }
+        let a = ["op": "", "ref": 0, "value": "", "expect": "", "secrets": ""].merging(args) { $1 }
         view.callAsyncJavaScript(script, arguments: a, in: nil, in: world) { r in
             switch r { case .success(let v): done(v as? [String: Any] ?? [:]); case .failure: done(["left": true]) }   // the page changed under the script
         }
@@ -157,25 +196,39 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     func take(_ q: [String: Any]) {
         guard ready else { waiting.append(q); return }
         let id = q["id"] ?? 0, op = q["op"] as? String ?? "", reply = { (v: [String: Any]) in self.working = false; emit(v.merging(["id": id]) { $1 }) }
+        let step = ["open", "back", "click", "enter", "fill"].contains(op)
+        if !view.isLoading { way = 0 }
+        if way == 2 && (step || ["read", "describe", "shot"].contains(op)) {   // the agent waits for what the person sent or opened
+            let since = q["since"] as? Date ?? Date()
+            if Date().timeIntervalSince(since) < 30 { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.take(q.merging(["since": since]) { $1 }) } }
+            if step { return reply(["pending": true]) }
+            notes.append("The page that the owner opened is still loading.")
+        }
         if let a = q["allow"] as? [String] { allowed = a }
+        if step { resend = false; if !blocked.isEmpty { notes.append("Before this step the page tried to go to \(blocked), which was stopped."); blocked = "" } }
+        let given = q.filter { !["id", "allow", "since"].contains($0.key) }
         switch op {
         case "open":
             working = true; failed = ""; view.load(URLRequest(url: URL(string: q["url"] as? String ?? "about:blank")!)); settle(0.8) { reply(self.state()) }
         case "back":
-            working = true; failed = ""; let can = view.canGoBack; view.goBack(); settle(0.8) { reply(self.state(["can": can])) }
-        case "read", "describe": js(q.filter { $0.key != "id" && $0.key != "allow" }) { reply(self.state($0)) }
+            working = true; failed = ""; let can = view.canGoBack; view.goBack(); settle(0.8) { reply(self.state(["can": can && !self.resend])) }
+        case "read", "describe", "words": js(given) { reply(self.state($0, keep: op != "read")) }
         case "click", "enter", "fill":
-            working = true; js(q.filter { $0.key != "id" && $0.key != "allow" }) { r in self.settle(op == "fill" ? 0.3 : 1) { reply(self.state(r)) } }
+            working = true; js(given) { r in self.settle(op == "fill" ? 0.3 : 1) { reply(self.state(r)) } }
         case "shot":
             view.takeSnapshot(with: nil) { image, _ in
                 let png = image?.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }?.representation(using: .png, properties: [:])
                 try? png?.write(to: URL(fileURLWithPath: q["path"] as? String ?? "/dev/null")); reply(self.state(["ok": png != nil]))
             }
         case "busy":
-            let t = q["text"] as? String ?? ""; bar.stringValue = t; bar.isHidden = t.isEmpty; stopper.isHidden = t.isEmpty; reply([:])
+            words = q["text"] as? String ?? ""; hand = q["hand"] as? Bool ?? false; stopper.isHidden = words.isEmpty
+            if told == 0 { bar.stringValue = words; bar.isHidden = words.isEmpty }; reply([:])
         case "front": NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil); reply([:])
         case "test" where test != nil:   // what the owner would do by hand
-            touched = Date(); view.load(URLRequest(url: URL(string: q["url"] as! String)!)); settle(0.8) { reply(self.state()) }
+            if q["look"] != nil { return reply(["bar": bar.isHidden ? "" : bar.stringValue, "at": view.url?.absoluteString ?? ""]) }
+            touched = Date()
+            if let s = q["press"] as? String { view.evaluateJavaScript("document.querySelector('\(s)').click()") { _, _ in reply([:]) } } else if q["reload"] != nil { reload(); reply([:]) }
+            else { view.load(URLRequest(url: URL(string: q["url"] as! String)!)); settle(0.8) { reply(self.state()) } }
         default: reply(["unknown": op])
         }
     }

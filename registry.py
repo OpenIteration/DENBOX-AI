@@ -36,3 +36,10 @@ from pathlib import Path as _P
 OPTIONAL={'png':('image/bin/mflux-generate-flux2','flux'),'mp4':('video/bin/ltx-2-mlx','ltx','gemma','image/bin/mflux-generate-flux2','flux')}
 missing={k for k,need in OPTIONAL.items() if not all(_P(n).exists() for n in need)}
 for _k in missing:formats.pop(_k,None)
+def without(name):return {'png':'Making pictures','mp4':'Making videos'}[name]+' needs an optional engine that is not installed in this copy of DENBOX AI, so nothing was made. Documents, spreadsheets, slides, speech and web pages work.'
+def unable(q,past):
+ """What to say at once when everything a message plainly asks for needs an engine that is not here, or ''. No model is needed for that."""
+ import json,runpy
+ words=runpy.run_path('resolve.py');tools=words['explicit'](q)
+ if words['revises'](q) and any(n.endswith('.mp4') for *_,fs in past for n in json.loads(fs or '[]')):tools=['mp4']
+ return without(tools[0]) if tools and set(tools)<=missing else ''

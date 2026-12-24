@@ -22,9 +22,9 @@ att = json.loads(os.environ.get('HARBOR_ATTACH') or '[]')   # how the app hands 
 for a in att:
     f = pathlib.Path(a['path']); a['exists'] = f.is_file(); a['head'] = f.read_bytes()[:80].decode('latin-1') if a['exists'] else ''
 with log.open('a') as f: f.write(json.dumps({'request': json.loads(req), 'attached': att}) + '\n')
-print(json.dumps({'stream': 'Stand-in '}), flush=True)
+print(json.dumps({'stream': 'Made-up test '}), flush=True)
 time.sleep(0.8)
-print(json.dumps({'answer': 'Stand-in answer.'}), flush=True)
+print(json.dumps({'answer': 'Made-up test answer.'}), flush=True)
 PY
 "$PY" -IB - <<'PY'
 # PDF attachments in the real window with a stand-in engine: a PDF plus a question travel as one message,
@@ -55,7 +55,7 @@ s=s.replace(needle,"""def prevent_network(event,args):
   raise AssertionError('Unexpected network request')
 sys.addaudithook(prevent_network)
 """+needle)
-p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='local',key='fixture')"))
+p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='bundled',key='fixture')"))
 r=subprocess.run([sys.executable,'-IB','stageapp.py','pdfwin.html',arg],timeout=150,capture_output=True,text=True)
 line=next((l for l in r.stdout.splitlines() if l.startswith('[[')),None)
 for l in r.stdout.splitlines():

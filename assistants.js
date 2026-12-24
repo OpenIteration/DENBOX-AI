@@ -12,7 +12,7 @@ function asstShow(){
  let chip=$('asstChip');if(!chip)return;let a=asstOf(current)
  chip.hidden=!a;if(!a)return
  chip.querySelector('span').textContent=a[1]
- chip.title=a[1]+(a[3].length?': answers only from its '+(a[3].length===1?'document':a[3].length+' documents')+', with sources.':': follows your instructions.')+' Click to change it.'
+ chip.title=a[1]+(caseOf(current)?': follows your instructions. Its own documents are not used in a legal case.':a[3].length?': answers only from its '+(a[3].length===1?'document':a[3].length+' documents')+', with sources.':': follows your instructions.')+' Click to change it.'
  chip.setAttribute('aria-label',chip.title)
  if(a[3].length)$('knowButton').hidden=true   // its own documents are always used, so the switch does not apply here
 }
@@ -23,12 +23,12 @@ function asstReceive(v){
 }
 function asstNewChat(id){modal.close();newChat('',false,id)}
 function asstMenu(e){
- menu(e,[...assistants.map(a=>['bot','New chat with '+a[1],()=>newChat('',false,a[0])]),...(assistants.length?['-']:[]),['settings-2',assistants.length?'Manage assistants…':'Make an assistant…',()=>settings('Assistants')]])
+ menu(e,[...charAll().map(w=>['package-open','New chat with '+CHARS.list[w].name,()=>charNew(w)]),['users-round','Characters…',()=>charOpen()],'-',...assistants.map(a=>['bot','New chat with '+a[1],()=>newChat('',false,a[0])]),...(assistants.length?['-']:[]),['settings-2',assistants.length?'Manage assistants…':'Make an assistant…',()=>settings('Assistants')]])
 }
 function asstEdit(id){asstEditing=id===undefined?'new':id;asstError='';settings('Assistants')}
 PAGES.Assistants=()=>{
  if(asstEditing!==null)return asstForm()
- el(pane,'p','An assistant is a helper you set up once: a name, your instructions, and if you like, documents from Knowledge to answer from. Each one starts chats of its own. Everything stays on this Mac.','muted')
+ el(pane,'p','An assistant is a helper you set up once: a name, your instructions, and if you like, documents from Knowledge to answer from. Each one starts chats of its own. All of it stays on this Mac, unless you choose a cloud model or a program on another computer; then you see the text before it is sent.','muted')
  let top=el(el(pane,'div'),'div','','row');btn(top,'plus','New assistant',()=>asstEdit()).className='primary'
  if(!assistants.length){el(pane,'p','No assistants yet. For example: a “Contract reviewer” that answers only from your contracts, or a “Plain English” helper that rewrites text simply.','muted');return icons()}
  for(let a of assistants){
@@ -48,18 +48,17 @@ async function asstForm(){
  el(pane,'h3',a?'Edit “'+a[1]+'”':'New assistant')
  let e=el(pane,'p',asstError,'toolerror');e.id='assterror';e.hidden=!asstError;e.setAttribute('role','alert')
  el(pane,'label','Name').htmlFor='asstname';let name=el(pane,'input');name.id='asstname';name.maxLength=60;name.value=a?a[1]:'';name.placeholder='For example: Contract reviewer'
- el(pane,'label','Instructions').htmlFor='asstinstr';let text=el(pane,'textarea');text.id='asstinstr';text.rows=8;text.maxLength=4000;text.value=a?a[2]:''
+ el(pane,'label','Instructions').htmlFor='asstinstr';let text=el(pane,'textarea');text.id='asstinstr';text.rows=8;text.value=a?a[2]:''
  text.placeholder='What it does and how it answers. For example: Review contract clauses. Point out risks for me as the buyer. Answer in short bullet points.'
- let count=el(pane,'small','','muted');const counted=()=>count.textContent=text.value.length+' of 4,000 characters';text.oninput=counted;counted()
  el(pane,'h3','Documents it answers from')
  el(pane,'small','With documents chosen, it answers only from them, names the file and page, and says when they do not cover a question. With none, it answers like an ordinary chat.','muted')
  let box=el(pane,'div','','actionlist');el(box,'p','Loading your documents…','muted')
  let row=el(el(pane,'div'),'div','','row')
- btn(row,'check','Save',()=>{
+ let save=btn(row,'check','Save',()=>{
   let docs=[...box.querySelectorAll('input:checked')].map(c=>+c.value).concat(gone)
   if(!name.value.trim()){e.textContent='Give the assistant a name.';e.hidden=false;return name.focus()}
   post('assistantSave',{id:a?a[0]:null,name:name.value.trim(),instructions:text.value.trim(),docs})
- }).className='primary'
+ });save.className='primary';fitsIn(text,4000,save,true)
  btn(row,'x','Cancel',()=>{asstEditing=null;settings('Assistants')})
  icons();name.focus()
  let gone=[]

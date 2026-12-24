@@ -35,7 +35,7 @@ rounds=sys.argv[1]
 import runpy; fixture=runpy.run_path('store.py')['Store'](); fixture.setting('setup.done','1'); fixture.db.close()
 p=pathlib.Path('stageapp.py');s=p.read_text()
 assert s.count('   model=hub.active()')==1
-p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='local',key='fixture')"))
+p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='bundled',key='fixture')"))
 try:r=subprocess.run([sys.executable,'-IB','stageapp.py','realsoak.html',rounds+',150'],timeout=30+int(rounds)*4,capture_output=True,text=True);out,err=r.stdout,r.stderr
 except subprocess.TimeoutExpired as e:out,err=(e.stdout or b'').decode(),(e.stderr or b'').decode();print('FAIL the window stopped responding; last line: '+(out.strip().splitlines() or ['none'])[-1][:200])
 line=next((l for l in out.splitlines() if l.startswith('[[')),None)

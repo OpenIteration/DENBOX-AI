@@ -12,6 +12,20 @@ tokens or other private data.
 
 DENBOX AI is in development, and only the newest version on `main` receives fixes. There is no signed public release yet.
 
+## Corrected in 0.17.0
+
+These problems are in 0.16.0 to 0.16.4. Please update.
+
+- **Connected programs and allowed commands.** Affected: you connected a program, or allowed the agent a command, that you do not fully trust. It could change settings of other
+  apps on this Mac, and a connected program could read more files outside your home folder than you would expect. After the update, remove connections you do not know, and look
+  through the settings of apps that behave differently than before.
+- **Questions that did not show everything.** Affected: you agreed to a long command, tool call or change of a file. The question could leave out a part without saying so.
+  If the project, page or tool came from somebody you do not fully trust, look through what was changed there.
+- **Tasks in web pages and Mac apps.** Affected: you allowed the agent all ordinary buttons for the rest of a task. It could press some buttons without asking although they do more
+  than show something. If you were signed in there, look through what was sent, ordered, changed or deleted.
+- **What is left of something deleted.** Affected: you deleted a chat, a document or a legal case. The next new one could get what belonged to it, and an assistant could answer from
+  a document that it was never given.
+
 ## Corrected in 0.16.4
 
 These problems are in 0.16.0, 0.16.1, 0.16.2 and 0.16.3. Please update.
@@ -40,7 +54,7 @@ These problems are in 0.16.0 and 0.16.1. Please update.
 
 ## Corrected in 0.16.1
 
-These problems are in 0.16.0. Please update.
+These problems are in 0.16.0. Please update. The version in development does not have them either.
 
 - **Program code from a model folder.** Affected: you added a picture model from a folder you got from someone else. Its `config.json` could name a
   Python file (`model_file`) that then ran with your rights as soon as the model was added. If you find `model_file` in the `config.json` of such
@@ -52,10 +66,8 @@ These problems are in 0.16.0. Please update.
 
 ## What the app is designed to do
 
-- Language models run on your Mac. Cloud models are off until you choose one and agree to what will be sent. A cloud model gets your message,
-  what a cloud model was asked earlier in the same chat, your saved notes and your instructions. It does not get files, answers of models on
-  this Mac, legal cases, Knowledge, agent reports or spoken words.
-- Code shipped inside a model folder is never run: such a model is refused when it is added and before every load. Model downloads are checked against their published checksums.
+- Language models run on your Mac. Cloud models are off until you choose one, and you see the exact text and agree before each answer. Older messages from 0.16.0 and 0.16.1 stay on this Mac, unless 0.16.1 asked a cloud model.
+- Code shipped inside a model folder is never run: a model that asks for it is refused when it is added and before every load. Model downloads are checked against their published checksums; for the models DENBOX AI may choose by itself, revision and checksums are inside the app.
 - A command of the agent runs only after your yes, in a sandbox: it can change files in the project, but not Git's settings there, and has no network and
   no access to files with passwords and keys. DENBOX runs Git for the Code page outside of this sandbox.
 - A page made in a chat has no network and cannot call the app. The window never shows another page than its own.

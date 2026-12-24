@@ -32,8 +32,7 @@ def refused(path, name):
 
 with tempfile.TemporaryDirectory() as d:
     os.chdir(d)
-    for n in ('ocr.py',):
-        (pathlib.Path(n)).write_bytes((here / n).read_bytes())
+    runpy.run_path(str(here / 'tests/real_vision.py'))['put'](d, here)
     from PIL import Image, ImageDraw
     im = Image.new('RGB', (900, 300), 'white'); ImageDraw.Draw(im).text((40, 120), 'HARBOR TEST 4417', fill='black', font_size=60)
     im.save('photo.png'); im.save('photo.jpg')
@@ -56,6 +55,13 @@ with tempfile.TemporaryDirectory() as d:
     assert 'plain text' in refused('binary.txt', 'binary.txt') and 'mistake' in refused('bad.json', 'bad.json')
     assert 'regular file' in refused('link.png', 'link.png')
     assert 'match' in refused('photo.png', 'photo.pdf')  # a picture named as a PDF
+    # sound and video: without a decoder they are refused when attached, not first under the answer
+    pathlib.Path('talk.wav').write_bytes(b'RIFF\0\0\0\0WAVEfmt ' + b'\0' * 200); pathlib.Path('trip.mp4').write_bytes(b'\0\0\0\x18ftypisom' + b'\0' * 200)
+    place = A['stage'].__globals__; real = place['ffmpeg']
+    def missing(): raise ValueError('no decoder for sound and video is installed')
+    place['ffmpeg'] = missing
+    assert all('Sound and video cannot be read' in refused(n, n) for n in ('talk.wav', 'trip.mp4')) and not list(pathlib.Path('drafts').glob('*'))
+    place['ffmpeg'] = lambda: 'ffmpeg'; assert A['stage']('talk.wav', 'talk.wav')['kind'] == 'sound'; place['ffmpeg'] = real
 
     cards = {n: A['stage'](n, n) for n in ('photo.png', 'photo.jpg', 'photo.heic', 'notes.pdf', 'brief.docx', 'data.json', 'script.py')}
     for n in ('photo.png', 'photo.jpg', 'photo.heic'):

@@ -17,7 +17,7 @@
    check('an unreadable waiting-file record is left out, the good one is shown',chips().length===1&&attachbar.textContent.includes('kept.txt'),attachbar.textContent)
    post('snapshot',{file:'shot-fault-settings'});await wait(600)
    await sendOne('AFTER-DAMAGE still works')
-   check('a new message can be sent and is answered',rows.at(-1)[1]==='AFTER-DAMAGE still works'&&/Stand-in answer/.test(rows.at(-1)[2]),JSON.stringify(rows.at(-1)).slice(0,200))
+   check('a new message can be sent and is answered',rows.at(-1)[1]==='AFTER-DAMAGE still works'&&/Made-up test answer/.test(rows.at(-1)[2]),JSON.stringify(rows.at(-1)).slice(0,200))
    setPref('theme','Dark');await wait(500)
    check('a damaged appearance setting can be replaced from Settings',prefs.theme==='Dark'&&document.body.classList.contains('dark'),prefs.theme+' '+document.body.className)
    settings('General');await wait(600)
@@ -26,18 +26,20 @@
    modal.close()
   }
   if(mode==='garbage'||mode==='cut'){
-   check('opens with an empty history instead of failing',all.length>=1&&rows.length===0,all.length+' '+rows.length)
+   let old=rows.length   // of a file that was cut off, what stands before the end can be read; of one that is no database, nothing
+   check(mode==='cut'?'opens with the messages that can be read':'opens with an empty history instead of failing',all.length>=1&&(mode==='cut'?old>5&&rows.some(r=>/^OLD-ANSWER /.test(r[2])):old===0),all.length+' '+old)
    check('the first-run setup screens are not shown again',!modal.open,modal.open&&modal.textContent.slice(0,80))
    await until(()=>/damaged/.test(said()),'the notice about the damaged history file',8000)
    let name=(said().match(/history\.damaged-[0-9-]+\.db/)||[''])[0]
-   check('says the history was damaged, where the old file is, and that a new one was started',/could not be opened/.test(said())&&name&&/new empty history/.test(said()),said())
+   check('says the history was damaged, where the old file is, and what became of it',name&&(mode==='cut'?/A part of the file with your chat history was damaged/.test(said())&&/everything that can be read/.test(said()):/could not be opened/.test(said())&&/new empty history/.test(said())),said())
    post('error',{text:'INFO notice: '+said()})
    post('snapshot',{file:'shot-fault-'+mode});await wait(600)
-   await wait(8000);check('the notice stays until OK is pressed',/damaged/.test(said()),said())
+   message('Something else happened');check('another notice does not take its place',/damaged/.test(said())&&/Something else/.test(said()),said())
+   await wait(8000);check('the notice stays until OK is pressed',/damaged/.test(said()),said());check('and the other one has gone',!/Something else/.test(said()),said())
    let ok=[...notice.querySelectorAll('button')].find(b=>b.textContent==='OK');ok&&ok.click();await wait(200)
    check('OK closes the notice',notice.hidden,said())
    await sendOne('NEW-HISTORY message')
-   check('a message can be sent into the new history',rows.length===1&&rows[0][1]==='NEW-HISTORY message',rows.length)
+   check('a message can be sent into the new history',rows.length===old+1&&rows.at(-1)[1]==='NEW-HISTORY message',old+' '+rows.length)
    log.push(['aside',true,name])
   }
   if(mode==='diskfull'){
@@ -60,7 +62,7 @@
    check('saving a setting with a full disk: says it was not saved and why',/not saved/.test(said())&&/disk is full/.test(said()),said())
    // space is free again: the same message goes out with its file
    fill('SPACE-FREED the same message');await until(()=>state()==='READY','ready again');go.click();await until(()=>rows.length===1&&!busy,'answer after space was freed');await wait(300)
-   check('after space is freed the message is sent with its file',rows[0][1]==='SPACE-FREED the same message'&&(rows[0][9]||'').includes('kept.txt')&&/Stand-in answer/.test(rows[0][2]),JSON.stringify(rows[0]).slice(0,300))
+   check('after space is freed the message is sent with its file',rows[0][1]==='SPACE-FREED the same message'&&(rows[0][9]||'').includes('kept.txt')&&/Made-up test answer/.test(rows[0][2]),JSON.stringify(rows[0]).slice(0,300))
   }
  }catch(e){check('script',false,e.message+' | state '+composerBox.dataset.state+' staged '+staged.length+' turns '+rows.length+' notice '+(notice.hidden?'':notice.textContent))}
  post('error',{text:JSON.stringify(log)});await wait(200);post('test',{result:'done'})

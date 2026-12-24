@@ -1,0 +1,23 @@
+<script>
+(async()=>{
+ const mode='REQUEST_HERE'.replace(/"/g,''),wait=ms=>new Promise(ok=>setTimeout(ok,ms)),until=async(f,what,ms=20000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what+' | '+talk.state+' | '+notice.textContent);await wait(30)}}
+ const note=t=>post('error',{text:'STEP '+t}),state=s=>until(()=>talk.state===s,'state '+s),hear=()=>post('harness',{mic:'Please tell me something about the red kettle.'}),set=(m,on)=>post('harness',{mode:m,set:on}),end=()=>[...talkbar.querySelectorAll('button')].find(b=>b.textContent.trim()==='End').click()
+ const off=()=>until(()=>!talk.on&&talkbar.hidden,'voice chat is over',4000),start=async()=>{talkToggle();await state('listening');await wait(1200)}
+ try{
+  await until(()=>all.length,'load')
+  if(mode==='first'){
+   talkToggle();await until(()=>talk.on,'on');talkToggle();await off();note('ended while it starts')
+   await start();end();await off();note('ended while it listens')
+   post('harness',{micmode:'denied'});await wait(200);talkToggle();await until(()=>/System Settings/.test(notice.textContent),'refused');await off();note('microphone refused')
+   post('harness',{micmode:'nodevice'});await wait(200);talkToggle();await until(()=>/No microphone/.test(notice.textContent),'no microphone');await off();post('harness',{micmode:'listening'});await wait(200);note('no microphone')
+   await start();hear();await state('speaking');newChat();await off();await until(()=>/left that chat/.test(notice.textContent),'says why');note('another chat while it is read aloud')
+   set('hung',true);await start();hear();await state('writing');await wait(600);end();await off();set('hung',false);note('ended while Whisper hangs')
+   await start();hear();await state('speaking');note('works again afterwards');end();await off()
+   post('test',{result:'PASS every ending, and voice chat starts again after each'});return
+  }
+  if(talk.on)throw Error('voice chat is on after the start')
+  if(mode==='writing')set('hung',true);if(mode==='answering')set('slow',true)
+  await start();hear();await state(mode==='answering'?'thinking':mode);await wait(700);post('test',{result:'PASS quits in the state '+talk.state})
+ }catch(e){post('test',{result:'FAIL '+e.message})}
+})()
+</script>

@@ -9,38 +9,39 @@ An Apple silicon Mac (M1 or later) with macOS 14 or later, about 1.1 GB for the 
 The `.sha256` file beside the image holds its checksum. In the folder with both files:
 
 ```bash
-shasum -a 256 -c DENBOX-AI-0.11.0-macOS-arm64.dmg.sha256
+shasum -a 256 -c DENBOX-AI-0.17.0-macOS-arm64.dmg.sha256
 ```
 
-It must say `OK`. If not, do not open the image.
+It must say `OK`. If not, do not open the image. For a download from a release page, compare the number of `shasum -a 256 <file>` with the one in `SHA256SUMS.txt` there.
 
 ## Install
 1. Open the image and drag DENBOX AI to Applications.
-2. On a Mac that did not build it, macOS refuses the first start. Open System Settings, Privacy & Security, and choose Open Anyway, if you trust where the file came from. Do not turn Gatekeeper off.
-3. Choose how you want to use AI. The app also opens without a model.
+2. On a Mac that did not build it, macOS refuses the first start. That is expected for an app that Apple has not checked. Open System Settings, Privacy & Security, and choose Open Anyway, if you trust where the file came from and have compared the checksum. Do not turn Gatekeeper off. If macOS says “damaged” or “malware”, delete the file. Apple's guide: https://support.apple.com/en-us/102445
+3. Write a message. Without a model, sending it starts the download of one that suits this Mac; the line above the message box says so before (docs/ONBOARDING.md). The app also opens and stays quiet without one.
 
 ## Update
 Quit the app and drag the new one over the old one. Chats, files, settings and models stay in `~/Library/Application Support/DENBOX AI`. Copy that folder first if you want to be able to go back for certain.
-After an update that contains a new app-control helper (0.11.0 does), macOS asks again for Accessibility and Screen Recording. If a switch is already on but does nothing, remove the old entry with the minus button and allow it again.
+After an update that contains a new app-control helper, macOS asks again for Accessibility and Screen Recording. If a switch is already on but does nothing, remove the old entry with the minus button and allow it again.
 
 ## Go back
-Quit, and drag the earlier version over the app. Older versions ignore what newer ones added: agent records, the performance mode, the speed list. Tasks in the chat look like normal messages there.
+Older versions are no longer offered for download, so keep a copy of the app you have before you replace it. To go back, quit, and drag that copy over the app. Older versions ignore what newer ones added: agent records, the performance mode, the speed list. Tasks in the chat look like normal messages there. Before going back from 0.17.0, choose an MLX model that DENBOX AI downloaded: earlier versions do not know GGUF models, Ollama or LM Studio.
 
 ## Remove
 - **The app only:** quit DENBOX AI and drag it from Applications to the Trash. Your chats, files, cases, settings and models stay in the data folder, and a reinstalled DENBOX AI opens them again.
-- **Your data:** Preferences → Privacy → **Remove data from this Mac…** moves what you tick to the macOS Trash: chats, files, legal cases, knowledge and settings; downloaded models and the model cache; logs; data set aside by earlier restores. Nothing is ticked at first. It happens when DENBOX AI opens again, before anything is in use. Until you empty the Trash you can put it back. Back up first if you may want it again.
+- **Your data:** Preferences → Privacy → **Remove data from this Mac…** moves what you tick to the macOS Trash: chats, files, legal cases, knowledge, skills, plugins, connections, agent undo copies and settings; downloaded models and the model cache; logs; data set aside by earlier restores. Nothing is ticked at first. It happens when DENBOX AI opens again, before anything is in use. Until you empty the Trash you can put it back. Back up first if you may want it again.
+- **Left by both:** two folders that macOS makes for the window, `~/Library/WebKit/python3` and `~/Library/Caches/python3`. They hold no chats. Another program that runs in Python may use the same ones.
 - **Never touched by either:** AI engines and models linked from elsewhere on this Mac, passwords and tokens in the Keychain (remove them in Keychain Access, service names "DENBOX AI connection" and, if you stored one, "HarborCourtListener").
 - A single model can also be removed in Preferences, Models.
 
 ## If something does not work
 | What you see | What to do |
 |---|---|
-| "Choose a model" | Preferences, Models: download one, or import a folder |
+| No model yet | Send a message, or press "Download and start chatting". Other models: "More choices", or Preferences, Models |
 | A download stops | It can be resumed. A file whose checksum is wrong is never used |
 | Answers stop or the app crashed | Open it again. Preferences, Diagnostics shows what ended and offers safe mode. Nothing is sent anywhere |
-| The agent says it may not use an app | Passwords, terminals, browsers and System Settings are blocked on purpose |
-| The agent cannot see or press anything | Preferences, Setup & permissions: Accessibility and Screen Recording must be on for "DENBOX Control" |
-| The agent must stop now | Stop in the chat, or Control-Option-Command-period from any app |
+| The agent says it may not use an app | The common password apps, terminals, browsers, finance apps and other AI apps, System Settings and DENBOX AI itself are blocked on purpose |
+| The agent cannot see or press anything | Preferences, Setup: Accessibility must be on for "DENBOX Control". Screen Recording is optional |
+| The agent must stop now | Press Stop in the chat. In a task in Mac apps, Control-Option-Command-period works too, from any app. In a Browse task, press Stop Agent in the browser window |
 | A video or recording cannot be read | The public build has no decoder and no speech engine. The app says so |
 | A long video takes very long | Preferences, Performance: choose Battery saver or Balanced, which use fewer pictures and less sound |
 | It is slow | Preferences, Performance shows memory, heat and the speed of the last answers. A smaller model helps most |

@@ -6,6 +6,8 @@
  const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,900)])
  const CODE={'\t':48,'\x1b':53,down:125,up:126},CHAR={down:'\uf701',up:'\uf700'}
  const keys=async(k,n=1,flags=0)=>{post('harness',{keys:Array(n).fill([CHAR[k]??k,CODE[k],flags])});await wait(35+n*15)}
+ // An arrow key, and then until the keyboard is somewhere else: on a busy Mac the key arrives later than usual. A key that does nothing takes a second and fails the check.
+ const arrow=async k=>{let was=document.activeElement;await keys(k);for(let i=0;i<40&&document.activeElement===was;i++)await wait(25)}
  const seen=e=>{if(!e.getClientRects().length)return false;for(let p=e;p;p=p.parentElement){let s=getComputedStyle(p);if(s.visibility==='hidden'||s.display==='none'||p.hidden)return false}return true}
  const label=e=>!e||e===document.body?'(nothing)':(e.tagName.toLowerCase()+':'+(e.getAttribute('aria-label')||e.title||e.placeholder||e.textContent.trim().slice(0,28)||e.id||e.className))
  const ring=e=>{let s=getComputedStyle(e),box=e.closest('#composerBox');return parseFloat(s.outlineWidth)>=2&&s.outlineStyle!=='none'||s.boxShadow!=='none'||!!box&&getComputedStyle(box).boxShadow!=='none'}
@@ -38,9 +40,9 @@
   let m=document.getElementById('menu');if(!m){check(view+': opens',false);return}
   let items=[...m.querySelectorAll('button')].filter(seen),order=[]
   check(view+': keyboard starts on the first item',document.activeElement===items[0],label(document.activeElement))
-  let bare=[];for(let i=0;i<items.length;i++){order.push(document.activeElement);if(!ring(document.activeElement))bare.push(label(document.activeElement));await keys('down')}
+  let bare=[];for(let i=0;i<items.length;i++){order.push(document.activeElement);if(!ring(document.activeElement))bare.push(label(document.activeElement));await arrow('down')}
   check(view+': Down arrow visits every item and wraps',items.every(b=>order.includes(b))&&document.activeElement===items[0],order.length+' of '+items.length)
-  await keys('up');check(view+': Up arrow wraps to the last item',document.activeElement===items.at(-1),label(document.activeElement))
+  await arrow('up');check(view+': Up arrow wraps to the last item',document.activeElement===items.at(-1),label(document.activeElement))
   check(view+': items show a focus ring',!bare.length,bare.join(' · '))
   await keys('\x1b');await wait(100)
   check(view+': Escape closes it and gives the keyboard back',!document.getElementById('menu')&&document.activeElement===opener,label(document.activeElement))

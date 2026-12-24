@@ -188,7 +188,7 @@ def main(base):
         assert on_disk() == {b: 1}
         exported = json.dumps(s.export([room, other]))
         assert 'feedback' not in exported and 'helpful' not in exported and 'vote' not in exported
-        assert all(len(r) == 10 for r in s.rows()) and sorted(s.packet()) == ['assistants', 'branches', 'current', 'more', 'parent', 'prefs', 'rooms', 'rows', 'saved', 'staged']  # 'assistants' added on purpose in 0.13.0
+        assert all(len(r) == 10 for r in s.rows()) and sorted(s.packet()) == ['assistants', 'branches', 'cannot', 'current', 'more', 'parent', 'prefs', 'rooms', 'rows', 'saved', 'staged', 'waits']  # added on purpose: 'assistants' in 0.13.0, 'waits' and 'cannot' in 0.17.0
         assert s.past() == [('q1', 'answer one', '[]'), ('q2', 'answer two', '[]')]
         s.load(json.loads(exported))                                  # a round trip carries no marks
         assert on_disk() == {b: 1}
@@ -204,10 +204,10 @@ def main(base):
         room, (a, b) = chat(s, 'Chat', [('q1', 'answer one'), ('q2', 'answer two')])
         b2 = say(s, 'q2', 'answer two again', s.replacing(b))
         assert [r[:7] for r in s.rows()] == [(a, 'q1', 'answer one', '[]', a, 1, 1), (b2, 'q2', 'answer two again', '[]', b, 2, 2)]
-        assert all(len(r) == 10 for r in s.rows()) and sorted(s.packet()) == ['assistants', 'branches', 'current', 'more', 'parent', 'prefs', 'rooms', 'rows', 'saved', 'staged']  # 'assistants' added on purpose in 0.13.0
+        assert all(len(r) == 10 for r in s.rows()) and sorted(s.packet()) == ['assistants', 'branches', 'cannot', 'current', 'more', 'parent', 'prefs', 'rooms', 'rows', 'saved', 'staged', 'waits']  # added on purpose: 'assistants' in 0.13.0, 'waits' and 'cannot' in 0.17.0
         s.manage(dict(action='version', id=b2, step=-1))
         assert s.rows()[-1][:7] == (b, 'q2', 'answer two', '[]', b, 1, 2)
-        assert [c[1] for c in s.db.execute('pragma table_info(turns)')] == ['id', 'question', 'response', 'files', 'room', 'slot', 'active', 'kind', 'stats', 'attached', 'extract', 'partial']
+        assert [c[1] for c in s.db.execute('pragma table_info(turns)')] == ['id', 'question', 'response', 'files', 'room', 'slot', 'active', 'kind', 'stats', 'attached', 'extract', 'partial', 'pick', 'known']
         s.manage(dict(action='deleteMessage', id=b))
         assert [r[0] for r in s.rows()] == [a] and s.db.execute('select count(*) from turns').fetchone()[0] == 1
         s = reopen(s)

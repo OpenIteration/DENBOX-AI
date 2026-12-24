@@ -1,17 +1,18 @@
 # DENBOX AI
 
-A private AI workspace for Apple Silicon Macs. Chats, documents, code, pictures and legal case files stay on your Mac; the language model runs locally with MLX. Cloud models are optional, off by default, and used only after you choose one and agree to what is sent.
+A private AI workspace for Apple Silicon Macs. Chats, documents, code, pictures and legal case files stay on your Mac; the language model runs locally with MLX or llama.cpp. Cloud models are optional, off by default, and used only after you choose one and agree to what is sent.
 
 ## Status
 
-Developer preview only. The app is **not signed with a Developer ID and not notarized by Apple**, so macOS will warn before opening it. v0.16.4 is published as a GitHub **pre-release** for developers and technical testers; read [docs/RELEASE-0.16.4.md](docs/RELEASE-0.16.4.md) first. It corrects a security problem with restored backups that is in v0.16.0 to v0.16.3; please replace older versions with it. There is no stable consumer release yet; see [docs/RELEASE_BLOCKERS.md](docs/RELEASE_BLOCKERS.md).
+Developer preview only. The app is **not signed with a Developer ID and not notarized by Apple**, so macOS will warn before opening it. v0.17.0 is a GitHub **pre-release** for people who like to try things; read [docs/RELEASE-0.17.0.md](docs/RELEASE-0.17.0.md) first. It says what macOS shows, how to install, what the small model cannot do, and the known faults. Please replace older versions: v0.16.0 to v0.16.3 have security faults, among them one with restored backups, and v0.16.0 to v0.16.2 contain libraries under the GPL. There is no stable consumer release yet; see [docs/RELEASE_BLOCKERS.md](docs/RELEASE_BLOCKERS.md).
 
 ## What it does
 
+- Write, and get an answer: without a model, DENBOX says which free one suits your Mac, and your first message downloads it. No account and no setup.
 - Chat with a local model, with branching, search, projects, assistants, prompts and a knowledge library with citations.
-- Attach files (PDF, Office, pictures, sound, video) that are read on your Mac.
+- Attach files (PDF, Office, pictures) that are read on your Mac. Sound and video need engines that are not in the download.
 - A code workspace with a terminal and an approval-gated coding agent; optional computer use with explicit approval for each step.
-- Model hub: browse MLX models on Hugging Face, see whether they fit this Mac, download with checksum verification, or check and use a model folder you already have (the compatibility doctor reads it without running anything from it).
+- Model hub: browse MLX and GGUF models on Hugging Face, see whether they fit this Mac, download with checksum verification, or check and use a model folder you already have (the compatibility doctor reads it without running anything from it).
 - Backup and restore, removal of your data to the Trash, diagnostics with secrets removed from reports.
 - Accessible: VoiceOver names and announcements, a full keyboard path, Reduce Motion.
 
@@ -24,14 +25,14 @@ Developer preview only. The app is **not signed with a Developer ID and not nota
 ```
 package/runtime.command          # builds the bundled Python runtime (once)
 ./check.command                  # unit and integration checks
-package/build.command 0.16.4     # makes dist/DENBOX AI.app and a disk image
+package/build.command 0.17.0     # makes dist/DENBOX AI.app and a disk image
 ```
 
 `./check.command` also runs on GitHub Actions for every push and pull request ([.github/workflows/check.yml](.github/workflows/check.yml)). `./stage.command <suite>` runs window tests against a disposable data folder. `.engineering/tests/regression.py` runs the full regression set. Tests use made-up data only.
 
 ## Privacy
 
-Nothing is sent anywhere unless you ask for it: a web search, a page you approve, a model download, or a cloud model you chose. See [docs/PERMISSIONS.md](docs/PERMISSIONS.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+Nothing is sent anywhere unless you ask for it: a web search, a page you approve, a model download, a cloud model you chose, or another AI program you connected (Ollama, LM Studio). See [docs/DATA_PATHS.md](docs/DATA_PATHS.md) for every way out, [docs/PERMISSIONS.md](docs/PERMISSIONS.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## Third-party components
 
@@ -39,4 +40,4 @@ Bundled web libraries are listed with their licenses in [THIRD_PARTY_NOTICES.md]
 
 ## License
 
-DENBOX AI is released under the [MIT License](LICENSE). Third-party components in `vendor/` and the bundled runtime keep their own licenses, and models keep their publishers' licenses.
+The code of DENBOX AI is released under the [MIT License](LICENSE). Denbo's artwork is not: Copyright (c) 2026 Lochan Pokharel, all rights reserved. You may pass on unchanged copies of DENBOX AI, of its source code and of its website with Denbo in them. Any other use of the artwork needs permission. See [docs/ARTWORK-LICENSE.md](docs/ARTWORK-LICENSE.md). Third-party components in `vendor/` and the bundled runtime keep their own licenses, and models keep their publishers' licenses.
