@@ -263,7 +263,7 @@ def main(base):
         s.db.commit()
         exported = s.export([room])
         assert exported['chats'][0]['messages'][1] == dict(question='second', answer='two, second try', files=['Harbor-%d.txt' % i])
-        assert sorted(exported['chats'][0]) == ['archive', 'fav', 'instructions', 'messages', 'pin', 'project', 'title']
+        assert sorted(exported['chats'][0]) == ['archive', 'fav', 'instructions', 'known', 'messages', 'pin', 'project', 'title']
         s.load(through_a_file(exported))
         new = s.db.execute('select max(id) from rooms').fetchone()[0]
         assert s.db.execute('select pin,fav,archive,draft from rooms where id=?', (new,)).fetchone() == (1, 1, 1, '')

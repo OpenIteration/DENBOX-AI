@@ -1,7 +1,8 @@
 """Scheduled tasks. They run only while the app is open; one missed while it was closed runs once at the next opening."""
-import datetime, re, time
+import datetime, pathlib, re, runpy, time
 
 EVERY = ('Once', 'Daily', 'Weekdays', 'Weekly')
+number = runpy.run_path(str(pathlib.Path(__file__).with_name('own.py')))['number']
 
 
 def following(every, start, after):
@@ -22,6 +23,11 @@ class Schedule:
     def __init__(self, db):
         self.db = db
         db.execute('create table if not exists schedules(id integer primary key,title text,prompt text,every text,start real,next real,active integer default 1,room integer default 0,last real default 0)')
+        # A task knows its chat by number, and versions before 0.17.0 gave the number of a deleted chat to the next one. A chat that has neither the name of the task
+        # nor begins with its question is not its own. The next run makes one.
+        if db.execute('pragma table_info(rooms)').fetchone():
+            db.execute('update schedules set room=0 where last>0 and not exists(select 1 from rooms r where r.id=schedules.room and '
+                       '(r.title=schedules.title or schedules.prompt=(select t.question from turns t where t.room=r.id order by t.id limit 1)))')
         db.commit()
 
     def view(self):
@@ -38,7 +44,7 @@ class Schedule:
         if x.get('id'):
             self.db.execute('update schedules set title=?,prompt=?,every=?,start=?,next=?,active=1 where id=?', (title, prompt, every, start, due, int(x['id'])))
         else:
-            self.db.execute('insert into schedules(title,prompt,every,start,next) values(?,?,?,?,?)', (title, prompt, every, start, due))
+            self.db.execute('insert into schedules(id,title,prompt,every,start,next) values(?,?,?,?,?,?)', (number(self.db, 'schedules'), title, prompt, every, start, due))
         self.db.commit()
 
     def switch(self, i, on, now=None):

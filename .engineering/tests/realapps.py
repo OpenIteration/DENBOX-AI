@@ -15,7 +15,7 @@ def calculator(c, do):
     r = do('read_app')
     for names in (('1',), ('2',), ('Multiply', '×'), ('7',), ('Equals', '=')): r = do('press', number=num(r, *names))
     check('Calculator: 12 x 7 pressed button by button shows 84', re.search(r'(?<!\d)84(?!\d)', r), r)
-    check('Calculator: every press was confirmed by the window', all(s['state'] == 'verified' for s in c.made if s['name'] == 'press'), c.made)
+    check('Calculator: every press changed the window', all(s['moved'] for s in c.made if s['name'] == 'press'), c.made)
     p = do('read_picture'); check('Calculator: the result is also found in the picture', re.search(r'\b84\b', p), p)
 def dictionary(c, do):
     r = do('read_app'); f = re.search(r'\[(\d+) (?:search |text )?field', r); check('Dictionary: the search field is found', f, r)

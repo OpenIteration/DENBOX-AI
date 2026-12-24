@@ -9,7 +9,7 @@ async function run(){
  await until(()=>all.length>0,'chat list')
  check('the chat list starts empty',all.length===1&&!rows.length,all.length+' chats, '+rows.length+' messages')
  await wait(1500)
- check('the chosen model is unchanged',!/No AI model chosen/.test(modelLabel()),modelLabel())
+ check('the chosen model is unchanged',!/No AI model/.test(modelLabel()),modelLabel())
 }
 run().catch(e=>check('script',false,e.message)).finally(()=>post('test',{result:JSON.stringify(log)}))
 </script>

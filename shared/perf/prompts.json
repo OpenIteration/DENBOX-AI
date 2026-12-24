@@ -1,0 +1,7 @@
+{
+ "about": "The two questions every measurement uses. The message is the first `characters` characters of the document from shared/fixtures, an empty line, and the question. It fits into one chat message (12,000 characters). sha256 is that of the whole message in UTF-8.",
+ "prompts": [
+  {"id": "short", "text": "Explain in about 300 words how a lighthouse lens works.", "document": null, "characters": 0, "sha256": "a5755f33df4548c0f37d4847ce4f0efd6ba1ebba98677abc1affddfa1b97fd75"},
+  {"id": "document", "text": "This is the start of a logbook. Say in one sentence what was done every day. Then explain in about 200 words why such a book is useful.", "document": "logbook.txt", "characters": 8000, "sha256": "35706ac290ae2180c52a74d91db0a612330de83202c8da32dbfb871187b89f03"}
+ ]
+}

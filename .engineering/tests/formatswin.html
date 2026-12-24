@@ -11,31 +11,31 @@
  try{
   await until(()=>all.length,'load');setPref('motion','Reduced')
   fill('FORMATS-QUESTION which room is in these files?')
-  const goodNames=['note.docx','sheet.xlsx','slides.pptx','photo.heic','table.csv','tone.wav','clip.mp4']
+  const goodNames=['note.docx','sheet.xlsx','slides.pptx','photo.heic','table.csv']
   addFiles(goodNames.map(file))
-  await until(()=>staged.length===7&&state()==='READY','seven prepared, staged '+staged.length+' state '+state())
+  await until(()=>staged.length===5&&state()==='READY','five prepared, staged '+staged.length+' state '+state())
   for(const n of goodNames){let c=chips().find(c=>c.textContent.includes(n));check(n+': card with name and size',c&&/KB|bytes|B/.test(c.textContent),c?c.textContent:'no card')}
   let ph=chips().find(c=>c.textContent.includes('photo.heic'))
   check('photo.heic: card shows a thumbnail',ph&&!!ph.querySelector('img'),ph&&ph.innerHTML.slice(0,200))
-  check('typed question kept while seven files were prepared',q.value.startsWith('FORMATS-QUESTION'),q.value)
+  check('typed question kept while five files were prepared',q.value.startsWith('FORMATS-QUESTION'),q.value)
   await wait(1000);check('attaching sends nothing',rows.length===0&&!busy,rows.length)
   post('snapshot',{file:'shot-formats-ready'});await wait(600)
   // documents that cannot be read: each must be refused now, with its reason, and never shown as ready
-  const bad=[['broken.docx',/damaged/i],['broken.xlsx',/damaged/i],['cut.docx',/damaged/i],['protected.docx',/password/i],['junk.heic',/could not read/i]]
+  const bad=[['broken.docx',/damaged/i],['broken.xlsx',/damaged/i],['cut.docx',/damaged/i],['protected.docx',/password/i],['junk.heic',/could not read/i],['tone.wav',/no decoder/i],['clip.mp4',/no decoder/i]]
   for(const [n,why] of bad){
    addFiles([file(n)]);await wait(3000)
    let c=chips().find(c=>c.textContent.includes(n)),said=document.body.innerText
    post('error',{text:'INFO '+n+': '+(c?c.textContent:'no card')+' | staged '+staged.length+' | state '+state()})
-   check(n+': refused with the reason, never shown as ready',staged.length===7&&(!c||!/ready/.test(c.textContent))&&why.test(c?c.textContent:said),(c?c.textContent:'no card')+' staged '+staged.length)
+   check(n+': refused with the reason, never shown as ready',staged.length===5&&(!c||!/ready/.test(c.textContent))&&why.test(c?c.textContent:said),(c?c.textContent:'no card')+' staged '+staged.length)
    if(c){let b=[...c.querySelectorAll('button')].pop();b&&b.click();await wait(500)}
   }
-  check('after the refusals the question and the seven good files remain',q.value.startsWith('FORMATS-QUESTION')&&staged.length===7&&goodNames.every(n=>attachbar.textContent.includes(n)),q.value+' / '+attachbar.textContent)
+  check('after the refusals the question and the five good files remain',q.value.startsWith('FORMATS-QUESTION')&&staged.length===5&&goodNames.every(n=>attachbar.textContent.includes(n)),q.value+' / '+attachbar.textContent)
   await until(()=>state()==='READY','ready, state '+state());go.click();sends++
   await until(()=>rows.length>=1,'sent');await until(()=>!busy,'answer');await wait(300)
   let a=rows.at(-1),cards=JSON.parse(a[9]||'[]')
-  check('stored message: question and seven attachments',a[1].startsWith('FORMATS-QUESTION')&&cards.length===7,a[9])
+  check('stored message: question and five attachments',a[1].startsWith('FORMATS-QUESTION')&&cards.length===5,a[9])
   let sec=document.getElementById('t'+a[0])
-  check('my message shows all seven files and the answer',sec&&goodNames.every(n=>sec.textContent.includes(n))&&sec.textContent.includes('Stand-in answer.'),sec&&sec.textContent.slice(0,400))
+  check('my message shows all five files and the answer',sec&&goodNames.every(n=>sec.textContent.includes(n))&&sec.textContent.includes('Made-up test answer.'),sec&&sec.textContent.slice(0,400))
   post('snapshot',{file:'shot-formats-sent'});await wait(600)
  }catch(e){check('script',false,e.message+' | state '+composerBox.dataset.state+' staged '+staged.length+' turns '+rows.length)}
  log.push(['sends',true,String(sends)])

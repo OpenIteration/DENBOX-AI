@@ -32,7 +32,7 @@ def fingerprint():
             if not f.is_file() or f.is_symlink() or f.name.endswith(('-wal', '-shm', '-journal')): continue
             if f.suffix == '.db':                                   # a database: compare what is in it, not its bytes
                 c = sqlite3.connect('file:%s?mode=ro' % f.resolve(), uri=True)
-                out[f.as_posix()] = hashlib.sha256('\n'.join(c.iterdump()).encode()).hexdigest(); c.close()
+                out[f.as_posix()] = hashlib.sha256('\n'.join(l for l in c.iterdump() if 'skill_use' not in l).encode()).hexdigest(); c.close()
             else: out[f.as_posix()] = hashlib.sha256(f.read_bytes()).hexdigest()
     return out
 
@@ -133,6 +133,7 @@ with tempfile.TemporaryDirectory() as t:
     assert (r['chats'], r['messages']) == (base + 3, 7) and pathlib.Path(r['kept']).is_dir(), r
     after = fingerprint()
     assert after == before, [k for k in before if after.get(k) != before[k]]
+    assert sqlite3.connect('history.db').execute('select * from skill_use').fetchall() == [('', '*', 'new')]   # the one thing that differs: no skill is on
     kept = pathlib.Path(r['kept'])
     assert (kept / 'artifacts/new.txt').read_text() == 'new after the backup'
     assert (kept / 'cases/cases.db-wal').exists() and (kept / 'artifacts/link-to-outside').is_symlink() and (kept / 'README.txt').exists()
@@ -157,5 +158,50 @@ with tempfile.TemporaryDirectory() as t:
     for i, c in enumerate((db, m('casestore.py')['connect'](), m('knowledge.py')['connect']())):
         new_parts = B['own'].foreign(c, i); assert not new_parts, new_parts; c.close()
     print('ok  own.py knows every part of the databases that the app makes')
+    # A name in a database that is not text: damage like any other. The app opens, and the damaged history is kept.
+    def torn(f):
+        c = sqlite3.connect(f, isolation_level=None); c.execute('create table odd(a)'); c.execute('pragma writable_schema=on'); c.execute("update sqlite_master set name=cast(x'6fff64' as text) where name='odd'"); c.close()
+        try: sqlite3.connect(f).execute('select 1 from sqlite_master'); raise SystemExit('this database is not damaged')
+        except UnicodeDecodeError: pass
+    s = m('store.py')['opened']()[0]; s.insert('kept'); s.db.commit(); s.db.close(); files = ('history.db', 'cases/cases.db', 'knowledge/knowledge.db'); [torn(f) for f in files]; was = pathlib.Path('history.db').read_bytes()
+    pathlib.Path('Backups/before-restore-1/x').mkdir(parents=True); assert B['settle_earlier']() is False   # an earlier restore: it does not keep the app from starting
+    assert m('health.py')['database']()['status'] == 'FAIL', m('health.py')['database']()
+    for f in ('casestore.py', 'knowledge.py'):
+        try: m(f)['connect'](); raise SystemExit(f)
+        except sqlite3.DatabaseError as e: assert 'malformed' in str(e)
+    s, aside = m('store.py')['opened'](); kept = list(pathlib.Path('.').glob('history.damaged-*')); assert not aside and [k.read_bytes() for k in kept] == [was] and kept[0].name in s.mended and 'kept' in [r[1] for r in s.rows()] and s.insert('new'); s.db.close()
+    print('ok  a name that is not text is damage like any other: the app opens with its messages, and the damaged history is kept')
+    # After a restore nothing acts by itself: a waiting question waits for a press, and PerfLimiter is not connected
+    back = pathlib.Path(t) / 'back'; back.mkdir(); [(back / f.name).symlink_to(f) for f in here.glob('*.py')]; [(back / n).mkdir() for n in ('artifacts', 'drafts')]; os.chdir(back)
+    s = m('store.py')['opened']()[0]; m('extend.py')['Extend'](s.db, print, vault=object()); s.db.execute("insert into skill_use values('','mine','')"); s.db.execute("insert into plugin_versions(name,at,links,isOn) values('p','p','[]',1)"); skill = lambda: dict(s.db.execute('select name,scope from skill_use').fetchall())   # '' is: on, in every project
+    s.wait('What waits?', []); s.setting('perflimiter', '1'); s.setting('theme', 'Dark'); s.db.execute("insert into rooms(title,waiting) values('odd','[1]')"); s.db.commit(); s.db.close(); B['make']('b.zip', 'x'); B['stage']('b.zip'); B['confirm'](); assert not B['apply_pending']().get('error')
+    s = m('store.py')['opened']()[0]; w = s.waits(1); assert w['q'] == 'What waits?' and w['why'] and s.prefs['perflimiter'] == '0' and s.prefs['theme'] == 'Dark' and [r[0] for r in s.waiting()] == [1], (w, s.waiting())
+    assert skill() == {'mine': 'new', '*': 'new'} and s.db.execute('select max(isOn) from plugin_versions').fetchone()[0] == 0, skill()
+    print('ok  a question that waited is not asked by itself after a restore, PerfLimiter is not connected, no skill is on')
+    # 0.16.4 finished a restore and left its own mark: it did not know skills, waiting questions and kept versions
+    s.db.execute("update skill_use set scope='' where name='mine'"); s.db.execute("delete from skill_use where name='*'"); s.db.execute('update plugin_versions set isOn=1'); s.db.commit(); s.wait('And this?', []); s.setting('perflimiter', '1'); [k.unlink() for k in pathlib.Path('Backups').glob('*/' + B['QUIET'])]; [(k / '.switched-off').touch() for k in pathlib.Path('Backups').iterdir()]
+    assert B['settle_earlier']() and skill() == {'mine': 'new', '*': 'new'} and s.waits(1)['why'] and s.db.execute('select max(isOn) from plugin_versions').fetchone()[0] == 0 and s.db.execute("select v from settings where k='perflimiter'").fetchone()[0] == '0' and B['settle_earlier']() is False
+    print('ok  what 0.16.4 did not know is switched off by this version')
+    # An earlier restore and a database that stays damaged: the others are switched off once, not at every start
+    trust = lambda v=None: s.db.execute('select max(trusted) from folders').fetchone()[0] if v is None else (s.db.execute('update folders set trusted=?', (v,)), s.db.commit()); m('devspace.py')['Dev'](s.db, print, print); s.db.execute("insert into folders(path,opened,trusted) values('/x',1,1)"); s.db.commit()
+    shutil.rmtree('Backups'); pathlib.Path('Backups/before-restore-1/x').mkdir(parents=True); m('casestore.py')['connect']().close(); torn('cases/cases.db'); mark = pathlib.Path('Backups/before-restore-1', B['QUIET'])
+    assert B['settle_earlier']() is True and trust() == 0 and not mark.exists(); trust(1); assert B['settle_earlier']() is False and B['settle_earlier']() is False and trust() == 1 and not mark.exists()
+    pathlib.Path('cases/cases.db').unlink(); assert B['settle_earlier']() is False and mark.exists() and trust() == 1 and [f.name for f in mark.parent.iterdir() if f.is_file()] == [B['QUIET']]; s.db.close()
+    print('ok  a database that stays damaged does not switch the others off again at every start')
+    # A value that nobody can read does not keep the rest from being switched off, whichever it is
+    s.db.close(); x = lambda *a: (c := sqlite3.connect('history.db'), c.execute(*a), c.commit(), c.close()); one = lambda q: sqlite3.connect('history.db').execute(q).fetchone()[0]; m('extend.py')['Extend'](sqlite3.connect('history.db'), print, vault=object()); bad, deep = "cast(x'ff41' as text)", '[' * 200000
+    clean = pathlib.Path('history.db').read_bytes()
+    for a in (('insert into plugins(name) values(%s)' % bad,), ("insert into plugins(name) values(x'ff41')",), ('update rooms set waiting=%s' % bad,), ('update rooms set waiting=?', (deep,)), ("insert into plugin_versions(name,at,links) values('a','a',?)", (deep,)), ("insert into plugin_versions(name,at,links) values('a','a',%s)" % bad,), ("insert into plugin_versions(name,at,links) values(%s,'a','[]')" % bad,)):
+        [pathlib.Path('history.db' + e).unlink(missing_ok=True) for e in ('-wal', '-shm', '-journal')]; pathlib.Path('history.db').write_bytes(clean); x('update folders set trusted=1'); x("insert or replace into links(id,name,kind,target,isOn) values(7,'k','program','[\"/x\"]',1)"); x(*a)
+        shutil.rmtree('Backups'); pathlib.Path('Backups/before-restore-1/x').mkdir(parents=True); assert B['settle_earlier']() is True and (one('select max(trusted) from folders'), one('select isOn from links')) == (0, 0), a
+        x('update folders set trusted=1'); x('update links set isOn=1'); x(*a) if 'rooms' in a[0] else None; B['make']('c.zip', 'x'); B['stage']('c.zip'); B['confirm'](); r = B['apply_pending'](); assert not r.get('error') and (one('select max(trusted) from folders'), one('select isOn from links')) == (0, 0), (a, r)
+    print('ok  a value that cannot be read does not keep the rest from being switched off')
+    # The number of a connection leads to its passwords and its private folder. After a restore it still belongs to the same program or address, or there is a new one
+    x('delete from links'); add = lambda i, target, env='{}': x("insert into links(id,name,kind,target,env) values(?,?,'program',?,?)", (i, 'c%d' % i, json.dumps(target), env)); have = lambda: {n: i for i, n in sqlite3.connect('history.db').execute('select id,name from links')}
+    x('delete from plugin_versions'); x('delete from plugins'); add(5, ['/bin/a']); add(6, ['/bin/b']); add(7, ['/bin/c'], '{"URL":"https://one.example"}'); add(8, ['/bin/d']); add(2 ** 62, ['/bin/e']); x("insert into plugin_versions(name,at,links) values('p','p',?)", (json.dumps([dict(id=5, name='k', kind='program', target='["/bin/z"]', env='{}')]),)); B['make']('d.zip', 'x')
+    x('delete from plugin_versions'); x("update links set target='[\"/bin/other\"]' where id=6"); x("update links set env='{\"URL\":\"https://two.example\"}' where id=7"); x('delete from links where id=8'); B['stage']('d.zip'); B['confirm'](); assert not B['apply_pending']().get('error')
+    n = have(); assert (n['c5'], n['c8']) == (5, 8) and min(n['c6'], n['c7'], n['c%d' % 2 ** 62], json.loads(one('select links from plugin_versions'))[0]['id']) > 10 ** 9 and max(n.values()) < 2 ** 53, n
+    [pathlib.Path('history.db' + e).unlink(missing_ok=True) for e in ('-wal', '-shm', '-journal')]; pathlib.Path('history.db').write_text('no history' * 999); B['stage']('d.zip'); B['confirm'](); assert not B['apply_pending']().get('error') and min(have().values()) > 10 ** 9   # nobody can say what the numbers stood for
+    print('ok  a restored connection keeps its number only if it is the same one')
     os.chdir(here)
 print('backup: all checks passed')

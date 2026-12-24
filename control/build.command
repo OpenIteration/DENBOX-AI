@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Builds the app-control helper from main.swift with Apple's own tools.
-# A rebuilt helper counts as a new program to macOS, so Accessibility has to be allowed again after this.
+# A rebuilt helper counts as a new program to macOS, so Accessibility has to be allowed again after this. The same goes for
+# another icon: its signature is ad hoc, so macOS knows it by the sum of its contents. The same source gives the same program again.
 set -eu
 cd "${0:A:h}"
 B="DENBOX Control.app"; T=$(mktemp -d); mkdir -p "$T/$B/Contents/MacOS" "$T/$B/Contents/Resources"

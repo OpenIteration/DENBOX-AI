@@ -106,25 +106,18 @@ print('PASS consent gate, regulation retrieval, privacy guard, missing-section f
 r = task("Draft the declaration from the applicant's own statement.")
 response, files = turn(r[0])
 assert sorted(json.loads(files)) == [f'Harbor-{r[0]}.docx', f'Harbor-{r[0]}.pdf'], (files, response[:300])
-decl = json.loads(cases.execute("select result from analyses where kind='declaration' order by id desc").fetchone()[0])
-d1 = {f['id'] for f in cases.execute("select f.id from facts f join documents d on d.id=f.doc_id where d.label='D1'")}
-covered = {i for p in decl['paragraphs'] for i in p['facts']}
-print('  DECLARATION', len(decl['paragraphs']), 'paragraphs |', decl['written'], 'reworded |', decl['replaced'], 'rejected')
-[print('    ¶', p['text'][:170], '(source wording)' if p['verbatim'] else '') for p in decl['paragraphs'][:6]]
-assert covered == d1 and decl['written'] >= 3, (len(covered), len(d1), decl['written'])
+d1 = [f['quote'] for f in cases.execute("select f.quote from facts f join documents d on d.id=f.doc_id where d.label='D1'")]
 paras = [p.text for p in Document(Path('artifacts') / f'Harbor-{r[0]}.docx').paragraphs]
 body = ' '.join(p for p in paras if re.match(r'\d+\. ', p))
+print('  DECLARATION', len([p for p in paras if re.match(r'\d+\. ', p)]), 'paragraphs from', len(d1), 'statements'); assert d1 and all(q in body for q in d1) and 'Nothing was reworded' in response
 assert '14 March 2023' in body and 'left arm' in body and 'stay out of politics' in body
 assert '21 March' not in body and 'right forearm' not in body and 'two men' not in body.replace('other two men', ''), 'another document leaked into the applicant\'s statement'
 notes = ' '.join(p for p in paras if p.startswith('[REVIEW NOTE'))
-assert '21 March 2023' in notes and 'right forearm' in notes and 'Harbor has not changed your statement' in notes
+assert '21 March 2023' in notes and 'right forearm' in notes and 'DENBOX AI has not changed your statement' in notes
 assert not re.search(r'persecut|well-founded|on account of|nexus', body, re.I), 'legal language added to testimony'
 r = task('Write the case preparation memorandum.')
 response, files = turn(r[0])
 assert sorted(json.loads(files)) == [f'Harbor-{r[0]}.docx', f'Harbor-{r[0]}.pdf'], (files, response[:300])
-memo = json.loads(cases.execute("select result from analyses where kind='memo' order by id desc").fetchone()[0])
-print('  MEMO', len(memo['paragraphs']), 'paragraphs |', memo['written'], 'reworded |', memo['replaced'], 'rejected')
-[print('    ¶', p['text'][:170], '(source wording)' if p['verbatim'] else '') for p in memo['paragraphs'][:5]]
 text = ' '.join(p.text for p in Document(Path('artifacts') / f'Harbor-{r[0]}.docx').paragraphs)
 facts_part = text.split('3. Points of conflict')[0]
 assert '14 March 2023' in facts_part and '21 March 2023' in facts_part and 'The burden of proof is on the applicant' in text

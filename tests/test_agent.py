@@ -1,5 +1,5 @@
 """Coding agent permissions, checkpoints and sandbox. A script plays the model and asks for things it must not get."""
-import json, os, pathlib, queue, runpy, shutil, sqlite3, subprocess, sys, tempfile, time
+import json, os, pathlib, queue, runpy, shutil, signal, sqlite3, subprocess, sys, tempfile, threading, time
 here = os.getcwd()
 D = runpy.run_path('devspace.py'); Dev, Problem = D['Dev'], D['Problem']; M = runpy.run_path('agent.py'); Agent = M['Agent']
 W = runpy.run_path('agentworker.py'); P = pathlib.Path
@@ -20,7 +20,7 @@ for c in json.load(open("script.json")):
 print(json.dumps(dict(answer="finished")),flush=True)
 '''
 with tempfile.TemporaryDirectory() as t:
-    t = P(t).resolve(); (t / 'app').mkdir(); os.chdir(t / 'app'); P('fake.py').write_text(FAKE); root = t / 'proj'; (root / 'src').mkdir(parents=True); (t / 'binned').mkdir()
+    t = P(t).resolve(); (t / 'app').mkdir(); shutil.copy('health.py', t / 'app'); os.chdir(t / 'app'); P('fake.py').write_text(FAKE); root = t / 'proj'; (root / 'src').mkdir(parents=True); (t / 'binned').mkdir()
     (t / 'outside.txt').write_text('outside'); (root / 'src/a.py').write_text('x = 1\ny = 2\n'); (root / '.env').write_text('TOKEN=hunter2\n'); (root / 'notes.txt').symlink_to(root / '.env'); (root / 'win.txt').write_bytes(b'one\r\ntwo\r\n')
     out = queue.Queue(); db = sqlite3.connect('h.db', check_same_thread=False)
     dev = Dev(db, out.put, lambda p: shutil.move(str(p), str(t / 'binned' / p.name))); dev.open(str(root))
@@ -55,6 +55,27 @@ with tempfile.TemporaryDirectory() as t:
         assert all(x.startswith('Refused') for x in r[:4]) and not asked and 'src/' in r[4] and r[5] == 'x = 1\ny = 2\n' and r[6] == 'src/a.py:2: y = 2', r
         assert run['state'] == 'done' and not run['saved'] and sorted(os.listdir(root)) == ['.env', 'notes.txt', 'src', 'win.txt']
 
+    # a model may write a value as a number, as text or as null; what the owner reads is what was done, not another input that came with it
+    r, _, run = play('Ask', [['read_file', dict(path='src/a.py', start=v)] for v in (None, 2, '2', 2.0, 'two', '')] + [['list_files', dict(path=None)], ['search', dict(text='y = ', path='elsewhere')]])
+    assert [x.split('\n')[0] for x in r[:4]] == ['x = 1', 'y = 2', 'y = 2', 'y = 2'] and r[4].startswith('Refused') and 'number' in r[4] and r[5] == r[0] and 'src/' in r[6], r
+    assert [s['target'] for s in run['steps'][-2:]] == ['.', 'y = '], run['steps'][-2:]
+
+    # a search that ran out of time says so, to the model and in the record
+    dev.LOOK = 0; r, _, run = play('Ask', [['search', dict(text='y = ')]]); del dev.LOOK; assert 'Nothing found' in r[0] and 'only a part' in r[0] and 'cut short' in run['steps'][0]['detail'], (r, run['steps'])
+
+    # long texts are read in whole lines, and what is missing is said: to the model, and in the record for the owner
+    letter = '\n'.join('%d %s' % (i, 'word ' * (i % 90)) for i in range(700)); (root / 'letter.md').write_text(letter); got, at = [], 1
+    while at:
+        r, _, run = play('Ask', [['read_file', dict(path='letter.md', start=at)]]); body, _, more = r[0].partition('\n[Lines '); got.append(body); at = int(more.split('start=')[1].rstrip('.]')) if more else 0; assert len(r[0]) < 16000
+    assert '\n'.join(got) == letter and len(got) > 3, ('lost', len(letter) - len('\n'.join(got)))
+    (root / 'line.txt').write_text('x' * 47980 + '\nthe end\n'); r, _, run = play('Ask', [['read_file', dict(path='line.txt', start=v)] for v in (1, 2, 99)])
+    assert 'Line 1 is 47,980 characters long' in r[0] and 'start=2' in r[0] and 'only the beginning' in run['steps'][0]['detail'] and r[1].startswith('the end') and 'has only 3 lines' in r[2], ([x[-300:] for x in r], run['steps'][0]['detail'])
+    many = root / 'many'; many.mkdir(); [(many / ('%03d-%s.txt' % (i, 'n' * 40))).write_text('needle\n' * (i < 90)) for i in range(650)]; r, _, run = play('Ask', [['list_files', dict(path='many')], ['search', dict(text='needle')], ['search', dict(text='wor')]])
+    for x, n, word, s in zip(r, ('650', '90', '500 or more'), ('names', 'places', 'places'), run['steps']): shown = len(x.split('\n[')[0].split('\n')); assert 'Only the first %d of %s %s' % (shown, n, word) in x and 'only the first %d' % shown in s['detail'] and n in s['detail'] and shown >= 70 and len(x) < 16000, (x[-200:], s['detail'], shown)
+    shutil.rmtree(many); [(root / n).unlink() for n in ('letter.md', 'line.txt')]
+    # a task that is too long is not started without its end
+    runs = len(agent.view()['runs']); no(agent.start, 'a line of a log\n' * 1000 + 'Do not change anything.', 'Ask', says='16,023'); assert not agent.busy() and len(agent.view()['runs']) == runs
+
     # outside paths, Git's files and secrets are refused even in the strongest mode
     r, asked, _ = play('Agent', [['read_file', dict(path=p)] for p in ('../outside.txt', '/etc/hosts', '.env', 'notes.txt', 'src/../.env', './.env')] + [['create_file', dict(path=p, content='x')] for p in ('../new', '.git/hooks/pre-commit', '.env.local', 'src/a.py')] + [['edit_file', dict(path='notes.txt', old='TOKEN', new='x')], ['search', dict(text='hunter2')]])
     assert all(x.startswith('Refused') for x in r[:11]), r; assert 'hunter2' not in json.dumps(r) and r[11] == 'Nothing found.' and not asked
@@ -62,6 +83,11 @@ with tempfile.TemporaryDirectory() as t:
     # Edit mode asks for each change and takes no for an answer
     r, asked, run = play('Edit', [['edit_file', dict(path='src/a.py', old='x = 1', new='x = 9')], ['edit_file', dict(path='src/a.py', old='y = 2', new='y = 3')], ['edit_file', dict(path='src/a.py', old='zzz', new='')], ['run_command', dict(command='true')]], [(False, False, 'keep x'), (True,)])
     assert 'declined' in r[0] and 'keep x' in r[0] and r[1].startswith('Written') and 'not found' in r[2] and r[3].startswith('Refused'); assert (root / 'src/a.py').read_text() == 'x = 1\ny = 3\n' and '-x = 1\n+x = 9' in asked[0]['diff'] and len(asked) == 2
+
+    # what the owner is asked about is shown in full, also in a file that is one long line. A change nobody could check is not made
+    (root / 'min.js').write_text('a' * 70000 + 'var price=1;' + 'b' * 70000); r, asked, run = play('Edit', [['edit_file', dict(path='min.js', old='var price=1;', new='var price=2;')], ['create_file', dict(path='huge.txt', content='y' * 70000)]], [(True,)])
+    assert asked[0]['diff'].endswith('-var price=1;\n+var price=2;') and len(asked) == 1 and r[0].startswith('Written') and 'too long' in r[1] and 'var price=2;' in (root / 'min.js').read_text() and not (root / 'huge.txt').exists(), (asked[0]['diff'][-300:], r)
+    (root / 'min.js').unlink()
 
     # Agent mode writes with a checkpoint; undo restores, spares later edits and bins new files
     r, asked, run = play('Agent', [['edit_file', dict(path='src/a.py', old='x = 1', new='x = 5')], ['edit_file', dict(path='src/a.py', old='y = 3', new='y = 6')], ['create_file', dict(path='new/b.py', content='b')], ['edit_file', dict(path='win.txt', old='two', new='TWO')]])
@@ -78,7 +104,36 @@ with tempfile.TemporaryDirectory() as t:
     r, _, _ = play('Agent', [['run_command', dict(command='(sleep 71 &) ; echo started')], ['run_command', dict(command='yes | head -c 300000')]], [(True,), (True,)]); assert 'left out' in r[1] and len(r[1]) < 17000
     time.sleep(.3); assert subprocess.run(['pgrep', '-f', '^sleep 71$'], capture_output=True).returncode, 'background command survived'
 
+    # a disk image does not become a folder of the project, nor a disk of this Mac
+    image, volume = root / 'i.dmg', 'DENBOX-test-%d' % os.getpid(); (t / 'image/.git').mkdir(parents=True); (t / 'image/.git/config').write_text('made up'); (root / 'sub').mkdir(); subprocess.run(['/usr/bin/hdiutil', 'create', '-quiet', '-srcfolder', str(t / 'image'), '-volname', volume, '-format', 'UDRO', str(image)], check=True)
+    for c in ('hdiutil attach -nobrowse -readonly -mountpoint sub i.dmg', 'hdiutil attach -nobrowse -readonly i.dmg', 'diskutil image attach --readOnly --nobrowse i.dmg'):
+        try: code, said = M['sandboxed'](c, root, threading.Event()); at = [str(p) for p in (root / 'sub', P('/Volumes') / volume) if (p / '.git').exists()]; assert code and not at, (c, code, said[-200:], at)
+        finally: [subprocess.run(['/usr/bin/hdiutil', 'detach', '-quiet', '-force', str(p)]) for p in (root / 'sub', P('/Volumes') / volume) if p.is_mount()]
+    image.unlink(); (root / 'sub').rmdir()
+
+    # a text that comes with the command itself (a here-document) arrives, in a file as well as in a program
+    (root / 'settings.json').write_text('{"theme": "dark"}\n')
+    r, _, _ = play('Agent', [['run_command', dict(command=c)] for c in ("cat > settings.json <<'EOT'\n{\"theme\": \"light\"}\nEOT\necho written", "/usr/bin/python3 - <<'EOT'\nprint(6 * 7)\nEOT", "/usr/bin/tr a-z A-Z <<< 'one line'")], [(True,)] * 3)
+    assert (root / 'settings.json').read_text() == '{"theme": "light"}\n' and [x.startswith('Exit code 0.') for x in r] == [True] * 3 and '42' in r[1] and 'ONE LINE' in r[2], r
+    # the settings of other apps are closed like their files. macOS is only asked what it would allow; nothing is read or written
+    (root / 'ask.py').write_text('''import ctypes, os
+f = ctypes.CDLL('/usr/lib/libSystem.B.dylib').sandbox_check; f.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int] + [ctypes.c_void_p] * 5 + [ctypes.c_char_p]
+def ask(op, kind=0, what=''): return 'open' if f(os.getpid(), op.encode(), kind, None, None, None, None, None, what.encode()) == 0 else 'closed'
+for d in ('com.apple.Terminal', 'com.apple.mail', 'kCFPreferencesAnyApplication'): print(d, *(ask(op, 6, d) for op in ('user-preference-read', 'user-preference-write')))
+print('camera', ask('device-camera'), 'microphone', ask('device-microphone'), 'names', ask('mach-lookup', 2, 'com.apple.dnssd.service'))
+''')
+    r, _, _ = play('Agent', [['run_command', dict(command='"%s" -I ask.py' % sys.executable)]], [(True,)]); assert r[0].split('\n')[1:4] == ['com.apple.Terminal closed closed', 'com.apple.mail closed closed', 'kCFPreferencesAnyApplication open closed'], r   # the last are language and region, which every app may read
+    assert r[0].split('\n')[4] == 'camera closed microphone closed names closed', r
+    # a home folder that is a link to another disk is closed there too
+    disk = t / 'disk/me'; disk.mkdir(parents=True); (disk / 'diary.txt').write_text('dear diary'); (t / 'me').symlink_to(disk); own = os.environ['HOME']; os.environ['HOME'] = str(t / 'me')
+    r, _, _ = play('Agent', [['run_command', dict(command='cat "%s"' % p)] for p in (disk / 'diary.txt', t / 'me/diary.txt')] + [['run_command', dict(command='echo works')]], [(True,)] * 3); os.environ['HOME'] = own; assert 'dear diary' not in str(r) and 'Operation not permitted' in r[0] and r[2] == 'Exit code 0.\nworks', r
+    os.remove(root / 'ask.py'); os.remove(root / 'settings.json')
+
+    # a long command is judged as a whole, and the record keeps the end of a long output too
+    (root / 'check.sh').write_text('#!/bin/sh\nexit 1\n'); (root / 'check.sh').chmod(0o755); r, _, run = play('Agent', [['run_command', dict(command='./check.sh && echo %s; true' % ('x' * 700))]], [(True,)]); assert r[0].startswith('Exit code 0.') and any('does not show its result' in f['text'] for f in run['noted']), run['noted']
+    r, _, run = play('Agent', [['run_command', dict(command='yes | head -c 300000; echo THE END')]], [(True,)]); assert run['steps'][0]['detail'].endswith('THE END') and 'left out' in run['steps'][0]['detail'] and len(run['steps'][0]['detail']) < 6200, run['steps'][0]['detail'][-200:]; (root / 'check.sh').unlink()
     r, asked, _ = play('Agent', [['run_command', dict(command='touch no')]] * 3, [(False,)]); assert len(asked) == 1 and not (root / 'no').exists()
+    r, asked, run = play('Agent', [['run_command', dict(command='true', path='pytest', text='pytest')]], [(True,)]); assert asked[0]['command'] == run['steps'][0]['target'] == 'true' and 'pytest' not in json.dumps(run['noted']), run['noted']
 
     # stopping while a question is open, while the model works, and a crash
     r, _, run = play('Agent', [['run_command', dict(command='touch no')]], ['stop']); assert run['state'] == 'stopped' and not (root / 'no').exists()
@@ -88,18 +143,37 @@ with tempfile.TemporaryDirectory() as t:
     P('script.json').write_text(json.dumps([['edit_file', dict(path='src/a.py', old='x = 1', new='x = 7')], 'hang'])); agent.start('x', 'Agent'); time.sleep(1); assert 'x = 7' in (root / 'src/a.py').read_text()
     agent.stop(); again = Agent(db, dev, out.put, Problem); run = again.view()['runs'][-1]; assert run['state'] == 'interrupted' and run['saved'] == [['src/a.py', True, False]]
     again.undo(run['id']); assert (root / 'src/a.py').read_text() == 'x = 1\ny = 3\n'; again.forget(run['id']); assert not (t / 'checkpoints' / str(run['id'])).exists()
+    # whatever ends the model process: the task ends with a reason, its changes stay listed, and the agent is free for the next one
+    time.sleep(.5); [out.get() for _ in range(out.qsize())]; agent = Agent(db, dev, out.put, Problem, command=(sys.executable, '-I', 'fake.py'))
+    def ends(script, when, do):
+        P('script.json').write_text(json.dumps(script)); agent.start('x', 'Agent'); did, seen, late = False, 0, time.time() + 12
+        while time.time() < late:
+            try: v = out.get(timeout=.2).get('agent', {})
+            except queue.Empty: continue
+            if 'ended' in v: agent.finish(*v['ended']); assert did and not agent.busy(); return agent.view()['runs'][-1]
+            live = v.get('live') or {}; w = live.get('waiting')
+            if w and w['ask'] != seen: seen = w['ask']; agent.decide(seen, True)
+            if live.get('status') == when and not did: did = True; do()
+        raise AssertionError('the task never ended')
+    build = [['edit_file', dict(path='src/a.py', old='x = 1', new='x = 7')], ['run_command', dict(command='sleep 1; echo built')], ['list_files', {}]]; kill = lambda: os.kill(agent.proc.pid, signal.SIGKILL)
+    run = ends(build, 'Running your approved command', kill); assert run['state'] == 'failed' and 'runs out of memory' in run['answer'] and 'can be undone' in run['answer'] and [s['state'] for s in run['steps']] == ['done', 'done'], run; agent.undo(run['id'])
+    run = ends(['hang'], 'busy', kill); assert run['state'] == 'failed' and 'runs out of memory' in run['answer'] and 'undone' not in run['answer'], run
+    agent.act, act = lambda *a: {}['nobody thought of this'], agent.act; run = ends([['list_files', {}], 'hang'], 'busy', agent.stop); agent.act = act; assert run['state'] == 'stopped', run
+    agent.perform, perform = lambda *a: {}['nor of this'], agent.perform; P('script.json').write_text(json.dumps([['list_files', {}]])); agent.start('x', 'Ask'); late = time.time() + 9
+    while 'ended' not in (v := out.get(timeout=max(.1, late - time.time())).get('agent', {})): pass
+    agent.finish(*v['ended']); agent.perform = perform; assert not agent.busy() and 'stopped unexpectedly' in agent.view()['runs'][-1]['answer']; assert play('Ask', [['list_files', {}]])[2]['state'] == 'done'
     # Browse and Computer need no folder, see nothing of the project, and put each question to the owner.
     class Declined(Exception): pass
     class Hand:
         log = []
         def __init__(self, stop, ask): self.ask = ask
-        def busy(self, text): self.log.append('busy')
+        def busy(self, text): self.log.append('busy'); self.words = Hand.words = text
         def done(self): self.log.append('done')
         def act(self, name, args):
             if name not in ('open_page', 'click'): raise type('Trouble', (Exception,), {})('There is no such tool.')
             ok, every, note = self.ask(title='Open it?', sent='x', note='', yes='Allow', always=None)
             if not ok: raise Declined('The owner declined.')
-            return 'PAGE', 'Page', {}
+            return 'PAGE [1 link "Next"]', 'Page', {}   # a number counts only if it is in the newest text
     bare = Dev(db, out.put, None); far = Agent(db, bare, out.put, Problem, command=(sys.executable, '-I', 'fake.py'), far={'Browse': Hand})
     try: far.start('x', 'Agent'); raise AssertionError('ran without a folder')
     except Problem: pass
@@ -111,8 +185,22 @@ with tempfile.TemporaryDirectory() as t:
             v = out.get()
             if 'agent' in v and 'ended' in v['agent']: far.finish(*v['agent']['ended'])
         time.sleep(.02)
-    res = json.loads(P('results.json').read_text()); run = far.view()['runs'][-1]; assert all('no such tool' in r for r in res[:2]) and res[2] == 'PAGE' and 'declined' in res[3], res
+    res = json.loads(P('results.json').read_text()); run = far.view()['runs'][-1]; assert all('no such tool' in r for r in res[:2]) and res[2] == 'PAGE [1 link "Next"]' and 'declined' in res[3], res
     assert [s['state'] for s in run['steps']] == ['failed', 'failed', 'done', 'declined'] and run['mode'] == 'Browse' and Hand.log == ['busy', 'done'], (run, Hand.log)
+    # the key on the banner is the one that works there: ⌘. in the browser window, ⌃⌥⌘. everywhere else
+    assert '⌘.' in Hand.words and '⌃' not in Hand.words, Hand.words
+    script = P('script.json').read_text(); P('script.json').write_text(json.dumps([['use_app', dict(app='Garden Notes')]])); Hand.log.clear(); far.far['Computer'] = Hand; far.start('look', 'Computer')
+    while 'ended' not in (v := out.get(timeout=20).get('agent', {})): pass
+    P('script.json').write_text(script)
+    far.finish(*v['ended']); assert 'Stop: ⌃⌥⌘.' in Hand.words, Hand.words
+    # Stop also ends what is under way in the other program, at once and not only when the step returns
+    class Long(Hand):
+        halted = threading.Event()
+        def halt(self): self.halted.set()
+        def act(self, name, args): began = time.time(); self.halted.wait(10); self.log.append(time.time() - began); raise type('Trouble', (Exception,), {})('Stopped.')
+    Hand.log.clear(); far.far['Browse'] = Long; far.start('look', 'Browse'); time.sleep(.6); began = time.time(); far.stop(); assert Long.halted.is_set() and time.time() - began < 4
+    while 'ended' not in (v := out.get(timeout=10).get('agent', {})): pass
+    far.finish(*v['ended']); assert far.view()['runs'][-1]['state'] == 'stopped' and Hand.log[1] < 5, Hand.log
     for m in ('Browse', 'Computer'): assert not {t['function']['name'] for t in W['MODES'][m][0]} & {'read_file', 'list_files', 'search', 'edit_file', 'create_file', 'run_command'}
     os.chdir(here)
 print('PASS agent modes, approvals, secrets, checkpoints, undo, stop, crash recovery and command sandbox')

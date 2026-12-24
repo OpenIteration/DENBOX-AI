@@ -19,9 +19,9 @@ cat > coordinator.py <<'PY'
 # Stand-in engine: answers. No model.
 import sys, json, time
 sys.stdin.readline()
-print(json.dumps({'stream': 'Stand-in '}), flush=True)
+print(json.dumps({'stream': 'Made-up test '}), flush=True)
 time.sleep(0.5)
-print(json.dumps({'answer': 'Stand-in answer.'}), flush=True)
+print(json.dumps({'answer': 'Made-up test answer.'}), flush=True)
 PY
 "$PY" -IB - "$MODE" <<'PY'
 import subprocess,sys,pathlib,json,sqlite3,hashlib,os
@@ -39,7 +39,7 @@ if mode=='settings':
     for k,v in (('current','abc'),('lastturn','xyz'),('theme','<img src=x onerror="window.__ran=1">'),('size','huge'),('width','-5'),('accent',None),('density','\x00\x01'),('sort','"}]);window.__ran=2;//'),('send','')):
         db.execute('insert or replace into settings values(?,?)',(k,v))
 if mode in('garbage','cut'):
-    for n in range(40): db.execute("insert into turns(question,response,files,room,slot,active) values(?,?,'[]',1,?,1)",('OLD-QUESTION %d'%n,'OLD-ANSWER '*200,n+1))
+    for n in range(30): db.execute("insert into turns(question,response,files,room,slot,active) values(?,?,'[]',1,?,1)",('OLD-QUESTION %d'%n,'OLD-ANSWER '*200,n+1))
 db.commit();db.close()
 h=pathlib.Path('history.db')
 if mode=='garbage': h.write_bytes(bytes((7*n+3)%256 for n in range(16384)))
@@ -63,7 +63,7 @@ s=s.replace(needle,"""def prevent_network(event,args):
   raise AssertionError('Unexpected network request')
 sys.addaudithook(prevent_network)
 """+needle)
-s=s.replace('   model=hub.active()', "   model=dict(runtime='local',key='fixture')")
+s=s.replace('   model=hub.active()', "   model=dict(runtime='bundled',key=%r)"%(K if mode in('garbage','cut') else 'fixture'))   # the model the page shows: nothing is asked of another one
 if mode=='diskfull':
     # The disk is never filled. The three places that save raise the errors a full disk gives, for marked inputs only.
     opened="store,set_aside=runpy.run_path('store.py')['opened']()\n"
@@ -98,7 +98,8 @@ if mode in('garbage','cut'):
  kept=pathlib.Path(name) if name else None
  check('the damaged file is kept byte for byte under the name shown',bool(kept) and kept.is_file() and hashlib.sha256(kept.read_bytes()).hexdigest()==before,name)
  d=sqlite3.connect('file:history.db?mode=ro',uri=True)
- check('the new history is a sound database holding the new message',d.execute('pragma quick_check').fetchone()[0]=='ok' and [q for (q,) in d.execute('select question from turns')]==['NEW-HISTORY message'])
+ asked=[q for (q,) in d.execute('select question from turns order by id')]
+ check('the new history is a sound database holding the new message, and what could be read',d.execute('pragma quick_check').fetchone()[0]=='ok' and asked[-1:]==['NEW-HISTORY message'] and (len(asked)>5 if mode=='cut' else len(asked)==1),len(asked))
  d.close()
  again=__import__('runpy').run_path('store.py')['opened']()
  d=sqlite3.connect('file:history.db?mode=ro',uri=True);check('setup is not asked for again: a model was already chosen',d.execute("select v from settings where k='setup.done'").fetchone()==('1',));d.close()

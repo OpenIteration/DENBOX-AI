@@ -7,27 +7,44 @@ const button=(root,t)=>[...root.querySelectorAll('button')].find(b=>b.textConten
 async function picture(word,color){let c=document.createElement('canvas');c.width=900;c.height=420;let g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,900,420);g.fillStyle=color;g.beginPath();g.arc(200,210,140,0,7);g.fill();g.fillStyle='#000';g.font='bold 84px Helvetica';g.fillText(word,400,240);return new File([await new Promise(r=>c.toBlob(r,'image/png'))],'sign.png',{type:'image/png'})}
 const prog=()=>Object.values(hubProgress)[0]||{}
 async function ask(text,files){if(files)addFiles(files),await until(()=>staged.length===files.length,'staged',60000);fill(text);await until(()=>!go.disabled,'send ready',60000);let n=rows.length;go.click();await until(()=>rows.length>n&&!busy&&rows.at(-1)[2],'answer',600000);return rows.at(-1)[2]}
+const start=()=>$('easypage')?.querySelector('.easyget')
+async function newcomer(){
+ await until(start,'start page',20000);check('a new customer sees one button with the size, and nothing opened by itself',/^Download and start chatting, [\d.]+ GB$/.test(start().textContent.trim())&&!modal.open,$('easypage').textContent);await snap('newcomer-start')
+ button($('easypage'),'More choices').click();await until(()=>button(modal,'Download and set up'),'more choices',20000)
+ check('a new customer is asked how to get a model',['Everyday questions','I have a model already','Browse AI models','Set up cloud'].every(w=>modal.textContent.includes(w)),modal.textContent.slice(0,300))
+ check('the status line says no model is chosen',statusText.textContent.includes('No AI model yet'),statusText.textContent)
+ await snap('newcomer-get-started')
+ let e=null;try{await hubAsk('search',{text:'qwen'})}catch(x){e=x.message}
+ check('the catalog says plainly that there is no connection',e&&/connection|internet|offline/i.test(e),e)
+ if(modal.open)modal.close();fill('A question before any model is here');await wait(300)
+ if(!go.disabled)go.click();for(let t=Date.now();Date.now()-t<30000&&!/No internet/.test($('setupBar').innerText);)await wait(100)
+ check('a question without a model and without internet waits in the chat, and what happens next stands under it',waits?.q.includes('before any model')&&$('waittext')&&/No internet at the moment\..*by itself as soon as there is a connection/.test($('setupBar').innerText)&&!q.value,q.value+' | '+rows.length+' | '+document.body.innerText.slice(-400))
+ await snap('newcomer-asked')
+ for(let p of ['Diagnostics','Setup','Performance','Model']){settings(p);await wait(1200);check(p+' opens without a model',modal.open&&pane.textContent.trim().length>40,pane.textContent.slice(0,120));await snap('newcomer-'+p.toLowerCase())}
+ let own=[...pane.querySelectorAll('button')].filter(b=>/model folder/.test(b.textContent)).map(b=>b.getBoundingClientRect())
+ check('the two buttons for own models stand side by side or below each other',own.length===2&&(own[0].right<=own[1].left+1||own[0].bottom<=own[1].top+1)&&own.every(r=>r.width>120),JSON.stringify(own))
+ check('every icon is drawn',!document.querySelector('i[data-lucide]'))
+}
 async function first(){
- await until(()=>modal.open&&modal.textContent.includes('Get started'),'get started',20000)
- await until(()=>button(modal,'Download and set up'),'recommendation',60000)
- check('a new customer is asked how to get a model',['Recommended local AI','Browse AI models','Use cloud AI'].every(w=>modal.textContent.includes(w)),modal.textContent.slice(0,300))
- check('the recommendation states download size and memory as an estimate',/download [\d.]+ GB · about [\d.]+ GB memory while answering \(estimate\)/.test(modal.textContent),modal.textContent.slice(0,400))
- check('the status line says no model is chosen',statusText.textContent.includes('No AI model chosen'),statusText.textContent)
+ await until(start,'start page',20000);await snap('fresh-start')
+ button($('easypage'),'More choices').click();await until(()=>button(modal,'Download and set up'),'suggestion',60000)
+ check('a new customer is asked how to get a model',['Everyday questions','I have a model already','Browse AI models','Set up cloud'].every(w=>modal.textContent.includes(w)),modal.textContent.slice(0,300))
+ check('the suggestion states download size and memory as an estimate',/needs about [\d.]+ GB of it while answering \(estimate\)\. Download about [\d.]+ GB/.test(modal.textContent),modal.textContent.slice(0,400))
+ check('the status line says no model is chosen',statusText.textContent.includes('No AI model yet'),statusText.textContent)
  await snap('fresh-get-started')
- button(modal,'Download and set up').click()
+ button(modal,'Close').click();await wait(200);start().click()
  await until(()=>prog().state==='DOWNLOADING'&&prog().done>150*2**20,'download progress',600000)
- check('real download progress is shown in bytes and percent',/Downloading [\d.]+ GB of [\d.]+ GB \(\d+%\)/.test(pane.textContent),pane.textContent.slice(0,300))
+ check('real download progress is shown in bytes and percent',/Downloading your AI model: \d+% of [\d.]+ GB/.test($('setupBar').textContent)&&!modal.open,$('setupBar').textContent)
  await snap('fresh-downloading')
- let before=prog().done;button(pane,'Pause').click();await until(()=>prog().state==='PAUSED','paused',60000)
+ fill('Reply with exactly the word: harbour');let before=prog().done;button($('setupBar'),'Pause').click();await until(()=>prog().state==='PAUSED','paused',60000)
  check('pause keeps what was received',prog().done>=before,prog().done)
- settings('Model');await until(()=>button(pane,'Resume'),'resume button',30000);button(pane,'Resume').click()
+ await until(()=>button($('setupBar'),'Go on'),'go on',30000);button($('setupBar'),'Go on').click()
  await until(()=>prog().state==='DOWNLOADING','resumed',60000)
  check('resume continues where it stopped (HTTP range)',prog().done>=before-2**20,[before,prog().done])
  await until(()=>['READY','FAILED'].includes(prog().state),'downloaded, verified and tested',3000000)
  check('the model passed its checksum and a real test answer before being called ready',prog().state==='READY'&&prog().check?.ok,JSON.stringify(prog()))
- settings('Model');await until(()=>button(pane,'Use this model'),'use button',60000);await snap('fresh-models');button(pane,'Use this model').click()
- await until(()=>hubState?.active,'active',30000);modal.close()
- check('the status line names the local model',statusText.textContent.includes(hubState.active.repo.split('/').pop())&&statusText.textContent.includes('On this Mac'),statusText.textContent)
+ await until(()=>hubState?.active,'active',60000);await snap('fresh-ready');check('it is used without another press, and the typed question is still there',q.value.includes('harbour')&&!modal.open,q.value)
+ check('the status line names the local model',statusText.title===hubState.active.repo.split('/').pop()&&statusText.textContent.includes('On this Mac'),statusText.textContent)
  let a=await ask('Reply with exactly the word: lighthouse')
  check('a real answer from the downloaded model',/lighthouse/i.test(a),a)
  let v=await ask('What word is written in the attached picture? Reply with just the word.',[await picture('MAPLE','#2a7')])
@@ -48,5 +65,5 @@ async function second(){
  check('catalog search reports the missing connection instead of failing silently',e&&/connection/i.test(e),e)
  check('every icon is drawn',!document.querySelector('i[data-lucide]'))
 }
-setTimeout(async()=>{try{await ({first,second})[part]()}catch(e){check('RUN',false,e.message+' '+(e.stack||'').slice(0,120))}post('test',{result:JSON.stringify(log)})},900)
+setTimeout(async()=>{try{await ({first,second,newcomer})[part]()}catch(e){check('RUN',false,e.message+' '+(e.stack||'').slice(0,120))}post('test',{result:JSON.stringify(log)})},900)
 </script>

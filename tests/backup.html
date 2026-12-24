@@ -22,7 +22,7 @@ async function run(){
  ctl('Restore from a backup…').click();await until(()=>modal.open&&modal.querySelector('h2')?.textContent==='Restore this backup?','confirmation')
  check('confirmation says what is in the backup',/chat\(s\).*message\(s\).*file\(s\)/.test(modal.textContent),modal.textContent)
  check('confirmation says nothing is deleted',modal.textContent.includes('Nothing is deleted'))
- check('confirmation says to restore only backups of one\'s own, and what is off afterwards',modal.textContent.includes('Restore only backups that you made yourself.')&&modal.textContent.includes('does not show who made it')&&/until you switch them on again: connections, plugins, scheduled tasks, cloud answers, online legal research/.test(modal.textContent),modal.textContent)
+ check('confirmation says to restore only backups of one\'s own, and what is off afterwards',modal.textContent.includes('Restore only backups that you made yourself.')&&modal.textContent.includes('does not show who made it')&&/until you switch them on again: connections, plugins, skills, scheduled tasks, cloud answers, online legal research/.test(modal.textContent),modal.textContent)
  check('the working message is gone once the check is done',notice.hidden||!notice.textContent.startsWith('Working on the backup'),notice.textContent)
  await snap('backup-confirm')
  ctl('Cancel').click();await until(()=>heard('Restore cancelled'),'cancelled')

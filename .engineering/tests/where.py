@@ -3,14 +3,11 @@ import fcntl,json,re,statistics,sys,time,pathlib
 sys.path.insert(0,'.')
 gate=open('gpu.lock','w');fcntl.flock(gate,fcntl.LOCK_EX)
 import qwen,mlx.core as mx
-from PIL import Image
-import mlx_vlm
 S=pathlib.Path(sys.argv[1]);m,t=qwen.load4();tot={};ms=[]
 for a in json.loads((S/'asked.json').read_text()):
- im=Image.open(S/a['file']).convert('RGB');im.thumbnail((1024,1024))
+ im=qwen.pictures([S/a['file']],1024)
  q='This is a screen picture. The task is: %s. Where is the middle of that control, in percent across from the left and percent down from the top? Answer only with two numbers like 12.5, 40.0. If it is not in the picture, answer only: none.'%a['ask']
- p=t.tokenizer.apply_chat_template([dict(role='user',content=[dict(type='image',image=im),dict(type='text',text=q)])],tokenize=False,add_generation_prompt=True,enable_thinking=False)
- b=time.time();o=''.join(r.text for r in mlx_vlm.stream_generate(m,t,p,image=[im],max_tokens=40,temperature=0.0)).replace('<|im_end|>','').strip();ms.append((time.time()-b)*1000)
+ b=time.time();o=''.join(r.text for r in m.stream([dict(role='user',content=q)],40,images=im)).replace('<|im_end|>','').strip();ms.append((time.time()-b)*1000)
  n=re.findall(r'\d+(?:\.\d+)?',o);k=tot.setdefault(a['kind'],dict(right=0,wrong=0,none=0,tries=0));k['tries']+=1
  if len(n)<2:k['none']+=1
  else:

@@ -24,9 +24,9 @@ for a in att:
     try: a['text'] = '' if a['kind'] in ('image', 'sound') else A['extract'](f)[:300]
     except Exception as e: a['text'] = 'EXTRACT FAILED %s' % type(e).__name__
 with log.open('a') as f: f.write(json.dumps({'request': json.loads(req), 'attached': att}) + '\n')
-print(json.dumps({'stream': 'Stand-in '}), flush=True)
+print(json.dumps({'stream': 'Made-up test '}), flush=True)
 time.sleep(0.8)
-print(json.dumps({'answer': 'Stand-in answer.'}), flush=True)
+print(json.dumps({'answer': 'Made-up test answer.'}), flush=True)
 PY
 "$PY" -IB - <<'PY'
 # Word, Excel, PowerPoint, HEIC and CSV attachments in the real window with a stand-in engine.
@@ -68,7 +68,7 @@ s=s.replace(needle,"""def prevent_network(event,args):
   raise AssertionError('Unexpected network request')
 sys.addaudithook(prevent_network)
 """+needle)
-p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='local',key='fixture')"))
+p.write_text(s.replace('   model=hub.active()', "   model=dict(runtime='bundled',key='fixture')"))
 r=subprocess.run([sys.executable,'-IB','stageapp.py','formatswin.html',arg],timeout=180,capture_output=True,text=True)
 line=next((l for l in r.stdout.splitlines() if l.startswith('[[')),None)
 for l in r.stdout.splitlines():
@@ -85,10 +85,9 @@ check('engine: one request per Send',len(reqs)==int(next((d for n,o,d in json.lo
 if reqs:
  a=reqs[0];got={x['name']:x for x in a['attached']}
  print('INFO handed over:',json.dumps([[x['name'],x['kind'],x['magic'],x['text'][:60]] for x in a['attached']]))
- check('engine: the question and exactly the seven good files together','FORMATS-QUESTION' in json.dumps(a['request']) and sorted(got)==['clip.mp4','note.docx','photo.heic','sheet.xlsx','slides.pptx','table.csv','tone.wav'],sorted(got))
+ check('engine: the question and exactly the five good files together','FORMATS-QUESTION' in json.dumps(a['request']) and sorted(got)==['note.docx','photo.heic','sheet.xlsx','slides.pptx','table.csv'],sorted(got))
  for n,word in (('note.docx','Juniper-W'),('sheet.xlsx','Juniper-X'),('slides.pptx','Juniper-P'),('table.csv','Juniper-C,8')):
   check('engine: text of %s is readable'%n,n in got and word in got[n]['text'],got.get(n))
- check('engine: the recording and the video arrive as sound-or-video files',all(n in got and got[n]['kind']=='sound' for n in ('tone.wav','clip.mp4')),[got.get('tone.wav'),got.get('clip.mp4')])
  check('engine: the HEIC picture arrives as a PNG picture','photo.heic' in got and got['photo.heic']['kind']=='image' and got['photo.heic']['magic'].startswith('89504e47'),got.get('photo.heic'))
 check('engine: no refused file was handed over',not any(n in flat for n in ('broken.docx','broken.xlsx','cut.docx','protected.docx','junk.heic')),flat[:900])
 left=[f.name for f in pathlib.Path('drafts').glob('*')] if pathlib.Path('drafts').exists() else []

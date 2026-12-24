@@ -1,7 +1,9 @@
 # Third-party notices
 
 DENBOX AI's own code is under the [MIT License](LICENSE), Copyright (c) 2026 Lochan Pokharel. That licence covers
-only the project's own work. Everything below keeps its own licence.
+only the project's own code. Denbo's artwork (drawings, pictures, animations, 3D model) is not under it: Copyright (c) 2026
+Lochan Pokharel, all rights reserved. You may pass on unchanged copies of DENBOX AI, of its source code and of its website with Denbo in them. Any other use of the artwork needs permission.
+See [docs/ARTWORK-LICENSE.md](docs/ARTWORK-LICENSE.md). Everything below keeps its own licence.
 
 **Where the texts are.** In this repository: `vendor/` and `licences/`. In the app: `Contents/Resources/licences`
 (in Finder, right-click DENBOX AI, "Show Package Contents"). `LICENCES.txt` there names every part with its version,
@@ -46,21 +48,36 @@ for. These need more than their text:
 
 ### Files under the Mozilla Public License 2.0
 
-certifi, tqdm (parts of it), the Public Suffix List inside Tcl, and the Rust libraries `colored` 3.1.1 and `option-ext` 0.2.0. All are
+certifi, tqdm (parts of it), and the Rust libraries `colored` 3.1.1 and `option-ext` 0.2.0. All are
 unchanged. Text: `licences/texts/general/MPL-2.0.txt`. Source: https://github.com/certifi/python-certifi, https://github.com/tqdm/tqdm,
-https://github.com/publicsuffix/list, https://crates.io/crates/colored/3.1.1, https://crates.io/crates/option-ext/0.2.0.
+https://crates.io/crates/colored/3.1.1, https://crates.io/crates/option-ext/0.2.0.
 
-### Model code under OpenMDW 1.1
+### Pieces of other projects inside Python packages
 
-The code for NVIDIA's Nemotron models in mlx-vlm and mlx-audio. The text is included: `licences/texts/mlx_vlm/openmdw-1.1.txt`.
+transformers, mlx-vlm, mlx-lm, dill and openpyxl hold pieces of other projects under the MIT, BSD-2-Clause, BSD-3-Clause and ISC licences and under the changed MIT licence of GPT-2. Their copyright lines and
+the texts are in `licences/texts/general/pieces.txt`. Where each kind of model comes from, and its licence, is in `licences/origins.json`.
+
+### Changed files
+
+DENBOX AI replaces one function in pypdf (`generic/_image_inline.py`), one in reportlab (`pdfbase/pdfutils.py`) and one file of Pillow (`GimpGradientFile.py`) by its own version. Each says so where it was changed.
+From transformers, mlx-vlm and mlx-audio whole files are left out (docs/DEPENDENCIES.md); the files that stay are as published.
+
+## The engine for GGUF models
+
+GGUF models run in `llama-server` from [llama.cpp](https://github.com/ggml-org/llama.cpp) 1.2.0, Copyright (c) 2023-2026 The ggml
+authors, MIT (`vendor/llama.license`). `package/llama.command` builds it from the unchanged source, without llama.cpp's web page and without
+encryption for the network (TLS), which DENBOX AI does not need. It contains cpp-httplib, nlohmann/json, Wuffs, miniaudio, xxHash and other parts under their
+own licences: MIT, BSD-2-Clause, Apache-2.0 or MIT, and the public domain. They are listed one by one in `licences/index.json` and in the app in
+`LICENCES.txt`; the texts are in `licences/texts/llama`.
 
 ## Known gaps
 
 - **objc2, block2, dispatch2** (ten Rust libraries by one publisher, inside hf-xet and kernels): the publisher gives a note that names the licences
   (MIT, or a choice of Zlib, Apache-2.0 and MIT), but no licence text. The note is included.
 - **L-BFGS-B in SciPy:** SciPy's list names the BSD-3-Clause licence and points to a file that SciPy 1.18.1 does not contain.
-- **Moshi and Mimi code in mlx-audio:** its files point to a licence file that the package lacks. We include the one from the publisher's
-  repository, but do not know which version the code was copied from.
+- **huBarcode in reportlab:** reportlab and the setup file of huBarcode name the BSD licence. The project gives no licence text.
+- **Lines from Stack Overflow:** the authors of transformers, huggingface-hub, python-docx and python-pptx took a few lines from answers there and name the address. Such answers are under CC BY-SA.
+- **The tokenizer for formulas in openpyxl:** its author's page is gone. We take his notice from the copy in PhpSpreadsheet.
 - **PortAudio in sounddevice:** the library does not say exactly which version it is. We include the text of version 19.7.0.
 
 ## Correction for 0.16.0, 0.16.1 and 0.16.2
@@ -73,6 +90,24 @@ The notices of these versions were wrong in these points:
   the page, for some packages and for many libraries inside packages were missing.
 - They gave the MIT licence for KaTeX's fonts. The fonts say that they are under the SIL Open Font License 1.1.
 - They did not name the fonts inside reportlab, or the code for D1 and Sapiens2. All of these are left out from 0.16.3 on.
+
+## Correction for 0.16.0 to 0.16.4
+
+- The notes of 0.16.3 and 0.16.4 said that model code with limits on use had been left out. That was not complete. These versions still contain code that says it is a port of
+  Ultralytics' YOLO (AGPL-3.0) and of HunyuanVideo-Foley (its licence does not cover the European Union, the United Kingdom and South Korea), code of Meta for SAM 3.1 under the SAM License, and code
+  for other models whose publishers limit its use. DENBOX AI never used most of it, but it was in the download. From 0.17.0 on it is not.
+- They did not name three pieces in pypdf, reportlab and Pillow that come from iText, from a program that comes with Ghostscript, and from GIMP. From 0.17.0 on the app has its own version of them.
+
+## Correction for 0.16.3
+
+Four licence texts in 0.16.3 were not those of the versions it contains. They came from the publisher of the Python build, who keeps older copies:
+
+- **libffi 3.8.3** and **Expat 2.11.0**: the text had an older year in the copyright line (2019 instead of 2026, 2022 instead of 2025).
+- **mpdecimal 4.0.0**: the same (2020 instead of 2024), and two small differences in layout and quotation marks.
+- **bzip2 1.0.8**: the text of version 1.0.6, with an older year (2010 instead of 2019), address and version line.
+
+The conditions are the same in both. The next version has the text of exactly the version inside, and names the versions of libffi and mpdecimal,
+which 0.16.3 called "not stated".
 
 ## AI models
 

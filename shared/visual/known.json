@@ -1,0 +1,9 @@
+{
+ "about": "Where a side does not keep the rules of compare.py today, and why it is still there. A gap that is closed must be taken out here: compare.py says so.",
+ "gaps": [
+  {"side": "app", "state": "start", "looks": ["normal-large-text", "small-dark-large-text-still"], "what": "text does not grow with larger text", "why": "The setting for the text size changes messages, answers and the message box only."},
+  {"side": "app", "state": "privacy", "looks": ["normal-large-text", "small-dark-large-text-still"], "what": "text does not grow with larger text", "why": "The same. Preferences keep letters of 12 points at every setting."},
+  {"side": "app", "state": "nothing-found", "looks": ["normal-large-text"], "what": "text does not grow with larger text", "why": "The same, in the side bar."},
+  {"side": "app", "state": "nothing-found", "looks": ["small-light", "small-dark-large-text-still"], "what": "text cannot be seen", "why": "In the smallest window the buttons of the side bar leave no height for the list of chats, so neither chats nor this answer can be seen there."}
+ ]
+}

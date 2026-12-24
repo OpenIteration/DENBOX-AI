@@ -7,7 +7,7 @@ if pathlib.Path('history.db').exists():
 bad = 0
 for part in ('first', 'second'):
     out = subprocess.run([sys.executable, '-I', 'stageapp.py', 'chats.html', part], stdout=-1, text=True, timeout=1500).stdout
-    lines = [l for l in out.splitlines() if not l.startswith('snapshot')]
+    lines = [l for l in out.splitlines() if not l.startswith(('snapshot', 'TEST MARK True'))]
     for extra in lines[:-1]:
         print('PAGE ERROR', extra); bad += 1
     for name, ok, detail in json.loads(lines[-1]):

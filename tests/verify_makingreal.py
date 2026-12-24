@@ -3,7 +3,7 @@ Start it with ./stage.command picture."""
 import json, pathlib, subprocess, sys
 from PIL import Image
 out = subprocess.run([sys.executable, '-I', 'stageapp.py', 'makingreal.html', ''], stdout=-1, text=True, timeout=1800).stdout
-lines = [l for l in out.splitlines() if not l.startswith('snapshot')]
+lines = [l for l in out.splitlines() if not l.startswith(('snapshot', 'TEST MARK True'))]
 result = next((l for l in lines if l.startswith('[[')), '[["no result",false,""]]')
 bad = 0
 for extra in lines:

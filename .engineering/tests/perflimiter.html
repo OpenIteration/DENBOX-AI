@@ -1,0 +1,26 @@
+<script>
+(async()=>{
+ const mode='REQUEST_HERE'.replace(/"/g,''),wait=ms=>new Promise(ok=>setTimeout(ok,ms)),until=async(f,what,ms=20000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what+' | '+(pane?.isConnected?pane.innerText.slice(0,1500):''));await wait(50)}}
+ const shown=()=>pane.innerText,press=n=>{let b=[...pane.querySelectorAll('button')].find(b=>!b.hidden&&b.textContent.trim()===n);if(!b)throw Error('no button '+n+': '+shown());b.click()},fake=v=>post('harness',{fake:v}),shot=async(n,id)=>{$(id).scrollIntoView({block:'center'});await wait(300);post('snapshot',{file:n});await wait(600)},note=t=>post('error',{text:'STEP '+t})
+ const pick=(n,v)=>{let s=pane.querySelector('select[aria-label="'+n+'"]');s.value=v;s.onchange()}
+ try{
+  await until(()=>all.length,'load');settings('Performance');await until(()=>/Memory in use/.test(shown()),'readings');if(!/Low Power Mode/.test(shown()))throw Error('Low Power Mode is missing')
+  if(mode==='first'){
+   press('Connect PerfLimiter');await until(()=>/was not found/.test(shown()),'not found');if(!/Everything else in DENBOX works/.test(shown()))throw Error('not said that the rest works');note('missing')
+   fake({there:true});await until(()=>/Connected\. DENBOX/.test(shown())&&/37\.4 GB of 48 GB/.test(shown()),'reconnected by itself',50000);await shot('shot-connected','linkabout');note('reconnected')
+   fake({mb:'40960'});await until(()=>/40 GB of 48 GB/.test(shown()),'a changed limit');note('changed limit')
+   fake({there:false});await until(()=>/Not found/.test(shown())&&/not used now/.test(shown()),'gone again');fake({there:true});press('Read again');await until(()=>/Connected\. DENBOX/.test(shown()),'Read again');note('read again')
+   press('Let DENBOX adapt');await until(()=>/nothing is changed/.test(shown()),'adapting');fake({heat:3});await until(()=>/This Mac is hot/.test($('adaptabout').textContent)&&/In use now: Battery saver/.test(shown()),'hot');await shot('shot-adapted','adaptabout');note('adapted')
+   modal.close();fill('One');go.click();await until(()=>rows.at(-1)?.[2]&&!busy,'an answer while it is hot');settings('Performance');await until(()=>/Memory in use/.test(shown()),'readings again')
+   fake({heat:0});await until(()=>/If it stays so/.test($('adaptabout').textContent),'cooling');await until(()=>/nothing is changed/.test($('adaptabout').textContent),'back',60000);if(!/back to Balanced/.test(shown()))throw Error('the change back is not listed');note('back by itself')
+   fake({heat:3});await until(()=>/This Mac is hot/.test($('adaptabout').textContent),'hot again');pick('Performance mode','Maximum performance');await until(()=>/You decide/.test($('adaptabout').textContent)&&!/In use now/.test(shown()),'a choice by hand wins');note('manual choice')
+   modal.close();fill('Slow one');go.click();await until(()=>busy,'the slow answer');settings('Performance');await until(()=>/Memory in use/.test(shown()),'readings a third time');fake({mode:'hung'});await wait(300);press('Read again');await wait(1500);note('quits while PerfLimiter is asked and an answer is written')
+   post('test',{result:'PASS connected, missing, reconnected, adapted and decided by hand in the real window'})
+  }else{
+   await until(()=>/Connected\. DENBOX/.test(shown())&&/40 GB of 48 GB/.test(shown()),'still connected after a restart');if(!/You decide/.test(shown())||pane.querySelector('select').value!=='Maximum performance')throw Error('the choice by hand was not kept: '+shown())
+   settings('Model');await until(()=>/may use 40 GB, read from PerfLimiter/.test(shown()),'Models plans with it');await shot('shot-models','fitroom')
+   settings('Performance');await until(()=>/Connected\. DENBOX/.test(shown()),'connected');press('Disconnect');await until(()=>/PerfLimiter is a separate app/.test(shown()),'disconnected');post('test',{result:'PASS after a restart: still connected, the choice by hand kept, Models plans with the limit, disconnected'})
+  }
+ }catch(e){post('test',{result:'FAIL '+e.message})}
+})()
+</script>

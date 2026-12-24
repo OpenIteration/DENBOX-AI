@@ -18,6 +18,10 @@ ask() {
   [[ -n "${DENBOX_HEADLESS:-}" ]] && { print -r -- "$1" >&2; return 1 }
   /usr/bin/osascript - "$1" "$2" <<'EOF' 2>/dev/null
 on run argv
+  if item 2 of argv is "" then
+    display dialog (item 1 of argv) with title "DENBOX AI" buttons {"OK"} default button 1 with icon note
+    return "OK"
+  end if
   set b to button returned of (display dialog (item 1 of argv) with title "DENBOX AI" buttons {"Quit", item 2 of argv} default button 2 cancel button "Quit" with icon caution)
   return b
 end run
@@ -33,6 +37,26 @@ if [[ -L "$DATA/app.log" || ( -e "$DATA/app.log" && ! -f "$DATA/app.log" ) ]]; t
 fi
 [[ -d "$CODE" && -f "$CODE/release.py" && -x "$RUNTIME/bin/python3" ]] || { ask "This copy of DENBOX AI is incomplete. Download it again." "OK"; exit 1 }
 [[ "$(/usr/bin/uname -m)" == arm64 ]] || { ask "DENBOX AI needs a Mac with Apple silicon (M1 or later)." "OK"; exit 1 }
+# One copy runs at a time. If there is one already, for example when a new version is started straight from its disk
+# image, the links below must stay as they are: the running copy works through them. The lock is the one that
+# release.py holds while it runs. A copy that is just quitting gets three seconds.
+if [[ -f "$DATA/instance" && ! -L "$DATA/instance" && "$("$RUNTIME/bin/python3" -I -c '
+import fcntl, sys, time
+f = open(sys.argv[1], "a")
+for n in range(16):
+    try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB); break
+    except BlockingIOError: time.sleep(.2)
+else: print("taken")' "$DATA/instance" 2>/dev/null)" == taken ]]; then
+  running="$(readlink "$DATA/denbox-runtime")"; running="${running%/Contents/Resources/runtime}"
+  note "another copy is running: $running"
+  if [[ "$running" != "${CODE:h:h:h}" ]]; then
+    ask "DENBOX AI is already open, so this second copy was not started. To use this copy, quit DENBOX AI first and then start this copy again." "" >/dev/null
+  fi
+  if [[ -n "${DENBOX_HEADLESS:-}" ]]; then print -r -- "front: $running" >&2
+  elif [[ "$running" == *.app && -d "$running" ]]; then /usr/bin/open "$running"
+  fi
+  exit 4
+fi
 # Rotate the log so it never grows without bound (one older copy is kept). Only plain files are rotated:
 # if app.log.1 is a folder or a link, it belongs to the person and the log is left to grow instead.
 if [[ -f "$DATA/app.log" && ! -L "$DATA/app.log" && $(stat -f %z "$DATA/app.log") -gt 5000000 ]]; then

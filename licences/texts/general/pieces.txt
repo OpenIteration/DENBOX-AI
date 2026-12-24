@@ -1,0 +1,156 @@
+Pieces of other projects inside transformers, mlx-vlm, mlx-lm, dill and openpyxl. Pieces under the Apache License 2.0 are not in this list: they are under the licence of transformers itself.
+The copyright lines were read at the projects on 2026-12-23.
+
+
+== MIT
+
+transformers: The ggml authors (llama.cpp), Copyright (c) 2023-2026 The ggml authors | also in mlx-vlm and mlx-lm
+transformers: pygguf, Copyright (c) 2023-2024 The ggml authors, Copyright (c) 2024 Thomas Germer
+transformers: DynSP, LongRoPE and UniLM, Copyright (c) Microsoft Corporation
+transformers: ZoeDepth, Copyright (c) 2022 Intelligent Systems Lab Org
+transformers: Painter, Copyright (c) 2023 BAAI-Vision
+transformers: Whisper, Copyright (c) 2022 OpenAI
+transformers and mlx-vlm: DeepSeek-V3, DeepSeek-VL, DeepSeek-VL2, DeepSeek-OCR, DeepSeek-V4, DeepSeek-V4.1 and Janus, Copyright (c) 2023 DeepSeek (DeepSeek-OCR on GitHub: Copyright (c) 2025 DeepSeek)
+mlx-vlm: InternVL, Copyright (c) 2023 OpenGVLab
+mlx-vlm: Phi-3.5-vision and Phi-4-multimodal, Copyright (c) Microsoft Corporation
+mlx-vlm: Phi-4-reasoning-vision, Copyright (c) 2026 Microsoft
+mlx-vlm: mlx-lm (in models/: activations, base, cache, gated_delta, mla, pipeline, rope_utils, ssm, switch_layers, wide_linear, masked_quantized; and the folders for which licences/origins.json names mlx_lm), Copyright © 2023-2026 Apple Inc.
+mlx-vlm: dots.ocr, Copyright (c) 2025 rednote-hilab
+mlx-vlm: GELUs, Copyright (c) 2016 hendrycks
+mlx-vlm: DFlash, Copyright (c) 2026 Z Lab
+mlx-vlm: DeepSpec, Copyright (c) 2026 The DeepSpec Authors
+mlx-vlm: MLX with changes by PrismML, Copyright © 2023 Apple Inc.
+openpyxl: the tokenizer for formulas, Copyright (c) 2007 E. W. Bachtal, Inc. (read in the copy inside PhpSpreadsheet; the author's page is gone)
+transformers: Japanese-BPEEncoder_V2, Copyright (c) 2020 tanreinama
+transformers: Optuna, Copyright (c) 2018 Preferred Networks, Inc.
+transformers: pytest, Copyright (c) 2004 Holger Krekel and others
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+== BSD-3-Clause
+
+transformers and mlx-vlm: PyTorch, Copyright (c) 2016- Facebook, Inc (Adam Paszke), Copyright (c) 2014- Facebook, Inc (Soumith Chintala), Copyright (c) 2011-2014 Idiap Research Institute (Ronan Collobert), Copyright (c) 2012-2014 Deepmind Technologies (Koray Kavukcuoglu), Copyright (c) 2011-2012 NEC Laboratories America (Koray Kavukcuoglu), Copyright (c) 2011-2013 NYU (Clement Farabet), Copyright (c) 2006-2010 NEC Laboratories America (Ronan Collobert, Leon Bottou, Iain Melvin, Jason Weston), Copyright (c) 2006 Idiap Research Institute (Samy Bengio), Copyright (c) 2001-2004 Idiap Research Institute (Ronan Collobert, Samy Bengio, Johnny Mariethoz). Its third condition reads: Neither the names of Facebook, Deepmind Technologies, NYU, NEC Laboratories America and IDIAP Research Institute nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+transformers: torchvision, Copyright (c) Soumith Chintala 2016
+transformers: TorchCodec, Copyright 2024 Meta
+transformers: UnivNet and MelGAN, Copyright (c) 2019, Seungwon Park 박승원
+transformers: scikit-image, Copyright: 2009-2022 the scikit-image team
+transformers: w3lib, Copyright (c) w3lib and Scrapy developers. Its third condition reads: Neither the name of Scrapy nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+transformers: FlashAttention, Copyright (c) 2022, the respective contributors, as shown by the AUTHORS file (which names Tri Dao)
+dill: cloudpickle, Copyright (c) 2015, Cloudpickle contributors, Copyright (c) 2012, Regents of the University of California, Copyright (c) 2009 PiCloud, Inc.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+== BSD-2-Clause-Views
+
+transformers: panopticapi, Copyright (c) 2018, Alexander Kirillov
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The views and conclusions contained in the software and documentation are those
+of the authors and should not be interpreted as representing official policies,
+either expressed or implied, of the FreeBSD Project.
+
+
+== BSD-2-Clause
+
+transformers: torchaudio, Copyright (c) 2017 Facebook Inc. (Soumith Chintala)
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+== Modified MIT License of GPT-2
+
+mlx-vlm and mlx-lm: GPT-2 (the table of bytes), Software Copyright (c) 2019 OpenAI
+
+We don’t claim ownership of the content you create with GPT-2, so it is yours to do with as you please.
+We only ask that you use GPT-2 responsibly and clearly indicate your content was created using GPT-2.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+The above copyright notice and this permission notice need not be included
+with content created by the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+== ISC
+
+transformers: librosa, Copyright (c) 2013--2026, librosa development team
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION
+OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
+CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.

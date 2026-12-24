@@ -71,6 +71,9 @@ class FakeHub:
     ('chunked-cut', n)  the same on a chunked answer, which Python reports as an error
     ('no-range',)       ignores the Range header: the whole file with status 200
     ('wrong',)          the right length, different bytes
+    ('size', n)         the file has n bytes now, in the headers and in what is sent
+    ('shift',)          a part of the file, but another one than the one asked for
+    ('endless',)        no length is given, and more bytes come than the file has
     ('error', status)   the host refuses (404) or is unavailable (503), as models._get reports it
     """
 
@@ -90,14 +93,20 @@ class FakeHub:
         data = self.files[name]
         if answer[0] == 'no-range':
             start = 0
+        if answer[0] == 'size':
+            data = (data + bytes(answer[1]))[:answer[1]]
         body = data[start:]
         if answer[0] == 'wrong':
             body = bytes(b ^ 0x5A for b in body)
         status = '206 Partial Content' if start else '200 OK'
         head = 'HTTP/1.1 %s\r\n' % status + ('Content-Range: bytes %d-%d/%d\r\n' % (start, len(data) - 1, len(data)) if start else '')
+        if answer[0] == 'shift':
+            head = head.replace('bytes %d-' % start, 'bytes %d-' % (start + 1))
         after = (answer[1], answer[2]) if answer[0] == 'ok' and len(answer) == 3 else None
         if answer[0] == 'chunked-cut':
             raw = (head + 'Transfer-Encoding: chunked\r\n\r\n%x\r\n' % len(body)).encode() + body[:answer[1]]
+        elif answer[0] == 'endless':
+            raw = (head + 'Connection: close\r\n\r\n').encode() + body + bytes(MIB)
         else:
             sent = body[:answer[1]] if answer[0] == 'cut' else body
             raw = (head + 'Content-Length: %d\r\n\r\n' % len(body)).encode() + sent

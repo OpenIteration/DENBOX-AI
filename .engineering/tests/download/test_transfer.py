@@ -1,5 +1,5 @@
 """Offline model download regression tests using temporary registries and in-memory HTTP."""
-import hashlib, json, os, pathlib, sys, tempfile
+import hashlib, json, os, pathlib, sys, tempfile, types
 
 HERE = pathlib.Path(__file__).resolve().parent
 PROJECT = HERE.parents[2]
@@ -89,6 +89,53 @@ def main(base):
         assert w.hub.asked(BIG) == [None] + ['bytes=%d-' % (1000 * i) for i in range(1, 6)], w.hub.asked(BIG)
         installed_ok(w, w.run())                                      # trying again continues from the 6000 bytes kept
         assert w.hub.asked(BIG)[-1] == 'bytes=6000-'
+
+    def patient(w):
+        """The download of the first start: a connection that is gone for long is waited for, and what is said meanwhile is true."""
+        w.hub.plan[BIG] = [('cut', 1000)] * 9 + [('error', 503)] * 9
+        r = Run(w.m, w.hub, w.sleeps); r.d.patient = True; r.go()
+        installed_ok(w, r)
+        lost = [e for e in r.events if e.get('lost')]
+        assert len(lost) == 18 and all(e['state'] == 'DOWNLOADING' and e['done'] >= 1000 for e in lost), lost
+        assert max(r.waited()) <= 61 and sum(q['sent'] for q in w.hub.requests if 'sent' in q) == TOTAL, w.sleeps
+        w2 = World(); w2.hub.plan[BIG] = [('error', 404)]; r = Run(w2.m, w2.hub, w2.sleeps); r.d.patient = True; r.go(); assert r.state == 'FAILED'   # an answer that will not change is not waited for
+
+    def not_over_a_phone(w):
+        """The connection is lost and the next one may cost money: the download stops there by itself, with everything kept."""
+        w.hub.plan[BIG] = [('cut', MIB)]; r = Run(w.m, w.hub, w.sleeps); r.d.patient = True; r.d.dear = lambda: 'Through a phone.'; r.go()
+        assert r.state == 'PAUSED' and on_disk() == MIB and len(w.hub.asked(BIG)) == 1, (r.state, r.message)
+        installed_ok(w, w.run())
+
+    def not_over_a_phone_after_a_gap(w):
+        """The same when there was no connection at all for a while in between: macOS can say what kind it is only when there is one again."""
+        for gone in (1, 2, 7):                                        # tries without any connection
+            for late in (False, True):                                # late: it comes in the moment between that question and the next request
+                w2 = World(); phone = []; w2.hub.plan[BIG] = [('cut', MIB)] + [('error', 503)] * gone; there = lambda: len(w2.hub.asked(BIG)) > gone and phone.append(1)
+                r = Run(w2.m, w2.hub, w2.sleeps); r.d.patient = True; r.d.dear = lambda: 'Through a phone.' if phone else ''; wait = r.d.stop.wait
+                if late: w2.m._get = lambda *a, **k: (there(), w2.hub.get(*a, **k))[1]
+                else: r.d.stop.wait = lambda t=None: (there(), wait(t))[1]
+                r.go(); assert r.state == 'PAUSED' and on_disk() == MIB and len(w2.hub.asked(BIG)) == 1 + gone + late, (gone, late, r.state, on_disk(), len(w2.hub.asked(BIG)))
+                phone.clear(); w2.m._get = w2.hub.get; installed_ok(w2, w2.run())   # another network: it goes on from there
+
+    def another_answers(w):
+        """A hotel's sign-in page in the place of huggingface.co, in the middle of a download: it waits, says so, and goes on after that."""
+        w.hub.plan[BIG] = [('cut', MIB)]; r = Run(w.m, w.hub, w.sleeps); r.d.patient = True; real, left = w.m._get, [3]
+        def get(url, *a, **k):
+            if w.hub.asked(BIG) and left[0]: left[0] -= 1; raise w.m.HubError(w.m.UNSAFE, retry=True)
+            return real(url, *a, **k)
+        w.m._get = get; r.go(); w.m._get = real; assert r.state == 'INSTALLED' and [s['lost'] for s in r.events if s.get("lost")] == [True] + [w.m.UNSAFE] * 3, (r.state, [s.get("lost") for s in r.events])
+
+    def speed_is_measured(w):
+        """Speed and time left are said only after five seconds of measuring, over the last half minute, and not across a sleep of the Mac."""
+        d = Run(w.m, w.hub, w.sleeps).d; got = []; d.emit = got.append; clock = [1000.0]; real = w.m.time; w.m.time = types.SimpleNamespace(time=lambda: clock[0]); d.total = 1000 * MIB
+        def at(t, done): clock[0] = 1000.0 + t; d.done = done * MIB; d._progress(); return got[-1]
+        try:
+            assert at(0, 500)['speed'] is None and at(4, 540)['eta'] is None                 # 500 MB from before the restart are not counted as speed
+            v = at(6, 560); assert v['speed'] == 10 * MIB and v['eta'] == 44, v
+            for t in range(7, 60): v = at(t, 560 + (t - 6))                                   # it became ten times slower
+            assert abs(v['speed'] / MIB - 1) < .05, v['speed'] / MIB
+            assert at(3600, 700)['eta'] is None                                               # woken from sleep: measured anew
+        finally: w.m.time = real
 
     def chunked_end(w):
         w.hub.plan[BIG] = [('chunked-cut', MIB)]
@@ -318,6 +365,11 @@ def main(base):
     case('P15 the host is unavailable twice, then answers: retried with waits and installed', host_unavailable_then_back)
     case('P18 pause during the sixth and last attempt: ends paused with the bytes kept, not failed', pause_on_last_attempt)
     case('P16 the host refuses the file (404) on resume: fails at once, the partial file is kept', host_refuses)
+    case('P20 the first start waits for a lost connection as long as it takes, and goes on by itself', patient)
+    case('P22 after a lost connection it does not go on over one that may cost money', not_over_a_phone)
+    case('P23 nor when there was no connection at all in between', not_over_a_phone_after_a_gap)
+    case('P24 something else answers in the place of huggingface.co: it waits and says so', another_answers)
+    case('P21 speed and time left are measured, or not said', speed_is_measured)
     case('P17 a second download while one is running is told to wait and disturbs nothing', one_at_a_time)
 
     failed = [r for r in results if r[0] == 'FAIL']
