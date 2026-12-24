@@ -30,11 +30,12 @@ def llama():
     """The GGUF engine beside the Python packages, as package/llama.command recorded it. Nothing if this runtime has none."""
     try: name, sha = (pathlib.Path(sys.prefix) / 'llama/VERSION').read_text().strip().split(', SHA-256 ')
     except (OSError, ValueError): return []
-    version, asset = name.removeprefix('llama.cpp ').split(', '); number, tag = version.rstrip(')').split(' (')
+    version, number = re.fullmatch(r'llama\.cpp (.+\)), own build of llama\.cpp-([0-9.]+)\.tar\.gz', name).groups(); number, tag = version.rstrip(')').split(' (')
     ref = 'pkg:github/ggml-org/llama.cpp@v' + number
     return [{'type': 'application', 'name': 'llama.cpp', 'version': '%s (%s)' % (number, tag), 'purl': ref, 'bom-ref': ref, 'licenses': [dict(license=dict(id='MIT'))],
-             'hashes': [dict(alg='SHA-256', content=sha)],   # of the release file it was taken from
-             'externalReferences': [dict(type='distribution', url='https://github.com/ggml-org/llama.cpp/releases/download/%s/%s' % (tag, asset))]}]
+             'hashes': [dict(alg='SHA-256', content=sha)],   # of the source it was built from
+             'externalReferences': [dict(type='source-distribution', url='https://codeload.github.com/ggml-org/llama.cpp/tar.gz/refs/tags/v' + number)],
+             'properties': [dict(name='denbox:build', value='built by package/llama.command without web page and TLS')]}]
 
 
 def components():
