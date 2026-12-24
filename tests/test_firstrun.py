@@ -38,19 +38,39 @@ for repo, layers in (('mlx-community/Qwen3-VL-4B-Instruct-4bit', 36), ('mlx-comm
 print('ok   for each purpose: a model that suits the memory and the disk of this Mac, the reason, and an alternative')
 
 # ---------- the one button ----------
-def one(memory, free=500, reg={}, skip=(), room=None): return F['easy'](M['RECOMMENDED'], memory, (room or memory * .8) * GB, free * GB, reg, skip)
+def mac(memory, free=500, room=None, cores=40, limit=None, system=27): return dict(memory=memory, free=free and free * GB, room=room or memory and memory * .8, cores=cores, limit=limit or memory and memory * .7, system=system)
+def one(memory, free=500, reg={}, skip=(), room=None): return F['easy'](M['RECOMMENDED'], mac(memory, free, room), reg, skip)
 VL, BIG, SMALL = 'mlx-community/Qwen3-VL-4B-Instruct-4bit', 'mlx-community/Qwen3-8B-4bit', 'mlx-community/Qwen3-1.7B-4bit'; bad = lambda *repos: {r: dict(repo=r, state='FAILED', installed=1.0) for r in repos}
 assert [one(m)['repo'] for m in (8, 16, 24, 48, 128)] == [SMALL, VL, VL, VL, VL] and one(48, room=4)['repo'] == SMALL and one(48, free=4)['repo'] == SMALL
 import itertools
-bad = lambda *repos: {r: dict(repo=r, state='FAILED', installed=1.0) for r in repos}
-every = [c for n in range(4) for c in itertools.combinations([m[0] if isinstance(m, tuple) else m for m in F['FACTS']], n)]
+every = [c for n in range(4) for c in itertools.combinations((VL, BIG, SMALL), n)]
 for m, room_, free_, failed, skip in itertools.product((8, 7.99), (None, 2, 4, 6.4, 7.9), (.5, 2, 3.5, 5.5, 500), every, every):   # 8 GB: never the larger ones, whatever is free, failed or skipped
-    o = F['easy'](M['RECOMMENDED'], m, (room_ or m * .8) * 2**30, free_ * 2**30, bad(*failed), skip); assert not o or o['repo'] == SMALL, (m, room_, free_, failed, skip, o)
+    o = one(m, free_, bad(*failed), skip, room_); assert not o or o['repo'] == SMALL, (m, room_, free_, failed, skip, o)
 for m in (8, 16, 48): o = one(m); assert not o['doubt'] and not o['short'] and not o['smaller'] and o['licence'] == 'Apache 2.0' and not re.search(r'mlx|gguf|bit|repo', o['say'], re.I), o
 assert one(48, reg=bad(VL))['repo'] == SMALL and one(48, reg=bad(VL))['smaller'] and one(48, reg=bad(SMALL)) is None and one(48, reg=bad(VL, SMALL)) is None and one(48, reg=bad(BIG))['repo'] == VL   # only ever a smaller one than what failed
 assert one(48, reg={'x': dict(repo=VL, state='FAILED')})['repo'] == VL                    # a download that broke off says nothing about the model
 assert one(48, skip=[VL])['repo'] == SMALL and one(48, free=1)['short'] and 'does not fit on the disk' in one(48, free=1)['doubt']
 assert [F['goes_on'](v) for v in (None, dict(state='PAUSED'), dict(state='PAUSED', held=True), dict(state='INSTALLED'), dict(state='INSTALLED', cut=1), dict(state='INSTALLED', cut=2), dict(state='FAILED'), dict(state='DOWNLOADING'))] == ['', 'resume', '', 'check', 'check', '', '', '']
+
+# The choice for a message that nothing can answer: one pure function, as a table. GB of memory, graphics cores, GB free, and what is taken
+least = {m['repo']: m['min_gb'] for m in M['RECOMMENDED']}; pick = lambda m, bad=(), facts=F['FACTS']: F['pick'](m, least, bad, facts); took = lambda *a, facts=F['FACTS'], **k: pick(mac(*a, **k), facts=facts)['repo']
+TABLE = [(8, 8, 500, SMALL), (8, 10, 6.6, SMALL), (16, 7, 500, SMALL), (16, 8, 500, VL), (16, 10, 500, VL), (24, 10, 500, VL), (24, 16, 500, VL), (32, 10, 500, VL), (32, 38, 500, VL), (48, 16, 500, VL), (48, 40, 500, VL), (64, 40, 500, VL), (128, 40, 500, VL),
+         (48, 40, 8.4, SMALL), (48, 40, 8.5, VL), (48, 40, 6.6, SMALL), (48, 40, 6, None), (8, 8, 2, None)]
+for memory, cores, free, repo in TABLE: assert took(memory, free, cores=cores) == repo, (memory, cores, free, repo, pick(mac(memory, free, cores=cores)))
+assert all(F['FACTS'][r]['ran'] for *_, r in TABLE if r) and not F['FACTS'][BIG]['ran']   # Qwen3 8B never ran for real in our tests, so it does not come by itself
+# With a real run of it, at the speed its size lets expect, the rule takes it from 24 GB on, and not on a chip that would be slow: no other change is needed
+later = {**F['FACTS'], BIG: dict(F['FACTS'][BIG], ran=109)}
+for memory, cores, repo in [(8, 10, SMALL), (16, 10, VL), (16, 40, VL), (24, 10, VL), (24, 16, BIG), (32, 10, VL), (32, 38, BIG), (48, 40, BIG), (64, 40, BIG), (128, 60, BIG)]: assert took(memory, cores=cores, facts=later) == repo, (memory, cores, repo)
+for k in ('memory', 'limit', 'room', 'cores', 'free', 'system'): v = pick(dict(mac(64), **{k: None})); assert v['repo'] == SMALL and 'could not be read' in v['because'], k   # not known: the smallest
+assert pick({})['repo'] == SMALL and pick({}, [SMALL])['repo'] is None and pick(mac(48, system=13))['why'] == 'system'
+assert took(48, limit=8) == SMALL and took(48, room=8) == SMALL and pick(mac(48, room=4))['why'] == 'memory'   # a limit of macOS or PerfLimiter counts, with a fifth to spare
+assert pick(mac(48), [VL])['repo'] == SMALL and pick(mac(48), [SMALL])['repo'] is None
+v = pick(mac(48, 200 / GB * 1e9)); assert v['because'] == 'chosen for 48 GB of memory, 40 graphics cores and 200 GB of free storage' and pick(mac(48, 2))['lack'] > 4e9 and 'best' not in str(v)
+for m in (8, 16, 24, 32, 48, 64, 128):
+    for free in (500, 7, 6.2, 5, 4, 2):
+        o, p = one(m, free), pick(mac(m, free)); assert not o or o['auto'] == bool(p['repo']) and (not p['repo'] or p['repo'] == o['repo']) and (o['auto'] or o['careful']), (m, free, o, p)   # the button and the message bring the same model
+assert one(48, reg=bad(VL))['auto'] and one(None, None)['repo'] == SMALL and one(None, None)['auto']
+print('ok   the choice for this Mac: 8 to 128 GB, slow and fast chips, little storage, limits, and what could not be read')
 print('ok   the one button: a model for the memory and disk of this Mac, a smaller one after a failed test, and what goes on by itself')
 
 # ---------- what is said about tests ----------
@@ -77,20 +97,21 @@ for what in sys.argv[2].split(','):
     with open('tests-run', 'a') as f: f.write(what + '\\n')
     print(json.dumps(dict(what=what, ok=True, load_s=1, tokens_per_s=9.0, peak_gb=1.0, kind='text')), flush=True)'''
 src = (here / 'studio.py').read_text(); tree = ast.parse(src)
-code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('supported', 'probe', 'trial', 'smoke', 'abilities', 'modelhub', 'begun', 'offered', 'goon', 'lost', 'received')], []), 'studio.py', 'exec')
+code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('supported', 'probe', 'trial', 'smoke', 'abilities', 'modelhub', 'begun', 'offered', 'goon', 'lost', 'received', 'refrain', 'away', 'autostart', 'autoend')], []), 'studio.py', 'exec')
 
 
 class App:
     """The Models part of the app on a data folder of its own. Threads run at once; every request to Hugging Face is written down."""
     def __init__(self, at):
         os.chdir(at); s = importlib.util.spec_from_file_location('m', 'models.py'); self.hub = hub = importlib.util.module_from_spec(s); s.loader.exec_module(hub); hub._get = self.get; hub.recover()
-        self.asked, self.sent, self.down, self.size, self.waited, self.later, self.dear = [], [], False, None, [], [], ''; self.room = True
+        self.asked, self.sent, self.down, self.size, self.waited, self.later, self.dear = [], [], False, None, [], [], ''; self.room = True; self.why = None   # why: a question waits, with this said beside it
         class Thread:
             def __init__(s, target=None, args=(), daemon=None): s.start = lambda: target(*args)
         ns = types.SimpleNamespace; self.prefs = {}
         self.g = dict(hub=hub, admit=lambda *a: None, firstrun=ns(**F), RUNTIME=sys.executable, json=json, subprocess=subprocess, fcntl=__import__('fcntl'), shutil=shutil, pathlib=pathlib, os=os, re=re, time=__import__('time'), threading=ns(Thread=Thread, Timer=threading.Timer), shownroute=lambda: None, checking={}, measuring={}, bench=ns(BenchError=type('BenchError', (ValueError,), {})), warm=None, Trouble=RuntimeError, machine_info={}, downloads={}, download_gate=threading.Lock(), suggested=[], _supported={}, doctorlast=[None, None],
                       costly=lambda: self.dear, enough=lambda gb: self.room, TEST_FOLDERS=True, testpick=lambda: self.pick, job=None, boot=dict(safe=False), answerwaiting=lambda: self.waited.append(self.hub.active() and self.hub.active()['key']), quitting=threading.Event(), hubvault=ns(get=lambda n: None), servertoken=lambda k: '', send=self.sent.append, AppHelper=ns(callAfter=lambda f, *a: f(*a), callLater=lambda s, f, *a: self.later.append((s, f, a))), onmain=lambda f: f(), cool=lambda: None,
-                      health=ns(record=lambda *a: None, sysctl=lambda n: 'made-up chip'), link=ns(mb=lambda: None), store=ns(prefs=self.prefs, diskfull=M_store['diskfull'], FULL=M_store['Store'].FULL)); self.pick = None; exec(code, self.g)
+                      health=ns(record=lambda *a: None, sysctl=lambda n: 'made-up chip'), link=ns(mb=lambda: None), thismac=dict(chip=lambda: dict(cores=40, limit=36.0, system=27)), chip={}, auto=dict(busy=False, lost=False, error='', larger={}, skip=[]),
+                      store=ns(waiting=lambda: [(1, 'x')] if self.why is not None else [], waits=lambda r: dict(why=self.why), setting=self.prefs.__setitem__, prefs=self.prefs, diskfull=M_store['diskfull'], FULL=M_store['Store'].FULL)); self.pick = None; exec(code, self.g)
     def get(self, url, token=None, timeout=20, headers=None):
         self.asked.append(url)
         if self.down: raise self.hub.HubError('No connection to Hugging Face. Check your internet connection and try again.', retry=True)
@@ -187,6 +208,59 @@ with folder() as t:   # the chosen model itself was removed and is downloaded ag
     trial, seen = a.g['trial'], []; a.g['trial'] = lambda key: seen.append((a.hub.registry()[KEY]['state'], a.hub.active())) or trial(key)
     a.do('download', repo=REPO, about=1e9, first=True); assert seen and all(v[1] is None for v in seen) and a.hub.active()['key'] == KEY and a.waited, seen
 print('ok   what was begun goes on after a lost connection and a restart, unless Pause was pressed')
+# ---------- a message without a model starts the download ----------
+def fresh(t, memory=8):
+    a = App(t); a.hub.memory_gb = lambda: memory; a.go = a.g['autostart']; a.asks = lambda: len([u for u in a.asked if '/api/models/' in u]); a.auto = lambda: a.do('list')['auto']; a.off = lambda: a.prefs.get('auto.off') == '1'; return a
+with folder() as t:   # nothing before a message; one message brings one download, and the model is used
+    a = fresh(t); a.go(); a.go(); assert not a.asked and a.auto() == dict(why='', lost=False, busy=False, error=''); e = a.do('list')['easy']; assert e['auto'] and e['repo'] == SMALL
+    a.why = ''; Thread = a.g['threading'].Thread; held = []; a.g['threading'].Thread = type('T', (), dict(__init__=lambda s, target=None, args=(), daemon=None: setattr(s, 'start', lambda: held.append((target, args)))))
+    a.go(); a.go(); assert len(held) == 1 and a.g['auto']['busy'] and not a.asked   # two messages quickly after each other: one download
+    a.g['threading'].Thread = Thread; held[0][0](*held[0][1]); assert a.hub.active()['key'] == KEY and a.waited and a.asks() == 1 and not a.g['auto']['busy'] and a.prefs['setup.done'] == '1'
+    a.go(); assert a.asks() == 1 and a.do('list')['auto'] is None   # a model answers now
+with folder() as t:   # what is said below the question: which model, and why this one
+    a = fresh(t); a.why = ''; real = a.hub.Download.run; a.hub.Download.run = lambda s: None; a.go(); f = a.do('list')['first']; assert f['repo'] == SMALL and re.fullmatch(r'chosen for 8 GB of memory, 40 graphics cores and \d+ GB of free storage', f['because']) and f['size'], f
+    a.g['downloads'].clear(); a.go(); assert a.asks() == 1; a.hub.Download.run = real
+with folder() as t:   # no internet: it says so, tries again, and begins when the connection is back
+    a = fresh(t); a.why = ''; a.down = True; a.go(); assert a.auto()['lost'] and not a.auto()['why'] and not a.do('list')['first']; a.go(); a.down = False; a.go(); assert a.hub.active()['key'] == KEY
+with folder() as t:   # unless it is canceled meanwhile; a restart changes nothing about that, a press does
+    a = fresh(t); a.why = ''; a.down = True; a.go(); a.do('autooff'); a.down = False; n = len(a.asked); a.go(); assert a.off() and len(a.asked) == n and a.auto() == dict(why='off', lost=False, busy=False, error='')
+    kept = a.prefs; a = fresh(t); a.prefs.update(kept); a.why = ''; a.go(); a.g['goon'](); assert not a.asked and a.auto()['why'] == 'off'
+    a.do('download', repo=SMALL, about=1e9, first=True); assert a.hub.active()['key'] == KEY and not a.off()
+with folder() as t:   # canceled, then pressed: from the first moment it is the model of the first start again
+    a = fresh(t); a.hub.update(KEY, state='CANCELED', repo=SMALL); a.hub.Download.run = lambda s: None; a.do('download', repo=SMALL, about=1e9, first=True); assert a.do('list')['first']['key'] == KEY
+for at in (0, .5, .99):   # canceled at the start, in the middle, near the end: the question stays, and nothing begins again for it or the next one
+    with folder() as t:
+        a = fresh(t); a.why = ''; D = a.hub.Download; real = D._file
+        def cut(s, f):
+            if f['name'] != 'model.safetensors' and at: return real(s, f)
+            if at: p = s.stage / f['name']; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(FILES[f['name']][:int(4170 * at)])
+            a.g['modelhub'](dict(op='cancel', key=s.key)); return real(s, f)
+        D._file = cut; a.go(); D._file = real; assert a.off() and not a.do('list')['first'] and not (a.hub.STAGING / KEY).exists(), (at, a.hub.registry()); n = len(a.asked); a.go(); a.go(); a.why = ''; a.go(); a.g['goon'](); assert len(a.asked) == n and not a.hub.active() and a.auto()['why'] == 'off', at
+with folder() as t:   # paused: it stays so, also after a restart and another message
+    a = fresh(t); a.why = ''; D = a.hub.Download; real = D._file; D._file = lambda s, f: (a.g['modelhub'](dict(op='pause', key=s.key)), real(s, f))[1]; a.go(); D._file = real; assert a.hub.registry()[KEY]['held']
+    a = fresh(t); a.why = ''; a.go(); a.g['goon'](); assert not a.asked and a.do('list')['first']['state'] == 'PAUSED'; a.do('resume', key=KEY); assert a.hub.active()['key'] == KEY
+with folder() as t:   # ended in the middle: the next start goes on, and only once
+    a = fresh(t); a.why = ''; a.hub.Download.run = lambda s: None; a.go(); a = fresh(t); a.why = ''; assert a.do('list')['first']; a.hub.update(KEY, state='PAUSED'); a.g['goon'](); a.go(); assert a.hub.active()['key'] == KEY and a.asks() == 1
+with folder() as t:   # the test answer fails: the reason stands there, and nothing else begins
+    a = fresh(t); a.why = ''; P('load-fails').touch(); a.go(); n = len(a.asked); a.go(); assert a.do('list')['first']['state'] == 'FAILED' and not a.hub.active() and len(a.asked) == n
+def never(why, set, memory=8):
+    with folder() as t:
+        a = fresh(t, memory); a.why = ''; set(a); a.go(); a.go(); v = a.auto(); assert not a.asked and v['why'] == why and not a.hub.active(), (why, v, a.asked)
+have = lambda state: lambda a: a.hub.update('import:' + 'e' * 12, path=str(P('.').resolve()), runtime='bundled', kind='text', state=state, repo='local/Mine', size=1, imported=True)
+record = lambda **k: lambda a: P('active-model.json').write_text(json.dumps(k))
+never('have', have('READY')); never('have', have('INSTALLED')); never('dear', lambda a: setattr(a, 'dear', 'Through a phone.')); never('safe', lambda a: a.g['boot'].update(safe=True))
+never('room', lambda a: a.g.update(shutil=types.SimpleNamespace(disk_usage=lambda p: types.SimpleNamespace(free=5e9)))); never('room', lambda a: a.g['chip'].update(cores=40, limit=3.0, system=27))
+never('away', record(runtime='bundled', key='gone@' + 'a' * 12, path='/Volumes/Not there/Model', kind='text')); never('away', record(runtime='ollama')); never('away', lambda a: P('active-model.json').write_text('{damaged'))
+with folder() as t:   # a model whose folder was deleted is no reason to wait
+    a = fresh(t); a.why = ''; record(runtime='bundled', key='gone@' + 'a' * 12, path='models/gone', kind='text')(a); a.go(); assert a.hub.active()['key'] == KEY
+with folder() as t:   # another download runs; a reason stands beside the question already; a cloud model is chosen
+    a = fresh(t); a.why = ''; a.g['downloads']['other@' + 'a' * 12] = None; a.go(); assert not a.asked; a.g['downloads'].clear(); a.why = 'It does not run inside DENBOX AI.'; a.go(); assert not a.asked
+    a.why = ''; a.hub.set_active(cloud=dict(model='a/b', provider='Hugging Face Inference Providers')); a.go(); assert not a.asked and a.hub.active()
+with folder() as t:   # much larger than was said: it waits for a press, with the real size
+    a = fresh(t); a.why = ''; a.size = int(2e9); a.go(); v = a.do('list'); assert v['auto']['why'] == 'larger' and v['easy']['about'] > 2e9 - 1 and not a.g['downloads']; n = a.asks(); a.go(); assert a.asks() == n
+with folder() as t:   # it cannot be used here after all: the next smaller one is taken
+    a = fresh(t, 48); a.why = ''; real = a.hub.compatibility; a.hub.compatibility = lambda i, *x: ('incompatible', ['No.'], 'text') if i['repo'] == VL else real(i, *x); a.go(); a.go(); assert a.hub.active()['repo'] == SMALL and [r for r in (VL, SMALL) if any(r in u for u in a.asked)] == [VL, SMALL]
+print('ok   a message without a model brings the model for this Mac, once; canceled, paused, another network, another model and a full disk are respected')
 with folder() as t:   # the choice of a person is never replaced
     a = App(t); a.hub.update('import:' + 'e' * 12, path=str(t), runtime='bundled', kind='text', state='READY', repo='local/Mine', size=1, imported=True); a.hub.set_active('import:' + 'e' * 12)
     a.do('download', repo=REPO, about=1e9, first=True); assert a.hub.registry()[KEY]['state'] == 'READY' and a.hub.active()['repo'] == 'local/Mine'
@@ -248,6 +322,10 @@ with tempfile.TemporaryDirectory() as t:
         b.store.db.execute('update rooms set %s=1 where id=?' % dict(archive='archive', trash='trashed')[how], (room,)); b.store.db.commit(); app.js("post('select',{id:%d})" % other); b.model = dict(runtime='bundled', key='mock'); b.ns['answerwaiting'](); app.pump(); assert len(b.jobs) == n and b.store.waits(room)
         b.store.db.execute('update rooms set archive=0,trashed=0 where id=?', (room,)); b.store.db.commit(); b.ns['answerwaiting'](); app.pump(); assert len(b.jobs) == n + 1 and not b.store.waits(room); b.ns['background'] = None; b.answer(); app.pump()
     b.model = None; b.store.manage(dict(action='new', temp=True)); secret = b.store.current; b.store.wait('Only for now', [], '', secret); assert [r[0] for r in b.store.waiting()] == [secret]; b.store.manage(dict(action='select', id=other)); assert not b.store.waiting() and not b.store.db.execute("select 1 from rooms where waiting<>''").fetchone()   # a temporary chat takes its question with it
+    # Really sent in a temporary chat: nothing of it is written down for the wait, it stays in the message box, and it starts no download. In another chat it does.
+    app.js("post('new',{temp:1})"); secret = b.store.current; n = len(b.starts); app.notices(); app.type('Said in private'); app.send(); assert secret != other and app.js('q.value') == 'Said in private' and 'cannot wait here' in ' '.join(app.notices()) and not waiting() and len(b.starts) == n
+    assert b'Said in private' not in P('history.db').read_bytes() + (P('history.db-wal').read_bytes() if P('history.db-wal').exists() else b''); app.type('')
+    app.js("post('select',{id:%d})" % other); app.type('Said here'); app.send(); assert b.starts[n:] == [other] and waiting(); app.js("post('unwait',{room:current})"); app.pump()
     app.js("post('select',{id:%d})" % other); app.notices(); app.type(''); room = other; app.js("post('ask',{q:'First',replace:1,room:current})"); app.notices()
     # A full disk: the text stays in the box, quitting asks first and says why, and with room again it is saved.
     app.type('Saved before'); app.wait(600); room = app.js('current'); real = b.store.db; texts = []

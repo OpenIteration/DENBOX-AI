@@ -1,5 +1,6 @@
 // The first start: one button that gets a model, the line above the message box that leads to the first answer, and "More choices".
-// What is suggested, and why, comes from firstrun.py. Nobody is asked and nothing is downloaded before a button is pressed.
+// What is suggested, and why, comes from firstrun.py. Opening the app or typing asks nobody and downloads nothing. A press of the button does, and so does a
+// message that no model can answer: the line above the message box says so before it is sent (autoSay).
 let firstKey=null,firstReady=null,firstLook='',firstPick=false
 const firstNow=()=>{let f=hubState?.first;return f?{...f,...hubProgress[f.key]}:null}
 const sentence=s=>s.trim().replace(/^[a-z](?=[a-z]* )/,c=>c.toUpperCase()).replace(/[^.!?]$/,'$&.')
@@ -21,27 +22,41 @@ function setupLook(v){
 }
 // The same in a few words, for the line below the message box and for the chip in it. Null when nothing is on its way.
 function setupWords(){
+ if(hubState?.auto?.lost&&waits)return['Getting your AI model, waiting for the internet','Model waits']
+ if(hubState?.auto?.busy)return['Getting your AI model','Getting ready']
  let v=hubState?.active?null:firstNow(),s=v&&setupLook(v),p=v?.total>0&&Number.isFinite(v.done)?Math.floor(100*v.done/v.total)+'%':'';if(!s)return null
  return{load:['Getting your AI model'+(p?', '+p:''),p?'Model '+p:'Getting ready'],lost:['Getting your AI model, waiting for the internet','Model waits'],soon:['Getting your AI model','Getting ready'],check:['Almost ready, checking the download','Almost ready'],test:['Almost ready, trying a test answer','Almost ready'],tight:['Your AI model waits for free '+(/disk space/.test(v.error||v.message||'')?'disk space':'memory'),'Model waits'],dear:['Your AI model waits for another network','Model waits'],pause:['Your AI model is paused'+(p?' at '+p:''),'Paused']}[s.id]||['Your AI model is not ready yet','Not ready']
 }
 // To the button that goes on, wherever it stands now: on the start page or above the message box.
 function easyShow(){
  let s=easyNow();if(s&&['use','coming'].includes(s.id))return settings('Model')
- let b=document.querySelector('.easyget:enabled')||$('easypage')?.querySelector('button')||$('setupBar').querySelector('.primary:enabled,button');if(!b)return settings('Model')
+ let b=document.querySelector('.easyget:enabled')||$('easypage')?.querySelector('button')||setupLine.querySelector('.primary:enabled,button');if(!b)return settings('Model')
  b.scrollIntoView({block:'nearest'});b.focus()
+}
+// What a message does while no model can answer, said before it is sent (refrain() in studio.py gives the word). It always names model, size and place.
+function autoSay(){
+ let o=hubState.easy,a=hubState.auto||{},what=o&&o.say+', '+gb(o.about);if(!o)return''
+ if(a.busy)return'Asking huggingface.co for '+what+'.'
+ if(a.lost&&waits)return'No internet at the moment. '+what+', is downloaded from Hugging Face by itself as soon as there is a connection. Then your question is answered.'
+ return{'':(waits?'Your question starts':'Sending a message starts')+' the download of '+what+', from Hugging Face. It is free. Then DENBOX answers.',
+  off:'You canceled the download. Nothing is downloaded by itself any more, also not for your next questions: only the button starts it.',
+  dear:hubState.dear+' So a message does not start the download of '+what+', by itself: press the button, or wait for another network.',
+  safe:'Safe mode: a message does not start a download.',away:'The model you chose may only be out of reach, so a message does not start a download.',
+  larger:'The download is '+gb(o.about)+', more than expected. So it waits for your press.',error:'The download could not start: '+sentence(a.error||''),room:o.doubt||o.careful||''}[a.why||'']||''
 }
 // No model can answer here: one sentence and one button. The model is picked by firstrun.py from the memory and the disk of this Mac.
 let easySaid='',easySkip=[],easyBig=null,easyAsks=false   // easyBig: the button names the real size, because it is more than was expected
 function easyNow(){
  if(!hubState||hubState.active||hubState.first||busy)return null
  let r=routeNow();if(r?.key&&!r.why)return null   // a model chosen for this project or message answers
- let why=hubState.trouble?hubState.trouble.replace(/ Open Preferences, Models and choose a model\.$/,''):'',have=hubState.installed.find(m=>m.state==='READY'&&m.runtime!=='omlx')||hubState.installed.find(m=>m.state==='READY'),o=hubState.easy
+ let why=hubState.trouble?hubState.trouble.replace(/ Open Preferences, Models and choose a model\.$/,''):'',have=hubState.installed.find(m=>m.state==='READY'&&m.runtime!=='omlx')||hubState.installed.find(m=>m.state==='READY'),raw=hubState.installed.find(m=>m.state==='INSTALLED'),o=hubState.easy
  if(have)return{id:'use',text:sentence(why||'No AI model is chosen')+' '+modelName(have)+' is ready on this Mac.',use:have}
+ if(raw)return{id:'use',text:(why?sentence(why)+' ':'')+modelName(raw)+' is on this Mac and was not tried yet.',test:raw}
  if(hubState.downloads.length)return{id:'coming',text:'An AI model is being downloaded. Choose it in Preferences, Models when it is ready.'}
  let ask='To chat, DENBOX needs an AI model on this Mac. It is free, and works without internet afterwards.'
  if(!o)return{id:'none',text:[why,easySaid||'None of the suggested models works on this Mac.'].filter(Boolean).join(' ')}
  if(o.short)return{id:'full',text:[why,ask,o.doubt].filter(Boolean).join(' ')}
- return{id:'need',text:[why,easySaid,ask,o.doubt,hubState.dear].filter(Boolean).join(' '),get:o}
+ return{id:'need',text:[why,easySaid,ask].filter(Boolean).join(' '),get:o,auto:autoSay(),lost:hubState.auto?.lost&&!!waits}
 }
 async function easyGo(o,about=o.about){
  if(easyAsks)return;easyAsks=true;setPref('setup.done','1');setupBar()
@@ -56,34 +71,44 @@ async function easyGo(o,about=o.about){
 function easyButtons(r,o,first=true){
  let size=easyBig?.repo===o.repo?easyBig.size:o.about,b=btn(r,easyAsks?'loader':'download',easyAsks?'Asking huggingface.co…':(first?'Download and start chatting':'Download the smaller one')+', '+gb(size),()=>easyGo(o,size));b.className='primary easyget';b.disabled=easyAsks;return b
 }
-const easySource=o=>'The button asks huggingface.co for '+o.say+' (licence: '+o.licence+'). That site sees your internet address, not what you write.'
+const easySource=o=>o.say+' comes from huggingface.co (licence: '+o.licence+'). That site sees your internet address, not what you write.'+(o.because&&!o.smaller?' It was '+o.because+'.':'')
 function easyPage(){
  let s=easyNow(),old=$('easypage'),show=s&&s.id!=='coming'&&!rows.length&&!waits&&!caseOf(current)
  if(!show){if(old){old.removeAttribute('id');if(!rows.length&&!waits)draw()}return false}
  let page=old||thread.querySelector('.empty');if(!page)return false
- let look=JSON.stringify([s,easyAsks]);page.id='easypage';if(page.dataset.look===look)return true
+ let look=JSON.stringify([s.id,s.text,s.get,s.use,s.test,easyAsks]);page.id='easypage';if(page.dataset.look===look)return true
  let had=page.contains(document.activeElement);page.dataset.look=look;page.replaceChildren();if(!charStart(page)){page.append(logo.cloneNode());page.firstChild.removeAttribute('id')}
  el(page,'h1',hubState.bare&&all.length<2?'Welcome to DENBOX AI':'An AI model is needed');el(page,'p',s.text);easyActs(el(page,'div','','easyacts'),s)
  if(s.get)el(page,'small',easySource(s.get),'muted');icons();chat.scrollTop=0;if(had)(page.querySelector('.primary:enabled')||q).focus();return true
 }
 function easyActs(r,s){
- if(s.get)easyButtons(r,s.get)
+ if(s.get&&!s.lost)easyButtons(r,s.get)   // without internet a press would change nothing
  if(s.use)btn(r,'check','Use it',async()=>{try{await hubAsk('use',{key:s.use.key});await hubRefresh()}catch(e){message(e.message)}q.focus()}).className='primary'
+ if(s.test)btn(r,'check','Test and use it',()=>hubAsk('check',{key:s.test.key,first:true}).catch(e=>message(e.message)).then(()=>hubRefresh())).className='primary'
  if(s.id==='full')btn(r,'refresh-cw','Check the disk again',()=>hubRefresh()).className='primary'
- btn(r,'',s.id==='coming'?'Open Preferences, Models':'More choices',()=>s.id==='coming'||s.use?settings('Model'):getStarted()).className='quiet'
+ btn(r,'',s.id==='coming'?'Open Preferences, Models':'More choices',()=>s.id==='coming'||s.use||s.test?settings('Model'):getStarted()).className='quiet'
 }
+// The line stands above the message box; once a question waits in the open chat, it stands under that question. denboDoes: a place for the character to join in.
+const setupLine=$('setupBar'),setupHome=setupLine.nextElementSibling
+function setupPlace(){
+ let to=$('waitbox'),f=document.activeElement,had=setupLine.contains(f);if(to?to===setupLine.parentElement:setupLine.nextElementSibling===setupHome)return
+ to?to.append(setupLine):setupHome.before(setupLine);if(had)f.focus()
+}
+function setupDoes(s){window.denboDoes?.(s?.bar?'progress':s?.id==='ready'?'done':s&&s.id!=='need'?'waiting':'',s?.bar?.total>0?s.bar.done/s.bar.total:null)}
 function setupBar(){
- let b=$('setupBar'),v=firstNow(),here=routeNow(),end=followLatest||chat.scrollHeight-chat.clientHeight-chat.scrollTop<4;if(!b)return
+ setupPlace();let b=setupLine,v=firstNow(),here=routeNow(),end=followLatest||chat.scrollHeight-chat.clientHeight-chat.scrollTop<4;if(!b)return
  waitPaint();let page=easyPage()
  if(v)firstKey=v.key
  else if(firstKey){if(hubState?.active?.key===firstKey&&!waits&&!busy)firstReady=modelName(hubState.active);firstKey=null}
- let need=page?null:easyNow(),s=v?setupLook(v):firstReady?{id:'ready',icon:'circle-check',text:'Ready. The AI model passed its test answer on this Mac and works without internet. '+(here&&here.source!=='app'?'In this chat '+here.name+' answers, '+here.about+'.':q.value.trim()?'Your question is in the message box: press Send.':'Write your first question.')}:need?{...need,icon:'cpu'}:null
+ let need=easyNow(),s=v?setupLook(v):firstReady?{id:'ready',icon:'circle-check',text:'Ready. The AI model passed its test answer on this Mac and works without internet. '+(here&&here.source!=='app'?'In this chat '+here.name+' answers, '+here.about+'.':q.value.trim()?'Your question is in the message box: press Send.':'Write your first question.')}:need&&!page?{...need,text:need.auto?[need.text.split(/ ?To chat, /)[0],need.auto].filter(Boolean).join(' '):need.text,icon:need.lost?'wifi-off':'cpu'}:need?.auto&&!easyAsks?{id:'before',icon:'info',text:need.auto}:null
+ setupDoes(s)
  modelLine();b.hidden=!s;if(!s){b.replaceChildren();firstLook='';return}
- let look=[s.id,v?.key,s.easy?.repo,s.get?.repo,s.use?.key,easyAsks,easyBig?.size].join();if(look!==firstLook){   // drawn anew only when something else is shown, so that a focused button stays
+ let look=[s.id,v?.key,v?.because,s.easy?.repo,s.get?.repo,s.get?.about,s.use?.key,s.test?.key,s.lost,hubState?.auto?.busy,easyAsks,easyBig?.size].join();if(look!==firstLook){   // drawn anew only when something else is shown, so that a focused button stays
   let had=b.contains(document.activeElement);firstLook=look;b.replaceChildren();b.dataset.step=s.id;icon(b,s.icon);let t=el(b,'div');el(t,'span');if(s.bar)el(t,'progress').setAttribute('aria-label','Download progress')
-  if(s.get||s.easy)el(t,'small',easySource(s.get||s.easy),'muted')
+  if(s.get||s.easy)el(t,'small',easySource(s.get||s.easy),'muted');else if(v?.because&&(s.bar||s.pause||['check','test','soon','pause','dear'].includes(s.id)))el(t,'small',(hubState.short?.[(v.repo||'').split('/').pop()]||modelName(v))+', '+gb(v.size)+', '+v.because+'.','muted')
   let r=el(b,'div','','row'),run=(op,first)=>{hubProgress[v.key]={key:v.key,state:first,done:0,total:0};setupBar();hubAsk(op,{key:v.key}).catch(e=>{hubProgress[v.key]={key:v.key,state:'FAILED',message:e.message}}).then(()=>hubRefresh())}
-  if(need)easyActs(r,s)
+  if(need&&s.id!=='before')hubState.auto?.busy?0:easyActs(r,s)
+  if(s.lost)btn(r,'x','Cancel',()=>hubAsk('autooff').then(()=>hubRefresh()))
   if(s.easy)easyButtons(r,s.easy,false)
   if(s.go)btn(r,'refresh-cw',s.go[1],()=>run(s.go[0],s.go[0]==='check'?'LOADING':'DOWNLOADING')).className=s.easy?'':'primary'
   if(s.pause){btn(r,'pause','Pause',()=>hubAsk('pause',{key:v.key}));btn(r,'x','Cancel',()=>hubAsk('cancel',{key:v.key}))}
@@ -100,7 +125,7 @@ const waitText=()=>waits.why?'Not answered yet. '+waits.why:hubState?.active?'Wi
 function waitDraw(parent){
  let s=el(parent,'section','','waits');el(s,'div',waits.q||'Attached files','bubble');let l=el(s,'div','','waitline');icon(l,'clock');el(l,'span').id='waittext';if(waits.files.length)el(l,'span','· '+waits.files.length+(waits.files.length===1?' file':' files'))
  let r=el(s,'div','','row');if(waits.why)btn(r,'arrow-up','Send now',()=>post('ask',{waited:1,room:current})).className='primary'
- btn(r,'pencil','Edit',()=>post('unwait',{room:current,edit:true}),'Edit the waiting question');btn(r,'undo-2','Take back',()=>post('unwait',{room:current}),'Take back the waiting question');waitPaint()
+ btn(r,'pencil','Edit',()=>post('unwait',{room:current,edit:true}),'Edit the waiting question');btn(r,'undo-2','Take back',()=>post('unwait',{room:current}),'Take back the waiting question');el(s,'div').id='waitbox';waitPaint()
 }
 function waitPaint(){let n=$('waittext');if(n&&waits){let t=waitText();if(n.textContent!==t){n.textContent=t;announceText('Your question: '+t)}}}
 function waitBack(w){let put=()=>{q.value=[w.q,q.value.trim()].filter(Boolean).join('\n\n');q.oninput();q.focus()};w.edit||!w.q?put():message('Taken back','Put it into the message box',put)}

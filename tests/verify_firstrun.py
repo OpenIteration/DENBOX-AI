@@ -15,7 +15,7 @@ def full(x):
  return _manage(x)
 store.manage=full
 downloads={};download_gate=""")
-swap('stageapp.py', "costly=runpy.run_path('netcost.py')['costly']", "costly=lambda:pathlib.Path('project/dear').read_text() if pathlib.Path('project/dear').exists() else ''")   # what macOS says about the connection is made up too
+swap('stageapp.py', "costly=thismac['costly'];", "thismac=dict(thismac,chip=lambda:dict(cores=40,limit=36.0,system=27));costly=lambda:pathlib.Path('project/dear').read_text() if pathlib.Path('project/dear').exists() else '';")   # what macOS says about the connection is made up too
 # A made-up Hugging Face inside models.py: it writes down who asked for what and when, and sends a small model slowly.
 P('models.py').write_text(P('models.py').read_text() + '''
 
@@ -72,7 +72,7 @@ rows, asked = [], lambda: [json.loads(l) for l in P('asked.log').read_text().spl
 
 
 def part(name):
-    p = subprocess.Popen([sys.executable, '-I', 'stageapp.py', 'firstrun.html', name], stdout=-1, text=True); lines = []; limit = threading.Timer(170, p.kill); limit.start()
+    p = subprocess.Popen([sys.executable, '-I', 'stageapp.py', 'firstrun.html', name], stdout=-1, text=True); lines = []; limit = threading.Timer(240, p.kill); limit.start()
     for l in p.stdout:
         lines.append(l.rstrip('\n'))
         if l.rstrip().endswith(' KILL'): p.kill()     # the app is ended by force in the middle of the download
@@ -90,7 +90,8 @@ def fresh():
 
 
 part('own'); rows.append(['own: huggingface.co was never asked', not asked(), asked()[:3]]); fresh()
-_, pressed = part('start'); log = asked(); rows.append(['start: huggingface.co was asked only after the press, about this model only, without a key', bool(log) and pressed and all(t >= pressed - .05 and 'mlx-community/Qwen3-VL-4B-Instruct-4bit' in u and not k for t, u, k in log), log[:2] + [pressed]])
+_, _ = part('sent'); log = asked(); rows.append(['sent: huggingface.co was asked about this model only, once by the message and once by the press', len([u for _, u, _ in log if '/api/models/' in u]) == 2 and all('mlx-community/Qwen3-VL-4B-Instruct-4bit' in u and not k for _, u, k in log), log]); fresh()
+_, pressed = part('start'); log = asked(); rows.append(['start: huggingface.co was asked only after the message, about this model only, without a key', bool(log) and pressed and all(t >= pressed - .05 and 'mlx-community/Qwen3-VL-4B-Instruct-4bit' in u and not k for t, u, k in log), log[:2] + [pressed]])
 before = len(log); part('again'); more = asked()[before:]; rows.append(['again: it went on where it stopped, with the same model', bool(more) and all('Qwen3-VL-4B' in u for _, u, _ in more) and P('active-model.json').exists(), more])
 shutil.rmtree(next(P('models').glob('*Qwen3-VL*'))); part('gone'); fresh(); P('project/vl-fails').unlink(missing_ok=True)
 part('pause'); part('paused'); part('full'); part('kept')
