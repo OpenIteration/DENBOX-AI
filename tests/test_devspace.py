@@ -233,7 +233,7 @@ with tempfile.TemporaryDirectory() as t:
     M['Terminal'].__init__.__globals__['pwd'] = types.SimpleNamespace(getpwuid=lambda uid: types.SimpleNamespace(pw_dir=str(home), pw_shell=real.pw_shell, pw_name=real.pw_name))
     d.open(str(root)); os.environ['HARBOR_CASE'] = 'private'
     mask = os.umask(0o077); n = d.terminal(91, 33)['term']; os.umask(mask); key = lambda s: d.handle(dict(op='keys', term=n, data=s))
-    key('echo um-$(umask)-um\r'); until('um-022-um', n)
+    key('echo um-$((8#$(umask)))-um\r'); until('um-18-um', n)   # 022 in octal; bash writes 0022, zsh 022
     key('echo "home=$HOME= history=$HISTFILE="\r'); until('home=%s= history=%s=' % (home, history), n)
     key('stty size; pwd; tty; echo "case=[$HARBOR_CASE]" ok$((40+2))\r'); got = until('ok42', n); assert '33 91' in got and str(root) in got and '/dev/ttys' in got and 'case=[]' in got, got
     def comes(f, secs=15):
