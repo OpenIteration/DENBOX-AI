@@ -42,6 +42,16 @@ SECRETS = [  # (text, the part that must disappear)
     ('file ' + HOME + '/Documents/private case.pdf', 'somebody'),
     ('other /Users/someoneelse/Library/x', 'someoneelse'),
     ('temp /private/var/folders/sb/xq9AbCd0000gn/T/HarborDev.1', 'xq9AbCd'),
+    ('DB_PASS=' + 'hunter2hunter', 'hunter2'),
+    ('SMTP_PASS=' + 'hunter2hunter', 'hunter2'),
+    ('SMTP-PASS: ' + 'hunter2hunter', 'hunter2'),
+    ('DB_PW=' + 'hunter2hunter', 'hunter2'),
+    ('redis://:' + 'hunter2pass@localhost:6379/0', 'hunter2pass'),
+    ('redis://:' + 'hunter2pass@192.0.2.7', 'hunter2pass'),
+    ('glpat-' + 'MadeUp0123456789abcdef', 'MadeUp0123'),
+    ('AccountName=shop;AccountKey=' + 'bWFkZS11cC1rZXk0NzEx==;Suffix=example.invalid', 'bWFkZS11'),
+    ('Passwort: ' + 'geheim4711x', 'geheim4711'),
+    ('Kennwort=' + 'geheim4711x', 'geheim4711'),
     ('disk /Volumes/Alice Backup Drive/models', 'Alice'),
 ]
 KEEP = [  # useful facts that must survive unchanged
@@ -52,6 +62,8 @@ KEEP = [  # useful facts that must survive unchanged
     'tokenizer.json, model-00001-of-00007.safetensors, task-key: none',
     'eos_token: </s> and pad_token = <pad>, max_tokens=4096',
     '/Users/Shared/models and ~/Library/Application Support/DENBOX AI',
+    'run(first_pass=True, by_pass: false); PASS=ok and BY-PASS road',
+    'http://localhost:6379/0 and redis://cache:6379',
 ]
 
 for text, gone in SECRETS:
