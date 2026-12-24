@@ -16,6 +16,7 @@ on:
       - '!docs/**'
       - THIRD_PARTY_NOTICES.md
       - README.md
+      - docs/AGENT.md
       - docs/ARTWORK-LICENSE.md
       - docs/CHANGELOG.md
       - docs/CRASH_RECOVERY.md
@@ -39,6 +40,7 @@ on:
       - '!docs/**'
       - THIRD_PARTY_NOTICES.md
       - README.md
+      - docs/AGENT.md
       - docs/ARTWORK-LICENSE.md
       - docs/CHANGELOG.md
       - docs/CRASH_RECOVERY.md

@@ -137,18 +137,18 @@ def ends(text, room=3000):
     return '%s\n[%s characters left out here. Print less, or write a file.]\n%s' % (head, format(gone, ','), tail)
 
 
-# an address as a person writes it: with https://, with www., or a host followed by a path. A name alone (notes.md) is a file, and an e-mail address is none
-WRITTEN = re.compile(r'(?i)(?<![\w@./\\-])(?:https://|www\.(?=\w)|(?:[a-z0-9-]+\.)+[a-z]{2,}/)[^\s<>"“”„‟«»‘‚。，、；：！？（）「」『』【】《》]*')
+# An address as a person writes it: with http or https, with www, or a site with a path. A name such as notes.md or a.py/b stays the name of a file, and an e-mail address is none.
+WRITTEN = re.compile(r'''(?i)(?:\bhttps?://|(?<![\w@./\\-])(?=www\.[\w-]|(?:[\w-]+\.)+(?!(?:txt|md|py|sh|zip|js)/)[a-z]{2,24}/))[^\s<>"`“”„‟«»‘‚‹›。，、；：！？（）「」『』【】《》]+''')
 
 
 def addresses_in(text):
     """The addresses that stand in the owner's words, each with https:// and without the signs that only end the sentence around it."""
     out = []
-    for m in WRITTEN.finditer(str(text)):
-        a = m[0]
-        while a and (a[-1] in '.,;:!?…\'’`*' or a[-1] in ')]}' and a.count(a[-1]) > a.count('([{'[')]}'.index(a[-1])])): a = a[:-1]
-        if a: out.append(a if '://' in a else 'https://' + a)
+    for a in WRITTEN.findall(str(text)):
+        while a and (a[-1] in '.,;:!?…\'’*' or a[-1] in ')]}' and a.count(a[-1]) > a.count('([{'[')]}'.index(a[-1])])): a = a[:-1]
+        if a: out.append(re.sub(r'(?i)^(https?://)?', 'https://', a))
     return out
+
 
 
 def line(text, most=120):
@@ -713,7 +713,7 @@ class Work:
 
     def on_read_page(self, address):
         self.begin()
-        address = address.strip()
+        address = re.sub(r'(?i)^http://', 'https://', address.strip())   # only https is read
         page = self.fetch(self.web.clean(address if '://' in address else 'https://' + address) or address)
         return self.shown(page), page['title']
 

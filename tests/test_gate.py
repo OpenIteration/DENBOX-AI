@@ -99,12 +99,15 @@ with tempfile.TemporaryDirectory() as t:
             if op == 'aim': return dict(thing=dict(under='', label='Go'), look='1')
             if op == 'click': self.end = True; return dict(ok=True, moved=True)
             if op == 'read' and self.end: raise C['untouched']('That app is no longer running.')
-            if op == 'describe': return dict(thing=dict(kind='slider', label='Heat', value='1' if not self.did else '3', secret=False, enabled=True))
+            if op == 'describe': return dict(thing=dict(kind=self.kind, label='Heat', value='1' if not self.did else '3', secret=False, enabled=True))
             if op == 'adjust': self.did.append(op); return dict(ok=True, partly=2)
+            if op == 'scroll': return dict(ok=True)
             return super().ask(op, stop, **k)
     def at(*a): stop = threading.Event(); app = Place(stop); answers[:] = [YES, *a]; c = C['Control'](app, stop, ask); c.act('use_app', dict(app='Notes')); return c, app
     c, app = at(YES); no(lambda: c.act('press_place', dict(across='5', down='5')), 'no longer running'); assert c.gate.receipt['state'] == 'unknown' and 'could not be read' in c.gate.receipt['evidence'], c.gate.receipt
     c, app = at(YES); c.act('adjust', dict(number='1', direction='up', times='20')); assert c.gate.receipt['state'] == 'unknown' and '2 of 20' in c.gate.receipt['evidence'] and c.gate.used == 1, (c.gate.receipt, c.gate.used)
+    # scrolling changes nothing and is not asked about, and README.md says which steps are
+    Place.kind = 'scroll area'; c, app = at(); n = len(asked); c.act('scroll', dict(number='1', direction='down')); assert len(asked) == n and c.gate.receipt and 'asks before steps that change something' in (P(here) / 'README.md').read_text()
     # a refusal holds whatever way is tried next
     c, app = hand(NO); no(lambda: c.act('press', dict(number='1')), 'declined'); n = len(asked)
     no(lambda: c.act('press', dict(number='1')), 'already'); no(lambda: c.act('choose_menu', dict(menu='Edit > Delete all…')), 'another way'); assert len(asked) == n and not app.did

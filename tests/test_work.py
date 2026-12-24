@@ -105,6 +105,9 @@ for said, name, ask_ in (('Tell me about otters', 'a.csv', 1), ('Make me a table
     d = door(said, yes=lambda q: q['kind'] == 'start'); d.start(['write'])
     if ask_: no(d.write, name, b'x', says='declined'); assert asked[-1]['sent'].startswith(name) and not (d.folder / name).exists()
     else: d.write(name, b'x'); assert len(asked) == 1
+# whether a file was asked for goes by single words, and docs/AGENT.md says so with this example
+d = door('Read the file and tell me the total.', yes=lambda q: q['kind'] == 'start'); d.start(['write']); d.write('total.md', b'x'); assert len(asked) == 1
+said = (P('docs/AGENT.md')).read_text(); assert 'also where the word was meant otherwise' in said and '"read the file and tell me the total"' in said and 'a file that the person did not ask for' not in said
 
 # ---------- calculating and what an answer may say
 R = lambda text, given=(): W['reckon'](text, [F['Decimal'](str(g)) for g in given])[0]
@@ -147,6 +150,13 @@ for n, word in enumerate(('yes', 1, 'no', (True, ''), None)): assert W['run']('Q
 r = play('sum', calc('12 * 13'), 'It is 156.', task='What is 12 times 13?'); assert r['state'] == 'done' and not r['qs'] and not r['got'] and 'run_python' not in r['heard'][0][1]
 # a page with trouble for the moment is asked again; one that is not there is not
 r = play('busy', read(tea), 'It costs €27.00 a tin.', task='What does the tea at %s cost?' % tea, fails={('quill.example', '/tea'): 2}); assert r['state'] == 'done' and r['got'] == [('quill.example', '/tea')] * 3, r['got']
+# an address counts as written by the owner in the usual ways of writing one, and is read over https
+for said, want in (('Read www.quill.example/tea.', 'www.quill.example/tea'), ('Read quill.example/tea, please', 'quill.example/tea'), ('See (http://quill.example/tea).', 'quill.example/tea'), ('HTTPS://quill.example/tea!', 'quill.example/tea'), ('Read https://quill.example/wiki/Tea_(plant)', 'quill.example/wiki/Tea_(plant)'),
+                   ('(see https://quill.example/wiki/Tea_(plant))', 'quill.example/wiki/Tea_(plant)'), ("What is at 'https://quill.example/baker's-tea'?", "quill.example/baker's-tea"), ('Read “https://quill.example/tea” now', 'quill.example/tea'), ('Lies „www.quill.example/tea“.', 'www.quill.example/tea'), ('[https://quill.example/tea]', 'quill.example/tea')):
+    assert W['addresses_in'](said) == ['https://' + want], (said, W['addresses_in'](said))
+for said in ('Read notes.md and main.py/test, or a/b', 'Write to ann@quill.example about tea', 'The file is in /Users/x/site.example/page', 'Open ftp://quill.example/tea', 'U.S./Canada, e.g. 2.5/10 and/or teashop.com'): assert not W['addresses_in'](said), (said, W['addresses_in'](said))
+for n, address in enumerate(('www.quill.example/tea', 'quill.example/tea', 'http://quill.example/tea', 'HTTPS://quill.example/tea')):
+    r = play('written%d' % n, read(address), 'It costs €27.00 a tin.', task='What does the tea at %s cost?' % address, sites={address.split('//')[-1].split('/')[0]: TEA['quill.example']}); assert r['state'] == 'done' and len(r['got']) == 1 and len(r['qs']) == 1, (address, r['got'], r['open'])
 r = play('gone', read('https://quill.example/none'), 'The page is not there.', task='Read https://quill.example/none'); assert len(r['got']) == 1 and r['heard'][1][0][-1]['content'].startswith('Not done')
 
 # ---------- figures of the answer
@@ -555,10 +565,10 @@ assert got.startswith('Nothing found in what could be searched') and 'long.txt: 
 
 # ---------- addresses that the owner writes, however they are written, also later
 A_ = W['addresses_in']
-for text, want in (('see www.example.com/menu.', 'https://www.example.com/menu'), ('see example.com/menu, please', 'https://example.com/menu'), ('Https://example.com/menu', 'Https://example.com/menu'), ('(https://example.com/a)', 'https://example.com/a'),
+for text, want in (('see www.example.com/menu.', 'https://www.example.com/menu'), ('see example.com/menu, please', 'https://example.com/menu'), ('Https://example.com/menu', 'https://example.com/menu'), ('http://a.example/x', 'https://a.example/x'), ('(https://example.com/a)', 'https://example.com/a'),
                    ('https://en.wikipedia.org/wiki/Mercury_(planet).', 'https://en.wikipedia.org/wiki/Mercury_(planet)'), ("https://en.wikipedia.org/wiki/O'Brien_(surname)", "https://en.wikipedia.org/wiki/O'Brien_(surname)"), ('„https://example.com/“ und “https://example.com/”', 'https://example.com/')):
     assert A_(text)[0] == want, (text, A_(text))
-assert not A_('Put it into notes.md, mail ann@example.com/x and use and/or e.g. a.b, http://a.example/x'), A_('http://a.example/x')
+assert not A_('Put it into notes.md, mail ann@example.com/x and use and/or e.g. a.b, ftp://a.example/x'), A_('ftp://a.example/x')
 r = play('written', read('https://quill.example/tea'), 'It costs €27.00.', task='What does the tea at quill.example/tea cost?'); assert r['got'] == [('quill.example', '/tea')], (r['got'], r['heard'][-1][0][-1]['content'])
 r = play('later', 'Which page is it?', task='What does the tea cost?'); assert not r['got']
 r = play('later', read('https://quill.example/tea'), 'It costs €27.00.', task='What does the tea cost?', resume=True, more='It is on https://quill.example/tea'); assert r['got'] == [('quill.example', '/tea')] and r['said'] == 'It costs €27.00.', r['got']

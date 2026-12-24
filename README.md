@@ -14,7 +14,7 @@ Developer preview only. The app is **not signed with a Developer ID and not nota
 - Give it a task to work through by itself: it searches and reads the web, reads and writes files and calculates, after one card that says what it may do. It can be wrong, and it does not reliably notice false information on pages ([docs/AGENT.md](docs/AGENT.md)).
 - Chat with a local model, with branching, search, projects, assistants, prompts and a knowledge library with citations.
 - Attach files (PDF, Office, pictures) that are read on your Mac. Sound and video need engines that are not in the download.
-- A code workspace with a terminal and an approval-gated coding agent; optional computer use with explicit approval for each step.
+- A code workspace with a terminal and an approval-gated coding agent; optional computer use that asks before steps that change something (you can allow harmless buttons, and typing into empty fields, for the rest of a task).
 - Model hub: browse MLX and GGUF models on Hugging Face, see whether they fit this Mac, download with checksum verification, or check and use a model folder you already have (the compatibility doctor reads it without running anything from it).
 - Backup and restore, removal of your data to the Trash, diagnostics with secrets removed from reports.
 - Accessible: VoiceOver names and announcements, a full keyboard path, Reduce Motion.

@@ -43,7 +43,7 @@ names of the companies that get the words, at most 20 times, and a word that eac
 Asked about each time, with the whole address, words or name shown, because the program sees it, not because the model says so:
 - a link found on a page that looks as if it did something: a word such as order, pay, confirm, delete, accept or unsubscribe in it, or a query that is not plainly for reading
   (`acting` in `gate.py`, the same rule as for the browser agent). An address that the person typed is asked about too if it looks like that, because "do not open …" names it as well;
-- a file that the person did not ask for, or under another name than they gave, and every file that is not .txt, .md, .csv, .tsv or .json, because other kinds can do something when they are opened;
+- a file under another name than the person gave, a file when nothing they typed asks for one, and every file that is not .txt, .md, .csv, .tsv or .json, because other kinds can do something when they are opened. Whether one was asked for goes by words such as write, save, make, file, table or list (and German ones), also where the word was meant otherwise: after "read the file and tell me the total" a new file can be written without a question. Nothing is overwritten;
 - a search with a word from the name of a file that the person did not type, or with one much like it;
 - once the task holds private text: every search with anything that the person did not type, every link from a page, and every result of a search but the first; after five results every one is asked about. A search with only the person's own words goes out as they typed them, each word once.
 
@@ -62,7 +62,7 @@ A yes is only the value True that the question itself returns. Text cannot give 
 ## Searching
 
 **Today, without a key.** A task searches the English Wikipedia (facts, people, places, history) and Crossref (titles of scientific papers), and nothing else. It reads any public page whose address
-the person writes into the task, and pages of the same site that are linked there. It reads the files that are attached, calculates and writes files. So "What does the tea at https://… cost with delivery?" works,
+the person writes into the task, and pages of the same site that are linked there. An address is one that starts with `https://`, `http://` or `www.`, or a site with a path, such as `example.org/page`; it is read over https. It reads the files that are attached, calculates and writes files. So "What does the tea at https://… cost with delivery?" works,
 if the page can be read without a program running in it and without signing in. "Find me the cheapest …", news, opening hours, the weather and most prices do not work without an address: the card says that no general search is set up and leads to the setting,
 and the model is told not to answer such things from memory.
 
