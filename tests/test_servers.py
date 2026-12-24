@@ -16,6 +16,8 @@ try:
     for f in here.glob('*.py'): shutil.copy(f, data)   # copies: a script finds its modules, and the stand-in for mlx, beside itself
     (data / 'q4run').symlink_to(here / 'q4run'); (data / 'denbox-runtime/bin').mkdir(parents=True); (data / 'denbox-runtime/bin/python3').symlink_to(sys.executable)
     (data / 'mlx').mkdir(); (data / 'mlx/__init__.py').write_text(''); (data / 'mlx/core.py').write_text('class random:\n seed = staticmethod(lambda n: None)\ndef clear_cache(): pass\n')
+    (data / 'bin').mkdir(); (data / 'bin/sysctl').write_text('#!/bin/sh\necho 1\n'); (data / 'bin/sysctl').chmod(0o755); os.environ['PATH'] = str(data / 'bin') + ':/usr/bin:/bin:/usr/sbin:/sbin'   # worker4.py asks whether memory is short: here never, whatever this Mac says
+    with (data / 'resources.py').open('a') as r: r.write('\ndef sample(label):return dict(pressure=1,free_inactive_bytes=38*1024**3,available_disk=1024**4,total=48*1024**3)\n')
     os.chdir(data); sys.path.insert(0, str(data)); os.environ.update(http_proxy='http://127.0.0.1:9', HTTP_PROXY='http://127.0.0.1:9', all_proxy='http://127.0.0.1:9')
     import servers as S, models as hub
     B = hub.ENGINE
