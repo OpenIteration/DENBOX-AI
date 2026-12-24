@@ -84,13 +84,13 @@ function fileMenu(e,path,folder){menu(e,[folder&&['file-plus','New file here',()
 const make=(dir,folder)=>form(folder?'New folder':'New file','',async name=>{if(!name)return;let v=await attempt('create',{folder:dir,name,directory:folder});if(!v)return;if(dir)dev.open.add(dir);await refreshAll();if(!folder)openFile(v.path)})
 function quickOpen(){
  if(!dev.folder)return message('Open a folder first');modalStart('Go to file');let input=el(modal,'input'),box=el(modal,'div');input.placeholder='Type part of a name…';input.setAttribute('aria-label','File name');let turn=0
- const look=async()=>{let n=++turn,v=await attempt('names',{term:input.value.trim()});if(!v||n!==turn||!modal.open)return;box.replaceChildren();for(let p of v.files.slice(0,12))btn(box,'file',p,()=>{modal.close();openFile(p)});if(!v.files.length)el(box,'p',v.cut?'No match so far, but this folder is so large that not every file was looked at.':'No file has that name.','muted');icons()}
+ const look=async()=>{let n=++turn,v=await attempt('names',{term:input.value.trim()});if(!v||n!==turn||!modal.open)return;box.replaceChildren();for(let p of v.files.slice(0,12))btn(box,'file',p,()=>{modal.close();openFile(p)});if(!v.files.length)el(box,'p',v.cut?'No match so far, but this folder is so large that not every file was looked at.':'No file has that name.','muted');if(v.left)el(box,'p','Not looked into: '+v.left.join(', '),'muted');icons()}
  input.oninput=look;input.onkeydown=e=>{if(e.key==='Enter')box.querySelector('button')?.click()};look();input.focus()
 }
 function drawSearch(){
  let input=el(devlist,'input');input.id='devfind';input.placeholder='Search in all files';input.setAttribute('aria-label','Search in all files');let row=el(devlist,'label','','muted'),box=el(row,'input');box.type='checkbox';box.style.cssText='width:auto;margin:8px 6px';row.append('Match capitals');let out=el(devlist,'div'),turn=0,timer
  const go_=async()=>{let n=++turn,term=input.value;out.replaceChildren();if(term.length<2)return;el(out,'p','Searching…','muted');let v;try{v=await askHost('search',{term,case:box.checked})}catch(e){out.replaceChildren();return failure(e)}if(n!==turn)return
-  out.replaceChildren();el(out,'p',v.hits.length?v.hits.length+(v.cut?' shown, search cut short':v.hits.length===1?' line':' lines')+' in '+v.files+(v.files===1?' file':' files'):v.cut?'Nothing found before the time limit.':'Nothing found.','muted');let last=''
+  out.replaceChildren();el(out,'p',v.hits.length?v.hits.length+(v.cut?' shown, search cut short':v.hits.length===1?' line':' lines')+' in '+v.files+(v.files===1?' file':' files'):v.cut?'Nothing found before the time limit.':'Nothing found.','muted');if(v.left)el(out,'p','Not searched: '+v.left.join(', '),'muted');let last=''
   for(let [p,line,at,text] of v.hits){if(p!==last){leaf(out,'file',fileName(p),()=>openFile(p),0,p);last=p}let b=el(out,'button',line+'  '+text,'snippet');b.title=p+', line '+line;b.onclick=()=>openFile(p,line)}icons()}
  input.oninput=()=>{clearTimeout(timer);timer=setTimeout(go_,250)};input.onkeydown=e=>{if(e.key==='Enter'){clearTimeout(timer);go_()}};box.onchange=go_
 }

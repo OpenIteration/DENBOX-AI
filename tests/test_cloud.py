@@ -359,6 +359,41 @@ def _(d):
     P('cases/cases.db').write_bytes(b'damaged'); d.store.manage(dict(action='new')); c = d.attach('z.txt', 'harmless'); stays(d, says='could not be checked', x=dict(files=[c['id']]))
 
 
+@case('what “Read file or transcribe” read of a case or Knowledge document stays on this Mac')
+def _(d):
+    cs = runpy.run_path('casestore.py'); db = cs['connect'](); P('evidence.txt').write_text('CASE-EVIDENCE'); cs['add_document'](db, cs['case_id'](db, 'Alder'), 'evidence.txt', 'evidence.txt', [['CASE-EVIDENCE']]); db.close()
+    P('knowledge').mkdir(exist_ok=True); k = sqlite3.connect('knowledge/knowledge.db'); k.execute('create table if not exists docs(sha256 text)')
+    def read(name, text):
+        d.store.manage(dict(action='new')); P(name).write_text(text); i = d.store.insert('Read ' + name, kind='import', typed=False); d.store.db.commit()
+        out = subprocess.run([sys.executable, '-I', 'importfile.py'], input=json.dumps([i, name, name]) + '\n', capture_output=True, text=True, timeout=60).stdout
+        said = json.loads(out.splitlines()[-1]); assert text in said['answer'], said
+        d.store.db.execute('update turns set response=?,stats=? where id=?', (said['answer'], json.dumps(said['stats']), i)); d.store.db.commit()
+    read('a.txt', 'CASE-EVIDENCE'); stays(d, says='legal case'); read('b.txt', 'LATER-KNOWLEDGE')
+    assert d.ask('What is in it?'), 'an ordinary file that was read can still be asked about'
+    k.execute('insert into docs(sha256) values(?)', (hashlib.sha256(b'LATER-KNOWLEDGE').hexdigest(),)); k.commit(); k.close()   # added to Knowledge afterwards
+    stays(d, says='Knowledge')
+
+
+@case('an edited message keeps its files, and a file that is added joins them')
+def _(d):
+    d.connect('ollama'); d.ask('Compare', files=[d.attach('first.txt', 'FIRST-TEXT')['id']])
+    i = d.store.db.execute('select max(id) from turns').fetchone()[0]
+    d.ask('Compare both', files=[d.attach('second.txt', 'SECOND-TEXT')['id']], replace=i, edit=1)
+    assert 'FIRST-TEXT' in d.got()[-1] and 'SECOND-TEXT' in d.got()[-1], d.got()[-1][-600:]
+    kept = json.loads(d.store.db.execute('select attached from turns order by id desc limit 1').fetchone()[0])
+    assert [a['name'] for a in kept] == ['first.txt', 'second.txt'], kept
+
+
+@case('asked again or continued, a message keeps the skill it was sent with')
+def _(d):
+    d.connect('ollama'); d.g['extend'] = types.SimpleNamespace(skill=lambda name: dict(text='SKILL-' + name.upper())); d.g.setdefault('Trouble', ValueError)
+    d.ask('One', skill='tides'); i = d.store.db.execute('select max(id) from turns').fetchone()[0]
+    d.ask('One', replace=i); assert 'SKILL-TIDES' in d.envs[-1]['env']['HARBOR_SKILL'], 'Regenerate'
+    d.ask('Go on', made=1); assert 'SKILL-TIDES' in d.envs[-1]['env']['HARBOR_SKILL'], 'Continue'
+    i = d.store.db.execute('select max(id) from turns').fetchone()[0]
+    d.ask('Two', replace=i, edit=1); assert not d.envs[-1]['env']['HARBOR_SKILL'], 'an edited message has the skill that is chosen for it, here none'
+
+
 @case('chats from before this version are marked when the app opens')
 def _(d):
     db = d.store.db; rooms = {}

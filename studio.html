@@ -67,7 +67,7 @@ dialog[open]:has(#cmds){display:flex;flex-direction:column;overflow:hidden}#cmds
 document.documentElement.classList.add('starting')
 const $=id=>document.getElementById(id),toApp=(action,v={})=>webkit.messageHandlers.bridge.postMessage(JSON.stringify({action,...v})),post=(action,v={})=>{let opens=['new','branch'].includes(action)||action==='select'&&v.id!==current;if(opens&&fileEdited())return keepEdit(()=>post(action,v));if(opens)chatLeave();toApp(action,v);if(opens)toApp('opened')},el=(p,t,s='',c='')=>{let a=document.createElement(t);a.textContent=s;a.className=c;p.append(a);return a}
 const find=document.getElementById("find"), q=document.getElementById("q"), go=document.getElementById("go"), side=document.getElementById("side"), right=document.getElementById("right"), list=document.getElementById("list"), statusText=document.getElementById("statusText"), preview=document.getElementById("preview")
-let current=1,all=[],rows=[],waits=null,prefs={},votes=new Map(),chosen=new Map(),followLatest=true,busy=false,view='chats',hits=null,matches=[],picking=null,renaming=0,editing=0,jump=0,draftTimer=0,draftSave=null,selected='',inline=null,lastAuto='',stream=null,timer,focus=false,more=false,justMade=false
+let current=1,all=[],rows=[],waits=null,prefs={},votes=new Map(),chosen=new Map(),followLatest=true,busy=false,behind=false,view='chats',hits=null,matches=[],picking=null,renaming=0,editing=0,jump=0,draftTimer=0,draftSave=null,selected='',inline=null,lastAuto='',stream=null,timer,focus=false,more=false,justMade=false
 const icon=(p,n)=>{let a=el(p,'i');a.dataset.lucide=n},icons=()=>lucide.createIcons(),btn=(p,n,label,fn,title)=>{let a=el(p,'button');if(n)icon(a,n);if(label)el(a,'span',label);a.onclick=fn;a.title=title||label;a.setAttribute('aria-label',a.title);return a}
 // New words on a button are its new name too: VoiceOver reads the name, not the letters.
 const relabel=(b,t)=>{b.lastChild.textContent=t;b.title=t;b.setAttribute('aria-label',t)}
@@ -99,6 +99,7 @@ function menu(e,items){
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.isComposing||e.keyCode===229))e.stopImmediatePropagation()},true)   // a Return that only accepts the characters of a Japanese or Chinese input method; WebKit can report it after the end of the conversion
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#menu'))closeMenu();if(!e.target.closest('#quote'))document.getElementById('quote')?.remove()})
 const free=f=>(...a)=>busy?message('Finish or stop the current task first'):f(...a)
+const held=()=>busy&&!behind   // another chat can be opened while an answer is being written behind this one (the app says so: behind)
 function confirmBox(title,text,label,fn){title=clearText(title);text=clearText(text);modalStart(title);el(modal,'p',text,'muted');let a=command('trash-2',label,fn);a.className='primary danger';command('x','Cancel',()=>{}).focus();icons()}
 // Answers of the app come late and hold every setting: for ten seconds an older one does not take back what was chosen after it (receive)
 function setPref(key,value){chosen.set(key,[String(value).slice(0,120),Date.now()+10000]);prefs[key]=value;applyPrefs();post('pref',{key,value})}
@@ -152,7 +153,7 @@ function form(title,value,done,multi=false,limit=0){modalStart(title);let a=el(m
 function dropdown(name,key,choices){el(modal,'label',name);let a=el(modal,'select');a.setAttribute('aria-label',name);for(let c of choices)el(a,'option',c);a.value=choices.includes(prefs[key])?prefs[key]:choices[0];a.onchange=()=>setPref(key,a.value)}
 let pane,settingsPage='General',editPrompt,prompts=[],promptRequest=0,promptResult=null
 let editSchedule
-function showSchedules(v){let box=$('schedules');if(!box)return;const back=keepFocus(box);box.replaceChildren();if(!v.length)el(box,'p','No scheduled tasks.','muted');for(let s of v){let [id,title,prompt,every,start,next,on,room,last,by]=s,r=el(box,'div','','note'),c=el(r,'input'),t=el(r,'div');r.dataset.key='s'+id;c.type='checkbox';c.checked=!!on;c.setAttribute('aria-label','Run '+title);c.onchange=()=>post('schedule',{op:'switch',id,on:c.checked});el(t,'b',title);el(t,'small',every+' · '+(on?'next '+new Date(next*1000).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'off')+(by?' · '+by:''));btn(r,'play','',()=>post('schedule',{op:'run',id}),'Run now');if(all.some(a=>a[0]===room&&!a[8]))btn(r,'message-square','',()=>{if(busy)return message('Finish or stop this task first');modal.close();post('select',{id:room})},'Open its chat');btn(r,'pencil','',()=>editSchedule(s),'Edit task');btn(r,'trash-2','',()=>confirmBox('Delete this scheduled task?','Its chat and past results stay.','Delete task',()=>{post('schedule',{op:'remove',id});settings('Schedule')}),'Delete task')}icons();back()}
+function showSchedules(v){let box=$('schedules');if(!box)return;const back=keepFocus(box);box.replaceChildren();if(!v.length)el(box,'p','No scheduled tasks.','muted');for(let s of v){let [id,title,prompt,every,start,next,on,room,last,by]=s,r=el(box,'div','','note'),c=el(r,'input'),t=el(r,'div');r.dataset.key='s'+id;c.type='checkbox';c.checked=!!on;c.setAttribute('aria-label','Run '+title);c.onchange=()=>post('schedule',{op:'switch',id,on:c.checked});el(t,'b',title);el(t,'small',every+' · '+(on?'next '+new Date(next*1000).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'off')+(by?' · '+by:''));btn(r,'play','',()=>post('schedule',{op:'run',id}),'Run now');if(all.some(a=>a[0]===room&&!a[8]))btn(r,'message-square','',()=>{if(held())return message('Finish or stop this task first');modal.close();post('select',{id:room})},'Open its chat');btn(r,'pencil','',()=>editSchedule(s),'Edit task');btn(r,'trash-2','',()=>confirmBox('Delete this scheduled task?','Its chat and past results stay.','Delete task',()=>{post('schedule',{op:'remove',id});settings('Schedule')}),'Delete task')}icons();back()}
 function insertPrompt(text){
  const draft=q.value,combined=draft?draft+'\n\n'+text:text
  if(combined.length>12000)return message('This prompt would take your draft over 12,000 characters.')
@@ -211,7 +212,7 @@ function library(){modalStart('Files');modal.classList.add('wide');let bar=el(mo
 function drawLibrary(){
  let box=$('library');if(!box||!libraryFiles)return;box.replaceChildren();let term=$('libraryterm').value.trim().toLowerCase(),kind=KINDS[$('librarykind').value],found=libraryFiles.filter(f=>(!kind||kind.test(f[0]))&&(!term||(f[0]+' '+f[2]+' '+f[4]).toLowerCase().includes(term)))
  if(!found.length)el(box,'p',libraryFiles.length?'No files match.':'Files made or imported in chats appear here.','muted')
- for(let [name,room,title,turn,asked,size,time,active] of found.slice(0,300)){let r=el(box,'div','','note'),t=el(r,'button','','fileline');t.onclick=()=>{modal.close();loadFile(name)};el(t,'b',asked||name);el(t,'small',name+' · '+bytes(size)+' · '+new Date(time*1000).toLocaleDateString()+' · '+title+(active?'':' · older version'));btn(r,'message-square','',()=>{if(busy)return message('Finish or stop this task first');modal.close();if(dev.on)codeMode(false);jump=turn;saveDraft();if(room===current)showTurn();else post('select',{id:room})},'Go to message').disabled=!active;btn(r,'download','',()=>post('export',{name}),'Save a copy');btn(r,'trash-2','',()=>confirmBox('Move this file to the Trash?','“'+name+'” is removed from every message that shows it and goes to the macOS Trash. The messages stay.','Move to Trash',()=>{post('trashFile',{name});library()}),'Move to Trash')}
+ for(let [name,room,title,turn,asked,size,time,active] of found.slice(0,300)){let r=el(box,'div','','note'),t=el(r,'button','','fileline');t.onclick=()=>{modal.close();loadFile(name)};el(t,'b',asked||name);el(t,'small',name+' · '+bytes(size)+' · '+new Date(time*1000).toLocaleDateString()+' · '+title+(active?'':' · older version'));btn(r,'message-square','',()=>{if(held())return message('Finish or stop this task first');modal.close();if(dev.on)codeMode(false);jump=turn;saveDraft();if(room===current)showTurn();else post('select',{id:room})},'Go to message').disabled=!active;btn(r,'download','',()=>post('export',{name}),'Save a copy');btn(r,'trash-2','',()=>confirmBox('Move this file to the Trash?','“'+name+'” is removed from every message that shows it and goes to the macOS Trash. The messages stay.','Move to Trash',()=>{post('trashFile',{name});library()}),'Move to Trash')}
  if(found.length>300)el(box,'p','Showing the newest 300. Search to narrow the list.','muted');icons()
 }
 const paneCommand=(n,l,f)=>btn(pane,n,l,()=>{modal.close();f()}),paneDropdown=(name,key,choices)=>{el(pane,'label',name);let a=el(pane,'select');a.setAttribute('aria-label',name);for(let c of choices)el(a,'option',c);a.value=choices.includes(prefs[key])?prefs[key]:choices[0];a.onchange=()=>setPref(key,a.value)}
@@ -286,7 +287,7 @@ function options(id,e){
  if(r[7])return menu(e,[['file-down','Save a permanent Markdown copy',free(()=>post('exportChat',{id}))],'-',['trash-2','Discard now',free(()=>post('trash',{ids:[id]})),true]])
  menu(e,[['pencil','Rename',free(()=>{if(side.hidden||view!=='chats'&&!r[4])return form('Conversation title',r[1],v=>v&&change(id,'title',v));renaming=id;sidebar()})],['pin',r[3]?'Unpin':'Pin',free(()=>change(id,'pin',!r[3]))],['star',r[6]?'Remove from favorites':'Add to favorites',free(()=>change(id,'fav',!r[6]))],['folder','Move to project',free(()=>projectMenu(r))],['copy-plus','Duplicate',free(()=>post('duplicate',{id}))],...(r[2].startsWith('Case: ')?[]:charAll().map(w=>r[13]===w?['user-round-x','Answer without '+CHARS.list[w].name,free(()=>charSet(id,''))]:['package-open','Let '+CHARS.list[w].name+' answer here',free(()=>charSet(id,w))])),['sliders-horizontal','Chat instructions',free(()=>form('Chat instructions',r[5],v=>change(id,'instructions',v),true,1800))],'-',['file-down','Export as Markdown',free(()=>post('exportChat',{id}))],['file-down','Export as HTML',free(()=>post('exportChat',{id,format:'html'}))],['braces','Export as JSON',free(()=>post('exportChats',{ids:[id]}))],['archive',r[4]?'Restore from archive':'Archive',free(()=>change(id,'archive',!r[4]))],'-',['trash-2','Move to Trash',free(()=>trash([id])),true]])
 }
-const newChat=(project='',temp=false,assistant=null,character=null)=>{if(busy)return message('Stop the current task first');view='chats';picking=null;find.value='';hits=null;matches=[];saveDraft();post('new',{project,temp,assistant,character})},newProject=()=>form('New project','',v=>v&&newChat(v)),newCase=()=>form('New legal case · name it without personal identifiers if you prefer','',v=>v&&newChat('Case: '+v.slice(0,40))),caseOf=id=>{let p=all.find(r=>r[0]===id)?.[2]||'';return p.startsWith('Case: ')?p.slice(6):''}
+const newChat=(project='',temp=false,assistant=null,character=null)=>{if(held())return message('Stop the current task first');view='chats';picking=null;find.value='';hits=null;matches=[];saveDraft();post('new',{project,temp,assistant,character})},newProject=()=>form('New project','',v=>v&&newChat(v)),newCase=()=>form('New legal case · name it without personal identifiers if you prefer','',v=>v&&newChat('Case: '+v.slice(0,40))),caseOf=id=>{let p=all.find(r=>r[0]===id)?.[2]||'';return p.startsWith('Case: ')?p.slice(6):''}
 function show(v){view=view===v?'chats':v;picking=null;find.oninput()}
 function pick(){picking=picking?null:new Set();sidebar()}
 function sortMenu(e){let mark=(key,v,d)=>[(prefs[key]||d)===v?'check':'minus',v,()=>setPref(key,v),false,(prefs[key]||d)===v];menu(e,[...['Recent activity','Newest first','Title'].map(v=>mark('sort',v,'Recent activity')),'-',...['All chats','Today','Last 7 days','Favorites','With files','Legal cases'].map(v=>mark('filter',v,'All chats'))]);for(let a of document.querySelectorAll('#menu .lucide-minus'))a.style.visibility='hidden'}
@@ -305,7 +306,7 @@ function sidebar(){
  for(let k of names){
   let project=k.startsWith('project:')?k.slice(8):'',n=project||k,section=el(rooms,'section'),label=el(section,'div','','label'),shut=folded.has(k)&&!term
   let toggle=btn(label,shut?'chevron-right':'chevron-down',n,()=>{shut?folded.delete(k):folded.add(k);sidebar()},(shut?'Expand ':'Collapse ')+n);toggle.setAttribute('aria-expanded',!shut)
-  section.ondragover=e=>e.preventDefault();section.ondrop=e=>{e.preventDefault();e.stopPropagation();let i=+e.dataTransfer.getData('text/plain');if(!i||busy||view!=='chats')return;change(i,'pin',k==='Pinned');if(k!=='Pinned')change(i,'project',project)}
+  section.ondragover=e=>e.preventDefault();section.ondrop=e=>{e.preventDefault();e.stopPropagation();let i=+e.dataTransfer.getData('text/plain');if(!i||held()||view!=='chats')return;change(i,'pin',k==='Pinned');if(k!=='Pinned')change(i,'project',project)}
   if(shut)continue
   // A long history is drawn 200 chats at a time per group: drawing every row made the whole window slow (10,000 chats: 100,000 page elements).
   let list=groups.get(k),cap=shownRows.get(k)||200,rest=list.length-cap
@@ -315,7 +316,7 @@ function sidebar(){
    if(renaming===id){let i=el(a,'input','','name'),done=save=>{if(renaming!==id)return;renaming=0;let v=i.value.trim();if(save&&v&&v!==t)change(id,'title',v);else sidebar()};i.value=t;i.maxLength=64;i.setAttribute('aria-label','Chat title');i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')done(true);if(e.key==='Escape')done(false)};i.onblur=()=>done(true);setTimeout(()=>{i.focus();i.select()});continue}
    a.draggable=view==='chats'&&!r[7];a.ondragstart=e=>e.dataTransfer.setData('text/plain',String(id));a.oncontextmenu=e=>options(id,e)
    if(picking&&!r[7]){let c=el(a,'input');c.type='checkbox';c.checked=picking.has(id);c.setAttribute('aria-label','Select '+t);c.onchange=()=>{c.checked?picking.add(id):picking.delete(id);batchBar()}}
-   let open=btn(a,r[7]?'ghost':pin?'pin':p.startsWith('Case: ')?'scale':p?'folder':'message-circle',t,()=>{if(picking&&!r[7])return a.querySelector('input').click();if(view==='trash')return message('Restore this chat to open it','Restore',()=>post('restore',{ids:[id]}));if(busy)return message('Finish or stop this task first');saveDraft();post('select',{id})})
+   let open=btn(a,r[7]?'ghost':pin?'pin':p.startsWith('Case: ')?'scale':p?'folder':'message-circle',t,()=>{if(picking&&!r[7])return a.querySelector('input').click();if(view==='trash')return message('Restore this chat to open it','Restore',()=>post('restore',{ids:[id]}));if(held())return message('Finish or stop this task first');saveDraft();post('select',{id})})
    if(view!=='trash')open.ondblclick=free(()=>{renaming=id;sidebar()})
    if(r[6])icon(open,'star'),open.lastChild.classList.add('star'),open.setAttribute('aria-label',t+', favourite')
    if(current===id&&view!=='trash')open.setAttribute('aria-current','page')
@@ -327,7 +328,7 @@ function sidebar(){
  if(previews.length){
   el(rooms,'div','In messages','label')
   for(let [room,turn,text] of previews)btn(rooms,'text-search',text,()=>{
-   if(busy)return message('Finish or stop this task first')
+   if(held())return message('Finish or stop this task first')
    jump=turn;saveDraft();if(room===current)showTurn();else post('select',{id:room})
   },visible.get(room)+' · '+text).className='hit'
  }
@@ -357,7 +358,7 @@ function showTurn(){
 function searchChats(){if(dev.on&&codepane.contains(document.activeElement)&&dev.active?.area)return findIn();if(side.hidden||innerWidth<=1040&&!right.hidden)toggleLeft();find.focus();find.select()}
 function saveDraft(){clearTimeout(draftTimer);if(draftSave){draftSave();draftSave=null}}
 // What stood in the box before a message is edited comes back after Cancel and after sending.
-function setEditing(id,text){if(id&&!editing){saveDraft();setEditing.aside=q.value}editing=id;editBar.hidden=!id;editBar.replaceChildren();if(id){icon(editBar,'pencil');el(editBar,'span',id===rows.at(-1)?.[0]?'Editing. Your earlier version is kept.':'Editing an earlier message. This continues in a new branch.');el(editBar,'div','','grow');btn(editBar,null,'Cancel',()=>{setEditing(0);fill(setEditing.aside,1)});fill(text,1);icons()}}
+function setEditing(id,text){if(id&&!editing){saveDraft();setEditing.aside=q.value}editing=id;editBar.hidden=!id;editBar.replaceChildren();if(id){icon(editBar,'pencil');el(editBar,'span',(id===rows.at(-1)?.[0]?'Editing. Your earlier version is kept.':'Editing an earlier message. This continues in a new branch.')+(JSON.parse(rows.find(r=>r[0]===id)?.[9]||'[]').length?' Its files stay with it.':''));el(editBar,'div','','grow');btn(editBar,null,'Cancel',()=>{setEditing(0);fill(setEditing.aside,1)});fill(text,1);icons()}}
 let searchRequest=0,searchTimer
 const likeSearch=s=>s.normalize('NFC').toLowerCase().replace(/ß/g,'ss').replace(/[“”„‟«»″]/g,'"').replace(/[‘’‚‛‹›′]/g,"'").replace(/\s+/g,' ')   // as find() in store.py compares
 const searchTerm=()=>Array.from(find.value).slice(0,100).join('').trim()
@@ -473,7 +474,7 @@ function draw(){
  filesHere=files
  for(let [n,slot] of files)btn(list,'file',n,()=>loadFile(n,slot))
  let made=files.filter(([n])=>!rows.some(r=>JSON.parse(r[9]||'[]').some(c=>c.file===n)))
- if(made.length&&!busy&&!dev.on){let [n,slot]=made[0];if(editingFile?.box.isConnected)lastAuto=n;else if(n!==lastAuto){lastAuto=n;if(!justMade&&n.endsWith('.html')){inline=null;previewNone()}else loadFile(n,slot,right.hidden&&innerWidth<=700)}else if(!right.hidden&&selected&&!editingFile?.box.isConnected){inline=files.find(v=>v[0]===selected)?.[1];post('preview',{name:selected})}}
+ if(made.length&&!busy&&!dev.on){let [n,slot]=made[0];if(editingFile?.box.isConnected)lastAuto=n;else if(n!==lastAuto){lastAuto=n;if(!justMade&&n.endsWith('.html')){inline=null;previewNone()}else loadFile(n,slot,right.hidden&&innerWidth<=700)}else if(!right.hidden&&selected&&!editingFile?.box.isConnected){inline=files.find(v=>v[0]===selected)?.[1];post('preview',{name:selected,have:preview.firstElementChild?.stamp})}}
  if(!files.length&&!fileEdited()){lastAuto='';previewNone()}
  chatLive();chatKeep();icons();renderVotes();setupBar();back();if(followLatest)chatEnd();else{let same=at&&$(at.id);chat.scrollTop=same?same.offsetTop+gap:was;chatNow()}
 }
@@ -570,14 +571,15 @@ if(v.restored)noticeKeep('restored',v.restored.error||('Restored the backup made
 if(v.setAside)return noticeKeep('aside','Your chat history file was damaged and could not be opened. It was kept unchanged as '+v.setAside+' in the DENBOX AI data folder, and a new empty history was started.')
  if(v.stay)return noticeKeep(v.stay,v.notice)
  if(v.notice){message(v.notice,v.allow&&'Allow this chat',()=>post('allowChat',{id:v.allow}));if(v.retryModel)routeOnce=v.retryModel;if(v.keep!==undefined){submitting=false;if(v.retryRoom==null||v.retryRoom===current){if(!editing&&v.retryEdit&&rows.some(r=>r[0]===v.retryEdit))setEditing(v.retryEdit,v.keep);else giveBack(v.keep,v.skill)}post('load')}composer();if(v.routeAsk)routeQuestion(v);return}
+ if(v.same){let now=preview.firstElementChild;if(v.name===selected&&now?.stamp===v.same){inline?.replaceChildren(now.cloneNode(true));chatEnd()}return}
  if(v.url){if(v.name!==selected)return;let now=preview.firstElementChild,mark=v.name+v.url;if(now?.shown===mark){inline?.replaceChildren(now.cloneNode(true));return chatEnd()}   // it is open already: a game, a film or a sound goes on
- preview.replaceChildren();if(v.url.startsWith('data:text/plain')){for(let p of [preview,inline])if(p){if(p===inline)p.replaceChildren();let a=el(p,'pre',new TextDecoder().decode(Uint8Array.from(atob(v.url.split(',')[1]),c=>c.charCodeAt(0))),'plainfile');a.shown=mark;a.tabIndex=0;a.setAttribute('aria-label',v.name)}return chatEnd()}let t=v.name.endsWith('.png')?'img':v.name.endsWith('.mp4')?'video':v.name.endsWith('.wav')?'audio':'iframe';let a=el(preview,t);a.shown=mark;a.controls=true;a.setAttribute('sandbox',v.name.endsWith('.html')?'allow-scripts':'');a.title=v.name;a.src=v.url;if(inline){inline.replaceChildren();inline.append(a.cloneNode(true))}return chatEnd()}
+ preview.replaceChildren();if(v.url.startsWith('data:text/plain')){for(let p of [preview,inline])if(p){if(p===inline)p.replaceChildren();let a=el(p,'pre',new TextDecoder().decode(Uint8Array.from(atob(v.url.split(',')[1]),c=>c.charCodeAt(0))),'plainfile');a.shown=mark;if(p===preview)a.stamp=v.stamp;a.tabIndex=0;a.setAttribute('aria-label',v.name)}return chatEnd()}let t=v.name.endsWith('.png')?'img':v.name.endsWith('.mp4')?'video':v.name.endsWith('.wav')?'audio':'iframe';let a=el(preview,t);a.shown=mark;a.stamp=v.stamp;a.controls=true;a.setAttribute('sandbox',v.name.endsWith('.html')?'allow-scripts':'');a.title=v.name;a.src=v.url;if(inline){inline.replaceChildren();inline.append(a.cloneNode(true))}return chatEnd()}
  if(!v.rows)return
  votes=new Map(v.votes||[])
  let changed=current!==v.current||JSON.stringify(rows)!==JSON.stringify(v.rows)||JSON.stringify(waits)!==JSON.stringify(v.waits||null)
  let moved=current!==v.current||!all.length,early=chatComing&&moved?chatWords():'';if(moved){followLatest=true;chatNow();lastAuto='';selected='';routeOnce='';saveDraft()}
  if(v.route)route=v.route
- current=v.current;rows=v.rows;cannot=v.cannot||cannot;waits=v.waits||null;more=v.more;all=v.rooms;if(typeof assistants!=='undefined')assistants=v.assistants||assistants;prefs=v.prefs;for(let [k,[x,end]] of chosen)if(Date.now()<end)prefs[k]=x;else chosen.delete(k);justMade=busy&&!moved&&rows.at(-1)?.[2]!==null;if(justMade)announceText('The answer is finished.');busy=rows.at(-1)?.[2]===null;document.body.classList.toggle('busy',busy);submitting=false;if(!busy)stopping=false;if(v.staged)staged=v.staged
+ current=v.current;rows=v.rows;cannot=v.cannot||cannot;waits=v.waits||null;more=v.more;all=v.rooms;if(typeof assistants!=='undefined')assistants=v.assistants||assistants;prefs=v.prefs;for(let [k,[x,end]] of chosen)if(Date.now()<end)prefs[k]=x;else chosen.delete(k);justMade=busy&&!moved&&rows.at(-1)?.[2]!==null;if(justMade)announceText('The answer is finished.');busy=rows.at(-1)?.[2]===null;behind=!!v.behind;document.body.classList.toggle('busy',busy);submitting=false;if(!busy)stopping=false;if(v.staged)staged=v.staged
  const links=document.getElementById('branchLinks')
  links.replaceChildren()
  for(const id of [v.parent,...(v.branches||[])]){
@@ -585,7 +587,7 @@ if(v.setAside)return noticeKeep('aside','Your chat history file was damaged and 
   if(!room)continue
   const label=(id===v.parent?'Parent · ':'Branch '+id+' · ')+room[1].replace(/^Branch · /,'')
   const link=btn(links,'',label,()=>{saveDraft();post('select',{id})})
-  link.disabled=busy
+  link.disabled=held()
  }
  links.hidden=!links.children.length
  heading.textContent=heading.title=all.find(r=>r[0]===current)?.[1]||'DENBOX AI'

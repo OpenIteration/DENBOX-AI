@@ -35,6 +35,12 @@ with tempfile.TemporaryDirectory() as d:
     # ids are never reused after deletion
     last = s.db.execute('select max(id) from turns').fetchone()[0]; s.manage(dict(action='deleteMessage', id=last))
     assert s.insert('next') == last + 1 and not pathlib.Path('artifacts/Harbor-4.txt').exists()
+    # a chat named after a message does not keep its words as the title once the message is deleted
+    s.manage(dict(action='new')); first = s.insert('The clinic said the result is positive and I am scared'); s.insert('Another question'); here = s.current
+    title = lambda: s.db.execute('select title from rooms where id=?', (here,)).fetchone()[0]
+    assert title().startswith('The clinic'); s.manage(dict(action='deleteMessage', id=first)); assert title() == 'Another question', title()
+    s.manage(dict(action='deleteMessage', id=s.db.execute('select max(id) from turns where room=?', (here,)).fetchone()[0])); assert title() == 'New chat', title()
+    s.manage(dict(action='select', id=2))
     # temporary chats vanish when left, and after a crash
     s.manage(dict(action='new', temp=True)); s.insert('secret'); temp = s.current
     assert s.manage(dict(action='find', term='secret'))['matches'] == []

@@ -406,10 +406,12 @@ class Dev:
 
     LOOK = 8   # seconds for going through a folder
 
-    def walk(self, root, end):
+    def walk(self, root, end, left=None):
         """The files of a folder, as paths inside it. The last one is None if the time ended before all were seen."""
         cut = len(os.path.join(root, ''))
         for here, folders, files in os.walk(root):
+            if left is not None:   # these names can also hold what somebody wrote, so the search says that it did not look there
+                left.update(os.path.relpath(os.path.join(here, d), root) + '/' for d in folders if d in ('build', 'dist', 'target'))
             folders[:] = sorted(d for d in folders if d not in SKIP and not os.path.islink(os.path.join(here, d)) and not self.ours(os.path.join(here, d)))
             for f in ['', *sorted(files)]:   # '': a look at the time also in a folder without files
                 if time.time() > end:
@@ -420,23 +422,24 @@ class Dev:
 
     def names(self, root, term):
         self.naming = turn = self.naming + 1
-        words, found, whole = term.lower().split(), [], True
-        for rel in self.walk(root, time.time() + self.LOOK):
+        words, found, whole, left = term.lower().split(), [], True, set()
+        for rel in self.walk(root, time.time() + self.LOOK, left):
             if rel is None or self.naming != turn:   # the next letter was typed: nobody waits for this list any more
                 whole = False
                 break
             if all(w in rel.lower() for w in words):
                 found.append(rel)
         found.sort(key=lambda r: (words[0] not in P(r).name.lower() if words else 0, len(r), r))
-        return dict(files=found[:80], cut=not whole)
+        return dict(files=found[:80], cut=not whole, **(dict(left=sorted(left)[:6]) if left else {}))
 
     def search(self, root, term, case=False):
         if len(term) < 2:
             return dict(hits=[], files=0, cut=False)
-        needle, hits, files = term if case else term.lower(), [], 0
-        for rel in self.walk(root, time.time() + self.LOOK):
+        needle, hits, files, left = term if case else term.lower(), [], 0, set()
+        out = lambda cut: dict(hits=hits, files=files, cut=cut, **(dict(left=sorted(left)[:6]) if left else {}))
+        for rel in self.walk(root, time.time() + self.LOOK, left):
             if rel is None or len(hits) >= 500:
-                return dict(hits=hits, files=files, cut=True)
+                return out(True)
             p = root / rel
             try:
                 if p.is_symlink() or p.stat().st_size > MAX_TEXT:
@@ -454,7 +457,7 @@ class Dev:
                 at = (line if case else line.lower()).find(needle)
                 if at >= 0 and len(hits) < 500:
                     hits.append([rel, n, at, line[max(0, at - 40):at + 120].strip()])
-        return dict(hits=hits, files=files, cut=False)
+        return out(False)
 
     # ---- Git (worker threads, one at a time)
     PROGRAM, SELECT, OPEN, DISK = '/usr/bin/git', '/usr/bin/xcode-select', '/usr/sbin/lsof', '/bin/df'

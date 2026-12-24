@@ -185,9 +185,12 @@ def _blocked(db, room, cards, spoken):
     if spoken: return 'Your spoken words stay on this Mac.'
     why = (db.execute('select local from rooms where id=?', (room,)).fetchone() or [''])[0]
     if why: return LOCAL.get(why.split(' ')[-1], LOCAL['case'])   # 'mended voice': it will stay here also when it was allowed
-    for (a,) in db.execute("select attached from turns where room=? and attached not in ('[]','')", (room,)):
-        try: cards = [*cards, *(c for c in json.loads(a) if isinstance(c, dict))]
-        except (ValueError, TypeError): return 'The files of an earlier message in this chat could not be checked, so nothing was sent.'
+    for a, kind, stats in db.execute("select attached,kind,stats from turns where room=? and (attached not in ('[]','') or kind='import')", (room,)):
+        try:
+            cards = [*cards, *(c for c in json.loads(a or '[]') if isinstance(c, dict))]
+            read = json.loads(stats or '{}').get('source') if kind == 'import' else None   # the file that “Read file or transcribe” read
+        except (ValueError, TypeError, AttributeError): return 'The files of an earlier message in this chat could not be checked, so nothing was sent.'
+        if isinstance(read, dict): cards = [*cards, read]
     return private(db, cards) if cards else ''
 
 

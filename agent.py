@@ -984,6 +984,8 @@ class Agent:
                 said += '\n[Only the first %d of %s places are shown. Search for a longer or rarer text to see the others.]' % (len(lines), many)
             if v['cut']:
                 said += '\n[The search stopped early, so this is only a part. Search for a longer or rarer text, or look into the folders one by one.]'
+            if v.get('left'):
+                said += '\n[Not searched: %s. Read files in there one by one if they matter.]' % ', '.join(v['left'])
             return said, 'done', '%s lines found' % many + ', only the first %d read' % len(lines) * more + ', search cut short' * v['cut']
         if name in CHANGES:
             return self.change(run, step, name, path, args)

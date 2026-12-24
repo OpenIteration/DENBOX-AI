@@ -325,7 +325,7 @@ for error in (429, 503, 'cut'):   # once: it is asked again, and nothing is said
     with folder() as t: a = fresh(t, 48); a.why = ''; config_fails(1, error)(a); a.go(); assert a.hub.active() and a.hub.active()['repo'] == VL and not a.g['auto']['skip'], (error, a.auto(), a.g['auto'])
     with folder() as t: a = half(t); config_fails(1, error)(a); a.g['goon'](); assert a.hub.active()['key'] == KEY, error
 with folder() as t:   # for longer: it is a matter of the connection, so it is tried again later, with the same model
-    a = fresh(t, 48); a.why = ''; config_fails(4, 503)(a); a.go(); v = a.do('list'); assert v['auto']['lost'] and v['easy']['repo'] == VL and not a.g['auto']['skip'], v['auto']; a.go(); assert a.hub.active()['repo'] == VL
+    a = fresh(t, 48); a.why = ''; config_fails(4, 503)(a); a.go(); v = a.do('list'); assert v['auto']['lost'] == 'Hugging Face answered 503.' and v['easy']['repo'] == VL and not a.g['auto']['skip'], v['auto']; a.go(); assert a.hub.active()['repo'] == VL   # busy is not "no internet"
 with folder() as t:   # too many questions to Hugging Face: said in its words, with the button for the same model
     a = fresh(t, 48); a.why = ''; config_fails(4, 429)(a); a.go(); v = a.do('list'); assert 'limiting requests' in v['auto']['error'] and v['easy']['repo'] == VL and not a.g['auto']['skip'], v
 with folder() as t:   # a model without that file is another matter: it cannot be used

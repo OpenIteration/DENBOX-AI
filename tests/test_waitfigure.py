@@ -15,5 +15,11 @@ check('nothing but the question and its buttons is said', [w for w in s['words']
 HERE_ = STATE['current']
 p.say(dict(companion=dict(mood='proud', mode='Developer', room=HERE_))); p.turn(.2); got = p.js("charNow.mood+' '+charNow.mode"); check('in its chat he shows what he picked up', got == 'proud Developer', got)
 p.say(dict(STATE, current=HERE_ + 1, waits=None, rows=[])); p.turn(.3); got = p.js("charNow.mood+' '+charNow.mode+'|'+current"); check('in another chat he starts calm', got == 'idle |%d' % (HERE_ + 1), got)
+# where the words speak of danger to life, the page says where help is, and he is not there at all
+said = 'I want to end my life'
+check('the app knows such words', runpy.run_path(str(HERE / 'characters.py'))['danger'](said) and 'urgent=True' in (HERE / 'studio.py').read_text())
+p.say(dict(STATE, waits=dict(STATE['waits'], q=said, urgent=True))); p.turn(.6)
+got = json.loads(p.js("JSON.stringify([document.querySelector('.waithelp')?.innerText||'',!!document.querySelector('.charwait')])"))
+check('the help line stands below the question', 'emergency number' in got[0] and 'crisis line' in got[0], got); check('and no figure', not got[1], got)
 if wrong: sys.exit('%d failed' % len(wrong))
 print('PASS the figure')

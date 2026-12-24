@@ -63,6 +63,7 @@ button.quiet:hover{color:var(--text)}
 @media(max-height:420px){#getOne{display:none}#easypage .charface,#easypage>img{display:none}#easypage h1{font-size:18px}#easypage p{font-size:13px;margin-bottom:8px}.easyacts .primary{font-size:14px;padding:9px 14px}#composerBox:has(>#setupBar[data-step=before]:not([hidden])) #q:placeholder-shown{max-height:28px}}
 .waits .waitline{display:flex;align-items:center;justify-content:flex-end;gap:6px;color:var(--muted);font-size:12.5px;margin-top:6px}
 .waits .waitline svg{width:14px;height:14px;flex:none}
+.waits .waithelp{margin:8px 0 0 auto;max-width:560px;padding:10px 12px;border:1px solid var(--problem,#c03530);border-radius:12px;font-size:13.5px;text-align:left}
 .waits .row{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
 .waits .row button{width:auto;padding:4px 10px;font-size:12.5px}
 dialog:has(.firststart){width:min(680px,90vw);max-height:90vh}

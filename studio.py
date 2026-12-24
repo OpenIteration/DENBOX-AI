@@ -48,7 +48,8 @@ def caseenv(extra={}):
  return env
 def send(data):
  if 'rows' in data and 'current' in data:
-  data.update(votes=store.feedback(data['current']),route=shownroute())
+  data.update(votes=store.feedback(data['current']),route=shownroute(),behind=bool(globals().get('background') and background[0]==data['current']))   # behind: this chat is answered like one that is not open, so it can be left
+  if data.get('waits') and cast.danger(data['waits'].get('q')):data['waits']=dict(data['waits'],urgent=True)   # nobody has read a waiting question, so the page says where help is
  view.evaluateJavaScript_completionHandler_('receive('+json.dumps(data)+')',None)
 def powermode():
  """The performance mode that applies now, and why if it is not the chosen one. Quick readings, no measuring of load."""
@@ -784,7 +785,7 @@ def modelhub(x):
    elif op=='consent':onmain(lambda:store.setting('cloud.consent','1' if x.get('on') else '0'));reply(listing())
    else:fail('Unknown request')
   except (hub.HubError,hub.SERVER['ServerError'],bench.BenchError) as e:
-   gone=getattr(e,'retry',False) and (str(e) if str(e)==hub.UNSAFE else True)
+   gone=getattr(e,'retry',False) and (str(e) if str(e)==hub.UNSAFE or getattr(e,'status',None) else True)   # busy or broken is an answer: there is a connection
    if x.get('auto'):return ended(lost=gone,error='' if gone else str(e))
    if gone and (x.get('goon') or x.get('row')):   # no connection: it goes on when there is one, also after a press
     if not x.get('goon'):fail(e)
@@ -1351,12 +1352,15 @@ def finish(p,i,result):
   if p is warm and (broke or not talk):cool()   # an engine that could not go on is not asked again: the next spoken question gets a new one
   if talk:heat()
  except Exception:traceback.print_exc()   # bookkeeping must not cost the answer or leave the chat waiting
- kept=[a['file'] for a in json.loads((db.execute('select attached from turns where id=?',(i,)).fetchone() or ['[]'])[0] or '[]')]
+ had,was=db.execute('select attached,stats from turns where id=?',(i,)).fetchone() or ('[]','')
+ kept=[a['file'] for a in json.loads(had or '[]')]
+ used=json.loads(was).get('skill') if was and was.startswith('{"skill"') else None
  result['answer']=store.plain(result['answer'])
  by=answered_by.pop(i,'')
  if by and isinstance(result.get('stats'),dict):result['stats']['model']=by   # which model wrote it, for versions and side by side
  elif by and not result.get('stats'):result['stats']=dict(model=by)
  left=stayed.pop(i,None)
+ if used:result['stats']=dict(result.get('stats') or {},skill=used)
  if left is not None:
   result['stats']=dict(result.get('stats') or {},away=1)   # see Store.outside
   if left:result['answer']+=store.KEPT+left+'*'
@@ -1790,11 +1794,13 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    elif action=='show':A.NSWorkspace.sharedWorkspace().selectFile_inFileViewerRootedAtPath_(str(f.absolute()),'')
    elif f.suffix=='.zip':
     send({'notice':'ZIP archive ready. Use Export to save it.'})
+   elif f.suffix!='.html' and x.get('have')==(stamp:='%d-%d'%(f.stat().st_mtime_ns,f.stat().st_size)):send({'name':n,'same':stamp})   # the panel shows this file as it is now: not built again after each redraw
    elif f.suffix in [".docx",".xlsx",".pptx",".pdf"]:
-    send({"name":n,"url":"data:text/html;base64,"+base64.b64encode(runpy.run_path("preview.py")["preview"](f)).decode()})
+    send({"name":n,"stamp":'%d-%d'%(f.stat().st_mtime_ns,f.stat().st_size),"url":"data:text/html;base64,"+base64.b64encode(runpy.run_path("preview.py")["preview"](f)).decode()})
    elif f.suffix=='.html':send({'name':n,'url':'denbox-page://chat/'+n});madecheck(n)
    elif f.stat().st_size<30000000 and f.suffix in ['.pdf','.png','.wav','.m4a','.mp4','.txt','.md','.json','.csv','.tex']:
-    send({'name':n,'url':'data:'+('text/plain' if f.suffix in ('.json','.csv','.md','.tex') else mimetypes.guess_type(n)[0])+';base64,'+base64.b64encode(f.read_bytes()).decode()})
+    send({'name':n,'stamp':'%d-%d'%(f.stat().st_mtime_ns,f.stat().st_size),'url':'data:'+('text/plain' if f.suffix in ('.json','.csv','.md','.tex') else mimetypes.guess_type(n)[0])+';base64,'+base64.b64encode(f.read_bytes()).decode()})
+   elif f.stat().st_size>=30000000:send({'name':n,'stamp':'%d-%d'%(f.stat().st_mtime_ns,f.stat().st_size),'url':'data:text/plain;base64,'+base64.b64encode(b'This file is too large to show here. Export saves a copy.').decode()})
   elif action=='stage' or action=='stageData':
    if caseenv().get('HARBOR_CASE'):return send({'notice':'In a legal case, use Attach evidence. Files are added to the case as evidence.'})
    room=store.current;tokens=[str(t)[:40] for t in x.get('tokens',[])]
@@ -1903,15 +1909,23 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if x.get('skill'):
     try:skill=extend.skill(x['skill'])['text']
     except Trouble as e:x['skill']='';return retry(str(e))   # it cannot be used, so the text comes back without it
+   elif x.get('replace') and not x.get('edit') or x.get('made'):   # asked again, or continued: with the skill it was sent with
+    had=db.execute('select stats from turns where '+('id=? and room=?' if x.get('replace') else 'room=? and active=1 order by slot desc limit 1'),(int(x['replace']),store.current) if x.get('replace') else (store.current,)).fetchone()
+    try:used=str(json.loads(had[0] or '{}').get('skill') or '') if had else ''
+    except (ValueError,TypeError,AttributeError):used=''
+    if used:
+     try:skill=extend.skill(used)['text'];x['skill']=used
+     except Trouble as e:send({'notice':'This answer is made without the skill of the message: %s'%e})
    origin=store.current
    temporary=db.execute('select temp from rooms where id=?',(origin,)).fetchone()[0]
    reused=[];original=('','',None)
    if x.get('replace'):
     original=db.execute('select attached,extract,slot from turns where id=? and room=? and active=1',(int(x['replace']),origin)).fetchone()
     if not original:return retry('That message changed. Open the version you want and try again.')
-    if not chosen:
+    if not chosen or x.get('edit'):   # an edit keeps the files of its message, and one that is added joins them
      reused=[a for a in store.records(original[0]) if isinstance(a,dict)]
      if not all(backup.own.name('chat',a.get('file')) for a in reused):return retry('A file of this message is not one that DENBOX AI keeps, so nothing was asked. Attach the file again.')
+     if len(reused)+len(chosen)>10:return retry('A message can have up to 10 attachments, and the edited one keeps the %d it had.'%len(reused))
    if not q and not chosen and not reused:return
    kept=0   # earlier messages that stay here, because the chat holds some of an older version
    def guide():
@@ -1929,7 +1943,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if asks:
     # Nothing is stored or started before the owner has seen the text and said yes to it.
     earlier,kept=store.past_away(original[2]);told=dict(instructions=guide()[0],notes=store.notes(),style=STYLES.get(x.get('style'),''),skill=skill)
-    yes=x.get('_yes');files=chosen or reused;origin_=dict(x)
+    yes=x.get('_yes');files=reused+chosen;origin_=dict(x)
     def show(block):
      v=outgoing.preview(model,q,earlier,block,files,before=outgoing.seen(store,store.current,model),**told);origin_.pop('_yes',None)
      if kept:v['left'].insert(0,'These stay on this Mac: '+outgoing.stays(kept))
@@ -1946,7 +1960,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
      if not chosen and original[1] and not re.search(r'\bPicture \d+ (?:is|shows)\b',original[1]):return show(original[1])
     else:
      mine=asked[0]=object();room=store.current
-     items=[dict(path=str((attachments.DRAFTS if chosen else pathlib.Path('artifacts'))/pathlib.Path(a['file']).name),name=a['name'],kind=a['kind']) for a in files]
+     items=[dict(path=str((attachments.DRAFTS if a in chosen else pathlib.Path('artifacts'))/pathlib.Path(a['file']).name),name=a['name'],kind=a['kind']) for a in files]
      retry('Reading your files on this Mac, to show you what would be sent…')   # the text waits in the message box
      def reading():
       try:block=attachments.read_all(items,vision=False)[0]
@@ -1965,6 +1979,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    # Only the message box names its chat: then its text has been sent. Anything else leaves what is typed there alone.
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin,typed=not waited and type(x.get('room')) is int,waited=bool(waited))
    answered_by[i]=route['name']
+   if skill:db.execute('update turns set stats=? where id=?',(json.dumps(dict(skill=x['skill'])),i));db.commit()   # asking it again uses the same one
    if asks and yes:outgoing.agree(store.current,model,i,q,earlier,yes['block'],**told)
    if away:stayed[i]=outgoing.stays(kept)
    if route['source']=='once':db.execute('update turns set pick=? where id=?',(route['key'],i));db.commit()   # the choice belongs to this message, so retrying it asks the same model

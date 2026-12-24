@@ -55,6 +55,8 @@ with tempfile.TemporaryDirectory() as t:
     (root / 'node_modules').mkdir(); (root / 'node_modules/x.js').write_text('needle'); (root / 'src/b.py').write_text('one\n  NEEDLE here\n')
     s = d.search(R, 'needle'); assert s['hits'] == [['src/b.py', 2, 2, 'NEEDLE here']], s; assert d.search(R, 'needle', case=True)['hits'] == []
     assert d.names(R, 'b.py')['files'] == ['src/b.py']
+    (R / 'build').mkdir(); (R / 'build/made.py').write_text('NEEDLE there\n'); assert d.search(R, 'needle')['left'] == ['build/'] == d.names(R, 'made')['left'] and len(d.search(R, 'needle')['hits']) == 1
+    (R / 'build/made.py').unlink(); (R / 'build').rmdir()
 
     # an untrusted repository runs nothing
     for n in ('big.txt', 'bin.dat', 'latin.txt'): os.remove(root / n)

@@ -609,6 +609,17 @@ class Store:
         self.copy_room(self.current, row[0], 'Branch · ', carry=True)
         return None
 
+    def retitle(self, room, gone):
+        """A chat that was named after a message that is deleted gets its name from what is left, so that the words do not stay as its title."""
+        title = (self.db.execute('select title from rooms where id=?', (room,)).fetchone() or [''])[0] or ''
+        words = lambda q: ' '.join((q or '').split())[:58]
+        named = [n for q, attached in gone for n in (words(q), words('Attached: ' + ', '.join(str(a.get('name')) for a in records(attached) if isinstance(a, dict)))) if n not in ('', 'Attached:')]
+        own = title
+        while own.startswith('Branch · '): own = own[9:]
+        if not own or not any(own == n or len(title) >= 64 and n.startswith(own) for n in named): return
+        left = self.db.execute('select question from turns where room=? and active=1 order by slot limit 1', (room,)).fetchone()
+        self.db.execute('update rooms set title=? where id=?', ((words(left[0]) if left else '') or 'New chat', room))
+
     def copy_room(self, source, before=None, prefix='', project=None, carry=False):
         db = self.db
         title, old_project, instructions, temporary, helper, who, local = db.execute('select title,project,instructions,temp,assistant,character,local from rooms where id=?', (source,)).fetchone()
@@ -906,7 +917,9 @@ p{white-space:pre-wrap}aside{border:2px solid #888;border-radius:8px;padding:.6r
             row = db.execute('select room,slot from turns where id=?', (int(x['id']),)).fetchone()
             if not row or row[0] != self.current:
                 return None
+            gone = db.execute('select question,attached from turns where room=? and slot=?', row).fetchall()
             self.remove_turns([r[0] for r in db.execute('select id from turns where room=? and slot=?', row).fetchall()])
+            self.retitle(row[0], gone)
         elif a == 'trash':
             db.executemany('update rooms set trashed=? where id=? and temp=0', [(time.time(), i) for i in ids])
             self.purge([i for i in ids if db.execute('select 1 from rooms where id=? and temp=1', (i,)).fetchone()])

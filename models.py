@@ -966,7 +966,7 @@ class Download:
                 if self.stop.is_set() or target.stat().st_size >= f['size']: return
                 if attempt >= 5 and not self.patient: raise HubError('The connection kept dropping. Your progress is kept; try again later.')
             except HubError as e:
-                if str(e) == UNSAFE: lost = UNSAFE
+                if str(e) == UNSAFE or e.status: lost = str(e)   # busy or broken is an answer: there is a connection
                 if self.stop.is_set(): return
                 if e.status == 416: raise HubError(CHANGED)   # it has no such part: a shorter file
                 if not e.retry or attempt >= 5 and not self.patient: raise
@@ -976,7 +976,7 @@ class Download:
             if self.patient and self.done > had: attempt = 0   # it came further, so the waiting starts small again
             if self.stop.is_set(): return
             if self._costs(): return
-            self.emit(dict(key=self.key, state='DOWNLOADING', note='Connection interrupted, retrying…', lost=lost, done=self.done, total=self.total)); self.marks.clear()
+            self.emit(dict(key=self.key, state='DOWNLOADING', note='Connection interrupted, retrying…' if lost is True else lost, lost=lost, done=self.done, total=self.total)); self.marks.clear()
             if self.stop.wait(min(60, 2 ** min(attempt, 6)) + random.random()): return   # pause or cancel ends the wait at once
             if self._costs(): return   # until now there was perhaps no connection at all, and nothing to ask macOS about
 

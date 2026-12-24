@@ -26,6 +26,7 @@ if __name__=='__main__':
   i,path,display=json.loads(input());p=Path(path);display=display if isinstance(display,str) and display else p.name;print(json.dumps(dict(status='Reading locally')),flush=True)
   if not p.is_file() or p.is_symlink() or p.stat().st_size>50000000:raise ValueError()
   files=[];pictured=[]
+  import hashlib;seen=dict(source=dict(name=display,size=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest()))   # which file the answer's text is from: a case or Knowledge document stays on this Mac (outgoing.py)
   if p.suffix.lower() in ['.png','.jpg','.jpeg','.webp']:
    from PIL import Image,ImageOps
    import runpy
@@ -57,10 +58,10 @@ if __name__=='__main__':
    import runpy
    try:added=runpy.run_path('caseingest.py')['ingest'](case,p,display)
    except Exception as e:added='Could not add this file to the case: '+type(e).__name__
-   print(json.dumps(dict(answer=added+'\n\nLocal extract · '+display+'\n'+(s.strip() or '(no readable text)')+('' if words['CAREFUL'] in added else note),files=files)))
+   print(json.dumps(dict(answer=added+'\n\nLocal extract · '+display+'\n'+(s.strip() or '(no readable text)')+('' if words['CAREFUL'] in added else note),files=files,stats=seen)))
   else:
    assert s.strip()
-   print(json.dumps(dict(answer='Local extract · '+display+'\n'+s+note,files=files)))
+   print(json.dumps(dict(answer='Local extract · '+display+'\n'+s+note,files=files,stats=seen)))
  except TooLarge:print(json.dumps(dict(answer='Could not read this file. This picture has too many pixels: up to 64 million can be read.')))
  except Missing:print(json.dumps(dict(answer='This recording was not read: listening to it needs the optional speech engine, which is not installed in this copy of DENBOX AI.')))
  except Exception as e:print(json.dumps(dict(answer='Could not read this file. '+("This Mac's disk is full. Free some space and try again." if isinstance(e,OSError) and e.errno in (28,69) else 'Choose a supported file under 50 MB.'))))

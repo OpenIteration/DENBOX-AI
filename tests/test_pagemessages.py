@@ -63,4 +63,9 @@ a = refused(dict(q='Continue exactly', made=1)); check('nor does a request that 
 line = next(l for l in SRC.splitlines() if "'Could not send. '" in l); check('also when it could not be sent because of an error', "'skill':" in line, line)
 check('reading a web page does not erase what is typed', re.search(r"store\.insert\('Read web page '\+url,kind='import',typed=False\)", SRC))
 
+# ---- a chat that is answered behind another one (a scheduled task, a question that waited) can be left
+for behind, goes in ((False, False), (True, True)):
+    p.say(dict(BUSY, behind=behind)); p.turn(.3); del p.heard[:]; p.js("newChat();1"); p.turn(.3)
+    check('while its answer is written, a chat %s be left' % ('can' if goes else 'cannot'), any(x['action'] == 'new' for x in p.heard) == goes, p.heard)
+
 T.cleanup(); print('PASS what the page says and keeps' if not wrong else '%d FAILED' % len(wrong)); sys.exit(bool(wrong))
