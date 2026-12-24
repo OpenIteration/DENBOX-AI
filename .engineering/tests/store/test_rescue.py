@@ -150,8 +150,15 @@ def lose(*pages, how='zero'):
 
 
 def page(name):
-    """A page with rows of this table, the last one."""
-    c = sqlite3.connect('history.db'); p = c.execute("select max(pageno) from dbstat where name=? and pagetype='leaf'", (name,)).fetchone()[0]; c.close(); return p
+    """A page with rows of this table, the last one: the highest leaf page of its tree. Read from the file itself, because not every Python's SQLite has dbstat."""
+    c = sqlite3.connect('history.db'); (root,), (size,) = c.execute('select rootpage from sqlite_master where name=?', (name,)).fetchone(), c.execute('pragma page_size').fetchone(); c.close()
+    raw = P('history.db').read_bytes(); todo, leaves = [root], []; number = lambda at, n: int.from_bytes(raw[at:at + n], 'big')
+    while todo:
+        n = todo.pop(); at = (n - 1) * size; head = at + 100 * (n == 1); kind = raw[head]
+        if kind in (10, 13): leaves.append(n); continue
+        assert kind in (2, 5), (name, n, kind)   # an inner page: every cell begins with the number of a page below it, and one more stands in the header
+        todo += [number(head + 8, 4)] + [number(at + number(head + 12 + 2 * i, 2), 4) for i in range(number(head + 3, 2))]
+    return max(leaves)
 
 
 @case('ended by force at any step: at the next start everything is there, and the damaged file is kept once')
