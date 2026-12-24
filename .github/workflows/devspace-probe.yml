@@ -1,0 +1,47 @@
+# A probe, not a release and not a download: does tests/test_devspace.py pass on GitHub's macOS 15 machine, three times in a row? Only on the branch of this
+# probe, which is never merged. It checks out the commit before the one that adds this file. Nothing is uploaded or kept: the answer is this log.
+# Read-only token, actions pinned to full commit IDs, no secrets used, no cache.
+name: devspace-probe
+
+on:
+  push:
+    branches: [overnight/20261223T0702Z/devspace-probe-1]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devspace-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  devspace:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: The state that is tested, and its runtime
+        run: |
+          git checkout --quiet --detach HEAD^
+          echo "PROBE, not a download. State $(git rev-parse HEAD)"
+          time zsh package/runtime.command
+      - name: tests/test_devspace.py, three times in a row
+        run: |
+          export HOME="$RUNNER_TEMP/buildhome" DENBOX_NO_KEYCHAIN=1; mkdir -p "$HOME"
+          red=0
+          for n in 1 2 3; do
+            echo "RUN $n of 3"
+            if time build/runtime/bin/python3 -I tests/test_devspace.py; then echo "RUN $n passed"; else echo "RUN $n FAILED"; red=$((red+1)); fi
+          done
+          echo "$red of 3 runs failed"
+          [[ -z "$(git status --porcelain)" ]] || { echo "The test changed files:"; git status --short; exit 1; }
+          [[ $red == 0 ]]
