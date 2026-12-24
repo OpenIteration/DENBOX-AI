@@ -82,9 +82,9 @@ with tempfile.TemporaryDirectory() as t:
     os.chdir(t); P('tested.json').write_text('{"rows": []}'); P('modelcheck.py').write_text(CHECK); hub = types.SimpleNamespace(**runpy.run_path('models.py')); sent = []
     for n in ('mlx', 'mlx-lm', 'mlx-vlm', 'transformers'): d = P(hub.TESTED['SITE'], n.replace('-', '_') + '-1.0.dist-info'); d.mkdir(parents=True); (d / 'METADATA').write_text('Metadata-Version: 2.1\nName: %s\nVersion: 1.0\n' % n)
     P('denbox-runtime/llama').mkdir(); P('denbox-runtime/llama/VERSION').write_text('llama.cpp 1 (b1)'); P('denbox-runtime/llama/llama-server').touch(); P('denbox-runtime/bin').mkdir(); P('denbox-runtime/bin/python3').touch()
-    app = dict(admit=lambda *a: None, checking={}, warm=None, job=None, Trouble=RuntimeError, quitting=__import__('threading').Event(), hub=hub, RUNTIME=sys.executable, json=json, subprocess=subprocess, threading=__import__('threading'), fcntl=__import__('fcntl'), send=None, AppHelper=types.SimpleNamespace(callAfter=lambda f, v: sent.append(v['modelProgress'])), health=types.SimpleNamespace(record=lambda *a: None)); exec(code, app)
+    app = dict(admit=lambda *a: None, checking={}, warm=None, job=None, Trouble=RuntimeError, quitting=__import__('threading').Event(), hub=hub, RUNTIME=sys.executable, json=json, subprocess=subprocess, threading=__import__('threading'), fcntl=__import__('fcntl'), send=None, answerwaiting='ask', AppHelper=types.SimpleNamespace(callAfter=lambda f, *v: sent.append(v[0]['modelProgress']) if v else waited.append((f, sent[-1].get('testing')))), health=types.SimpleNamespace(record=lambda *a: None)); exec(code, app)
 
-    loads = []
+    loads, waited = [], []   # waited: when a question that waited for this model is asked, and which test was the last to begin
     def check(kind='text', gguf=False, **how):
         """A fresh model, chosen as the active one, tested by the app's own code."""
         shutil.rmtree('models', True); P('runs.jsonl').unlink(missing_ok=True); sent.clear(); key = 'a__B@' + 'c' * 12; at = P('models', key); at.mkdir(parents=True); (at / 'm.gguf').write_bytes(b'1' * 9); (at / 'eye.gguf').write_bytes(b'2' * 5)
@@ -96,6 +96,7 @@ with tempfile.TemporaryDirectory() as t:
         return e, hub.TESTED['look'](key, e), [r[0] for r in runs], json.loads(P('active-model.json').read_text())
     e, v, runs, now = check(); assert loads == [['text'], ['structured', 'tools', 'controls']] and e['state'] == 'READY' and v['can'] == dict(text=True, structured=True, tools=True, controls=True) and v['state'] == 'passed' and not v['again'] and 'Passed: text, answers as data (JSON), tools, controls by number in apps and web pages. Number of questions: text 1, answers as data (JSON) 1, tools 1, controls by number in apps and web pages 4.' in v['text'], v
     assert [r['probe'] for r in json.loads(P('models/tested.json').read_text())['rows']] == ['text-2', 'structured-1', 'tools-1', 'controls-1'] and [s.get('testing') for s in sent] == [None, 'text', 'structured', 'tools', 'controls', None] and [s['state'] for s in sent][-4:] == ['READY'] * 4
+    assert waited == [('ask', 'text'), ('ask', None)], waited   # it is answered after the test of text, before the other tests
     e, v, _, now = check(tools=False); assert e['state'] == 'READY' and v['state'] == 'passed' and v['can'] == dict(text=True, structured=True, tools=False, controls=True) and 'Failed: tools (It pretended).' in v['text'] and v['again'] and now['kind'] == 'text'
     e, v, _, _ = again(); assert v['can']['tools'] is True and not v['again']   # tested again: the new result counts
     for how in ('crash', 'error', 'junk'): e, v, _, _ = check(structured=how); assert loads == [['text'], ['structured'], ['tools', 'controls']] and e['state'] == 'READY' and v['can'] == dict(text=True, structured=None, tools=True, controls=True) and 'Not tested: answers as data (JSON).' in v['text'], v   # no verdict is no result

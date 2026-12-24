@@ -4,6 +4,7 @@ serves the real files of the model from a folder (read only); every other addres
     DENBOX_MODEL_FOLDER=<folder of mlx-community/Qwen3-VL-4B-Instruct-4bit> ./stage.command easyreal
 The answers are real, so the marks of the test window say so. DENBOX_GPU_LOCK=<folder> is made while the model answers, when others share this Mac."""
 import hashlib, http.server, json, os, pathlib, re, shutil, subprocess, sys, threading, time
+http.server.socket.getfqdn = str   # no name lookup when it starts: GitHub's Macs take 35 s for it
 P = pathlib.Path; REPO, SHA = 'mlx-community/Qwen3-VL-4B-Instruct-4bit', 'e' * 40; SRC = P(os.environ['DENBOX_MODEL_FOLDER']); RATE = float(os.environ.get('DENBOX_TEST_RATE', 60e6)); P('project').mkdir(exist_ok=True)
 files = {p.name: p for p in sorted(SRC.iterdir()) if p.is_file()}; asked = []
 
