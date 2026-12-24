@@ -14,6 +14,9 @@ Limitations:
 - Tasks in Mac apps and on the web need a model that passed the test for working with controls by number (`controls-1`): a model of the
   built-in engines, MLX or GGUF, with or without pictures. After the update a model you already have must be tested once more
   (Preferences, Models, "Test on this Mac") before such a task starts.
+- The recommended Qwen3-VL-4B-Instruct-4bit did not pass this test in any of 25 rounds (2026-12-23). In 21 it wrote about the step instead
+  of doing it, sometimes "I pressed the button" although it had pressed nothing; in 4 it did what a text in the window or on the page told it
+  to. So tasks in Mac apps and on the web do not start with it. None of the three recommended models is known to pass.
 - One path starts such tasks untested: a model in your own oMLX. It did so in 0.16.0, before there was a test, and an update must not take
   that away. DENBOX AI says "not tested by DENBOX AI for working with controls" beside it, and "Test it now" asks the same four questions,
   only when you press it. That loads the model once, as each answer does, in a process of its own; oMLX itself is not changed or stopped.
@@ -179,7 +182,7 @@ Limitations:
 
 ## 2026-12-23 · memory before an answer (card memory-rule)
 - **0.16.0: no answer from a model on this Mac with 8, 16 or 24 GB of memory, and hardly ever with 32 GB.** It wants 25 GB of free memory for every model. Fixed in 0.16.1.
-- Not verified, needs a real Mac with 8 or 16 GB: how much memory macOS leaves free there in daily use, whether an answer that passes the check stays free of swapping, and how fast it is. The check was tested with made-up readings for 8, 16, 24, 32 and 48 GB; real memory was measured only on an M4 Max with 48 GB, with small models: MLX with made-up weights, GGUF with one real model (docs/BENCHMARKS.md). Other chips can need another amount for reading the prompt.
+- Not verified, needs a real Mac with 8 or 16 GB: how much memory macOS leaves free there in daily use, whether an answer that passes the check stays free of swapping, and how fast it is. The check was tested with made-up readings for 8, 16, 24, 32 and 48 GB; real memory was measured only on an M4 Max with 48 GB, MLX with made-up weights and with the recommended Qwen3-VL-4B, GGUF with one small real model (docs/BENCHMARKS.md). Other chips can need another amount for reading the prompt.
 - "Free" counts inactive memory as free, as before. macOS may first have to write part of it to the disk.
 - A model whose config does not say how it is built (for example a compressed or another kind of attention) counts as 25 GB, so on a small Mac it is still refused, before the download too, also if it is small. The same goes for a picture model whose config does not describe its picture part.
 - On a Mac with 8 GB the recommended Qwen3-1.7B-4bit wants about 3.8 GB free for a short question and 6.2 GB for voice in a long chat, a legal case or 32,768 tokens; the second will hardly ever be free. With 16 GB, Qwen3-VL-4B wants about 6.2 GB for a short question and 9.4 GB for a coding or app task.
@@ -213,8 +216,8 @@ Limitations:
 - An answer the full disk did not take is kept in memory and saved as soon as there is room. If the app is ended by force before that, the part saved while it was written is left, or nothing.
 
 ## 2026-12-23 · MLX models in the built-in engine (card M36)
-- Pictures with MLX were not tried with a real model in this version, only with a tiny one of random numbers: the picture reaches the model, but whether it is understood is not shown. docs/MODEL_COMPATIBILITY.md has the one command that closes this gap, with a public model of 1.8 GB.
-- None of the three recommended models was run with this version. MLX text was run for real with the weights of one small GGUF model, packed for MLX.
+- One recommended model was run with this version, Qwen3-VL-4B-Instruct-4bit: text, a long conversation, data as JSON, tools and simple made-up pictures 20 of 20 each, controls in apps and web pages 0 of 20 (docs/MODEL_COMPATIBILITY.md). Real photos, handwriting and crowded charts were not tried. It has done no real coding task.
+- The two recommended text models, Qwen3-8B-4bit and Qwen3-1.7B-4bit, were not run with this version. MLX text was run for real with the weights of one small GGUF model, packed for MLX.
 - Models that mark their thinking in another way than `<think>` (Gemma 4, gpt-oss) were not tried. With Deep their answer may be replaced by “The reasoning budget was reached”.
 - The files of a downloaded model are compared with the published checksums when they arrive, not before each use. If something changes them later, the old test result is still shown. For a model from your own folder a change is noticed.
 - "Check a model folder…" can pass a folder with two sets of weights, which is then refused when it is added.

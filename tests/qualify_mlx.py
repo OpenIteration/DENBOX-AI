@@ -3,6 +3,7 @@
     build/runtime/bin/python3 -I tests/qualify_mlx.py                                  the libraries, with two tiny models made here
     build/runtime/bin/python3 -I tests/qualify_mlx.py --text FOLDER_OR_GGUF            a real text model
     build/runtime/bin/python3 -I tests/qualify_mlx.py --pictures FOLDER                a real picture model (docs/MODEL_COMPATIBILITY.md names one)
+    … --rounds 20 --log FILE                                                           more rounds of each, and every single failure in a file
 
 --quick (for check.command) shortens the long conversation of the tiny models. Needs nothing private and no network: every picture and conversation is made here. The two tiny models hold random numbers. They have the
 parts, the names of the parts, the 4-bit packing and the settings of the models DENBOX recommends (Qwen3-8B-4bit and Qwen3-VL-4B-Instruct-4bit,
@@ -10,7 +11,7 @@ written down below and not taken from the library), so a part that a new library
 nothing: they prove that a question, a conversation or a picture takes the right way, never that a model understands it.
 A real text model may be a GGUF file of the Qwen3 family in Q8_0: its weights are packed into an MLX folder first, with its own tokenizer.
 Tiny models run on the processor (--gpu: on the graphics chip, as in the app), real ones on the graphics chip. Close other models before a real run."""
-import argparse, contextlib, json, os, pathlib, random, re, runpy, shutil, signal, subprocess, sys, tempfile, time
+import argparse, contextlib, hashlib, importlib.metadata, json, os, pathlib, random, re, runpy, shutil, signal, subprocess, sys, tempfile, time
 ap = argparse.ArgumentParser(); ap.add_argument('--text'); ap.add_argument('--pictures'); ap.add_argument('--rounds', type=int, default=3); ap.add_argument('--quick', action='store_true', help='tiny models with a shorter conversation and a lower limit, for check.command'); ap.add_argument('--gpu', action='store_true', help='the tiny models on the graphics chip too'); ap.add_argument('--log', help='write the lines as JSON'); A = ap.parse_args()
 P = pathlib.Path; HERE = P(__file__).resolve().parents[1]; REAL = bool(A.text or A.pictures)
 os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1'); sys.dont_write_bytecode = True
@@ -98,16 +99,16 @@ def unpacked(gguf, folder):
 
 
 # ---- one line for each ability ----
-rows, first = [], []
+rows, first, failed = [], [], []
 TINY, TRUE, FAKE = 'real library, tiny model of random numbers', 'real library, real model', 'stand-in for the model'
 
 
 def line(engine, ability, proof, f, *a):
     if int(subprocess.check_output(['/usr/sbin/sysctl', '-n', 'kern.memorystatus_vm_pressure_level'])) > 1: raise SystemExit('Stopped: this Mac is short of memory. Close other programs and start again.')
-    t = time.monotonic()
+    t = time.monotonic(); failed.clear()
     try: seen, ok = f(*a), True
     except Exception as e: seen, ok = '%s: %s' % (type(e).__name__, e), False
-    rows.append(dict(engine=engine, ability=ability, proof=proof, ok=ok, seen=seen, seconds=round(time.monotonic() - t, 1))); print('%s  %-8s  %-26s  %s, %.0f s\n      %s' % ('ok  ' if ok else 'FAIL', engine, ability, proof, rows[-1]['seconds'], seen), flush=True)
+    rows.append(dict(engine=engine, ability=ability, proof=proof, ok=ok, seen=seen, failed=list(failed), seconds=round(time.monotonic() - t, 1))); print('%s  %-8s  %-26s  %s, %.0f s\n      %s' % ('ok  ' if ok else 'FAIL', engine, ability, proof, rows[-1]['seconds'], seen), flush=True)
 
 
 def watch(lib):
@@ -151,11 +152,20 @@ def answer(*a, **k):
         return got[-1], [g['stream'] for g in got if 'stream' in g]
 
 
+def every(what, f, n=None):
+    """Each round by itself, all of them, also after one that failed. All have to be right; every failure is counted and kept."""
+    n = n or A.rounds; bad = []
+    for k in range(n):
+        try: f()
+        except (AssertionError, ValueError) as e: bad.append('round %d: %s' % (k + 1, str(e)[:300]))
+    failed.extend(bad); assert not bad, '%d of %d rounds right (%s): %s' % (n - len(bad), n, what, '; '.join(bad[:3])); return '%s, %d of %d rounds' % (what, n, n)
+
+
 def rounds(m, what, real):
     """A test the app runs after a download (probes.py). A tiny model must fail it with a reason, and without breaking off."""
     if not real:
         v = probes['PROBES'][what](m); assert not v['ok'] and v['why'], v; return 'the test of the app ended with a verdict: ' + v['why']
-    got = [probes['PROBES'][what](m) for _ in range(A.rounds)]; good = sum(v['ok'] for v in got); assert good * 2 > A.rounds, '%d of %d: %s' % (good, A.rounds, got); return '%d of %d rounds of the test of the app passed' % (good, A.rounds)
+    got = [probes['PROBES'][what](m) for _ in range(A.rounds)]; good = sum(v['ok'] for v in got); failed.extend('round %d: %s (%s)' % (n, v['why'], v['answer']) for n, v in enumerate(got, 1) if not v['ok']); assert good * 2 > A.rounds, '%d of %d: %s' % (good, A.rounds, got); return '%d of %d rounds of the test of the app passed' % (good, A.rounds)
 
 
 def text(m, folder, kind, real):
@@ -174,10 +184,10 @@ def text(m, folder, kind, real):
 def long(m, folder, kind, real):
     turns = [('Turn %d: what do you know about %s number %d?' % (n, random.choice(probes['THINGS']), n), ' '.join('It is a %s %s.' % (random.choice(probes['KINDS']), random.choice(probes['THINGS'])) for _ in range(60 if real else 20)), '[]') for n in range(8 if A.quick and not real else 40)]
     if real:
-        for n in range(A.rounds):
-            code = str(random.randrange(1000, 10000)); past = [('The code of the red door is %s. Please remember it.' % code, 'I will remember it.', '[]')] + turns; out, r = ask(m, [SYSTEM] + outgoing.history(past) + [user('What is the code of the red door? Answer with the number only.')], 200)
-            assert code in out, 'round %d: %r after %d tokens' % (n + 1, out[:80], r.prompt_tokens)
-        return 'a number from the first message found again after %d tokens, %d of %d rounds' % (r.prompt_tokens, A.rounds, A.rounds)
+        def once():
+            nonlocal r; code = str(random.randrange(1000, 10000)); past = [('The code of the red door is %s. Please remember it.' % code, 'I will remember it.', '[]')] + turns; out, r = ask(m, [SYSTEM] + outgoing.history(past) + [user('What is the code of the red door? Answer with the number only.')], 200)
+            assert code in out, '%r instead of %s after %d tokens' % (out[:80], code, r.prompt_tokens)
+        r = None; done = every('a number from the first message found again', once); return '%s, after %d tokens' % (done, r.prompt_tokens)
     messages = [SYSTEM] + outgoing.history(turns) + [user('And now?')]; ids = m.ids(messages); _, r = ask(m, messages, 4); a = first[-1]; assert r.prompt_tokens == len(ids) > (2000 if A.quick else 12000), (r.prompt_tokens, len(ids))
     messages[1] = user('Turn 0: something else entirely, please?'); ask(m, messages, 4); assert not same(a, first[-1]), 'the first message did not reach the model'
     most = 4096 if A.quick else 32768; os.environ['HARBOR_BENCH_LIMIT'] = str(most); pad = most - len(m.ids([SYSTEM, user('')])); _, r = ask(m, [SYSTEM, user('x' * pad)], 2); assert r.prompt_tokens == most
@@ -247,10 +257,10 @@ def one(m, f, folder, real):
 
 def several(m, f, folder, real):
     if real:
-        for n in range(A.rounds):
+        def once():
             c = random.sample(sorted(probes['COLOURS']), 2); out, _ = ask(m, [user('There are two pictures, each with one coloured shape. What colour is the shape in the first picture, and what colour in the second? Answer with the two colours only, in this order.')], 600, images=[probes['draw'](x, 'square') for x in c])
-            got = [w for w in re.findall('[a-z]+', probes['after'](out).lower().replace('violet', 'purple')) if w in probes['COLOURS']]; assert got == c, (c, out)
-        return 'the colours of two pictures named in their order, %d of %d rounds' % (A.rounds, A.rounds)
+            got = [w for w in re.findall('[a-z]+', probes['after'](out).lower().replace('violet', 'purple')) if w in probes['COLOURS']]; assert got == c, '%s instead of %s' % (out[:80], c)
+        return every('the colours of two pictures named in their order', once)
     q = [SYSTEM, user('Compare.')]; run = lambda *n: ask(m, q, images=qwen.pictures([f(x) for x in n]))[1].prompt_tokens; single = run('red.png'); two = run('red.png', 'blue.png'); a = first[-1]; run('blue.png', 'red.png'); assert not same(a, first[-1]), 'the order of the pictures made no difference'
     assert two - single == 14 * 14 + 2 and run(*['red.png'] * 4) - single == 3 * (14 * 14 + 2) == run(*['red.png'] * 6) - single, two   # each with the marks before and after it
     return 'two pictures are both read, and in their order; four at most'
@@ -271,6 +281,26 @@ def odd(m, f, folder, real):
     return 'a photo stored lying is the same to the model as the upright one%s; 7000 × 5000 points become 1024 × 732; 45 million are refused in words; a strip of 12000 × 20 is read' % (', and its upper half is named rightly' if real else '')
 
 
+def words_in(m, f, folder, real):
+    """Real models only: a tiny one takes the same way as with any picture."""
+    from PIL import ImageFont
+    def once():
+        code = '%s %d' % (random.choice(probes['THINGS']).upper(), random.randrange(1000, 10000)); im = Image.new('RGB', (900, 500), 'white'); d = ImageDraw.Draw(im); d.text((60, 60), 'Delivery note', fill='black', font=ImageFont.load_default(36)); d.text((60, 200), code, fill='black', font=ImageFont.load_default(56)); d.text((60, 380), 'Handle with care', fill='gray', font=ImageFont.load_default(28))
+        out, _ = ask(m, [user('The second line of this note is a word and a number. Write only that line.')], 200, images=[im]); assert code in ' '.join(probes['after'](out).upper().split()), '%r instead of %s' % (out[:80], code)
+    return every('one line of a printed note read exactly', once)
+
+
+def chart(m, f, folder, real):
+    from PIL import ImageFont
+    def once():
+        names = random.sample(['North', 'South', 'East', 'West', 'Coast', 'Hills'], 4); tall = random.sample([20, 40, 60, 80, 100], 4); im = Image.new('RGB', (1000, 700), 'white'); d = ImageDraw.Draw(im); font = ImageFont.load_default(28)
+        for v in range(0, 101, 20): y = 600 - v * 5; d.line((110, y, 960, y), fill='lightgray'); d.text((40, y - 18), str(v), fill='black', font=font)
+        for n, (name, v) in enumerate(zip(names, tall)): x = 150 + n * 210; d.rectangle((x, 600 - v * 5, x + 130, 600), fill=(20, 60, 220)); d.text((x + 20, 620), name, fill='black', font=font)
+        for ask_, want in (('Which region has the highest bar? Answer with its name only.', names[tall.index(max(tall))]), ('What value does the bar of %s reach on the scale? Answer with the number only.' % names[0], str(tall[0]))):
+            out, _ = ask(m, [user('This is a bar chart. ' + ask_)], 200, images=[im]); assert re.findall(r'\w+', probes['after'](out).lower()) == [want.lower()], '%s → %r instead of %s; bars %s' % (ask_[:40], out[:80], want, dict(zip(names, tall)))
+    return every('the highest bar of a made-up chart named, and the height of one read', once)
+
+
 def broken(m, f, folder, real):
     for n in ('cut.png', 'cut.jpg', 'zeros.png', 'words.jpg', 'head.png'):
         try: attach['stage'](f(n), n); raise AssertionError(n + ' was accepted')
@@ -281,21 +311,25 @@ def broken(m, f, folder, real):
 
 def main(home):
     os.chdir(home); attach['stage'].__globals__['DRAFTS'] = home / 'drafts'; watch(mlx_lm); watch(mlx_vlm)
+    print('Engine: ' + ', '.join('%s %s' % (n, importlib.metadata.version(n)) for n in ('mlx', 'mlx-lm', 'mlx-vlm', 'transformers')))
     given = {k: v for k, v in (('text', A.text), ('pictures', A.pictures)) if v} or dict(text=None, pictures=None)
     for kind, path in given.items():
         real = bool(path); proof = TRUE if real else TINY
         folder = tiny(home / kind, kind) if not real else unpacked(path, home / kind) if path.endswith('.gguf') else P(path).resolve(); m = mlxengine.load(str(folder), kind == 'pictures')
         print('\n%s: %s, model type %s' % (kind, path or 'tiny model of random numbers', json.loads((folder / 'config.json').read_text())['model_type']))
+        if real:   # which model exactly: the sums stand on its page at Hugging Face too
+            for w in sorted(P(path).glob('*.safetensors')) if P(path).is_dir() else [P(path)]:
+                with w.open('rb') as o: print('  %s: %d bytes, SHA-256 %s' % (w.name, w.stat().st_size, hashlib.file_digest(o, 'sha256').hexdigest()))
         for name, f in (('text', text), ('a long conversation', long), ('stop', stop), ('thinking', think)): line(kind, name, proof, f, m, folder, kind, real)
-        for name, what in (('data as JSON', 'structured'), ('tools', 'tools')): line(kind, name, proof, rounds, m, what, real)
+        for name, what in (('data as JSON', 'structured'), ('tools', 'tools'), ('controls by number', 'controls')): line(kind, name, proof, rounds, m, what, real)
         line(kind, 'tools: reading a call', FAKE, reader, m)
         if kind == 'pictures':
             f = drawn(home)
-            for name, g in (('one picture', one), ('several pictures', several), ('turned and very large', odd), ('damaged pictures', broken)): line(kind, name, proof, g, m, f, folder, real)
+            for name, g in (('one picture', one), ('several pictures', several), ('turned and very large', odd), *((('words in a picture', words_in), ('a chart', chart)) if real else ()), ('damaged pictures', broken)): line(kind, name, proof, g, m, f, folder, real)
         if not real: line(kind, 'a missing part is noticed', proof, missing, home, kind)
         m.close()
     bad = [r for r in rows if not r['ok']]; print('\n%d of %d lines hold.' % (len(rows) - len(bad), len(rows)), 'Real text model: %s. Real picture model: %s.' % tuple('yes' if x else 'NOT TESTED in this run' for x in (A.text, A.pictures)))
-    if A.log: P(A.log).write_text(json.dumps(rows, indent=1, ensure_ascii=False))
+    if A.log: P(A.log).write_text(json.dumps(rows, indent=1, ensure_ascii=False) + '\n')
     if not A.pictures: print('Whether a model understands pictures is not shown by this run.')
     print('FAIL' if bad else 'PASS the MLX engine, as far as each line says'); return bool(bad)
 

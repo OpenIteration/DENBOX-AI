@@ -26,7 +26,10 @@ for memory in (8, 16, 24, 48, 128):
         assert len({o['why'] for o in p['options']}) == len(p['options'])
 over = next(o for o in ask(8)['documents']['options'] if o['tier'] == 'balanced'); assert over['doubt'] and '24 GB' in over['doubt'] and not ask(8)['documents']['options'][0]['doubt']
 assert 'does not fit' in ask(48, free=1)['everyday']['options'][0]['doubt'] and ask(48, free=1)['everyday']['options'][0]['short'] > 0
-c = {o['tier']: o['why'] for o in ask(48)['coding']['options']}; assert 'reads pictures' in c['compact'] and all('only if it passes the tool test' in c[t] and 'not done a coding task in our tests' in c[t] for t in ('balanced', 'small'))   # agent.py, fit()
+c = {o['tier']: o['why'] for o in ask(48)['coding']['options']}; assert 'reads pictures' in c['compact'] and all('only if it passes the tool test' in c[t] and 'not done a coding task in our tests' in c[t] for t in c)   # agent.py, fit()
+# What our own test showed about a recommended model is not promised here the other way round
+for r in json.loads(P('tested.json').read_text())['rows']:
+    if r['probe'].startswith('controls') and not r['ok'] and (f := F['FACTS'].get('mlx-community/' + r['name'])): assert 'failed our test for tasks in Mac apps and on the web' in f['why']['coding'] and 'unless it passes on this Mac' in f['why']['coding'], r['name']
 assert {m['repo'] for m in M['RECOMMENDED']} == set(F['FACTS']), 'every recommended model needs its size and its reasons'
 # The figures are the estimate the app itself makes from the published config, not a guess: the same as on the page, before a download and before an answer
 eyes = dict(patch_size=16, spatial_merge_size=2, hidden_size=1024, num_heads=16)

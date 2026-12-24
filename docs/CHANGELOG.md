@@ -9,6 +9,7 @@
 - **Fixed:** the notice about a damaged chat history went away as soon as another notice came. What you have to know now stays until you press OK.
 - **Fixed:** a backup that was cut short left a copy of the chats in the data folder. The next start removes it and names the half file.
 - **Fixed:** with an MLX model that cannot think, such as the recommended Qwen3-VL-4B-Instruct, a question asked with Deep, or with words like "solve" or "analyze", got "The reasoning budget was reached" instead of its answer.
+- **Said before you try:** the recommended Qwen3-VL-4B-Instruct did not pass our test for tasks in Mac apps and on the web (0 of 25 rounds). DENBOX now says so at the first start, in Help and beside the model, and starts no such task with it unless it passes on your Mac. It passed the tests for text, pictures, data and tools.
 - **Fixed:** "Use a model folder already on this Mac" called the recommended Qwen3-VL-4B-Instruct incomplete, because of a list in it that belongs to another packing of the model.
 - **Fixed:** a very narrow picture (a strip of more than 200 to 1) ended with an error of the picture library, and a conversation that is too long is now refused with a picture too.
 - **Fixed:** in tasks in Mac apps, the step under way went on for up to about a second after the Stop button, such as the small moves of a slider. Now it ends at once. A click or a key that has begun is finished. Help and Preferences → Computer use now say so; before, they promised that you can stop at any time.
