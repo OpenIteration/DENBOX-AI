@@ -56,12 +56,31 @@ def _settle(folder):
         try:
             c = sqlite3.connect(folder / name)
             try:
-                if own.foreign(c, DATABASES.index(name)): raise BackupError('This backup contains parts that this version of DENBOX AI does not write. It may come from a newer version, or somebody changed it. It cannot be restored. Nothing was changed.')
+                odd = own.foreign(c, DATABASES.index(name))
+                if odd: raise BackupError('This backup was not restored, because parts of it have a form that this version of DENBOX AI does not know (%s). Nothing was changed. '
+                                          'If a newer version made it, update DENBOX AI and try again. If you made it yourself and its chats are still in the app, make a new backup now: that one can be restored. '
+                                          'If they are only in this file, keep it, and report the names in brackets on the project page, so that a later version can read it; until then, the files of your chats are in its folder “artifacts”. '
+                                          'If it is not your own, do not use it.' % _names(odd))
                 own.quiet(c, DATABASES.index(name))
             finally:
                 c.close()
         except sqlite3.Error as e:
             raise BackupError('%s in this backup cannot be read (%s). Nothing was changed.' % ('The chat database' if name == 'history.db' else 'A database', str(e)[:80]))
+
+
+def _own(copy, which):
+    """A backup holds the databases as the app makes them, so that every backup can be restored, whatever the data in use has gone through."""
+    c = sqlite3.connect(copy)
+    try:
+        if own.foreign(c, which): own.clean(c, which, copy=True)
+        left = own.foreign(c, which)
+    except sqlite3.Error as e: left = str(e)[:80]
+    finally: c.close()
+    if left: raise BackupError('The backup could not be made: a part of the data has a form that DENBOX AI does not know (%s). Your data was not changed.' % (left if isinstance(left, str) else _names(left)))
+
+
+def _names(parts):
+    return ', '.join(sorted({re.sub(r'\W', '?', str(r[2]), flags=re.A)[:40] for r in parts})[:4])
 
 
 def _counts(db_path):
@@ -126,7 +145,7 @@ def make(dest, version, history=None, progress=None):
             copy = work / name.replace('/', '__')
             if name == 'history.db' and history: history(str(copy))
             else: _copy_db(name, copy)
-            snap[name] = copy
+            snap[name] = copy; _own(copy, DATABASES.index(name))
         if 'history.db' not in snap: raise BackupError('There is no chat history to back up yet.')
         summary = dict(format=FORMAT, app='DENBOX AI', version=version, created=datetime.datetime.now().astimezone().isoformat(timespec='seconds'), **_counts(snap['history.db']))
         files = []

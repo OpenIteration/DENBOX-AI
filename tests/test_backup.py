@@ -149,7 +149,7 @@ with tempfile.TemporaryDirectory() as t:
     print('ok  an unwritable destination is reported, nothing left behind')
     # Whoever adds a table or a column has to add it to own.py too. Otherwise nobody could restore their own backup.
     new = pathlib.Path('new'); new.mkdir(); [(new / f.name).symlink_to(f) for f in here.glob('*.py')]; os.chdir(new); m = lambda n: runpy.run_path(n); db = m('store.py')['opened']()[0].db
-    dev = m('devspace.py')['Dev'](db, print, print); m('extend.py')['Extend'](db, print, vault=object()); m('schedule.py')['Schedule'](db); m('agent.py')['Agent'](db, dev, print, Exception)
+    dev = m('devspace.py')['Dev'](db, print, print); m('extend.py')['Extend'](db, print, vault=object()); m('schedule.py')['Schedule'](db); (here / 'routing.py').exists() and m('routing.py')['Routes'](db, None); m('agent.py')['Agent'](db, dev, print, Exception)
     for i, c in enumerate((db, m('casestore.py')['connect'](), m('knowledge.py')['connect']())):
         new_parts = B['own'].foreign(c, i); assert not new_parts, new_parts; c.close()
     print('ok  own.py knows every part of the databases that the app makes')

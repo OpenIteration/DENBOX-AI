@@ -43,6 +43,7 @@ CREATE TABLE plugins(name text primary key,version text,about text,print text,is
 CREATE TABLE plugin_versions(id integer primary key,name text,version text,about text,print text,isOn integer,added real,at text,links text,since real)
 + place text default ''
 CREATE TABLE skill_use(source text,name text collate nocase,scope text,primary key(source,name))
+CREATE TABLE routes(scope text,task text,key text,name text,primary key(scope,task))
 CREATE TABLE schedules(id integer primary key,title text,prompt text,every text,start real,next real,active integer default 1,room integer default 0,last real default 0)
 CREATE TABLE agent_runs(id integer primary key autoincrement,folder text,task text,mode text,state text,started real,ended real,answer text default "",steps text default "[]",saved text default "[]")
 + chat integer default 0, noted integer default 0
@@ -99,14 +100,19 @@ SWITCHES = [dict(folders=('trusted=0', 'opened=case when opened>0 then -1.0/open
             dict(settings=("value='off' where key='online_research'",)), {}]
 
 
+def plain(text):
+    """The text without what makes no difference. Only what SQLite takes for a space counts as one."""
+    return re.sub(' ?([(),]) ?', r'\1', re.sub('[ \t\r\n]+', ' ', text))
+
+
 def known(part, kind, label, text):
     """Whether the app wrote this part: the first text word for word, then only columns that an update adds, each once."""
     if text is None: return kind == 'index' and str(label).startswith('sqlite_autoindex_')   # SQLite's own, for "unique" and "primary key"
     first, more = part.get((kind, label), ('', ()))
     if not first or not isinstance(text, str): return False
-    text = re.sub('[ \t\r\n]+', ' ', text)   # only what SQLite takes for a space, too
+    text, first = plain(text), plain(first); more = [plain(c) for c in more]
     if text == first: return True
-    end = first[:-1]; added = [c.strip(' ') for c in text[len(end) + 1:-1].split(',')]
+    end = first[:-1]; added = text[len(end) + 1:-1].split(',')
     return bool(more) and text.startswith(end + ',') and text.endswith(')') and set(added) <= set(more) and len(set(added)) == len(added)
 
 
@@ -125,27 +131,34 @@ def quiet(db, which=0):
     db.commit()
 
 
-def clean(db, which=0):
+def clean(db, which=0, copy=False):
     """Puts a database in use in order: only the app's own triggers, views and indexes stay, tables with switches are as the app makes them, and if something had
-    to be done, the switches are off. Tables that the app does not know stay; it does not use them. True if something was done."""
+    to be done, the switches are off. Tables that the app does not know stay; it does not use them. True if something was done.
+    copy: for the copy that goes into a backup. All its tables are then as the app makes them, and a row that does not fit is an error."""
     found = foreign(db, which); done = []
     acts = [r for r in found if re.match(r'CREATE (TEMP |TEMPORARY )?(TRIGGER|VIEW)\b', re.sub(r'(/\*.*?\*/|--[^\n]*\n|\s)+', ' ', r[3] or ''), re.I | re.S)]
     if acts:
         db.execute('pragma writable_schema=on'); db.executemany('delete from sqlite_master where rowid=?', [r[:1] for r in acts]); db.commit(); db.execute('pragma writable_schema=reset')
+    if copy and found:                                    # the app makes these again when it opens the history
+        for kind, label in db.execute("select type,name from sqlite_master where type='trigger' or type='index' and sql is not null").fetchall(): db.execute('drop %s "%s"' % (kind, label.replace('"', '""')))
+        found = foreign(db, which); done += acts; acts = []
     for r in found:
         kind, label = r[1], (r[2] or '').lower()
         if r in acts: done.append(r)
         elif kind == 'index': db.execute('drop index "%s"' % r[2].replace('"', '""')); done.append(r)
-        elif label in SWITCHES[which]:
+        elif label in SWITCHES[which] or copy and PARTS[which].get(('table', label), ('CREATE VIRTUAL',))[0].startswith('CREATE TABLE ' + label):
             first, more = PARTS[which]['table', label]; have = {c[1].lower() for c in db.execute('pragma table_info(%s)' % label)}
             new = first[:-1] + ''.join(', ' + c for c in more if c.split()[0].lower() in have) + ')'
             try:
-                db.execute('alter table %s rename to denbox_old' % label); db.execute(new)
+                count = db.execute('select count(*) from %s' % label).fetchone(); db.execute('alter table %s rename to denbox_old' % label); db.execute(new)
                 both = ','.join(c[1] for c in db.execute('pragma table_info(%s)' % label) if c[1].lower() in have)
                 if both: db.execute('insert or ignore into %s(%s) select %s from denbox_old' % (label, both, both))
                 db.execute('drop table denbox_old')
+                if copy and count != db.execute('select count(*) from %s' % label).fetchone(): raise sqlite3.IntegrityError('a row of %s does not fit' % label)
             except sqlite3.Error:   # it cannot be read: the app opens with an empty list
+                if copy: raise
                 db.rollback(); db.execute('drop table if exists denbox_old'); db.execute('drop table if exists %s' % label); db.execute(new)
             db.commit(); done.append(r)
+        elif copy and ('table', label) not in PARTS[which]: db.execute('drop table if exists "%s"' % r[2].replace('"', '""')); done.append(r)
     if done: quiet(db, which)
     return bool(done)
