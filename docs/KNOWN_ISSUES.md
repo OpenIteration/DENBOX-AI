@@ -141,7 +141,7 @@ Limitations:
 ## 2026-12-23 · documents (card M51)
 - Documents that you added to Knowledge or to a legal case before this version are not read again, and adding the same file again changes nothing. To have them read as this version reads them, remove them and add them again (in Knowledge, or with “Documents” in a case). Saved case analyses are not made again by themselves.
 - Presentations and spreadsheets added to Knowledge or a case before this version keep their old numbering until they are removed and added again.
-- Text inside pictures of Office files and comments are not read. A formula that was saved without a result is shown as the formula.
+- Pictures inside Office files (and so any text in them), comments, charts and SmartArt are not read; DENBOX says so when such a file is attached or added. A formula that was saved without a result is shown as the formula.
 - **Text from scans and pictures can be wrong or incomplete without a word about it.** DENBOX compares the picture with what Apple's recognition gave, reads places again and says when parts could not be read. It cannot notice everything:
   - One missing letter or digit at the end of a line, such as "Berth 10" for "Berth 107", if other letters of the line touch each other. In made-up tables in 15 typefaces, with the margins macOS 15 leaves, 491 of 1690 such cases were not noticed; of two or three missing characters 193 of 3926.
   - A wrong letter or digit that the recognition is sure of. On macOS 15 it read 4 of 54 cells of a made-up page in light grey print so ("robe 102" for "rope 102"), and "1.284.50" for "1,284.50"; on macOS 27 none of these.

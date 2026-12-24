@@ -32,7 +32,7 @@ create table if not exists settings(k text primary key, v blob);
 STOP = set('a an the is are was were be been do does did i me my we our you your he she it its they them their of to '
            'in on at for from by with about into than then there here this that these those what when where which who '
            'whom how why if or and not no but so can could should would will shall may might must have has had get '
-           'got much many more most some any all each very just also please tell say said give know want need'.split())
+           'got much many more most some any all each very just also please tell say said give know want need am as go hi ok up us'.split())
 
 
 class Refused(ValueError):
@@ -387,9 +387,20 @@ def tidy(db, age=120):
     return out
 
 
+def names(db):
+    """{document number: its name as shown}. Two different files can have the same name; a later one gets a number behind it."""
+    count, out = {}, {}
+    for doc, name in db.execute('select id,name from docs order by id'):
+        n = count[name.casefold()] = count.get(name.casefold(), 0) + 1
+        out[doc] = name if n == 1 else '%s (%d)' % (name, n)
+    return out
+
+
 def listing(db):
     docs = [dict(r) for r in db.execute('select id,name,bytes,ext,pages,passages,added,note,meaning,stored from docs order by added desc')]
+    shown = names(db)
     for d in docs:
+        d['name'] = shown.get(d['id'], d['name'])
         d['again'] = bool(cs.later(d['note']))   # the page shows a button for it
         if cs.pictured(d['note'], d['pages']): d['note'] += '. ' + cs.CAREFUL
         if d['again']: d['note'] = d['note'].rstrip('.') + '. ' + cs.AGAIN + ' Press Read again in a few minutes.'
@@ -400,9 +411,23 @@ def listing(db):
 
 
 # ------------------------------------------------------------------ searching
+HANGUL = r'[\uac00-\ud7a3]'
+
+
 def words(query):
-    spaced = [w for w in re.findall(r'\w+', re.sub(CJK, ' ', query.lower())) if w not in STOP and (len(w) > 2 or w.isdigit())]
+    """The words to search for. Of those with two characters: names such as Q3, HR or EU, and Korean words."""
+    spaced, mixed = [], query != query.upper()   # in a question typed in capitals, "IT" and "US" are not marked out by them
+    for said in re.findall(r'\w+', re.sub(CJK, ' ', query)):
+        w = said.lower()
+        acronym = len(said) == 2 and said.isupper() and (mixed or w not in STOP)
+        if acronym or w not in STOP and (len(w) > 2 or w.isdigit() or len(w) == 2 and bool(re.search(r'\d|' + HANGUL, w))):
+            spaced.append(w)
     return list(dict.fromkeys(spaced + pairs(query)))[:32]
+
+
+def asked(term):
+    """A word as the index is asked for it. A Korean word also stands with a particle joined to its end."""
+    return '"%s"' % term.replace('"', '') + ('*' if re.match(HANGUL, term) else '')
 
 
 def search(db, query, limit=SHOWN, docs=None, lost=None):
@@ -424,14 +449,14 @@ def search(db, query, limit=SHOWN, docs=None, lost=None):
     terms = words(query)
     for t in terms:
         try:
-            for (cid,) in db.execute('select rowid from chunk_index where chunk_index match ?' + only, ('"%s"' % t.replace('"', ''),) + keep):
+            for (cid,) in db.execute('select rowid from chunk_index where chunk_index match ?' + only, (asked(t),) + keep):
                 covered[cid] = covered.get(cid, 0) + 1
         except sqlite3.OperationalError:
             pass
     if terms:
         try:
             hits = db.execute('select rowid from chunk_index where chunk_index match ?' + only + ' order by bm25(chunk_index) limit 80',
-                              (' OR '.join('"%s"' % t.replace('"', '') for t in terms),) + keep).fetchall()
+                              (' OR '.join(map(asked, terms)),) + keep).fetchall()
         except sqlite3.OperationalError:
             hits = []
         for k, (cid,) in enumerate(hits):
@@ -456,11 +481,13 @@ def search(db, query, limit=SHOWN, docs=None, lost=None):
                     break
         for k, cid in enumerate(near):
             score[cid] = score.get(cid, 0) + 1.2 / (8 + k)
-    out, states = [], {}
+    out, states, shown = [], {}, names(db)
     for cid in sorted(score, key=lambda c: -score[c]):
         if len(out) >= limit:
             break
         row = db.execute('select c.id,c.page,c.n,c.text,d.name,d.id as doc,d.ext,d.note,d.pages from chunks c join docs d on d.id=c.doc where c.id=?', (cid,)).fetchone()
+        if row:
+            row = dict(row, name=shown.get(row['doc'], row['name']))
         if row and row['doc'] not in states:
             states[row['doc']] = state(db.execute('select * from docs where id=?', (row['doc'],)).fetchone())
             if states[row['doc']] and lost is not None:
@@ -570,7 +597,7 @@ def misplaced(answer, found, good):
 def placeless(answer, cited):
     """The answer without the places it rightly names: "page 3" when a cited passage is from page 3, and the names of the cited files.
     The number of a page is on no page as text, so it would be reported as not found. Any other page number stays and is reported."""
-    for name in {p['name'] for p in cited}: answer = answer.replace(name, ' ')
+    for name in sorted({p['name'] for p in cited}, key=len, reverse=True): answer = answer.replace(name, ' ')   # "a.txt (2)" before "a.txt"
     places = {(UNITS[p['ext']], p['page']) for p in cited if p['ext'] in UNITS}
     def keep(m):
         unit = m[1].lower().rstrip('s'); return re.sub(r'\d+', lambda n: ' ' if (unit, int(n[0])) in places else n[0], m[0])
@@ -590,7 +617,8 @@ def checked(answer, found):
         lines.append('')
         source = ' '.join(found[n - 1]['text'] for n in good).lower()
         have = set(re.findall(r'\d+(?:[.,]\d+)*', source))
-        body = placeless(re.sub(r'\[\d{1,2}\]', ' ', answer), [found[n - 1] for n in good])
+        unlisted = re.sub(r'(?m)^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*)?\d{1,3}[.)](?=\*\*|[ \t]+\S)', ' ', answer)   # the numbers of a list are not statements
+        body = placeless(re.sub(r'\[\d{1,2}\]', ' ', unlisted), [found[n - 1] for n in good])
         extra = [t for t in dict.fromkeys(re.findall(r'\d+(?:[.,]\d+)*', body)) if t not in have and t.rstrip('.,') not in have]
         quotes, moved = misplaced(answer, found, good)
         if extra or quotes:
@@ -609,7 +637,7 @@ def checked(answer, found):
     return '\n\n' + '\n'.join(lines).strip()
 
 
-OWN = re.compile(r'\n*(?:\*\*Sources\*\*|\*Not read yet: “|\*This answer cites no passage|\*Not found in the cited passages|\*Parts of (?:pages? \d|“)|\*Not used: “|\*Not all of “|\*“[^*\n]*: This text was read from a picture|\*\[\d{1,2}\](?:, \[\d{1,2}\])* do(?:es)? not refer to a passage)[\s\S]*$')
+OWN = re.compile(r'\n*^(?:\*\*Sources\*\*(?=[ \t]*(?:\n+- \[\d{1,2}\] |\s*\Z))|\*Not read yet: “|\*This answer cites no passage|\*Not found in the cited passages|\*Parts of (?:pages? \d|“)|\*Not used: “|\*Not all of “|\*“[^*\n]*: This text was read from a picture|\*\[\d{1,2}\](?:, \[\d{1,2}\])* do(?:es)? not refer to a passage)[\s\S]*', re.M)
 
 
 def finished(answer, found):

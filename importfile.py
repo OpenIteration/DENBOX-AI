@@ -9,15 +9,17 @@ def extract(p,pictured=None):
  ext=p.suffix.lower()
  if ext in ['.txt','.md','.csv','.pdf','.docx','.pptx','.xlsx']:
   import runpy
-  text,cut=runpy.run_path('attachments.py')['extracted'](p,pictured=pictured)
+  files=runpy.run_path('attachments.py');text,cut=files['extracted'](p,pictured=pictured)
   words=runpy.run_path('casestore.py');refused=words['later'](cut)
   if refused:cut+=' '+words['AGAIN']+' Import the file again in a few minutes to try again.'
-  return (text+('\n\n['+cut+']' if cut and (text.strip() or refused) else '')).strip()
+  skipped=files['left_out'](p)
+  return (text+('\n\n['+cut+']' if cut and (text.strip() or refused) else '')+('\n\n['+skipped+']' if skipped else '')).strip()
  if ext in ['.wav','.m4a','.mp3','.aiff','.mp4','.mov']:
   try:import imageio_ffmpeg
   except ImportError:raise Missing
   if not (Path('speech/bin/python').exists() and Path('whisper').exists()):raise Missing
-  audio=subprocess.check_output([imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-protocol_whitelist','file','-i',str(p.absolute()),'-t','600','-ar','16000','-ac','1','-f','f32le','-'],timeout=60)
+  import runpy;sound=runpy.run_path('video.py')['mixed']
+  audio=subprocess.check_output([imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-protocol_whitelist','file','-i',str(p.absolute()),*sound(imageio_ffmpeg.get_ffmpeg_exe(),str(p.absolute())),'-t','600','-ar','16000','-ac','1','-f','f32le','-'],timeout=60)
   cmd='import mlx_whisper,sys,numpy as np;print(mlx_whisper.transcribe(np.frombuffer(sys.stdin.buffer.read(),dtype=np.float32).copy(),path_or_hf_repo="./whisper")["text"])'
   return subprocess.check_output(['speech/bin/python','-I','-c',cmd],input=audio,env={**os.environ,'HF_HUB_OFFLINE':'1'},timeout=300).decode().strip()
  raise ValueError()

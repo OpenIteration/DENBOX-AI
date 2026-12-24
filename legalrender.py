@@ -444,15 +444,34 @@ def told(facts):
 
 
 def untold(passages, runs):
-    """[(passage, sentence)] of these passages that the draft does not contain. Headings in capitals and bare numbers are none."""
+    """[(passage, sentence)] of these passages that the draft does not contain, in any script. Short headings in capitals and bare numbers are none."""
     out = []
     for p in passages:
         text, at = cs.norm(p['text']), 0
         for s in cs.sentences(text):
             a = text.index(s, at); at = a + len(s)
-            if re.search('[a-z]{2}', s) and not any(r['f']['passage_id'] == p['id'] and r['start'] < at and r['end'] > a for r in runs):
+            heading = s == s.upper() != s.lower() and len(s) <= 60 and not re.search(r'[.!?\u2026]["\')\]]*$', s)   # a short line in capitals that ends no sentence
+            if sum(map(str.isalpha, s)) > 1 and not heading and not any(r['f']['passage_id'] == p['id'] and r['start'] < at and r['end'] > a for r in runs):
                 out.append((p, s))
     return out
+
+
+_PAGE = re.compile(r'(?:^|\s+)(?:-\s*)?(?:page\s+)?\d{1,4}(?:\s*(?:of|/)\s*\d{1,4})?(?:\s*-)?$', re.I)
+
+
+def begun_before(run, passages):
+    """A page or a long paragraph can end in the middle of a sentence, and what follows can say the opposite without its beginning.
+    When a statement begins its passage and the passage before it ends no sentence: the words that stand there, else ''."""
+    if run['start']:
+        return ''
+    at = next((n for n, p in enumerate(passages) if p['id'] == run['f']['passage_id']), 0)
+    for p in reversed(passages[:at]):
+        if not (text := _PAGE.sub('', cs.norm(p['text'])).strip()):
+            continue   # only the number of a page
+        if re.search(r'[.!?\u2026\u3002\u061f\u06d4\u0964]["\')\]\u300d\u300f]*$', text) and not cs._SHORT.search(text) or text == text.upper() != text.lower() and len(text) <= 60:
+            return ''   # a whole sentence, or a heading in capitals
+        return ('\u2026 ' if len(text) > 90 else '') + text[-90:]
+    return ''
 
 
 def declaration_draft(case, docs, by_id, ctx):
@@ -471,9 +490,13 @@ def declaration_draft(case, docs, by_id, ctx):
                        'sign, date or file anything.'),
               *([('note', others)] if others else []),
               ('p', 'I, [FULL NAME — to be confirmed by the applicant], declare as follows:')]
-    flagged = 0
+    flagged, cut = 0, []
     for n, run in enumerate(runs, 1):
         blocks.append(('p', f'{n}. {run["text"]}{cite(run["facts"], by_id)}'))
+        if before := begun_before(run, ctx['passages'][run['f']['doc_id']]):
+            cut.append(n)
+            blocks.append(('note', f'[REVIEW NOTE for paragraph {n} — not part of the declaration: it may be only the end of a sentence. The text before it '
+                                   f'breaks off: “{before}”. Read both together in the original, and keep the paragraph only if it says by itself what is meant.]'))
         for note in conflict_notes(run['facts'], by_id, ctx['contra']):
             flagged += 1
             blocks.append(('note', f'[REVIEW NOTE for paragraph {n} — not part of the declaration: {note} DENBOX AI has not changed your statement. '
@@ -487,7 +510,8 @@ def declaration_draft(case, docs, by_id, ctx):
     blocks += gap_blocks(gaps, 'What was not compared with this draft (remove before filing)') + document_blocks(docs)
     answer = (f'**Draft declaration · {case}**\n\n{len(runs)} numbered paragraph(s), word for word from {names}. Nothing was reworded or added.' + (' ' + others if others else '')
               + (f' {len(rest)} sentence(s) of these documents are not in the draft; they are listed at its end.' if rest else '')
-              + f' {flagged} review note(s) mark places where another document differs; nothing was changed to reconcile them.' + told_gaps(gaps, 'Not compared, so a review note may be missing') + '\n\n'
+              + f' {flagged} review note(s) mark places where another document differs; nothing was changed to reconcile them.'
+              + (f' Paragraph(s) {some(map(str, cut))} may be only the end of a sentence; read the note there before you use the draft.' if cut else '') + told_gaps(gaps, 'Not compared, so a review note may be missing') + '\n\n'
               '*A working draft for the applicant and counsel. DENBOX AI does not sign or file, and is not an attorney.*')
     return 'Draft Declaration', blocks, answer
 
@@ -515,7 +539,10 @@ def memo_draft(case, docs, by_id, ctx):
               ('h', '2. Statement of facts as stated in the record'),
               ('note', 'Every statement repeats the words of its document. The order follows the dates that are written in the documents; a statement '
                        'without a written date stands behind the one before it in its document.')]
-    blocks += [('p', f'{run["f"]["category"]} ({run["f"]["label"]}) states: “{run["text"]}”{cite(run["facts"], by_id)}') for run in runs]
+    for run in runs:
+        blocks.append(('p', f'{run["f"]["category"]} ({run["f"]["label"]}) states: “{run["text"]}”{cite(run["facts"], by_id)}'))
+        if before := begun_before(run, ctx['passages'][run['f']['doc_id']]):
+            blocks.append(('note', f'This may be only the end of a sentence. The text before it breaks off: “{before}”. Read both together in the original.'))
     blocks.append(('h', f'3. Points of conflict in the record ({len(contra["items"])})'))
     blocks.append(('note', BY_MODEL))
     blocks.append(('bullets', [f'{c["difference"]} [{source(by_id[c["a"]])} vs {source(by_id[c["b"]])}] — {ASSESS[c["assessment"]]}.'

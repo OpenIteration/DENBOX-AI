@@ -81,5 +81,21 @@ with tempfile.TemporaryDirectory() as t:
     assert images and len(images) <= 4 and 'no sound track' in more['cover'][0] and '3 scenes' in more['cover'][0] and '16:00' in more['cover'][0] and 'not seen anything between' in block and not more.get('parts'), (block, more)
     more = {}; block, images, notes = A['read_all']([dict(path='long.mp4', name='long.mp4', kind='sound')], vision=False, more=more); assert not images and 'not seen its pictures' in block and 'pictures were not seen' in more['cover'][0]
     P('bad.mp4').write_bytes(b'\0\0\0\x18ftypmp42' + b'x' * 5000); more = {}; block, images, notes = A['read_all']([dict(path='bad.mp4', name='bad.mp4', kind='sound')], more=more); assert not images and ('not' in block), block
+    # a screen recording stores a picture only when the screen changes: each still shows what was on the screen at its time, not what came next
+    colours = dict(A=(200, 0, 0), B=(0, 200, 0), C=(0, 0, 200), D=(200, 200, 0), E=(0, 0, 0))
+    for n, c in colours.items(): Image.new('RGB', (320, 180), c).save('%s.png' % n)
+    P('v.txt').write_text(''.join("file '%s.png'\nduration %d\n" % x for x in zip('ABCDE', (3, 30, 3, 24, 1))) + "file 'E.png'\n")
+    make('screen.mov', '-f', 'concat', '-i', 'v.txt', '-fps_mode', 'vfr', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-g', '250', '-sc_threshold', '0')
+    shown = lambda path: min(colours, key=lambda n: sum(abs(a - b) for a, b in zip(Image.open(path).convert('RGB').getpixel((100, 90)), colours[n])))
+    P('one').mkdir(); times = [.75, 4.0, 25.0, 33.75, 40.0]; got = V['stills'](exe, 'screen.mov', times, P('one'))
+    assert [(at, shown(f)) for at, f in got] == list(zip(times, 'ABBCD')), [(at, shown(f)) for at, f in got]
+    # when the sound goes on after the picture has ended, the last picture is what stays
+    make('tail.mp4', '-f', 'lavfi', '-i', 'color=c=red:s=320x180:r=10:d=4', '-f', 'lavfi', '-i', 'sine=d=12', '-pix_fmt', 'yuv420p'); P('two').mkdir()
+    got = V['stills'](exe, 'tail.mp4', [2.0, 9.0], P('two')); assert [(at, shown(f)) for at, f in got] == [(2.0, 'A'), (9.0, 'A')], got
+    # a call with each side on a sound track of its own: both are heard
+    make('call.mov', '-f', 'lavfi', '-i', 'sine=frequency=300:d=2', '-f', 'lavfi', '-i', 'sine=frequency=2000:d=3', '-map', '0:a', '-map', '1:a', '-c:a', 'aac')
+    assert not V['mixed'](exe, 'tail.mp4') and V['mixed'](exe, 'call.mov')
+    sound = np.frombuffer(subprocess.run([exe, *V['SAFE'], '-i', 'call.mov', *V['mixed'](exe, 'call.mov'), '-vn', '-ar', '16000', '-ac', '1', '-f', 's16le', '-'], capture_output=True, check=True).stdout, np.int16)
+    power = np.abs(np.fft.rfft(sound[:16000].astype(float))); assert len(sound) > 16000 * 2.8 and min(power[300], power[2000]) > 100 * np.median(power), (len(sound), power[300], power[2000])
     V['clear'](); assert not P('watching').exists(); os.chdir(here)
 print('PASS video and recordings: scenes, spread, speech times, parts without loss, stated coverage')

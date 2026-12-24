@@ -197,6 +197,15 @@ class Repairs:
         if r['what'] == 'removal' and self.backup.pending() is not None: return None   # a restore and a removal never wait together
         return dict(what=r['what'], name=NAMES[r['what']], at=r['at'])
 
+    def _chosen(self, note):
+        """The kinds of data that a removal note names, in the words of the choice."""
+        try: return [label for g, label, _ in self.backup.GROUPS if g in json.loads(note.read_text())['groups']]
+        except (OSError, ValueError, KeyError, TypeError): return []
+
+    def _named(self, r):
+        groups = [label for s in r['steps'] if s[0] == 'move' and s[1] == REMOVAL for label in self._chosen(P(s[2]))]
+        return ' Chosen was: %s.' % '; '.join(groups) if groups else ''
+
     def _look(self, what):
         """What the owner is shown, with the steps. Reads only."""
         if what not in self.acts and (why := self.busy()): raise Trouble(why)
@@ -233,8 +242,7 @@ class Repairs:
                      stays='Your chats, files and settings of now, and the backup file itself.', undo='No, but you can choose the backup again: Preferences, General, “Restore from a backup…”.')
             if wait is None: p['nothing'] = 'No restore is waiting.'
         elif what == 'removal':
-            try: groups = [label for g, label, _ in self.backup.GROUPS if g in json.loads(P(REMOVAL).read_text())['groups']]
-            except (OSError, ValueError, KeyError, TypeError): groups = []
+            groups = self._chosen(P(REMOVAL))
             p.update(title='Keep the data?', label='Keep the data', changes=['Nothing is moved to the Trash at the next start.' + (' Chosen was: %s.' % '; '.join(groups) if groups else '')], where='The note “%s” in the data folder of DENBOX AI.' % REMOVAL, stays='All of your data.',
                      undo='Yes: “Undo the last repair” in Diagnostics sets the removal again, until you make another repair that can be undone.')
             if not os.path.lexists(REMOVAL): p['nothing'] = 'No removal is waiting.'
@@ -247,7 +255,7 @@ class Repairs:
             n, made = sum(s[0] == 'move' for s in r['steps']), [s[1] for s in r['steps'] if s[0] == 'folder' and s[1] in FOLDERS]
             p.update(title='Undo the last repair?', label='Undo', steps=r['steps'], seen=[r['at']], where=HERE + 'Nothing outside it is touched.', stays='Everything else, and anything you made since.', undo='No, but you can make the repair again.', changes={
                 'tidy': [t for t, on in (('Moves %s back to where it was.' % _count(n, 'one copy', 'copies'), n), ('Removes again, if still empty: %s.' % ', '.join('“%s”' % d for d in made), made), ('Gives the file with your chats its earlier rights: others may be able to read it.', any(s[0] == 'mode' for s in r['steps']))) if on],
-                'safe': ['Safe mode is not used at the next start.'], 'unsafe': ['Safe mode is used at the next start.'], 'removal': ['The removal is set again: at the next start the data you chose is moved to the Trash.']}[r['what']])
+                'safe': ['Safe mode is not used at the next start.'], 'unsafe': ['Safe mode is used at the next start.'], 'removal': ['The removal is set again: at the next start the data you chose is moved to the Trash.' + self._named(r)]}[r['what']])
         else: raise Trouble('This repair is unknown.')
         p['token'] = hashlib.sha256(json.dumps([what, p['changes'], p['blocked'], p['nothing'], p['seen']]).encode()).hexdigest()
         return p

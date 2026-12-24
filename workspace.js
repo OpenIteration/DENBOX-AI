@@ -218,11 +218,12 @@ async function recheck(){
 function findIn(){
  let t=dev.active;if(!t?.area)return;let old=$('findbar');if(old){let i=old.querySelector('input');i.focus();i.select();return}
  let bar=document.createElement('div');bar.id='findbar';bar.className='findbar';editorBox.prepend(bar);let input=el(bar,'input'),count=el(bar,'small','','muted'),now=()=>dev.active,a=()=>now()?.area;input.placeholder='Find';input.setAttribute('aria-label','Find in file');input.value=a().value.slice(a().selectionStart,a().selectionEnd).split('\n')[0]
- const spots=()=>{let out=[],v=a()?.value.toLowerCase()||'',n=input.value.toLowerCase();if(n)for(let i=v.indexOf(n);i>=0&&out.length<20000;i=v.indexOf(n,i+n.length))out.push(i);return out}
+ // Matching is done on the text as it is: a lower-case copy can be longer than the text (the Turkish capital İ), and its places would be wrong.
+ const sought=()=>input.value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),spots=()=>{let out=[];if(input.value)for(let m of (a()?.value||'').matchAll(new RegExp(sought(),'giu'))){out.push(m.index);if(out.length>=20000)break}return out}
  const step=(d,keep)=>{if(!a())return;let s=spots(),at=a().selectionStart;if(!s.length){count.textContent=input.value?'None':'';return}let i=d>0?s.findIndex(p=>keep?p>=at:p>at):s.findLastIndex(p=>p<at);if(i<0)i=d>0?0:s.length-1;a().setSelectionRange(s[i],s[i]+input.value.length);let line=a().value.slice(0,s[i]).split('\n').length;a().scrollTop=Math.max(0,(line-1)*20-a().clientHeight/2);count.textContent=(i+1)+' of '+s.length;drawStatus()}
  const shut=()=>{bar.remove();a()?.focus()}
  input.oninput=()=>step(1,true);btn(bar,'chevron-up','',()=>step(-1),'Previous match');btn(bar,'chevron-down','',()=>step(1),'Next match')
- let other=el(bar,'input');other.placeholder='Replace with';other.setAttribute('aria-label','Replace with');btn(bar,null,'Replace',()=>{let x=a(),s=x?.selectionStart;if(!x||x.readOnly)return;if(input.value&&x.value.slice(s,x.selectionEnd).toLowerCase()===input.value.toLowerCase())replace_(x,s,x.selectionEnd,other.value);step(1,true)})
+ let other=el(bar,'input');other.placeholder='Replace with';other.setAttribute('aria-label','Replace with');btn(bar,null,'Replace',()=>{let x=a(),s=x?.selectionStart;if(!x||x.readOnly)return;if(input.value&&new RegExp('^'+sought()+'$','iu').test(x.value.slice(s,x.selectionEnd)))replace_(x,s,x.selectionEnd,other.value);step(1,true)})
  btn(bar,null,'All',()=>{let x=a(),s=spots();if(!x||x.readOnly||!s.length)return;let out='',at=0;for(let i of s){out+=x.value.slice(at,i)+other.value;at=i+input.value.length}replace_(x,0,x.value.length,out+x.value.slice(at),0);message(s.length+' replaced. ⌘Z undoes it.')},'Replace all');btn(bar,'x','',shut,'Close find')
  bar.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();step(e.shiftKey?-1:1)}if(e.key==='Escape'){e.stopPropagation();shut()}};icons();input.focus();input.select();if(input.value)step(1,true)
 }

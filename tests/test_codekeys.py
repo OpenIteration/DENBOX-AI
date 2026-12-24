@@ -20,6 +20,16 @@ p.js('t.area.setSelectionRange(0,0);1'); check('Tab indents', key('Tab') and p.j
 for shift in ('false', 'true'):
     was = p.js('t.area.value'); key('Escape'); key('Shift', shift); got = key('Tab', shift); check('after Escape, %sTab moves on' % ('Shift-' if shift == 'true' else ''), not got and p.js('t.area.value') == was, (got, p.js('t.area.value')))
 was = p.js('t.area.value'); key('Escape'); key('a'); check('any other key takes that back', key('Tab') and p.js('t.area.value') != was, p.js('t.area.value'))
+# Replace and Replace all work on the text as it is, also with letters whose small form is longer than they are
+BEFORE = '// \u0130stanbul \u0130zmir\nconst total = price + PRICE (1)\n'
+p.js("window.u={kind:'file',path:'b.js',name:'b.js',text:%s,saved:'',box:el(editorBox,'div')};makeEditor(u);dev.active=u;findIn();window.fields=[...document.querySelectorAll('#findbar input')];fields[0].value='ice +';fields[0].oninput();fields[1].value='ost +';1" % json.dumps(BEFORE))
+check('Find selects what was asked for, after a capital with a dot', p.js('u.area.value.slice(u.area.selectionStart,u.area.selectionEnd)') == 'ice +', p.js('[u.area.selectionStart,u.area.selectionEnd].join()'))
+PRESS = "[...document.querySelectorAll('#findbar button')].find(b=>b.innerText.trim()===%s).click();1"
+p.js(PRESS % "'Replace'"); check('Replace changes it', p.js('u.area.value') == BEFORE.replace('price +', 'prost +'), p.js('u.area.value'))
+p.js("u.area.value=%s;u.area.oninput?.();fields[0].value='price';fields[1].value='cost';1" % json.dumps(BEFORE)); p.js(PRESS % "'All'")
+check('Replace all changes every match and nothing else', p.js('u.area.value') == BEFORE.replace('price', 'cost').replace('PRICE', 'cost'), p.js('u.area.value'))
+p.js("fields[0].value='(1)';fields[1].value='$&';1"); p.js(PRESS % "'All'"); check('signs are searched for and put in as they are', p.js('u.area.value').endswith('cost $&\n'), p.js('u.area.value'))
+p.js("$('findbar').remove();1")
 p.js("modal.close();palette();1"); MARK = "JSON.stringify([...modal.querySelectorAll('#cmds button')].slice(0,2).map(b=>[b.getAttribute('aria-selected'),getComputedStyle(b).outlineStyle,getComputedStyle(b).outlineWidth]))"; m = json.loads(p.js(MARK))
 check('the command that Return runs has a ring around it, the others have none', m[0] == ['true', 'solid', '2px'] and m[1][1] == 'none', m); p.js('modal.close();1')
 check('the list of shortcuts says how', p.js("settings('Shortcuts');modal.innerText.includes('Leave the code editor')"), p.js('modal.innerText.slice(0,300)'))

@@ -88,6 +88,7 @@ vision tests/test_documents.py
 vision tests/test_cases.py
 "$P" -I tests/test_case_checks.py
 "$P" -I tests/test_casedocs.py
+"$P" -I tests/test_kept_whole.py
 vision tests/test_scans.py
 vision tests/test_knowledge.py
 vision tests/test_assistants.py

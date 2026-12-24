@@ -4,7 +4,7 @@ A video is never "watched". Its whole length is scanned for changes, then still 
 no stretch is left out, also in between. The pictures go to the model as sheets with the time on each one. Speech gets real times.
 What does not fit into one look is handed over in parts, and look() always says how much was covered.
 """
-import json, os, pathlib, re, shutil, struct, subprocess, time
+import functools, json, os, pathlib, re, shutil, struct, subprocess, time
 from concurrent.futures import ThreadPoolExecutor
 
 P = pathlib.Path
@@ -78,11 +78,38 @@ def choose(diffs, rate, length, budget):
     return [k / rate for k in kept], len(starts), len(starts) - covered
 
 
+def about(exe, src):
+    """What ffmpeg says a file holds."""
+    return subprocess.run([exe, '-hide_banner', '-protocol_whitelist', 'file', '-i', src], capture_output=True, timeout=30).stderr.decode('utf-8', 'replace')
+
+
+def mixed(exe, src):
+    """The arguments that put all sound tracks of a file into one: a call recorded with each side on a track of its own is heard whole."""
+    tracks = len(re.findall(r'(?m)^\s*Stream #\d+:\d+.*?: Audio:', about(exe, src)))
+    return ['-filter_complex', 'amix=inputs=%d:duration=longest' % tracks] if tracks > 1 else []
+
+
 def stills(exe, src, moments, folder):
+    """The picture that is on the screen at each moment. A screen recording stores a picture only when something changes, so the
+    one on the screen was stored before the moment, maybe long before: the next one stored shows what came later."""
+    started = re.search(r'Duration: [^,\n]+, start: (-?\d+(?:\.\d+)?)', about(exe, src))
+    start = float(started[1]) if started else 0.0
+    small = "scale='min(1280,iw)':-2"
+
+    @functools.cache
+    def ended():
+        """Where the last picture of the file begins. Its pictures are only counted through, not decoded."""
+        said = subprocess.run([exe, '-hide_banner', '-protocol_whitelist', 'file', '-i', src, '-map', '0:v:0', '-c', 'copy', '-f', 'null', '-'], capture_output=True, timeout=60)
+        times = re.findall(rb'time=(\d+):(\d+):(\d+(?:\.\d+)?)', said.stderr)
+        return int(times[-1][0]) * 3600 + int(times[-1][1]) * 60 + float(times[-1][2]) if times else float('inf')
+
     def one(item):
         k, at = item
         to = folder / ('still-%03d.png' % k)
-        subprocess.run([exe, *SAFE, '-ss', '%.3f' % at, '-i', src, '-frames:v', '1', '-vf', "scale='min(1280,iw)':-2", '-y', str(to)], capture_output=True, timeout=60)
+        taken = lambda *before, after: subprocess.run([exe, *SAFE, *before, '-i', src, *after, '-y', str(to)], capture_output=True, timeout=60)
+        taken('-noaccurate_seek', '-ss', '%.3f' % at, '-copyts', after=['-frames:v', '1', '-vf', 'fps=10,trim=start=%.3f,%s' % (start + at, small)])
+        if not (to.is_file() and to.stat().st_size) and at >= (last := ended()):   # after the last picture, for example when the sound goes on: it stays on the screen
+            taken('-noaccurate_seek', '-ss', '%.3f' % last, after=['-an', '-vf', small, '-update', '1'])
         return (at, to) if to.is_file() and to.stat().st_size else None
     with ThreadPoolExecutor(4) as pool:
         return [x for x in pool.map(one, enumerate(moments)) if x]
@@ -135,7 +162,7 @@ def pictures(exe, src, length, level):
 def listen(exe, src, length, level, tell=lambda s: None):
     """Speech with times, from Whisper on this Mac: ([(from, to, text)], seconds listened to, [stretches that could not be understood])."""
     most = min(length or LEVELS[level][1], LEVELS[level][1])
-    sound = subprocess.Popen([exe, *SAFE, '-t', '%d' % (most + 1), '-i', src, '-vn', '-ar', '16000', '-ac', '1', '-f', 's16le', '-'], stdout=-1, stderr=subprocess.DEVNULL)
+    sound = subprocess.Popen([exe, *SAFE, '-t', '%d' % (most + 1), '-i', src, *mixed(exe, src), '-vn', '-ar', '16000', '-ac', '1', '-f', 's16le', '-'], stdout=-1, stderr=subprocess.DEVNULL)
     ear = subprocess.Popen(['speech/bin/python', '-I', 'listen.py'], stdin=sound.stdout, stdout=-1, stderr=subprocess.DEVNULL, text=True, env={**os.environ, 'HF_HUB_OFFLINE': '1'})
     sound.stdout.close()
     said, upto, ended, lost = [], 0, False, []

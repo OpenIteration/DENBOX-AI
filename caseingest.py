@@ -15,6 +15,19 @@ spent = [0.0]
 MAX_UNPACKED = 150_000_000
 
 
+def sentence_end(text, limit):
+    """Where the last sentence that ends within `limit` characters ends, as casestore.sentences() sees sentences: not behind an
+    abbreviation such as "Mr.", and not inside a quotation or the name of a law. 0 when none ends there."""
+    same = text.translate({0x2018: "'", 0x2019: "'", 0x201c: '"', 0x201d: '"'})   # character for character, so places stay
+    same = same[:2 * limit]   # enough to see where a quotation closes; a whole book at each cut would take too long
+    inside = [(a, b) for a, b, _ in cs.quotations(same) + cs.laws(same)]
+    end = 0
+    for m in re.finditer(r'[.!?\u2026]["\')\]]*\s+(?=["\'(\[]*[^\Wa-z_])|[\u3002\uff01\uff1f][\u300d\u300f"\')\]]*\s*', same[:limit + 1]):
+        if m.end() <= limit and not cs._SHORT.search(same[max(0, m.start() - 40):m.start() + 1]) and not any(a <= m.start() and m.end() <= b for a, b in inside):
+            end = m.end()
+    return end
+
+
 def paragraphs(text, limit=1400):
     """Split raw text into paragraphs, breaking very long ones at sentence ends."""
     text = text.replace('\r', '')
@@ -26,8 +39,8 @@ def paragraphs(text, limit=1400):
         for piece in re.split(r'(?<=[.!?:;])\s+(?=\d{1,3}\.\s+[A-Z])', block):
             piece = piece.strip()
             while len(piece) > limit:
-                cut = max(piece.rfind('. ', 0, limit), piece.rfind('? ', 0, limit), piece.rfind('! ', 0, limit))
-                cut = cut + 1 if cut > limit // 3 else limit
+                cut = sentence_end(piece, limit)
+                cut = cut if cut > limit // 3 else limit
                 result.append(piece[:cut].strip())
                 piece = piece[cut:].strip()
             if piece:
@@ -88,6 +101,20 @@ def picture_share(page):
         return largest[0] / abs(float(page.mediabox.width) * float(page.mediabox.height))
     except Exception:
         return 0
+
+
+def shows_something(page):
+    """Whether a picture on the page is more than one plain surface, as the scan of an empty page is. Made small first, so that specks of dust do not count."""
+    try:
+        for picture in page.images:
+            small = picture.image.convert('L')
+            small.thumbnail((64, 64))
+            low, high = small.getextrema()
+            if high - low > 24:
+                return True
+        return False
+    except Exception:   # it cannot be looked at, so nobody read it
+        return True
 
 
 def scanned(page, text):
@@ -201,7 +228,39 @@ def _run(node):
         return ''
     if kind == 't':
         return node.text or ''
+    if kind == 'checkBox':   # a box of a form: it has no text of its own
+        state = next((c for name in ('checked', 'default') for c in node if _tag(c) == name), None)
+        return _ticked(state is not None and _attr(state, 'val') not in ('0', 'false', 'off'))
+    if kind == 'ddList':   # a list to choose from in a form: the entry that was chosen
+        entries = [_attr(c, 'val') or '' for c in node if _tag(c) == 'listEntry']
+        chosen = next((_attr(c, 'val') for name in ('result', 'default') for c in node if _tag(c) == name), '0')
+        return entries[int(chosen)] if str(chosen).isdigit() and int(chosen) < len(entries) else ''
+    if kind == 'sym':   # a sign from a symbol font, among them the usual boxes and marks of a form
+        try:
+            code = int(_attr(node, 'char') or '', 16)
+        except ValueError:
+            return ''
+        font = (_attr(node, 'font') or '').lower()
+        return SIGNS.get((font, code & 0xff) if font.startswith('wingdings') else ('', code), '')
     return {'tab': '\t', 'br': '\n', 'cr': '\n', 'noBreakHyphen': '-'}.get(kind, '') + ''.join(map(_run, node)) + ('\n' if kind == 'p' else '')
+
+
+def _ticked(on):
+    return '[ticked]' if on else '[not ticked]'
+
+
+SIGNS = {**{('wingdings', c): _ticked(False) for c in (0x6f, 0x71, 0xa8)}, **{('wingdings', c): _ticked(True) for c in (0xfd, 0xfe)}, ('wingdings', 0xfb): '\u2717', ('wingdings', 0xfc): '\u2713',
+         ('wingdings 2', 0xa3): _ticked(False), **{('wingdings 2', c): _ticked(True) for c in (0x51, 0x52, 0x53, 0x54)}, ('wingdings 2', 0x4f): '\u2717', ('wingdings 2', 0x50): '\u2713',
+         ('', 0x2610): _ticked(False), ('', 0x2611): _ticked(True), ('', 0x2612): _ticked(True), ('', 0x2713): '\u2713', ('', 0x2714): '\u2713', ('', 0x2717): '\u2717', ('', 0x2718): '\u2717'}
+
+
+def _cells(row):
+    """The cells of a table row, also those that a content control of a form wraps."""
+    for c in row:
+        if _tag(c) == 'tc':
+            yield c
+        elif _tag(c) in ('sdt', 'sdtContent', 'customXml', 'smartTag', 'ins', 'moveTo'):
+            yield from _cells(c)
 
 
 def _attr(node, name):
@@ -237,9 +296,8 @@ def lines(node, mark=lambda p: ''):
         elif kind == 'tr':
             before = _child(child, 'trPr', 'gridBefore')
             cells = [''] * (int(_attr(before, 'val') or 0) if before is not None else 0)
-            for c in child:
-                if _tag(c) == 'tc':
-                    cells += [' '.join(' '.join(lines(c, mark)).split())] + [''] * (_span(c) - 1)
+            for c in _cells(child):
+                cells += [' '.join(' '.join(lines(c, mark)).split())] + [''] * (_span(c) - 1)
             while cells and not cells[-1]:
                 cells.pop()
             out += [' | '.join(cells)] if cells else []
@@ -353,7 +411,10 @@ def not_read(path):
         names = z.namelist()
     found = [what for what, where in (('comments', r'(word|ppt|xl)/comments?[^/]*\.xml|ppt/comments/.*'), ('charts', r'(word|ppt|xl)/charts/chart\d+\.xml'),
                                       ('SmartArt', r'(word|ppt|xl)/diagrams/data\d*\.xml')) if any(re.fullmatch(where, n) for n in names)]
-    return ('the text of %s was not read' % ' and '.join([', '.join(found[:-1])] * (len(found) > 1) + found[-1:])) if found else ''
+    said = ['the text of %s was not read' % ' and '.join([', '.join(found[:-1])] * (len(found) > 1) + found[-1:])] if found else []
+    if pictures := sum(bool(re.fullmatch(r'(word|ppt|xl)/media/[^/]+\.(png|jpe?g|gif|bmp|tiff?|emf|wmf|webp|heic)', n, re.I)) for n in names):
+        said.append('%d picture(s) were not read' % pictures)
+    return '; '.join(said)
 
 
 def slides(path):
@@ -448,7 +509,7 @@ def read_pages(path):
         total = len(reader.pages)
         if total > MAX_PAGES:
             notes.append(f'only the first {MAX_PAGES} of {total} pages were indexed')
-        pages, looked, used, left, blank, part, now, some = [], 0, [], [], 0, [], [], []
+        pages, looked, used, left, blank, part, now, some, dark = [], 0, [], [], 0, [], [], [], []
         for index, page in enumerate(reader.pages[:MAX_PAGES]):
             text, how = pdf_text(path, index, page, looked < MAX_OCR_PAGES)
             looked += 'ocr' in how or 'looked' in how or not text.strip()
@@ -460,7 +521,10 @@ def read_pages(path):
                 (some if text.strip() else now).append(index + 1)
             if how == 'left':
                 left.append(index + 1)
-            blank += how != 'left' and 'now' not in how and not text.strip()   # a page macOS refused is not called empty
+            if how != 'left' and 'now' not in how and not text.strip():   # a page macOS refused is not called empty
+                blank += 1
+                if shows_something(page):   # empty, or a photograph in which nothing could be made out: that one was not read
+                    dark.append(index + 1)
             pages.append(paragraphs(text))
         if used:
             notes.append('text recognition (OCR) was used on ' + cs.spans(used))   # casestore.py finds the pages in it again (`pictured`)
@@ -471,6 +535,8 @@ def read_pages(path):
         notes += [cs.refused(p, p is some) for p in (now, some) if p]
         if blank:
             notes.append(f'{blank} page(s) have no readable text')
+        if dark:
+            notes.append('no text could be made out in the picture on ' + cs.spans(dark))
         return pages, '; '.join(notes)
     if ext == '.docx':
         return [[q for item in word(path) for q in paragraphs(item)]], '; '.join(filter(None, ('Word files have no fixed pages; all text is page 1', not_read(path))))

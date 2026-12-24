@@ -9,7 +9,7 @@ Rules kept here, not in the page:
 - The app's own data folder is never opened here. What lies in it may have come with a backup.
 - A terminal receives only what arrives from the terminal panel's keyboard or paste. Model output never reaches it.
 """
-import base64, codecs, fcntl, hashlib, json, os, pathlib, pwd, queue, re, shutil, signal, struct, subprocess, sys, tempfile, termios, threading, time, urllib.parse
+import base64, codecs, ctypes, fcntl, hashlib, json, os, pathlib, pwd, queue, re, shutil, signal, struct, subprocess, sys, tempfile, termios, threading, time, urllib.parse
 
 P = pathlib.Path
 MAX_TEXT, MAX_IMAGE = 2_000_000, 12_000_000
@@ -46,6 +46,12 @@ class Locked(Problem):
 
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
+
+
+def keep_marks(old, new):
+    """What macOS keeps beside the contents of a file, such as Finder tags and the mark of a download, goes on to its new version.
+    A disk that cannot hold these does not stop the save."""
+    ctypes.CDLL(None).copyfile(os.fsencode(old), os.fsencode(new), None, 1 << 2)   # COPYFILE_XATTR
 
 
 class Terminal:
@@ -193,8 +199,9 @@ class Dev:
         shown = str(self.root)
         return dict(folder=dict(path=shown, name=self.root.name or shown, shown='~' + shown[len(home):] if shown.startswith(home) else shown, trusted=self.trusted, git=self.repository() is not None, state=json.loads(state)), recent=self.recent())
 
-    def repository(self):
-        return next((d for d in (self.root, *self.root.parents) if (d / '.git').exists()), None)
+    def repository(self, root=None):
+        at = P(root or self.root)
+        return next((d for d in (at, *at.parents) if (d / '.git').exists()), None)
 
     def open(self, path):
         try:
@@ -346,6 +353,7 @@ class Dev:
             if p.exists():
                 if not os.access(p, os.W_OK):
                     raise Problem('That file is read-only.')
+                keep_marks(p, temp)
                 shutil.copystat(p, temp)
                 os.utime(temp)
             else:
@@ -529,10 +537,24 @@ class Dev:
         folder = P(root) / self.call(root, 'rev-parse', '--git-path', 'hooks', calm=False).rstrip('\n'); left = [n for n in names if (folder / n).is_file() and os.access(folder / n, os.X_OK)]
         return '. Not run: the program that this folder has for afterwards (%s). Start it in the terminal if you need it.' % ', '.join(left) if left else ''
 
+    def home(self, root):
+        """Refuses when Git's settings put the files of this project somewhere else (core.worktree): a step would change files there."""
+        here = self.repository(root)
+        if not here:
+            return
+        top = self.call(root, 'rev-parse', '--show-toplevel').rstrip('\n')
+        try:
+            if os.path.samefile(top, here):
+                return
+        except OSError:
+            pass
+        raise Problem('The Git settings of this folder say that the files of the project are somewhere else (core.worktree). DENBOX AI works only with the files of the project itself. Take that setting out, or use Git in the terminal here.')
+
     def git(self, root, *args, text=None, ok=(0,)):
         if not self.trusted:
             raise Problem('Trust this folder first to use Git in it.')
         self.programs(root, args[0] in ('pull', 'push'))
+        self.home(root)
         if args[0] in ('add', 'commit', 'switch', 'pull', 'restore', 'reset'):
             self.inner(root)
         timeout = self.QUIET if args[0] in ('pull', 'push') else self.LONG if args[0] in ('add', 'commit', 'switch', 'reset', 'rm', 'checkout-index') else 30
@@ -705,7 +727,7 @@ class Dev:
 
     def unstage(self, root, paths):
         born = self.git(root, 'rev-parse', '--verify', '-q', 'HEAD', ok=(0, 1))
-        self.git(root, *(['reset', '-q'] if born else ['rm', '-r', '-q', '--cached']), *self.spec(paths), ok=(0, 1) if born else (0,))
+        self.git(root, *(['reset', '-q'] if born else ['rm', '-r', '-q', '-f', '--cached']), *self.spec(paths), ok=(0, 1) if born else (0,))
 
     OWN = '“%s” is a project of its own, with its own history, so it is not part of this one. Open that folder to work with it.'
 

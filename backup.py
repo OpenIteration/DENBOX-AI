@@ -481,10 +481,19 @@ def stage(path):
         shutil.rmtree(incoming, ignore_errors=True)
 
 
+def _forget_removal():
+    """A later choice ends the offer to set a removal again that was given up before (repairs.py, “Undo the last repair”)."""
+    note = pathlib.Path('repair-undo.json')
+    try:
+        if json.loads(note.read_text())['what'] == 'removal': note.unlink()
+    except (OSError, ValueError, KeyError, TypeError): pass
+
+
 def confirm():
     """The owner agreed: the checked backup is applied at the next start. Until this, a crash or quit leaves it unused."""
     os.replace(PENDING / 'checked.json', PENDING / 'ready.json')
     cancel_removal()                                      # a restore and a removal never wait together
+    _forget_removal()
 
 
 def pending():
@@ -720,6 +729,7 @@ def schedule_removal(groups):
     tmp = REMOVE.with_suffix('.tmp')
     tmp.write_text(json.dumps(dict(format=FORMAT, groups=groups, at=time.time())))
     os.replace(tmp, REMOVE)
+    _forget_removal()
 
 
 def cancel_removal():
