@@ -1,5 +1,5 @@
 # Changelog
-## 0.16.4 (developer preview: ad hoc signed, not notarized, pre-release) — unreleased, DATE GOES HERE
+## 0.16.4 (developer preview: ad hoc signed, not notarized, pre-release) — 2026-12-23
 Security corrections, nothing new. Data of 0.16.0 to 0.16.3 is used as it is. Please update.
 - **Restoring a backup from somebody else could change more than your chats, up to running a program.** This is in 0.16.0, 0.16.1, 0.16.2 and 0.16.3. Fixed. Restore only backups that you made yourself.
 - Restoring backups is checked more strictly. After every restore, connections, plugins, scheduled tasks, cloud answers, online legal research and the trust in folders on the Code page are off until you switch them on again; the restore window says so. Chats, files, legal cases, Knowledge, notes and other settings come back as they were. Earlier changes of the agent can no longer be undone after a restore.
