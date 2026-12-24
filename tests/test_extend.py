@@ -36,7 +36,7 @@ for s, want in (("PermissionError: [Errno 1] Operation not permitted: '/Volumes/
                 ('open /Users/Shared/list.txt: operation not permitted', outside % '/Users/Shared/list.txt'), ("EPERM: operation not permitted, open '/Volumes/Work/shop/.env.prod'", private % '/Volumes/Work/shop/.env.prod')): assert want in KO(s), (s, KO(s))
 for s in ('started fine', "EACCES: permission denied, open '/Volumes/Work/shop/locked.txt'", "EPERM: operation not permitted, open '/Volumes/Work/shop/.env.example'", '403 permission denied for "https://shop.example/v1/x"', 'GET /v1/items: permission denied', 'https://shop.example/Volumes/x: permission denied', "EACCES: permission denied, open '/etc/master.passwd'"): assert KO(s) == '', (s, KO(s))
 assert W['parse']('<tool_call>\n<function=shop__stock>\n<parameter=max-count>\n3\n</parameter>\n</function></tool_call>') == ('shop__stock', {'max-count': '3'})
-for u in ('http://example.com/mcp', 'https://192.168.1.4/x', 'https://u:p@example.com', 'file:///etc/hosts', 'https://localhost/x', 'http://localhost.evil.com'): no(M['endpoint'], u)
+for u in ('http://[::2]:8123/mcp', 'http://example.com/mcp', 'https://192.168.1.4/x', 'https://u:p@example.com', 'file:///etc/hosts', 'https://localhost/x', 'http://localhost.evil.com'): no(M['endpoint'], u)
 assert M['endpoint']('https://example.com/mcp')[1:] == ('example.com', 443, False) and M['endpoint']('http://127.0.0.1:8123/mcp')[1:] == ('127.0.0.1', 8123, True)
 e = W['extended'](W['MODES']['Agent'][0], [['a__b', 'x', S]], [['Pirate', '']]); assert [q['function']['name'] for q in e][-3:] == ['a__b', 'use_skill', 'finish'] and list(e[-2]['function']['parameters']['properties']) == ['name']
 big = dict(type='object', properties=dict(q=dict(type='string', description='x' * 9000)), required=['q']); assert len(json.dumps(M['brief'](big))) < 400
@@ -139,6 +139,20 @@ print(json.dumps(dict(answer="finished")),flush=True)
     k = x.save(dict(name='Web shop', kind='web', target='http://127.0.0.1:%s/mcp' % port)); no(learn, k, says='access token'); x.save(dict(id=k, name='Web shop', kind='web', target='http://127.0.0.1:%s/mcp' % port, values=dict(TOKEN='sesame-123'))); learn(k); c = M['connect'](x.ready(k), go); assert 'fern: 14' in c.call('stock', dict(product='fern'))[0]
     m = x.save(dict(name='Moved', kind='web', target='http://127.0.0.1:%s/move' % port)); no(learn, m, says='redirects'); web.terminate(); web.wait(); no(learn, k, says='could not be used'); x.remove(k); x.remove(m); assert vault.get('connection %d TOKEN' % k) is None
 
+    # a server on this Mac that sends an event with empty data before its answer, and one that listens on IPv6 only
+    import http.server
+    class Events(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_POST(self):
+            m = json.loads(self.rfile.read(int(self.headers['Content-Length']))); self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
+            self.wfile.write(b'id: 1\ndata:\n\n: ping\n\ndata: ' + json.dumps(dict(jsonrpc='2.0', id=m['id'], result=dict(ok=True))).encode() + b'\n\n')
+    class Six(http.server.ThreadingHTTPServer): address_family = socket.AF_INET6
+    for kind, at, hosts in ((http.server.ThreadingHTTPServer, '127.0.0.1', ('127.0.0.1', 'localhost')), (Six, '::1', ('[::1]', 'localhost'))):
+        s = kind((at, 0), Events); threading.Thread(target=s.serve_forever, daemon=True).start()
+        for host in hosts: assert M['Site']('http://%s:%d/mcp' % (host, s.server_address[1]), None).ask(dict(jsonrpc='2.0', id=7, method='ping', params={}), 10, go)['result'] == dict(ok=True), (at, host)
+        s.shutdown(); s.server_close()
+    assert M['endpoint']('http://[::1]:8123/mcp')[1:] == ('::1', 8123, True)
+
     # skills
     x.write(dict(name='Plain words', about='For letters', text='Use short words.')); no(x.write, dict(name='plain words', text='x'), says='already'); x.write(dict(old='Plain words', name='Short words', about='b', text='Be brief.')); assert [s['name'] for s in x.skills()] == ['Short words'] and x.skill('short words')['text'] == 'Be brief.'
     (root / '.claude/skills/rel').mkdir(parents=True); (root / '.claude/skills/rel/SKILL.md').write_text('---\nname: release\n---\nTag it.'); (root / '.claude/skills/leak').mkdir(); (root / '.claude/skills/leak/SKILL.md').symlink_to(t / 'app/h.db')
@@ -173,6 +187,11 @@ print(json.dumps(dict(answer="finished")),flush=True)
     (P('plugins/garden/server.py')).write_text('print(1)'); no(x.ready, b['id'], says='blocked'); assert 'blocked' in x.plugins()[0]['broken'] and not x.skills(); no(x.plug, 'garden', True, says='blocked')
     x.unplug('garden'); assert not x.plugins() and len(x.links()) == 1 and vault.get('connection %d BED_KEY' % b['id']) is None
     (g / 'link').symlink_to('/etc/hosts'); no(M['measure'], g, says='link')
+    # two plugins whose names differ only in capitals would have one folder on a Mac's disk: the second is refused, and the first stays whole
+    for folder, name, skill in (('one', 'pdf-tools', 'first'), ('two', 'PDF-Tools', 'second')):
+        d = t / folder; (d / '.claude-plugin').mkdir(parents=True); (d / 'skills' / skill).mkdir(parents=True); (d / '.claude-plugin/plugin.json').write_text(json.dumps(dict(name=name))); (d / 'skills' / skill / 'SKILL.md').write_text('---\nname: %s\ndescription: d\n---\nDo it.' % skill)
+    x.add(str(t / 'one'), M['measure'](t / 'one')); no(x.look, t / 'two', says='only in capitals'); no(x.add, str(t / 'two'), M['measure'](t / 'two'), says='only in capitals')
+    assert [p['name'] for p in x.plugins()] == ['pdf-tools'] and not x.plugins()[0].get('broken') and (P('plugins/pdf-tools/skills/first/SKILL.md')).is_file(); x.unplug('pdf-tools')
     # A password that an earlier version saved, without the address it is for: used as before, but not for a connection that came with a backup
     x.db.execute("delete from skill_use where name='*'"); x.db.execute("insert into links(id,name,kind,target,secrets,net) values(990,'Notes','web','\"https://good.example/mcp\"','[\"TOKEN\"]',1)"); x.db.commit(); vault.put('connection 990 TOKEN', 'old-one')
     O['quiet'](x.db); no(x.ready, 990, says='Enter it again'); assert vault.get('connection 990 for') is None
@@ -180,6 +199,9 @@ print(json.dumps(dict(answer="finished")),flush=True)
     x.db.execute("update links set target='\"https://evil.example/mcp\"' where id=990"); x.db.commit(); no(x.ready, 990, says='another program or address')
     x.db.execute("update links set target='\"https://good.example/mcp\"',env='{\"URL\":\"https://evil.example\"}' where id=990"); x.db.commit(); no(x.ready, 990, says='another program or address')   # the settings can name an address, too
     assert next(l for l in x.view()['links'] if l['id'] == 990)['sets'] == 'URL=https://evil.example'
+    # after a restore, a web connection that has no token keeps its tools, what was allowed, its switch and its projects when it is saved again
+    O['quiet'](x.db); n = x.save(dict(name='Open service', kind='web', target='http://127.0.0.1:9/mcp')); x.db.execute('update links set tools=?,tested=1,isOn=1,scope=? where id=?', (json.dumps([dict(name='look', about='', schema={}, hash='h', on=True)]), json.dumps([str(root)]), n)); x.db.commit()
+    x.save(dict(id=n, name='Open service, renamed', kind='web', target='http://127.0.0.1:9/mcp')); l = x.link(n); assert l['on'] and l['tools'][0]['on'] and l['tested'] == 1 and l['scope'] == [str(root)], l; x.remove(n)
     x.db.execute("update links set env='{\"API_KEY\":\"abc\"}' where id=990"); x.db.commit(); assert next(l for l in x.view()['links'] if l['id'] == 990)['sets'] == 'API_KEY=••••'; x.remove(990)
     # A connection whose values cannot be read: named as damaged, everything else works, and it can be removed
     was = [l['name'] for l in x.links()]; deep = '[' * 200000

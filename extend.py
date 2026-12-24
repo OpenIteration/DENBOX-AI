@@ -6,7 +6,7 @@
 - Passwords and tokens are kept in the macOS Keychain, never in the database, the log or the model's text.
 - A plugin is a folder of skills, prompts and connections. It is copied in switched off, and blocked if its files change.
 """
-import base64, contextlib, ctypes, ctypes.util, hashlib, http.client, json, os, pathlib, queue, re, runpy, shlex, shutil, signal, socket, ssl, subprocess, sys, tempfile, threading, time, urllib.parse, uuid
+import base64, contextlib, ctypes, ctypes.util, hashlib, http.client, json, os, pathlib, queue, re, runpy, shlex, shutil, signal, socket, ssl, subprocess, sys, tempfile, threading, time, unicodedata, urllib.parse, uuid
 
 P = pathlib.Path
 OWN = runpy.run_path(str(P(__file__).with_name('own.py')))   # what a stored connection looks like
@@ -354,15 +354,15 @@ class Program:
 
 
 def endpoint(url):
-    """(url, host, port, local). https anywhere public, or plain http on this Mac only."""
+    """(url, host, port, local). https anywhere public, or plain http on this Mac only, also by its IPv6 address ::1."""
     url = str(url).strip()
     p = urllib.parse.urlsplit(url)
     try:
         host, port = p.hostname, p.port
     except ValueError:
         raise Trouble('That is not a web address.')
-    if p.scheme == 'http' and host in ('127.0.0.1', 'localhost') and p.username is None:
-        return url, '127.0.0.1', port or 80, True
+    if p.scheme == 'http' and host in ('127.0.0.1', 'localhost', '::1') and p.username is None:
+        return url, host, port or 80, True
     page = runpy.run_path('webpage.py')
     try:
         url, host = page['address'](url)
@@ -406,8 +406,16 @@ class Site:
         self.path = (p.path or '/') + ('?' + p.query if p.query else '')
 
     def open(self, seconds):
-        if self.local:
-            return http.client.HTTPConnection('127.0.0.1', self.port, timeout=seconds)
+        if self.local:   # `localhost` is tried as 127.0.0.1 first, then as ::1: a server may listen on only one of the two
+            c = http.client.HTTPConnection('127.0.0.1' if self.host == 'localhost' else self.host, self.port, timeout=seconds)
+            if self.host == 'localhost':
+                def connect():
+                    try:
+                        c.sock = socket.create_connection(('127.0.0.1', self.port), seconds)
+                    except ConnectionRefusedError:
+                        c.sock = socket.create_connection(('::1', self.port), seconds)
+                c.connect = connect
+            return c
         page = runpy.run_path('webpage.py')
         try:
             ip = page['public'](self.host)
@@ -501,7 +509,10 @@ class Site:
                     if line.startswith('data:'):
                         data.append(line[5:].lstrip())
                     elif not line and data:
-                        v, data = json.loads('\n'.join(data)), []
+                        event, data = '\n'.join(data), []
+                        if not event.strip():                 # an event with empty data carries no message
+                            continue
+                        v = json.loads(event)
                         for x in v if isinstance(v, list) else [v]:
                             if x.get('id') == m['id'] and 'method' not in x:
                                 return x
@@ -1051,7 +1062,7 @@ class Extend:
             raise Trouble('There is already a connection called “%s”.' % name)
         if i:
             old = self.link(i)
-            same = alike(old, dict(old, kind=kind, target=target)) and (not old['secrets'] or self.meant(old['id'], kind, target, old['env']))
+            same = alike(old, dict(old, kind=kind, target=target)) and (not any(self.vault.find(old['account'] + n)[0] for n in old['secrets']) or self.meant(old['id'], kind, target, old['env']))   # only a password that is stored has to be for this one
             if not same:   # a different server must not receive the old one's passwords or approvals
                 for n in old['secrets']:
                     self.vault.drop(old['account'] + n)
@@ -1343,6 +1354,7 @@ class Extend:
     def add(self, folder, expect):
         """Copies a plugin the owner has just looked at. It stays off."""
         x = inspect(folder)
+        self.apart(x['name'])
         if self.db.execute('select 1 from plugins where name=?', (x['name'],)).fetchone():
             raise Trouble('“%s” is already added. Remove it first to replace it.' % x['name'])
         if measure(folder) != expect:
@@ -1350,6 +1362,9 @@ class Extend:
         self.free(x['links'])
         target = P('plugins') / x['name']
         if target.exists():
+            used = [self.home(n) for n, in self.db.execute('select name from plugins')] + [self.spot(k['at']) for k in self.kept()]
+            if any(f.exists() and os.path.samefile(f, target) for f in used):   # never the folder of a plugin that is here
+                raise Trouble('The folder for “%s” is in use by another plugin. Remove that one first.' % x['name'])
             shutil.rmtree(target)
         target.parent.mkdir(exist_ok=True)
         shutil.copytree(folder, target, ignore=shutil.ignore_patterns('.DS_Store'))
@@ -1370,6 +1385,13 @@ class Extend:
             raise
         self.db.commit()
         return x['name']
+
+    def apart(self, name):
+        """A Mac's disk does not usually tell capitals from small letters, so two plugins whose names differ only in that would have one folder."""
+        same = lambda n: unicodedata.normalize('NFC', str(n)).casefold()
+        for n, in self.db.execute('select name from plugins').fetchall():
+            if n != name and same(n) == same(name):
+                raise Trouble('You already have a plugin called “%s”. “%s” differs from it only in capitals, so the two cannot both be added. Remove the first one to add this one.' % (n, name))
 
     def free(self, links, plugin=None):
         for l in links:
@@ -1402,6 +1424,7 @@ class Extend:
     def look(self, folder):
         """What a folder offers, and for a plugin that is already there, what would change."""
         x = inspect(folder)
+        self.apart(x['name'])
         row = self.db.execute('select version,print from plugins where name=?', (x['name'],)).fetchone()
         if row:
             x['update'] = self.changes(x, folder, *row)
