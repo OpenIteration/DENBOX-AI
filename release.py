@@ -219,6 +219,7 @@ def linked():
  return dict(link.view(),busy=bool(job))
 hub=__import__('types').SimpleNamespace(**runpy.run_path('models.py'))
 firstrun=__import__('types').SimpleNamespace(**runpy.run_path('firstrun.py'))
+costly=runpy.run_path('netcost.py')['costly']
 machine_info={};lengthseen=[None,[]]
 def lengths(model,pictures=0):
  """The steps of the memory control for a model. Worked out again only when the model, its test answer or the room for thinking changed."""
@@ -251,7 +252,7 @@ def budgetview(key=None,pictures=0):
 downloads={};download_gate=threading.Lock();hubvault=extends['Vault']();hub.recover()
 outgoing=__import__('types').SimpleNamespace(**runpy.run_path('outgoing.py'));asked=[None]   # the cloud answer the owner is being asked about: its words, files and chat
 RUNTIME='denbox-runtime/bin/python3'
-admit=runpy.run_path('resources.py')['admit']   # the safety limit before a model is loaded
+enough=runpy.run_path('resources.py')['enough'];admit=runpy.run_path('resources.py')['admit']   # the safety limit before a model is loaded
 bench=__import__('types').SimpleNamespace(**runpy.run_path('bench.py'))
 measuring={}   # while two models are measured: stop (an event), text (what it does now), thread
 MEASURES='Two models are being measured. Wait until that has finished, or stop it in Preferences, Models.'
@@ -386,7 +387,7 @@ def trial(key):
  got=probe(key,e,('text','picture'));v=got.get('text') or dict(ok=False);eye=got.get('picture')
  if short:=next((r['error'] for r in got.values() if r.get('short')),''):   # not tested is not failed: it can be tried again when there is room
   state='READY' if e.get('state')=='READY' else 'INSTALLED';hub.update(key,state=state,error=None if state=='READY' else short)
-  return AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=state,message=short)})
+  return AppHelper.callAfter(send,{'modelProgress':dict(key=key,state=state,message=short,tight=True)}) or e.get('first') and AppHelper.callLater(60,goon)
  if quitting.is_set() or not hub.installed().get(key):return   # ended by Quit, or deleted meanwhile: that says nothing about the model
  off=v.get('unpaired') or eye and not eye.get('ok') and (eye.get('why') or eye.get('error') or eye.get('unpaired') or 'The picture test did not finish.')
  if off:
@@ -412,20 +413,25 @@ def servertoken(kind):
  except Exception:return ''
 def begun():
  """The model of the first start that is not ready yet, or None. goes: it goes on by itself, so nobody is told to press anything."""
- v=firstrun.waiting(hub.registry());return v and dict(v,goes=bool(firstrun.goes_on(v)) and not boot['safe'])
+ v=firstrun.waiting(hub.registry())
+ if not v:return None
+ goes=firstrun.goes_on(v) if not boot['safe'] else '';dear=costly() if goes=='resume' and v['key'] not in downloads else '';return dict(v,goes=bool(goes) and not dear,dear=dear)
 def offered(skip=()):
  """The model behind the one button for somebody who has none. Known here; nobody is asked."""
  return firstrun.easy(hub.RECOMMENDED,hub.memory_gb(),hub.room(link.mb()),shutil.disk_usage(hub.ROOT if hub.ROOT.exists() else '.').free,hub.registry(),skip)
 def goon(wait=5):
  """After a start of the app, the setup that somebody began goes on by itself: the download, the check, the test answer. Not in safe mode, and not
- when they pressed Pause. Without a connection it is tried again, less and less often."""
+ when they pressed Pause. Without a connection it is tried again, less and less often. Over a phone or in Low Data Mode it waits for another network, and without room for the test answer until there is some."""
  v=begun();what=firstrun.goes_on(v)
  if not what or boot['safe'] or quitting.is_set() or downloads or checking or measuring:return
+ if v['dear']:send({'modelProgress':dict(key=v['key'],state='PAUSED',dear=v['dear'],done=received(v['key']),total=v.get('size') or 0)});AppHelper.callLater(60,goon);return
+ if what=='check' and v.get('error') and not enough(hub.ENGINE['need'](hub._record(v['key'],v),4096,True)[1]):AppHelper.callLater(60,goon);return   # there was no room for the test answer, and there is none yet
  modelhub(dict(op=what,key=v['key'],goon=wait))
+def received(key):at=hub.STAGING/key;return sum(f.stat().st_size for f in at.rglob('*') if f.is_file()) if at.is_dir() else 0
 def lost(key,wait):
  """The connection is missing when the setup wants to go on."""
  if not (e:=begun()) or e['key']!=key or not firstrun.goes_on(e):return
- at=hub.STAGING/key;send({'modelProgress':dict(key=key,state='DOWNLOADING',lost=True,done=sum(f.stat().st_size for f in at.rglob('*') if f.is_file()) if at.is_dir() else 0,total=e.get('size') or 0)})
+ send({'modelProgress':dict(key=key,state='DOWNLOADING',lost=True,done=received(key),total=e.get('size') or 0)})
  AppHelper.callLater(wait,goon,min(60,wait*2))
 def modelhub(x):
  """Preferences, Models and the first-run setup. Network and disk work runs off the main thread."""
@@ -436,11 +442,11 @@ def modelhub(x):
   try:return hubvault.get('huggingface') or None
   except Exception:return None
  def listing():
-  have=hub.installed();a=hub.active()
+  have=hub.installed();a=hub.active();first=begun();tight=first and first.get('state')=='INSTALLED' and first.get('error')   # no room for its test answer: a smaller one is offered beside it
   if not machine_info:
    machine_info.update(chip=health.sysctl('machdep.cpu.brand_string'),architecture=os.uname().machine)
   return dict(machine_info,installed=[dict(v,key=k,tested=hub.TESTED['look'](k,v)) for k,v in have.items()],active=a,trouble=hub.trouble(),route=onmain(shownroute),downloads=[dict(key=k,state='DOWNLOADING',done=d.done,total=d.total) for k,d in list(downloads.items()) if d],
-              memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/1e9),first=begun(),easy=None if a else offered(),bare=not hub.ACTIVE.exists(),servers=[dict(s,token=bool(s['key'] and s['address'] and servertoken(s['kind']))) for s in map(hub.SERVER['state'],hub.SERVER['KINDS'])],token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
+              memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/1e9),first=first,easy=None if a or tight and first.get('repo') not in firstrun.FACTS else offered([first['repo']] if tight else ()),bare=not hub.ACTIVE.exists(),short=firstrun.SHORT,dear='' if a else costly(),servers=[dict(s,token=bool(s['key'] and s['address'] and servertoken(s['kind']))) for s in map(hub.SERVER['state'],hub.SERVER['KINDS'])],token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
               paused=[dict(v,key=k) for k,v in hub.registry().items() if isinstance(v,dict) and v.get('state') in ('PAUSED','FAILED') and not (hub._folder(v) and hub._folder(v).is_dir())])
  def fitted(context=None):
   """The memory every known model needs against the limit that applies now, also noted on the recommended ones."""
@@ -468,8 +474,9 @@ def modelhub(x):
    if v['state'] in ('INSTALLED','FAILED','PAUSED','CANCELED','BUSY'):
     downloads.pop(v['key'],None)
     if v['state']=='INSTALLED':threading.Thread(target=smoke,args=(v['key'],),daemon=True).start()
+    if v['state']=='PAUSED' and mine:AppHelper.callAfter(goon)   # not pressed: then it says why it waits, and goes on when it can
   mine=x.get('first') is True or bool((hub.registry().get(hub._key(i['repo'],i['commit'],i.get('variant'))) or {}).get('first'))
-  d=hub.Download(i,emit,token(),patient=mine)
+  d=hub.Download(i,emit,token(),patient=mine,dear=costly if mine and (x.get('goon') or not costly()) else None)   # pressed while on a phone: then that is what was wanted
   if x.get('first') is True:
    if (was:=begun()) and was['key']!=d.key:hub.update(was['key'],first=None)
    if hub.trouble() and hub.chosen()==d.key:hub.ACTIVE.unlink(missing_ok=True)   # the same model again: it answers after its test, not as soon as its folder is back

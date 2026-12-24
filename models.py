@@ -744,8 +744,8 @@ class Download:
     resume continues with an HTTP Range request, only for the revision and files it began with, and re-checks every byte against the
     published SHA-256. A GGUF model is read by the doctor before it is installed. States go to `emit`."""
 
-    def __init__(self, info, emit, token=None, patient=False):   # patient: a lost connection is waited for, however long it takes
-        self.info, self.emit, self.token, self.patient, self.marks = info, emit, token, patient, []
+    def __init__(self, info, emit, token=None, patient=False, dear=None):   # patient: a lost connection is waited for, however long it takes. dear() says why the next one should not be used
+        self.info, self.emit, self.token, self.patient, self.dear, self.marks = info, emit, token, patient, dear, []
         self.key = _key(info['repo'], info['commit'], info.get('variant'))
         self.stage = STAGING / self.key
         self.final = ROOT / self.key
@@ -794,7 +794,7 @@ class Download:
             more = self._gguf() if self.info.get('variant') else {}
             if self.final.exists(): shutil.rmtree(self.final)    # same exact revision only; other models are untouched
             os.replace(self.stage, self.final)                    # atomic promotion
-            update(self.key, state='INSTALLED', path=str(self.final), installed=time.time(),
+            update(self.key, state='INSTALLED', path=str(self.final), installed=time.time(), error=None,
                    want=None, **{**dict(files=[dict(name=f['name'], size=f['size'], sha256=f['sha256']) for f in self.info['download']]), **more})
             self._end('INSTALLED', 'Downloaded and verified.')
         except HubError as e:
@@ -872,6 +872,7 @@ class Download:
                 if attempt >= 5 and not self.patient: raise HubError('The connection kept dropping. Your progress is kept; try again later.')
             if self.patient and self.done > had: attempt = 0   # it came further, so the waiting starts small again
             if self.stop.is_set(): return
+            if self.dear and self.dear(): return self.pause()   # this Mac went over to a phone, say: that is for the owner to decide
             self.emit(dict(key=self.key, state='DOWNLOADING', note='Connection interrupted, retrying…', lost=True, done=self.done, total=self.total)); self.marks.clear()
             if self.stop.wait(min(60, 2 ** min(attempt, 6)) + random.random()): return   # pause or cancel ends the wait at once
 

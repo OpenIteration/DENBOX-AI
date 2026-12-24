@@ -64,6 +64,9 @@ def easy(models, memory, room, free, registry, skip=()):
     return None
 
 
+SHORT = {repo.split('/')[-1]: f['say'] for repo, f in FACTS.items()}   # what the window calls the suggested models in passing
+
+
 def goes_on(first):
     """What a start of the app does with the setup somebody began: 'resume', 'check' or ''. Pressing Pause keeps it still, and so does
     a test answer during which the app ended twice: perhaps the load was what ended it."""

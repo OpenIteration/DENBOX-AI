@@ -23,9 +23,11 @@ line says that first. If another model on this Mac is ready, it offers that one 
 A line above the message box shows the download, the check of the files and the test answer. Percent are the bytes received; the time left is said only after
 five seconds of measuring, from the speed of the last half minute.
 
+The line below the message box and the model chip follow: "Getting your AI model, 11%", "Almost ready", then the short name of the model with the full one in its tip. Without a model they lead to the button.
+
 A question can be sent at any time. Without a model it stands in the chat (`rooms.waiting` in `store.py`) with "Will be answered as soon as the model is ready",
 can be edited or taken back, and survives a restart. When a model on this Mac can answer, it is asked once by itself (`answerwaiting` in `studio.py`). It is never sent to a cloud model or
-another program that way: then it says so and offers **Send now**. One question can wait in each chat; the text of a second one stays in the message box.
+another program that way: then it says so and offers **Send now**. In an archived chat or one in the Trash it waits until the chat is back; a temporary chat takes it with it. One question can wait in each chat; the text of a second one stays in the message box.
 
 When the test answer has passed and no model was chosen, this model answers from then on; a choice made by hand is never replaced, and a model chosen for a project or a kind of task still answers there. So it takes
 two presses: Download and start chatting, then Send, in any order. The tests of answers as data and of tools come after it. They end when a question is asked and run again after the answer.
@@ -33,6 +35,8 @@ two presses: Download and start chatting, then Send, in any order. The tests of 
 | What happens | What the line says and offers |
 |---|---|
 | The connection is lost, or this Mac slept | It says so and goes on by itself, however long it takes, at most a minute after the connection is back |
+| The Mac is now online through a phone, or Low Data Mode is on (`netcost.py` asks macOS) | It says so, waits, and goes on by itself on another network; Go on anyway. Whoever presses the button while on a phone has decided, and the text beside the button says it |
+| The model is here, but there is not enough free memory (or disk space) for its test answer | It says how much it needs and how much is free, looks again every minute and goes on by itself; Try again, or the smaller model with one press |
 | DENBOX was closed or ended | The download, or the test answer, goes on by itself at the next start. If DENBOX ended twice during the test answer, it waits for Go on, in case the load was what ended it |
 | Pause was pressed | Go on (from the bytes received), More choices. It stays paused, also after a restart |
 | A file is damaged, the disk is almost full | The reason, Go on, More choices. A download stops while 1 GB is left, so that chats and typed text can still be saved |

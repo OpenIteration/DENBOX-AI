@@ -22,7 +22,11 @@ s=p.read_text().replace("if x.get('type'):", """if x.get('nav') in ('tab','back'
 needle="    free=shutil.disk_usage(hub.ROOT if hub.ROOT.exists() else '.').free\n    proof="
 assert s.count(needle)==1
 s=s.replace(needle,"""    seen=pathlib.Path('attempt').exists();pathlib.Path('attempt').touch();free=8*2**30 if seen else int(2.5*2**30)
+    if seen:pathlib.Path('more-room').touch()
     proof=""")
+needle="hub.room(link.mb()),shutil.disk_usage(hub.ROOT if hub.ROOT.exists() else '.').free,"
+assert s.count(needle)==1
+s=s.replace(needle,"hub.room(link.mb()),8*2**30 if pathlib.Path('more-room').exists() else int(2.5*2**30),")
 s=s.replace("downloads={};download_gate=","""def prevent_network(event,args):
  if event in ('socket.connect','socket.getaddrinfo'):
   pathlib.Path('network-attempt').touch();raise AssertionError('Unexpected network request')

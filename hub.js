@@ -20,8 +20,11 @@ function drawDoctor(parent,r,act){
 function doctorShown(){let h=$('doctorhead');if(!h)return;h.scrollIntoView({block:'start'});h.focus();announceText('Compatibility report: '+(DOCTOR_VERDICT[doctorReport?.verdict]||['',''])[1]+'. '+doctorReport.findings.filter(x=>x.level==='blocker').length+' problem(s).')}
 const gb=n=>n==null?'unknown':(n/1e9).toFixed(n<1e9?2:1)+' GB'   // files and disks, in the units macOS uses for them; memory is gb1
 const modelName=a=>!a?'No model chosen':(a.repo||a.model||'').split('/').pop()+(a.variant?' · '+a.variant:'')
-function modelLabel(){let r=routeNow(),a=r?r.model:hubState?.active;return routeWords(r)?routeWords(r)+(r.why?'':' · On this Mac'):!a?'No AI model chosen · Preferences, Models':modelName(a)+(a.runtime==='cloud'?' · Cloud (Hugging Face)':a.address?' · goes to '+serverAt(a)+(serverHere(a)?' on this Mac':', not this Mac · asks each time'):' · On this Mac')}
-function hubRefresh(){return hubAsk('list').then(v=>{hubState=v;statusText.parentElement.classList.toggle('nomodel',!v.active);if(v.route)route=v.route;if(!busy)statusText.textContent=(caseOf(current)?'Case workspace · ':'')+modelLabel();routeShow();memLook();setupBar();return v})}
+// The suggested models have a short name for the places one looks at all the time; the full one stays in the tip and in Preferences.
+const shortName=n=>hubState?.short?.[n]||n
+function modelLabel(){let r=routeNow(),a=r?r.model:hubState?.active;return routeWords(r)?routeWords(r)+(r.why?'':' · On this Mac'):!a?setupWords()?.[0]||(hubState?.installed?.length?'No AI model chosen':'No AI model yet'):shortName(modelName(a))+(a.runtime==='cloud'?' · Cloud (Hugging Face)':a.address?' · goes to '+serverAt(a)+(serverHere(a)?' on this Mac':', not this Mac · asks each time'):' · On this Mac')}
+let hubTurn=0,hubSeen=0   // an answer that was asked for earlier can come later: it would say again that nothing has begun
+function hubRefresh(){let turn=++hubTurn;return hubAsk('list').then(v=>{if(turn<hubSeen)return hubState;hubSeen=turn;hubState=v;statusText.parentElement.classList.toggle('nomodel',!v.active);if(v.route)route=v.route;modelLine();routeShow();memLook();setupBar();return v})}
 const STATE_TEXT={BUSY:'Another download is running',DOWNLOADING:'Downloading',VERIFYING:'Checking files',INSTALLED:'Downloaded',LOADING:'Loading','SMOKE TEST':'Test answer',READY:'Ready',FAILED:'Failed',PAUSED:'Paused',CANCELED:'Canceled'}
 function updateTransferBar(bar,v){
  if(!bar)return
@@ -33,7 +36,7 @@ function updateTransferBar(bar,v){
  bar.setAttribute('aria-valuetext',progressText(v))
 }
 function hubReceive(v){hubProgress[v.key]=v;let row=document.querySelector(`[data-model="${CSS.escape(v.key)}"]`);if(row){let s=row.querySelector('.mstate');if(s)s.textContent=progressText(v);updateTransferBar(row.querySelector('progress'),v)}
- if(['READY','FAILED','PAUSED','CANCELED'].includes(v.state)&&(!v.testing||v.state==='READY'&&hubState?.first?.key===v.key)){   // the first model answers from its test answer on, while the tests after it still run
+ if(v.tight||['READY','FAILED','PAUSED','CANCELED'].includes(v.state)&&(!v.testing||v.state==='READY'&&hubState?.first?.key===v.key)){   // the first model answers from its test answer on, while the tests after it still run
   hubRefresh().then(()=>{if(pane?.dataset.page==='Model')PAGES.Model()})}
  firstProgress(v)}
 // The model in the owner's oMLX: tested only when somebody presses this.

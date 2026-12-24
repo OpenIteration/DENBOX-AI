@@ -31,7 +31,8 @@ s=s.replace("  if action=='load':\n",'''  if action=='error':
    view.takeSnapshotWithConfiguration_completionHandler_(None,done);return
   if action=='load':\n''')
 s=s.replace('window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)','marked();window.orderBack_(None)')
-# Nobody shall take a test window for the app: a label that no page can cover stands in its title bar, and the title says it too. It lies outside the
+# Nobody shall take a test window for the app: a label that no page can cover stands in its title bar in place of the title, which would lie below it; the title itself says it too, for
+# VoiceOver and the Window menu. It lies outside the
 # page, so pictures of the page and measurements of its layout stay as they are. DENBOX_TEST_MARK gives it other words. Only for a film that has to look
 # like the app: DENBOX_TEST_MARK=none.
 s=s.replace("menu=A.NSMenu.new()\n",'''class TestMark(A.NSTextField):
@@ -39,10 +40,13 @@ s=s.replace("menu=A.NSMenu.new()\n",'''class TestMark(A.NSTextField):
 def marked():
  words=os.environ.get('DENBOX_TEST_MARK','Test copy, made-up answers')
  if words=='none':return
- window.setTitle_('DENBOX AI · '+words);bar=window.contentView().superview();m=TestMark.labelWithString_('  '+words+'  ');m.setFont_(A.NSFont.boldSystemFontOfSize_(12))
+ window.setTitle_('DENBOX AI · '+words);bar=window.contentView().superview();window.setTitleVisibility_(A.NSWindowTitleHidden);m=TestMark.labelWithString_('  DENBOX AI · '+words+'  ');m.setFont_(A.NSFont.boldSystemFontOfSize_(12))
  m.setTextColor_(A.NSColor.blackColor());m.setDrawsBackground_(True);m.setBackgroundColor_(A.NSColor.systemOrangeColor());m.sizeToFit()
  w,h=m.frame().size;W,H=bar.bounds().size;m.setFrameOrigin_(((W-w)/2,H-h-4));m.setAutoresizingMask_(A.NSViewMinXMargin|A.NSViewMaxXMargin|A.NSViewMinYMargin);bar.addSubview_(m)
  print('TEST MARK',m.superview() is not None,flush=True)
+ def picture():   # of the whole window with its title bar, which a snapshot of the page does not show
+  r=bar.bounds();b=bar.bitmapImageRepForCachingDisplayInRect_(r);bar.cacheDisplayInRect_toBitmapImageRep_(r,b);b.representationUsingType_properties_(A.NSBitmapImageFileTypePNG,None).writeToFile_atomically_('window.png',True)
+ if os.environ.get('DENBOX_WINDOW_PICTURE'):AppHelper.callLater(3,picture)
 menu=A.NSMenu.new()
 ''',1)
 # Synthetic files go to a local folder, not the owner's Trash, and the quit question is answered by the test.

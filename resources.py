@@ -10,6 +10,9 @@ def sample(label):
  record=dict(stage=label,epoch=time.time(),pressure=pressure,free_inactive_bytes=free,swap=swap,available_disk=shutil.disk_usage('.').free,total=total)
  with open('resources.jsonl','a') as f:f.write(json.dumps(record)+'\n')
  return record
+def enough(amount):
+ """Whether admit() would let this through now. Asks once and does not wait."""
+ r=sample('waiting for room');return r['pressure']==1 and r['free_inactive_bytes']>=amount*1024**3 and r['available_disk']>=5*1024**3
 OTHER={'image':'Making a picture','LTX':'Making a video'}
 def admit(label,amount):
  """The safety limit before anything large is loaded. label: who needs it, amount: how many GB, for a model as backends.need() says. It cannot be

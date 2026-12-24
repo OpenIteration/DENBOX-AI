@@ -35,7 +35,12 @@ body.code #notice{top:auto;bottom:22px;z-index:12}
 #setupBar[hidden]{display:none}
 #setupBar>div:not(.row){flex:1 1 260px;min-width:0}
 #setupBar span{overflow-wrap:anywhere}
-#setupBar progress{display:block;width:100%;margin-top:4px}
+/* The yellow of DENBOX, with a dark edge where the ground is light, so that the progress is seen at a glance in every look. */
+#setupBar progress,.model progress{-webkit-appearance:none;appearance:none;display:block;width:100%;height:9px;border:0;border-radius:5px;overflow:hidden;background:color-mix(in srgb,var(--ink) 16%,transparent)}
+#setupBar progress{margin-top:5px}
+progress::-webkit-progress-bar{background:transparent}
+progress::-webkit-progress-value{background:#f5b72b;border-radius:5px;box-shadow:inset 0 0 0 1px #8a6100}
+#getOne{margin-left:6px;min-height:0;height:auto;line-height:inherit;font-size:inherit;padding:0 2px;width:auto}
 #setupBar .row{gap:6px;flex-wrap:wrap;min-width:0}
 #setupBar button{padding:3px 8px;width:auto}
 #setupBar .primary{padding:6px 12px}
@@ -47,7 +52,7 @@ button.quiet:hover{color:var(--text)}
 #easypage p{max-width:32em;margin:0 auto 22px}
 #easypage>small{display:block;max-width:44em;margin:auto}
 @media(max-height:660px){#easypage{padding-top:10px}#easypage .charface,#easypage>img{width:64px!important}#easypage h1{margin:6px 0}#easypage p{margin-bottom:14px}.easyacts{margin-bottom:12px}}
-@media(max-height:420px){#easypage .charface,#easypage>img{display:none}#easypage h1{font-size:18px}#easypage p{font-size:13px;margin-bottom:8px}.easyacts .primary{font-size:14px;padding:9px 14px}}
+@media(max-height:420px){#getOne{display:none}#easypage .charface,#easypage>img{display:none}#easypage h1{font-size:18px}#easypage p{font-size:13px;margin-bottom:8px}.easyacts .primary{font-size:14px;padding:9px 14px}}
 .waits .waitline{display:flex;align-items:center;justify-content:flex-end;gap:6px;color:var(--muted);font-size:12.5px;margin-top:6px}
 .waits .waitline svg{width:14px;height:14px;flex:none}
 .waits .row{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}

@@ -389,8 +389,8 @@ class Store:
         self.db.commit(); return v
 
     def waiting(self):
-        """The chats in which a question waits, the one asked first comes first."""
-        return [r for r in self.db.execute("select id,title from rooms where waiting<>'' and trashed=0 order by updated,id").fetchall() if self.waits(r[0])]
+        """The chats in which a question waits, the one asked first comes first. Not those put aside: in the Trash or archived they stay as they are."""
+        return [r for r in self.db.execute("select id,title from rooms where waiting<>'' and trashed=0 and archive=0 order by updated,id").fetchall() if self.waits(r[0])]
 
     # ------------------------------------------------------------ writing
     def keep_local(self, why):

@@ -5,7 +5,7 @@
  const click=text=>{const b=[...modal.querySelectorAll('button')].find(b=>b.innerText.includes(text));b.focus();b.click()}
  const focused=text=>{if(document.activeElement?.getAttribute('aria-label')!==text)throw Error('focus missing on '+text)}
  try{
-  const page=async text=>{for(let i=0;i<100;i++){if($('easypage')?.innerText.includes(text))return;await wait(50)}throw Error('start page misses '+text)},on=text=>[...$('easypage').querySelectorAll('button')].find(b=>b.innerText.includes(text))
+  const page=async text=>{for(let i=0;i<100;i++){if($('easypage')?.innerText.includes(text))return;await wait(50)}throw Error('start page misses '+text+' | '+[$('easypage')?.innerText,$('setupBar').innerText,easyAsks,easySaid].join(' / '))},on=text=>[...$('easypage').querySelectorAll('button')].find(b=>b.innerText.includes(text))
   await page('does not fit on the disk');if(on('Download'))throw Error('low disk download');if(modal.open)throw Error('a form opened by itself')
   post('snapshot',{file:'low-space-start'});await wait(450)
   on('More choices').click()
@@ -34,7 +34,7 @@
   choose('Qwen3-1.7B-4bit');await see('Your choice for: Everyday questions\nQwen3-1.7B')
   click('Download and set up');await see('stopped by the test: mlx-community/Qwen3-1.7B-4bit 1000000000 True')
   click('Close');await wait(200);await hubRefresh();await page('Download and start chatting, 3.1 GB')
-  on('Download and start').click();await page('stopped by the test: mlx-community/Qwen3-VL-4B-Instruct-4bit 3100000000 True');await page('Nothing was downloaded')
+  on('Download and start').click();await page('Stopped by the test: mlx-community/Qwen3-VL-4B-Instruct-4bit 3100000000 True');await page('Nothing was downloaded')
   post('test',{result:'PASS offline recovery'})
  }catch(e){post('test',{result:'FAIL '+e.message})}
 })()

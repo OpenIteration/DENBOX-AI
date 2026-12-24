@@ -15,12 +15,19 @@ function routeSend(v,row,fresh){   // fresh: a new message that goes on with the
  return{...v,...(r?.key?{shown:r.key}:{}),...(pick?{model:pick.key}:!row&&routeOnce?{model:routeOnce==='-'?'':routeOnce}:{})}
 }
 function routeTake(v){route=v;if(v.room===current)routeShow();if(!$('agentpane').hidden)agentBar()}
-function routeWords(r){return r?.source&&r.source!=='app'?r.name+(r.why?' · cannot answer now':'')+' · '+r.about:''}
+// The line below the message box and the chip in it: which model answers, or how far the first one is. Also called for each step of a download.
+function modelLine(){
+ if(!busy&&statusText.textContent!=='Stopping…'){
+  let a=hubState?.active,wait=!a&&setupWords(),t=(caseOf(current)?'Case workspace · ':'')+modelLabel();if(statusText.textContent!==t)statusText.textContent=t
+  statusText.title=a?modelName(a):'';statusText.parentElement.setAttribute('aria-live',wait?'off':'polite')   // the percent would be read out without end; the line above the message box says each step once
+  let b=$('getOne');b.hidden=!!(a||wait||!hubState||routeNow()?.key);b.textContent=hubState?.installed?.length?'Choose one':'Get one'}
+ let r=routeNow(),chip=$('modelChip');if(r&&chip)chip.querySelector('span').textContent=r.name?shortName(r.name):setupWords()?.[1]||(hubState?.installed?.length?'No model':'Get a model')
+}
+function routeWords(r){return r?.source&&r.source!=='app'?shortName(r.name)+(r.why?' · cannot answer now':'')+' · '+r.about:''}
 function routeShow(){
  let chip=$('modelChip');if(!chip||!route)return;let r=routeNow();chip.hidden=!r
- if(!busy&&statusText.textContent!=='Stopping…')statusText.textContent=(caseOf(current)?'Case workspace · ':'')+modelLabel()
- chip.querySelector('span').textContent=r.name||'No model';chip.setAttribute('aria-pressed',r.source==='once');chip.classList.toggle('failed',!!r.why)
- chip.title=(r.name?r.name+(r.why?' was chosen but cannot answer now':' answers')+(r.about?', '+r.about:'')+'.':'No model is chosen.')+' Click to choose another model.';chip.setAttribute('aria-label',chip.title)
+ modelLine();chip.setAttribute('aria-pressed',r.source==='once');chip.classList.toggle('failed',!!r.why)
+ chip.title=r.name?r.name+(r.why?' was chosen but cannot answer now':' answers')+(r.about?', '+r.about:'')+'. Click to choose another model.':'There is no AI model yet. Click to go to the button that gets one.';chip.setAttribute('aria-label',chip.title)
  for(let b of thread.querySelectorAll('[data-retry]')){   // retrying says which model it asks, in words if it is not the one that wrote the answer
   let row=rows.find(r=>r[0]===+b.dataset.retry),a=row&&routeNow(row);if(!a)continue
   let by=row[8]?JSON.parse(row[8]).model:'',small=b.querySelector('small')||el(b,'small');small.textContent=a.name&&(a.why||a.source==='once'||by&&by!==a.name)?'with '+a.name:'';small.hidden=!small.textContent;b.setAttribute('aria-description',a.name?'Asks '+a.name:'')
@@ -31,6 +38,7 @@ async function routeMenu(e){
  let at={preventDefault(){},stopPropagation(){},currentTarget:e.currentTarget};e.stopPropagation()
  if(busy)return message('Finish or stop the current task first')
  try{await hubRefresh()}catch(x){return message(x.message)}
+ if(!hubState.active&&!hubState.installed.some(m=>m.state==='READY'))return easyShow()
  let r=routeNow(),pick=k=>()=>{routeOnce=k;routeShow();$('q').focus()}
  menu(at,[...(agentFor?[]:hubState.installed.filter(m=>m.state==='READY').map(m=>[r?.source==='once'&&r.key===m.key?'check':'cpu','Only this message: '+modelName(m),pick(m.key)])),
   !agentFor&&r?.source==='once'&&['rotate-ccw','Use the usual model',pick(editing&&route.picks[editing]?'-':'')],'-',['folder-cog','Models for projects and tasks…',()=>routePage()]])

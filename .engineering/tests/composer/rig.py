@@ -30,12 +30,12 @@ function E(name){return {name,hidden:false,disabled:false,value:'',title:'',text
 var q=E('q'),go=E('go'),composerBox=E('composerBox'),count=E('count'),clearDraftButton=E('clearDraftButton'),attachButton=E('attachButton'),attachbar=E('attachbar'),
  queueBar=E('queueBar'),editBar=E('editBar'),heading=E('heading'),statusText=E('statusText'),thread=E('thread'),modal=E('modal'),codepane=E('codepane'),notice=E('notice'),
  preview=E('preview'),find=E('find')
-thread.children=[1];modal.open=false
+thread.children=[1];modal.open=false;statusText.parentElement=E('hint')
 var document={body:E('body'),activeElement:null,getElementById:id=>E(id)}
 var el=(p,t,s='',c='')=>{let a=E(t);a.textContent=s;a.className=c;p.append(a);return a}
 var btn=(p,ic,label,fn,title)=>{let a=E('button');a.textContent=label||'';a.title=title||label||'';a.onclick=fn;p.append(a);return a}
 var icon=()=>{},icons=()=>{},sidebar=()=>{},applyPrefs=()=>{},draw=()=>{},showTurn=()=>{},pickSkill=()=>{},devReceive=()=>false,caseOf=()=>'',chosenSkill='',agentFor='',settings=()=>{__notices.push('[Preferences opened]')}
-var __by={},$=id=>__by[id]??=E(id),hubState=null,modelName=m=>(m.repo||m.key).split('/').pop(),modelLabel=()=>'mock model',__asked=null
+var __by={},$=id=>__by[id]??=E(id),hubState=null,modelName=m=>(m.repo||m.key).split('/').pop(),modelLabel=()=>'mock model',setupWords=()=>null,shortName=n=>n,easyShow=()=>{},__asked=null
 var message=(s,label,fn)=>{__notices.push(s)}
 var post=(action,v={})=>{__posts.push(JSON.parse(JSON.stringify({action,...v})))}
 var setTimeout=(fn,ms)=>{__timers.push({id:++__tid,at:__now+(ms||0),fn});return __tid},clearTimeout=id=>{__timers=__timers.filter(t=>t.id!==id)}
@@ -71,8 +71,8 @@ def page_source(studio_html):
     parts = [line('let current=1,all=[],rows=[]'), line('function saveDraft(){'), line('function setEditing('), line('function fill(v){'),
              span('function receive(v){', 'let queued=null'), span('let queued=null', 'window.onkeydown=')]
     routing = pathlib.Path(studio_html).parent / 'routing.js'   # which model answers: the page's own code too, except its dialog
-    first = next(l for l in (pathlib.Path(studio_html).parent / 'firstrun.js').read_text().split('\n') if l.startswith('function waitBack('))
-    return '\n'.join([*parts, first]) + '\n' + routing.read_text() + routing.with_name('budget.js').read_text() + '\nrouteQuestion=v=>{__asked=v.routeAsk}\n'
+    start = (pathlib.Path(studio_html).parent / 'firstrun.js').read_text(); back = next(l for l in start.split('\n') if l.startswith('function waitBack('))
+    return '\n'.join([*parts, back]) + '\n' + routing.read_text() + routing.with_name('budget.js').read_text() + '\nrouteQuestion=v=>{__asked=v.routeAsk}\n'
 
 
 class Page:

@@ -15,6 +15,7 @@ def full(x):
  return _manage(x)
 store.manage=full
 downloads={};download_gate=""")
+swap('stageapp.py', "costly=runpy.run_path('netcost.py')['costly']", "costly=lambda:pathlib.Path('project/dear').read_text() if pathlib.Path('project/dear').exists() else ''")   # what macOS says about the connection is made up too
 # A made-up Hugging Face inside models.py: it writes down who asked for what and when, and sends a small model slowly.
 P('models.py').write_text(P('models.py').read_text() + '''
 
@@ -59,7 +60,10 @@ def load(*a, **k):
     if f.exists() and f.read_text(): raise MemoryError('a made-up failure of the load')
     return Model()
 ''')
-P('resources.py').write_text(P('resources.py').read_text() + '\ndef admit(*a): pass\n')   # the engine is made up, so the memory that is free on this Mac does not matter
+P('resources.py').write_text(P('resources.py').read_text() + '''\ndef enough(*a): return not (os.path.exists('project/tight') and open('project/tight').read())
+def admit(who, amount):
+    if not enough(): raise RuntimeError('%s needs about %.1f GB of free memory, and 5.0 GB is free now. Close other apps and try again, or choose a smaller model in Preferences, Models.' % (who, amount))
+''')   # the engine is made up, so the memory that is free on this Mac does not matter
 made = P('project/My model'); made.mkdir(); (made / 'config.json').write_text('{"model_type": "qwen3"}'); (made / 'tokenizer.json').write_text('{"version": "1.0", "model": {"vocab": {"a": 0}}}')
 h = json.dumps({'t': {'dtype': 'U8', 'shape': [4096], 'data_offsets': [0, 4096]}}).encode(); (made / 'model.safetensors').write_bytes(len(h).to_bytes(8, 'little') + h + bytes(4096))
 broken = P('project/Broken model'); broken.mkdir(); (broken / 'config.json').write_text('{"model_type": "qwen3"}')
@@ -88,10 +92,10 @@ def fresh():
 part('own'); rows.append(['own: huggingface.co was never asked', not asked(), asked()[:3]]); fresh()
 _, pressed = part('start'); log = asked(); rows.append(['start: huggingface.co was asked only after the press, about this model only, without a key', bool(log) and pressed and all(t >= pressed - .05 and 'mlx-community/Qwen3-VL-4B-Instruct-4bit' in u and not k for t, u, k in log), log[:2] + [pressed]])
 before = len(log); part('again'); more = asked()[before:]; rows.append(['again: it went on where it stopped, with the same model', bool(more) and all('Qwen3-VL-4B' in u for _, u, _ in more) and P('active-model.json').exists(), more])
-shutil.rmtree(next(P('models').glob('*Qwen3-VL*'))); part('gone'); fresh(); P('project/vl-fails').unlink()
+shutil.rmtree(next(P('models').glob('*Qwen3-VL*'))); part('gone'); fresh(); P('project/vl-fails').unlink(missing_ok=True)
 part('pause'); part('paused'); part('full'); part('kept')
 out, _ = part('lost'); rows.append(['lost: quitting on a full disk asks first and says why', 'QUIT? The message you typed could not be saved' in out and 'disk is full' in out, out[-300:]])
-P('project/full').unlink(missing_ok=True); fresh(); P('project/free').write_text('2'); part('room'); fresh(); P('project/memory').write_text('8'); part('small'); P('project/memory').unlink(); rows.append(['small: nobody was asked', not asked(), asked()[:2]])
+P('project/full').unlink(missing_ok=True); fresh(); part('phone'); fresh(); part('tight'); fresh(); P('project/free').write_text('2'); part('room'); fresh(); P('project/memory').write_text('8'); part('small'); P('project/memory').unlink(); rows.append(['small: nobody was asked', not asked(), asked()[:2]])
 rows.append(['no other connection was tried', not P('network-attempt').exists(), P('network-attempt').read_text() if P('network-attempt').exists() else ''])
 bad = 0
 for name, ok, detail in rows: print(('ok   ' if ok else 'FAIL ') + name, '' if ok else '| %s' % (detail,)); bad += not ok

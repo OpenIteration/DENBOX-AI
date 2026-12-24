@@ -9,13 +9,26 @@ function setupLook(v){
  if(v.state==='DOWNLOADING'&&v.lost)return{id:'lost',icon:'wifi-off',text:'No connection at the moment. The download goes on by itself as soon as there is one.'+(far?' '+far+' is here.':''),bar:v,pause:true}
  if(v.state==='DOWNLOADING')return{id:'load',icon:'download',text:'Downloading your AI model'+(far?': '+far:'')+(v.eta?', about '+(v.eta<90?'a minute':Math.ceil(v.eta/60)+' minutes')+' left.':'.')+then,bar:v,pause:true}
  if(v.state==='VERIFYING')return{id:'check',icon:'loader',text:'Checking that the download is complete and unchanged.'+then}
+ if(v.state==='INSTALLED'&&(v.tight||v.error&&!hubProgress[v.key])){let o=hubState.easy;return{id:'tight',icon:'pause',text:'Your AI model is on this Mac, but there is not enough room to start it. '+why.replace(/ (Close other apps|Choose a smaller|Free some space).*$/,'').replace(/^\S+ needs/,'It needs')+(/disk space/.test(why)?' Free some space':' Close other apps')+(v.goes?', and it goes on by itself.':' and press Try again.')+(o&&!o.short?' Or take a smaller model.':''),go:['check','Try again'],easy:o&&!o.short?o:null}}
  if(v.state==='LOADING'||v.state==='SMOKE TEST'||v.state==='READY'||v.state==='INSTALLED'&&hubProgress[v.key])return{id:'test',icon:'loader',text:'Almost ready: the model is trying a test answer on this Mac.'+then}
+ if(v.state==='PAUSED'&&v.dear)return{id:'dear',icon:'pause',text:v.dear+' The download waits'+(far?' at '+far:'')+' and goes on by itself on another network.',go:['resume','Go on anyway']}
  if((v.state==='PAUSED'||v.state==='INSTALLED')&&v.goes&&!hubProgress[v.key])return{id:'soon',icon:'loader',text:'Getting your AI model ready goes on in a moment.'+then}
  if(v.state==='INSTALLED')return{id:'cut',icon:'pause',text:'The AI model is on this Mac. Its test answer was interrupted.',go:['check','Go on']}
  if(v.state==='PAUSED')return{id:'pause',icon:'pause',text:'The download is paused'+(far?' at '+far:'')+'. What was received is kept.',go:['resume','Go on']}
  if(v.state==='FAILED'&&here){let o=hubState.easy;return{id:'bad',icon:'triangle-alert',text:'This AI model did not pass its test on this Mac. '+why+(o&&!o.short?' A smaller one may work here.':' Close other apps and try again.'),go:['check','Try again'],easy:o&&!o.short?o:null}}
  if(v.state==='FAILED')return{id:'fail',icon:'triangle-alert',text:'The AI model is not here yet. '+why,go:['resume','Go on']}
  return null
+}
+// The same in a few words, for the line below the message box and for the chip in it. Null when nothing is on its way.
+function setupWords(){
+ let v=hubState?.active?null:firstNow(),s=v&&setupLook(v),p=v?.total>0&&Number.isFinite(v.done)?Math.floor(100*v.done/v.total)+'%':'';if(!s)return null
+ return{load:['Getting your AI model'+(p?', '+p:''),p?'Model '+p:'Getting ready'],lost:['Getting your AI model, waiting for the internet','Model waits'],soon:['Getting your AI model','Getting ready'],check:['Almost ready, checking the download','Almost ready'],test:['Almost ready, trying a test answer','Almost ready'],tight:['Your AI model waits for free '+(/disk space/.test(v.error||v.message||'')?'disk space':'memory'),'Model waits'],dear:['Your AI model waits for another network','Model waits'],pause:['Your AI model is paused'+(p?' at '+p:''),'Paused']}[s.id]||['Your AI model is not ready yet','Not ready']
+}
+// To the button that goes on, wherever it stands now: on the start page or above the message box.
+function easyShow(){
+ let s=easyNow();if(s&&['use','coming'].includes(s.id))return settings('Model')
+ let b=document.querySelector('.easyget:enabled')||$('easypage')?.querySelector('button')||$('setupBar').querySelector('.primary:enabled,button');if(!b)return settings('Model')
+ b.scrollIntoView({block:'nearest'});b.focus()
 }
 // No model can answer here: one sentence and one button. The model is picked by firstrun.py from the memory and the disk of this Mac.
 let easySaid='',easySkip=[],easyBig=null,easyAsks=false   // easyBig: the button names the real size, because it is more than was expected
@@ -28,7 +41,7 @@ function easyNow(){
  let ask='To chat, DENBOX needs an AI model on this Mac. It is free, and works without internet afterwards.'
  if(!o)return{id:'none',text:[why,easySaid||'None of the suggested models works on this Mac.'].filter(Boolean).join(' ')}
  if(o.short)return{id:'full',text:[why,ask,o.doubt].filter(Boolean).join(' ')}
- return{id:'need',text:[why,easySaid,ask,o.doubt].filter(Boolean).join(' '),get:o}
+ return{id:'need',text:[why,easySaid,ask,o.doubt,hubState.dear].filter(Boolean).join(' '),get:o}
 }
 async function easyGo(o,about=o.about){
  if(easyAsks)return;easyAsks=true;setPref('setup.done','1');setupBar()
@@ -60,12 +73,12 @@ function easyActs(r,s){
  btn(r,'',s.id==='coming'?'Open Preferences, Models':'More choices',()=>s.id==='coming'||s.use?settings('Model'):getStarted()).className='quiet'
 }
 function setupBar(){
- let b=$('setupBar'),v=firstNow(),here=routeNow();if(!b)return
+ let b=$('setupBar'),v=firstNow(),here=routeNow(),end=followLatest||chat.scrollHeight-chat.clientHeight-chat.scrollTop<4;if(!b)return
  waitPaint();let page=easyPage()
  if(v)firstKey=v.key
  else if(firstKey){if(hubState?.active?.key===firstKey&&!waits&&!busy)firstReady=modelName(hubState.active);firstKey=null}
  let need=page?null:easyNow(),s=v?setupLook(v):firstReady?{id:'ready',icon:'circle-check',text:'Ready. The AI model passed its test answer on this Mac and works without internet. '+(here&&here.source!=='app'?'In this chat '+here.name+' answers, '+here.about+'.':q.value.trim()?'Your question is in the message box: press Send.':'Write your first question.')}:need?{...need,icon:'cpu'}:null
- b.hidden=!s;if(!s){b.replaceChildren();firstLook='';return}
+ modelLine();b.hidden=!s;if(!s){b.replaceChildren();firstLook='';return}
  let look=[s.id,v?.key,s.easy?.repo,s.get?.repo,s.use?.key,easyAsks,easyBig?.size].join();if(look!==firstLook){   // drawn anew only when something else is shown, so that a focused button stays
   let had=b.contains(document.activeElement);firstLook=look;b.replaceChildren();b.dataset.step=s.id;icon(b,s.icon);let t=el(b,'div');el(t,'span');if(s.bar)el(t,'progress').setAttribute('aria-label','Download progress')
   if(s.get||s.easy)el(t,'small',easySource(s.get||s.easy),'muted')
@@ -74,12 +87,12 @@ function setupBar(){
   if(s.easy)easyButtons(r,s.easy,false)
   if(s.go)btn(r,'refresh-cw',s.go[1],()=>run(s.go[0],s.go[0]==='check'?'LOADING':'DOWNLOADING')).className=s.easy?'':'primary'
   if(s.pause){btn(r,'pause','Pause',()=>hubAsk('pause',{key:v.key}));btn(r,'x','Cancel',()=>hubAsk('cancel',{key:v.key}))}
-  if(['pause','bad','fail','cut'].includes(s.id))btn(r,'','More choices',()=>getStarted()).className='quiet'
+  if(['pause','dear','tight','bad','fail','cut'].includes(s.id))btn(r,'','More choices',()=>getStarted()).className='quiet'
   if(s.id==='ready')btn(r,'x','',()=>{firstReady=null;setupBar();q.focus()},'Close')
   icons();announceText(s.text);if(!modal.open&&(had||s.id==='ready'))(r.querySelector('.primary:enabled')||q).focus()
  }
  b.querySelector('span').textContent=s.text;if(s.bar)updateTransferBar(b.querySelector('progress'),s.bar)
- if(followLatest&&!page)chat.scrollTop=chat.scrollHeight   // the line takes room from the chat: its end stays in view
+ if(end&&!page)chat.scrollTo({top:chat.scrollHeight,behavior:'instant'})   // the line takes room from the chat: its end stays in view
 }
 go.addEventListener('click',()=>{if(firstReady&&!q.value){firstReady=null;setupBar()}})   // the first question is on its way
 // A question that was sent before a model could answer stands in its chat (store.py, waits). It is asked once, by itself, when there is a model on this Mac.

@@ -38,6 +38,11 @@ print('ok   for each purpose: a model that suits the memory and the disk of this
 def one(memory, free=500, reg={}, skip=(), room=None): return F['easy'](M['RECOMMENDED'], memory, (room or memory * .8) * GB, free * GB, reg, skip)
 VL, BIG, SMALL = 'mlx-community/Qwen3-VL-4B-Instruct-4bit', 'mlx-community/Qwen3-8B-4bit', 'mlx-community/Qwen3-1.7B-4bit'; bad = lambda *repos: {r: dict(repo=r, state='FAILED', installed=1.0) for r in repos}
 assert [one(m)['repo'] for m in (8, 16, 24, 48, 128)] == [SMALL, VL, VL, VL, VL] and one(48, room=4)['repo'] == SMALL and one(48, free=4)['repo'] == SMALL
+import itertools
+bad = lambda *repos: {r: dict(repo=r, state='FAILED', installed=1.0) for r in repos}
+every = [c for n in range(4) for c in itertools.combinations([m[0] if isinstance(m, tuple) else m for m in F['FACTS']], n)]
+for m, room_, free_, failed, skip in itertools.product((8, 7.99), (None, 2, 4, 6.4, 7.9), (.5, 2, 3.5, 5.5, 500), every, every):   # 8 GB: never the larger ones, whatever is free, failed or skipped
+    o = F['easy'](M['RECOMMENDED'], m, (room_ or m * .8) * 2**30, free_ * 2**30, bad(*failed), skip); assert not o or o['repo'] == SMALL, (m, room_, free_, failed, skip, o)
 for m in (8, 16, 48): o = one(m); assert not o['doubt'] and not o['short'] and not o['smaller'] and o['licence'] == 'Apache 2.0' and not re.search(r'mlx|gguf|bit|repo', o['say'], re.I), o
 assert one(48, reg=bad(VL))['repo'] == SMALL and one(48, reg=bad(VL))['smaller'] and one(48, reg=bad(SMALL)) is None and one(48, reg=bad(VL, SMALL)) is None and one(48, reg=bad(BIG))['repo'] == VL   # only ever a smaller one than what failed
 assert one(48, reg={'x': dict(repo=VL, state='FAILED')})['repo'] == VL                    # a download that broke off says nothing about the model
@@ -69,19 +74,19 @@ for what in sys.argv[2].split(','):
     with open('tests-run', 'a') as f: f.write(what + '\\n')
     print(json.dumps(dict(what=what, ok=True, load_s=1, tokens_per_s=9.0, peak_gb=1.0, kind='text')), flush=True)'''
 src = (here / 'studio.py').read_text(); tree = ast.parse(src)
-code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('supported', 'probe', 'trial', 'smoke', 'abilities', 'modelhub', 'begun', 'offered', 'goon', 'lost')], []), 'studio.py', 'exec')
+code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('supported', 'probe', 'trial', 'smoke', 'abilities', 'modelhub', 'begun', 'offered', 'goon', 'lost', 'received')], []), 'studio.py', 'exec')
 
 
 class App:
     """The Models part of the app on a data folder of its own. Threads run at once; every request to Hugging Face is written down."""
     def __init__(self, at):
         os.chdir(at); s = importlib.util.spec_from_file_location('m', 'models.py'); self.hub = hub = importlib.util.module_from_spec(s); s.loader.exec_module(hub); hub._get = self.get; hub.recover()
-        self.asked, self.sent, self.down, self.size, self.waited, self.later = [], [], False, None, [], []
+        self.asked, self.sent, self.down, self.size, self.waited, self.later, self.dear = [], [], False, None, [], [], ''; self.room = True
         class Thread:
             def __init__(s, target=None, args=(), daemon=None): s.start = lambda: target(*args)
         ns = types.SimpleNamespace; self.prefs = {}
         self.g = dict(hub=hub, admit=lambda *a: None, firstrun=ns(**F), RUNTIME=sys.executable, json=json, subprocess=subprocess, fcntl=__import__('fcntl'), shutil=shutil, pathlib=pathlib, os=os, re=re, time=__import__('time'), threading=ns(Thread=Thread, Timer=threading.Timer), shownroute=lambda: None, checking={}, measuring={}, bench=ns(BenchError=type('BenchError', (ValueError,), {})), warm=None, Trouble=RuntimeError, machine_info={}, downloads={}, download_gate=threading.Lock(), suggested=[], _supported={}, doctorlast=[None, None],
-                      TEST_FOLDERS=True, testpick=lambda: self.pick, job=None, boot=dict(safe=False), answerwaiting=lambda: self.waited.append(self.hub.active() and self.hub.active()['key']), quitting=threading.Event(), hubvault=ns(get=lambda n: None), servertoken=lambda k: '', send=self.sent.append, AppHelper=ns(callAfter=lambda f, *a: f(*a), callLater=lambda s, f, *a: self.later.append((s, f, a))), onmain=lambda f: f(), cool=lambda: None,
+                      costly=lambda: self.dear, enough=lambda gb: self.room, TEST_FOLDERS=True, testpick=lambda: self.pick, job=None, boot=dict(safe=False), answerwaiting=lambda: self.waited.append(self.hub.active() and self.hub.active()['key']), quitting=threading.Event(), hubvault=ns(get=lambda n: None), servertoken=lambda k: '', send=self.sent.append, AppHelper=ns(callAfter=lambda f, *a: f(*a), callLater=lambda s, f, *a: self.later.append((s, f, a))), onmain=lambda f: f(), cool=lambda: None,
                       health=ns(record=lambda *a: None, sysctl=lambda n: 'made-up chip'), link=ns(mb=lambda: None), store=ns(prefs=self.prefs, diskfull=M_store['diskfull'], FULL=M_store['Store'].FULL)); self.pick = None; exec(code, self.g)
     def get(self, url, token=None, timeout=20, headers=None):
         self.asked.append(url)
@@ -146,6 +151,25 @@ with folder() as t:   # ended in the middle, without Pause: it goes on by itself
 with folder() as t:   # Pause pressed during the download holds it over a restart; "Go on" ends that
     a = App(t); real = a.hub.Download._file; a.hub.Download._file = lambda s, f: a.do('pause', key=KEY); a.do('download', repo=REPO, about=1e9, first=True); assert a.hub.registry()[KEY]['held'] and a.hub.registry()[KEY]['state'] == 'PAUSED'
     a = App(t); a.g['goon'](); assert not a.asked; a.do('resume', key=KEY); assert a.hub.active()['key'] == KEY and not a.hub.registry()[KEY]['held']
+with folder() as t:   # 16 GB in all, 5 GB free: the model is here, and its test answer finds no room
+    a = App(t); said = 'Qwen3-1.7B-4bit needs about 6.6 GB of free memory, and 5.0 GB is free now. Close other apps and try again, or choose a smaller model in Preferences, Models.'
+    def full(*x): raise RuntimeError(said)
+    a.g['admit'] = full; a.room = False; a.do('download', repo=REPO, about=1e9, first=True); f = a.do('list'); v = f['first']; assert (v['state'], v['error'], v['goes']) == ('INSTALLED', said, True) and not a.hub.active() and a.later[-1][0] == 60, (v, a.later)
+    assert not f['easy'], f['easy']   # nothing is smaller than this one
+    n = len(a.later); a.sent.clear(); a.g['goon'](); assert not a.sent and len(a.later) == n + 1 and not P('tests-run').exists()   # still no room: nothing is started, and nothing flickers
+    a.hub.update(KEY, repo=VL); assert a.do('list')['easy']['repo'] == SMALL; a.hub.update(KEY, repo=REPO)   # the larger one has a smaller one beside it
+    a.g['admit'] = lambda *x: None; a.room = True; a.g['goon'](); assert a.hub.active()['key'] == KEY and not a.do('list')['first']   # an app was closed: it goes on by itself
+with folder() as t:   # between the press and the first byte the record has no state yet
+    a = App(t); a.hub.update(KEY, first=True, repo=REPO); assert a.do('list')['first']['repo'] == REPO
+with folder() as t:   # a phone's hotspot or Low Data Mode: what goes on by itself waits for another network, a press decides otherwise
+    a = App(t); Download = a.hub.Download; real = Download._file
+    def drop(s, f): a.dear = 'Through a phone.'; assert s.dear(); s.pause()   # as _file does after a lost connection (test_transfer.py)
+    Download._file = drop; a.do('download', repo=REPO, about=1e9, first=True); Download._file = real; a.g['goon']()   # in the app it is called on the main thread, a moment later
+    v = [v['modelProgress'] for v in a.sent if 'modelProgress' in v][-1]; assert (v['state'], v['dear']) == ('PAUSED', 'Through a phone.') and a.later[-1][0] == 60 and not a.hub.registry()[KEY].get('held'), (v, a.later)
+    f = a.do('list')['first']; assert f['dear'] and not f['goes']; a.asked.clear(); a = App(t); a.dear = 'Through a phone.'; a.g['goon'](); assert not a.asked and a.do('list')['dear']
+    a.dear = ''; assert a.do('list')['first']['goes']; a.g['goon'](); assert a.hub.active()['key'] == KEY   # another network: it goes on by itself
+with folder() as t:
+    a = App(t); a.dear = 'Through a phone.'; seen = []; real = a.hub.Download.run; a.hub.Download.run = lambda s: (seen.append(s.dear), real(s)); a.do('download', repo=REPO, about=1e9, first=True); assert seen == [None] and a.hub.active()['key'] == KEY   # pressed there: that is what was wanted
 with folder() as t:   # a test answer that was cut off is tried again; a model that does not fit is refused before the download, and a smaller one is offered
     a = App(t); a.do('download', repo=REPO, about=1e9, first=True); P('active-model.json').unlink(); a.hub.update(KEY, first=True, state='LOADING', cut=None); a = App(t); a.g['goon'](); assert a.hub.active()['key'] == KEY and not a.asked
     P('active-model.json').unlink(); a.hub.update(KEY, first=True, state='LOADING', cut=1); a = App(t); a.g['goon'](); assert not a.hub.active() and a.do('list')['first']['state'] == 'INSTALLED'   # ended twice during the load: not a third time by itself
@@ -216,7 +240,12 @@ with tempfile.TemporaryDirectory() as t:
     b.model = None; app.type('Why is the sky blue?'); app.send(); assert waiting() == 'Why is the sky blue?'; other = app.new_chat(); app.type('Half a sen'); b.model = dict(runtime='bundled', key='mock'); b.ns['answerwaiting'](); app.pump()
     assert len(b.jobs) == 2 and app.js('current') == other and app.composer()['text'] == 'Half a sen' and app.turns(room)[-1]['question'] == 'Why is the sky blue?' and not app.turns(other) and b.ns['background'][0] == room, app.turns(room)
     b.ns['background'] = None; b.answer(); b.ns['answerwaiting'](); app.pump(); assert len(b.jobs) == 2 and len(app.turns(room)) == 2 and not app.notices()
-    b.model = None; app.type(''); room = other; app.js("post('ask',{q:'First',replace:1,room:current})"); app.notices()
+    for how in ('archive', 'trash'):   # put aside: it is not asked there, and is asked when the chat is back
+        b.model = None; app.js("post('select',{id:%d})" % room); app.type('Put aside: ' + how); app.send(); assert waiting(); n = len(b.jobs)
+        b.store.db.execute('update rooms set %s=1 where id=?' % dict(archive='archive', trash='trashed')[how], (room,)); b.store.db.commit(); app.js("post('select',{id:%d})" % other); b.model = dict(runtime='bundled', key='mock'); b.ns['answerwaiting'](); app.pump(); assert len(b.jobs) == n and b.store.waits(room)
+        b.store.db.execute('update rooms set archive=0,trashed=0 where id=?', (room,)); b.store.db.commit(); b.ns['answerwaiting'](); app.pump(); assert len(b.jobs) == n + 1 and not b.store.waits(room); b.ns['background'] = None; b.answer(); app.pump()
+    b.model = None; b.store.manage(dict(action='new', temp=True)); secret = b.store.current; b.store.wait('Only for now', [], '', secret); assert [r[0] for r in b.store.waiting()] == [secret]; b.store.manage(dict(action='select', id=other)); assert not b.store.waiting() and not b.store.db.execute("select 1 from rooms where waiting<>''").fetchone()   # a temporary chat takes its question with it
+    app.js("post('select',{id:%d})" % other); app.notices(); app.type(''); room = other; app.js("post('ask',{q:'First',replace:1,room:current})"); app.notices()
     # A full disk: the text stays in the box, quitting asks first and says why, and with room again it is saved.
     app.type('Saved before'); app.wait(600); room = app.js('current'); real = b.store.db; texts = []
     class Full:

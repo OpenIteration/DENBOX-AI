@@ -100,6 +100,12 @@ def main(base):
         assert max(r.waited()) <= 61 and sum(q['sent'] for q in w.hub.requests if 'sent' in q) == TOTAL, w.sleeps
         w2 = World(); w2.hub.plan[BIG] = [('error', 404)]; r = Run(w2.m, w2.hub, w2.sleeps); r.d.patient = True; r.go(); assert r.state == 'FAILED'   # an answer that will not change is not waited for
 
+    def not_over_a_phone(w):
+        """The connection is lost and the next one may cost money: the download stops there by itself, with everything kept."""
+        w.hub.plan[BIG] = [('cut', MIB)]; r = Run(w.m, w.hub, w.sleeps); r.d.patient = True; r.d.dear = lambda: 'Through a phone.'; r.go()
+        assert r.state == 'PAUSED' and on_disk() == MIB and len(w.hub.asked(BIG)) == 1, (r.state, r.message)
+        installed_ok(w, w.run())
+
     def speed_is_measured(w):
         """Speed and time left are said only after five seconds of measuring, over the last half minute, and not across a sleep of the Mac."""
         d = Run(w.m, w.hub, w.sleeps).d; got = []; d.emit = got.append; clock = [1000.0]; real = w.m.time; w.m.time = types.SimpleNamespace(time=lambda: clock[0]); d.total = 1000 * MIB
@@ -341,6 +347,7 @@ def main(base):
     case('P18 pause during the sixth and last attempt: ends paused with the bytes kept, not failed', pause_on_last_attempt)
     case('P16 the host refuses the file (404) on resume: fails at once, the partial file is kept', host_refuses)
     case('P20 the first start waits for a lost connection as long as it takes, and goes on by itself', patient)
+    case('P22 after a lost connection it does not go on over one that may cost money', not_over_a_phone)
     case('P21 speed and time left are measured, or not said', speed_is_measured)
     case('P17 a second download while one is running is told to wait and disturbs nothing', one_at_a_time)
 
