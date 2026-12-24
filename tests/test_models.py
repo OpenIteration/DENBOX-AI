@@ -46,6 +46,7 @@ with tempfile.TemporaryDirectory() as d:
     assert M['compatibility'](base, SUP, {'model_type': 'qwen3_vl', 'vision_config': {}})[2] == 'vision'
     M['estimate'].__globals__['memory_gb'] = lambda: 8; layers = dict(model_type='qwen3', num_hidden_layers=28, num_key_value_heads=8, head_dim=128, torch_dtype='bfloat16')   # a small Mac
     assert M['compatibility'](base, SUP, layers)[0] == 'supported' and 'not known' in M['compatibility'](base, SUP, {'model_type': 'qwen3'})[1][0] and M['compatibility'](dict(base, size=8 * 2**30), SUP, layers)[1][0].startswith('Needs about')
+    why = M['compatibility'](dict(base, size=8 * 2**30), SUP, layers)[1][0]; assert 'DENBOX AI plans with 6.4 GB for a model on this Mac' in why, why   # the figure that was compared
     M['estimate'].__globals__['memory_gb'] = lambda: 48
     s, why, _ = M['compatibility'](dict(base, custom_code=True), SUP, {'model_type': 'qwen3'}); assert s == 'incompatible' and 'program code' in why[0]
     s, why, _ = M['compatibility'](dict(base, gated=True), SUP, {'model_type': 'qwen3'}); assert 'approval' in why[0]

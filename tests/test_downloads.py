@@ -78,6 +78,8 @@ with tempfile.TemporaryDirectory(prefix='downloads-') as base:
             gone.append(1); r.read = r.read1 = fail
         return r
     w.m._get = down; r = w.go('Q4_0'); assert r.state == 'INSTALLED' and gone, r.message
+    w = World(FILES); w.hub.plan[Q4] = [('cut', 100000)] * 8; r = w.go('Q4_0'); assert r.state == 'INSTALLED' and len(w.hub.asked(Q4)) == 9, (r.state, r.message)   # each time it came further
+    w = World(FILES); w.hub.plan[Q4] = [('error', 503)] * 8; r = w.go('Q4_0'); assert r.state == 'FAILED' and len(w.hub.asked(Q4)) == 6, (r.state, r.message)   # nothing came
     print('ok   pause, continue, cancel, quitting and a cut connection: what arrived is kept, and nothing half is installed')
 
     # ---- the original revision only

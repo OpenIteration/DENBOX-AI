@@ -354,6 +354,12 @@ def tested(repo, commit=None, token=None, say='this model'):
 LABEL = re.compile(r'(?:^|[-_.])((?:UD-|i1-)?(?:I?Q\d(?:_[A-Z0-9]+)*|TQ\d_\d|BF16|F16|F32|MXFP4))(?=$|[-_.])', re.I)   # how strongly a GGUF file is compressed, as its name says
 
 
+def listed_gguf(name):
+    """Whether a .gguf file is offered by its name: not one that cannot be saved, and not the imatrix data used to make variants. A model made with it says in its name how strongly it is compressed."""
+    base = name.rsplit('/', 1)[-1]
+    return bool(SAFE_FILE.match(name)) and ('imatrix' not in base.lower() or bool(LABEL.search(base[:-5])))
+
+
 def variants(info, supported=None, ceiling=None, free=None):
     """The GGUF models a repository holds, smallest first. Each is one entry, also if it is split into parts: dict(id, label, files, parts,
     size (all files that would be downloaded), need (GB of memory without the conversation, an estimate), fits (within: also with a short
@@ -362,7 +368,7 @@ def variants(info, supported=None, ceiling=None, free=None):
     once they are here."""
     D = doctor(); arch, sets, eyes, base = info.get('architecture'), {}, {}, lambda n: n.rsplit('/', 1)[-1]
     for f in info.get('gguf') or []:
-        if 'imatrix' in base(f['name']).lower() or not SAFE_FILE.match(f['name']): continue   # a help for making variants; a name that is not used
+        if not listed_gguf(f['name']): continue
         m = D['GGUF_SHARD'].match(f['name']); (eyes if 'mmproj' in base(f['name']).lower() else sets).setdefault((m[1], int(m[3])) if m else (f['name'][:-5], 0), {})[int(m[2]) if m else 1] = f
     label = lambda stem: ([m[1].upper() for m in LABEL.finditer(base(stem))] or [None])[-1]; plain = lambda stem: LABEL.sub('', base(stem)).lower().replace('mmproj', '').strip('-_.')
     # Which picture part belongs to a model is only certain where a repository holds one model and one part (in any number of formats)
@@ -620,6 +626,8 @@ def compatibility(info, supported, config=None, ceiling=None):
     reasons, doubts = [], []
     if info.get('gguf') and not any(f['name'].endswith('.safetensors') for f in info['files']):   # variants() says it for each; the doctor decides once a file is here
         blocked = ['Needs access approval from its publisher on Hugging Face.'] if info.get('gated') else []
+        if not any(listed_gguf(f['name']) and 'mmproj' not in f['name'].rsplit('/', 1)[-1].lower() for f in info['gguf']):
+            return 'incompatible', blocked + ['None of its .gguf files is a model with a file name DENBOX AI can use (letters, digits, dots, hyphens and underscores).'], 'text'
         return 'incompatible' if blocked else 'unknown', blocked + ['This model comes in several variants. Open it in the catalogue and choose one.'], 'text'
     cfg = config if isinstance(config, dict) else {}
     if info.get('gated'): reasons.append('Needs access approval from its publisher on Hugging Face.')
@@ -655,7 +663,7 @@ def compatibility(info, supported, config=None, ceiling=None):
     else:
         need, f, most = estimate(info, config), fit(info.get('size'), config), max(memory_gb() * 0.8, room(ceiling) / 2**30); known = f['high'] is not None or need > LARGE
         if not known and LARGE > most: doubts.append('How much memory it needs is not known, so it counts as a large model (%d GB), more than this Mac can give.' % LARGE)
-        if known and need > most: reasons.append('Needs about %.0f GB while answering; this Mac has %.0f GB.' % (need, memory_gb()))
+        if known and need > most: reasons.append('Needs about %.1f GB while answering; DENBOX AI plans with %.1f GB for a model on this Mac.' % (need, most))
     return ('incompatible' if reasons else 'unknown' if doubts else 'supported'), reasons + doubts, kind
 
 
@@ -964,16 +972,16 @@ class Download:
                 # A connection can close early without any error. Only a stop or the whole file ends this file;
                 # anything less is an interruption like the ones below and continues from the bytes received.
                 if self.stop.is_set() or target.stat().st_size >= f['size']: return
-                if attempt >= 5 and not self.patient: raise HubError('The connection kept dropping. Your progress is kept; try again later.')
+                if attempt >= 5 and not self.patient and self.done <= had: raise HubError('The connection kept dropping. Your progress is kept; try again later.')
             except HubError as e:
                 if str(e) == UNSAFE or e.status: lost = str(e)   # busy or broken is an answer: there is a connection
                 if self.stop.is_set(): return
                 if e.status == 416: raise HubError(CHANGED)   # it has no such part: a shorter file
-                if not e.retry or attempt >= 5 and not self.patient: raise
+                if not e.retry or attempt >= 5 and not self.patient and self.done <= had: raise
             except (TimeoutError, ConnectionError, ssl.SSLError, urllib.error.URLError, http.client.HTTPException):
                 if self.stop.is_set(): return
-                if attempt >= 5 and not self.patient: raise HubError('The connection kept dropping. Your progress is kept; try again later.')
-            if self.patient and self.done > had: attempt = 0   # it came further, so the waiting starts small again
+                if attempt >= 5 and not self.patient and self.done <= had: raise HubError('The connection kept dropping. Your progress is kept; try again later.')
+            if self.done > had: attempt = 0   # it came further: the tries are counted anew, and the waiting starts small again
             if self.stop.is_set(): return
             if self._costs(): return
             self.emit(dict(key=self.key, state='DOWNLOADING', note='Connection interrupted, retrying…' if lost is True else lost, lost=lost, done=self.done, total=self.total)); self.marks.clear()

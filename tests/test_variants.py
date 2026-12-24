@@ -22,6 +22,15 @@ assert [x['need'] for x in v.values()] == [6.1, 8.4, 10.7] and all(x['fits'] == 
 v = seen(('a-Q4_0.gguf', 4), ('b-Q4_0.gguf', 5), 'plain.gguf'); assert len(v) == 3 and all(k.startswith(('Q4_0-', 'file-')) for k in v) and {x['name'] for x in v.values()} == {'a-Q4_0', 'b-Q4_0', 'plain'}   # the same label twice: still apart
 print('ok   each variant has its own size, memory and disk needs, and a split model is one entry')
 
+# A model made with imatrix data says so in its name and is listed; the data file itself is not
+for name in ('Small-Q4_K_M-imatrix.gguf', 'Small-imatrix-Q4_K_M.gguf'):
+    assert list(seen(name, 'Small.imatrix.gguf')) == ['Q4_K_M'], name
+# Names that cannot be used are said to be the reason, instead of asking to choose a variant that is not there
+for names in (('Small (v2) Q4_K_M.gguf',), ('Small[x]-Q4_K_M.gguf',), ('Small.imatrix.gguf',), ('mmproj-Small-F16.gguf',)):
+    state, why, _ = M['compatibility'](repo(*names), None); assert not seen(*names) and state == 'incompatible' and 'None of its .gguf files' in why[-1], (names, state, why)
+assert 'several variants' in M['compatibility'](repo('Small-Q4_K_M.gguf'), None)[1][-1]
+print('ok   models made with imatrix data are listed, and names that cannot be used are said to be so')
+
 # Where it is from
 i = repo('a-Q4_0.gguf'); assert (i['publisher'], i['made_from'], i['commit'], i['license'], i['context'], i['architecture']) == ('maker', ['origin/Small'], SHA, 'mit', 8192, 'llama')
 assert repo('a.gguf', cardData=dict(license='other', license_name='small-licence'))['license'] == 'small-licence' and repo('a.gguf', cardData=dict(license=['mit', 'gemma']))['license'] == 'mit, gemma' and repo('a.gguf', cardData={})['license'] is None
