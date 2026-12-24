@@ -117,6 +117,14 @@ NODISK = (
     '(deny file-mount)',
     '(deny process-exec (literal "/usr/bin/hdiutil") (literal "/usr/sbin/diskutil"))',
     '(deny mach-lookup (global-name-prefix "com.apple.diskimages") (global-name-prefix "com.apple.DiskArbitration") (global-name-prefix "com.apple.diskarbitration") (global-name-prefix "com.apple.diskmanagement"))')
+# What other programs were started with stays theirs. The first two rules are both needed: macOS hands it out if either allows. sysmond tells it, too (pgrep -l),
+# and the tools after it read the memory of other programs. The same text in agent.py.
+OTHERS = (
+    '(deny sysctl-read (sysctl-name-prefix "kern.procargs"))',
+    '(deny process-info-pidinfo)', '(allow process-info-pidinfo (target same-sandbox))',
+    '(deny mach-lookup (global-name "com.apple.sysmond"))',
+    '(deny mach-priv-task-port)', '(allow mach-priv-task-port (target same-sandbox))',
+    '(deny process-exec %s)' % ' '.join('(literal "/usr/bin/%s")' % n for n in ('heap', 'vmmap', 'leaks', 'sample', 'malloc_history', 'stringdups', 'gcore')))
 # Places outside the home folder that belong to other disks, accounts or programs. What a connection may use there is opened again by name.
 DISKS = P('/Volumes')
 ELSEWHERE = ('/Volumes', '/Users', '/private/tmp', '/private/var/tmp', '/private/var/folders')
@@ -147,6 +155,15 @@ def came_with(p):
     return []
 
 
+def keepout(app, own):
+    """Rules that keep DENBOX's own folder closed also when a folder the owner opened contains it, as the home folder does. They go after every allow.
+    `own`: what lies in that folder and is given all the same. The same text in agent.py."""
+    q = lambda p: json.dumps(str(p), ensure_ascii=False)
+    these = '(subpath %s)' % q(app) + ''.join(' (require-not (subpath %s))' % q(p) for p in own if app in P(p).parents)
+    return ['(deny file-read-data file-read-xattr file-write* file-link file-clone (require-all %s))' % these,
+            '(deny file-write-unlink file-clone %s)' % ' '.join('(literal %s)' % q(p) for p in app.parents if p != p.parent)]   # nor carried away with a folder around it
+
+
 def fence(home, data, reads=(), writes=(), net=False):
     """Sandbox rules for one connected program. Later rules win."""
     q = lambda p: json.dumps(str(p), ensure_ascii=False)
@@ -159,7 +176,7 @@ def fence(home, data, reads=(), writes=(), net=False):
         '(deny device-microphone device-camera)',
         '(deny process-exec %s)' % ' '.join('(literal "%s")' % p for p in ('/usr/bin/open', '/usr/bin/osascript', '/bin/launchctl', '/usr/bin/security', '/usr/bin/sandbox-exec', '/usr/bin/sudo', '/usr/bin/crontab', '/usr/bin/at')),
         '(deny mach-lookup (global-name-prefix "com.apple.coreservices.") (global-name-prefix "com.apple.lsd") (global-name-prefix "com.apple.securityd") (global-name "com.apple.SecurityServer") (global-name-prefix "com.apple.pasteboard") (global-name-prefix "com.apple.tccd"))',
-        *NODISK,
+        *NODISK, *OTHERS,
         '(deny signal)', '(allow signal (target same-sandbox))',
         *(['(allow network-outbound (remote tcp "*:443") (remote tcp "*:80") (literal "/private/var/run/mDNSResponder"))', '(deny network-outbound (remote ip "localhost:*"))'] if net else ['(deny mach-lookup (global-name "com.apple.dnssd.service"))']),   # without the internet also no names of the internet
         '(deny file-write*)', '(allow file-write* (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))',
@@ -178,7 +195,11 @@ def fence(home, data, reads=(), writes=(), net=False):
         '(deny file-write-unlink (regex #"^%s(/\\.cache(/uv(/sdists-v[0-9]+)?)?)?$"))' % re.escape(str(data)),
         '(deny file-clone (regex #"^%s(/\\.cache(/uv(/sdists-v[0-9]+)?)?)?$"))' % re.escape(str(data)),
         '(deny file-write-unlink file-link ' + SECRET % (PRIVATE, SAMPLES) + ')',   # nor read under another name
-        '(deny file-read-data ' + SECRET % (PRIVATE, SAMPLES + ' ' + PUBLIC) + ')'] )
+        '(deny file-read-data ' + SECRET % (PRIVATE, SAMPLES + ' ' + PUBLIC) + ')',
+        # a project that holds the settings of the Mac, as the home folder does: the program reads it, but changes no other app's settings and nothing a shell starts by
+        *(['(deny file-write* (require-all (subpath %s) (require-not (subpath %s))))' % (q(user / 'Library'), q(P(data).resolve())), '(deny file-write* (regex #"^%s/\\."))' % re.escape(str(user))]
+          if any(inside(user / 'Library', [w]) for w in writes) else []),
+        *keepout(app, (*opened, base))] )
 
 
 def program(name):
@@ -1609,8 +1630,12 @@ def connect(r, stop, project=None):
         env['DENBOX_PROJECT'] = str(project)
     exe = P(program(fill(r['target'][0]) if root else r['target'][0]))
     reads += [exe, exe.resolve()]
-    if (exe.parent.parent / 'pyvenv.cfg').is_file():
+    env['PATH'] += ':' + str(exe.parent)   # what it starts by name (npx starts node) is found beside it too, if the usual folders have none of that name
+    if (exe.parent.parent / 'pyvenv.cfg').is_file() and not inside(P.home().resolve(), [exe.parent.parent.resolve()]):
         reads.append(exe.parent.parent.resolve())
+    venv = exe.resolve().parent.parent   # pipx starts its programs through a link; only its own folders are opened by way of a link
+    if venv.parent == P.home().resolve() / '.local/pipx/venvs' and (venv / 'pyvenv.cfg').is_file():
+        reads.append(venv)
     for part in r['target'][1:]:   # a script the owner named is part of the command, so it may be read
         if part.startswith('/') and P(part).is_file():
             reads += [P(part), P(part).resolve()]

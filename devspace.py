@@ -253,7 +253,17 @@ class Dev:
             raise Problem('That is a link to somewhere outside this folder.')
         if change and any(p.lower() == '.git' for p in real.relative_to(root).parts):
             raise Problem('Git’s own files are not edited here.')
+        if any(self.ours(p) for p in (real, *real.parents) if root in p.parents):   # a folder that was opened can contain it, as the home folder does
+            raise Problem('That folder belongs to DENBOX AI itself.')
         return real
+
+    @staticmethod
+    def ours(path):
+        """Whether this is DENBOX's own folder. By the folder itself: its name can be written in several ways."""
+        try:
+            return os.path.samestat(os.stat(path), os.stat('.'))
+        except OSError:
+            return False
 
     @staticmethod
     def name_ok(name):
@@ -393,7 +403,7 @@ class Dev:
         """The files of a folder, as paths inside it. The last one is None if the time ended before all were seen."""
         cut = len(os.path.join(root, ''))
         for here, folders, files in os.walk(root):
-            folders[:] = sorted(d for d in folders if d not in SKIP and not os.path.islink(os.path.join(here, d)))
+            folders[:] = sorted(d for d in folders if d not in SKIP and not os.path.islink(os.path.join(here, d)) and not self.ours(os.path.join(here, d)))
             for f in ['', *sorted(files)]:   # '': a look at the time also in a folder without files
                 if time.time() > end:
                     yield None

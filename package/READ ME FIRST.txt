@@ -27,7 +27,7 @@ Removing the app does not remove them. Models can be deleted in Preferences, Mod
 OPTIONAL PERMISSIONS
 Computer use and live voice use small helper apps inside DENBOX AI. macOS asks for your permission
 (Accessibility, Microphone and, if you like, Screen Recording) only when you turn those features on.
-After updating from an earlier version, macOS asks again for Accessibility and Screen Recording,
+After updating from 0.16 or earlier, macOS asks again for Accessibility and Screen Recording,
 because the app-control helper is new. If a switch is on but nothing happens, remove the old entry
 with the minus button and allow it again.
 

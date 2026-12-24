@@ -457,16 +457,24 @@ for kind in ('ollama', 'lmstudio'):
 @case('a chat of a damaged history: nothing of it is sent or exported until the owner allows it, once for each chat')
 def _(d):
     s = d.store; press = lambda a, **x: (d.b.sent.clear(), d.b.handle(dict(x, action=a)), d.b.sent)[2]; out = P(d.d / 'out'); saved = lambda: out.read_text() if out.exists() else ''
+    for n in ast.parse((here / 'release.py').read_text()).body:
+        if isinstance(n, ast.FunctionDef) and n.name == 'artifact': exec(compile(ast.Module(body=[n], type_ignores=[]), 'release.py', 'exec'), d.g)
     d.g['A'].NSModalResponseOK = 1; d.g['A'].NSSavePanel = types.SimpleNamespace(savePanel=lambda: types.SimpleNamespace(setNameFieldStringValue_=lambda v: None, runModal=lambda: 1, URL=lambda: types.SimpleNamespace(path=lambda: str(out))))
     for kind in ('cloud', 'ollama', 'lmstudio'):
         s.manage(dict(action='new')); other = s.current; d.turn('What is a lease?', 'ANOTHER-CHAT'); s.manage(dict(action='new')); room = s.current; d.turn('Where is the key?', 'TEXT-OF-ANOTHER-MESSAGE'); s.db.execute("update rooms set local='mended'"); s.db.commit()
         d.choose(CLOUD) if kind == 'cloud' else d.connect(kind); Service.seen.clear(); stays(d, says='damaged history'); assert [m['allow'] for m in d.b.sent if 'allow' in m] == [room] and '“Allow this chat”' in d.told(), d.b.sent
         s.wait('And now?', []); v = press('ask', waited=True); assert [m['allow'] for m in v if 'allow' in m] == [room] and s.waits() and not press('ask', waited=True, auto=True)[-1].get('notice') and not Service.seen and not d.got(), v; s.unwait()
         for a, x in (('exportChat', {}), ('exportChat', dict(id=room, format='html')), ('exportChats', dict(ids=[room])), ('saveText', dict(text='x'))): v = press(a, **x); assert v == [dict(notice='Nothing was saved. ' + d.g['outgoing'].LOCAL['mended'], allow=room)] and not out.exists(), (a, v)
+        made = P('artifacts'); made.mkdir(exist_ok=True); file = 'Harbor-%d.txt' % room; (made / file).write_text('TEXT-IN-A-FILE'); s.db.execute('update turns set files=? where room=?', (json.dumps([file]), room)); s.db.commit()
+        v = press('export', name=file); assert v == [dict(notice='Nothing was saved. ' + d.g['outgoing'].LOCAL['mended'], allow=room)] and not out.exists(), v
+        s.db.execute('update turns set files=? where room=?', (json.dumps([file]), other)); s.db.execute('update rooms set local=? where id=?', ('', room)); s.db.execute("update rooms set local='mended',title='Made-up lease' where id=?", (other,)); s.db.commit()
+        v = press('export', name=file); assert len(v) == 1 and 'allow' not in v[0] and 'in the chat “Made-up lease”' in v[0]['notice'] and 'choose “Export”' in v[0]['notice'] and not out.exists(), v   # the chat in sight is not the held one: the other is named, not allowed from here
+        s.db.execute("update rooms set local='mended' where id=?", (room,)); s.db.commit(); v = press('export', name=file); assert v[0]['allow'] == room and not out.exists(), v   # both held: the one in sight
+        s.db.execute("update turns set files='[]' where room=?", (other,)); s.db.commit()
         v = press('exportChats'); assert 'No file was written.' in v[-1]['notice'] and 'left out' in v[-1]['notice'] and not out.exists(), v
         v = press('allowChat', id=room); assert not s.held([room]) and s.held([other]) == [other] and 'Allowed' in v[-1]['notice']
         v = press('exportChats'); assert 'TEXT-OF-ANOTHER-MESSAGE' in saved() and 'ANOTHER-CHAT' not in saved() and 'Exported 1 chat(s)' in v[-1]['notice'] and '%d chat(s) from a damaged history were left out' % len(s.held()) in v[-1]['notice'], v; out.unlink()
-        press('exportChat'); assert 'TEXT-OF-ANOTHER-MESSAGE' in saved(); out.unlink(); view = d.ask('And the door?')
+        press('exportChat'); assert 'TEXT-OF-ANOTHER-MESSAGE' in saved(); out.unlink(); press('export', name=file); assert saved() == 'TEXT-IN-A-FILE'; out.unlink(); view = d.ask('And the door?')
         if kind == 'cloud': assert view and any('TEXT-OF-ANOTHER-MESSAGE' in p['text'] for p in view['parts']); d.yes(view); assert len(Service.seen) == 1, d.answers
         else: assert len(d.got()) == 1 and 'TEXT-OF-ANOTHER-MESSAGE' in d.got()[0], d.answers
         s.db.execute("update rooms set local=''"); s.db.commit(); v = press('exportChats'); assert 'left out' not in v[-1]['notice']; out.unlink(); Service.seen.clear()

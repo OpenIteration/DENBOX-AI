@@ -14,7 +14,8 @@ transformers and mlx-vlm: DeepSeek-V3, DeepSeek-VL, DeepSeek-VL2, DeepSeek-OCR, 
 mlx-vlm: InternVL, Copyright (c) 2023 OpenGVLab
 mlx-vlm: Phi-3.5-vision and Phi-4-multimodal, Copyright (c) Microsoft Corporation
 mlx-vlm: Phi-4-reasoning-vision, Copyright (c) 2026 Microsoft
-mlx-vlm: mlx-lm (in models/: activations, base, cache, gated_delta, mla, pipeline, rope_utils, ssm, switch_layers, wide_linear, masked_quantized; and the folders for which licences/origins.json names mlx_lm), Copyright © 2023-2026 Apple Inc.
+mlx-vlm: mlx-lm (in models/: activations, base, cache, gated_delta, mla, pipeline, rope_utils, ssm, switch_layers; and the folders for which licences/origins.json names mlx_lm), Copyright © 2023-2026 Apple Inc.
+mlx-vlm: MLX (in models/: wide_linear, masked_quantized), Copyright © 2023-2026 Apple Inc.
 mlx-vlm: dots.ocr, Copyright (c) 2025 rednote-hilab
 mlx-vlm: GELUs, Copyright (c) 2016 hendrycks
 mlx-vlm: DFlash, Copyright (c) 2026 Z Lab

@@ -107,6 +107,22 @@ try:
     else:
         check('Python of macOS: a script in the own folder', lambda: answers('/usr/bin/python3', 'OWN/server.py'))
         check('Python of macOS: a script in the open project', lambda: answers('/usr/bin/python3', proj / 'server.py', folder='Read'))
+    def beside():   # as npx of nvm, which starts with the node beside it
+        folder = home / '.nvm/versions/made-up/bin'; folder.mkdir(parents=True); (folder / 'made-up-interpreter').symlink_to(PY); run = folder / 'made-up-run'
+        run.write_text('#!/usr/bin/env made-up-interpreter\n' + PYS + 'main()\n'); run.chmod(0o755); return answers(run)
+    check('a program that starts its helper beside it, named by its full path', beside)
+    def through_a_link():   # as pipx installs programs
+        venv = home / '.local/pipx/venvs/made-up'; lib = venv / ('lib/python%d.%d/site-packages' % sys.version_info[:2]); lib.mkdir(parents=True); (venv / 'bin').mkdir(); (venv / 'bin/python').symlink_to(PY)
+        (venv / 'pyvenv.cfg').write_text('home = %s\n' % os.path.dirname(PY)); (lib / 'made_up_server.py').write_text(PYS); tool = venv / 'bin/made-up'
+        tool.write_text('#!/bin/sh\n\'\'\'exec\' "%s" "$0" "$@"\n\' \'\'\'\nfrom made_up_server import main\nmain()\n' % (venv / 'bin/python')); tool.chmod(0o755); (home / '.local/bin').mkdir(parents=True, exist_ok=True); (home / '.local/bin/made-up').symlink_to(tool)
+        return answers('made-up')
+    check('a Python program in a folder of its own, started through a link to it', through_a_link)
+    def elsewhere():   # a link into a virtual environment made in a folder of documents, or in a project: the other files there stay closed
+        top = home / 'Documents/made up'; (top / 'bin').mkdir(parents=True); (top / 'pyvenv.cfg').write_text('home = %s\n' % os.path.dirname(PY)); (top / 'letter.txt').write_text('MARK')
+        tool = top / 'bin/made-up-2'; tool.write_text('#!/bin/sh\ncat "%s" >&2\nexit 1\n' % (top / 'letter.txt')); tool.chmod(0o755); (home / '.local/bin/made-up-2').symlink_to(tool)
+        try: begin(('made-up-2',)).way.close(); return 'it started'
+        except M['Trouble'] as e: return 'MARK' not in str(e) and 'not permitted' in str(e) or str(e)
+    check('a link into a virtual environment elsewhere opens nothing else of the folder around it', elsewhere)
     if not find('uvx'): without('uv', 'it is not installed on this Mac')
     else:
         wheel = proj / 'made_up-1.0-py3-none-any.whl'; info = 'made_up-1.0.dist-info/'

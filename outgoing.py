@@ -113,6 +113,12 @@ def hold(room):
     return dict(notice='Nothing was saved. ' + LOCAL['mended'], allow=room)
 
 
+def elsewhere(title, trashed):
+    """The same for a file that another chat of a damaged history holds. There is no button: the chat in sight would not be the one that is allowed."""
+    return dict(notice='Nothing was saved. This file is also in the chat “%s”%s, which comes from a damaged history. %s the file there, and choose “Export”: it then asks you to allow that chat.'
+                % (title, ' in the Trash' if trashed else '', 'Restore that chat, then open it and' if trashed else 'Open that chat and'))
+
+
 def mark(entry, q, past, block='', **told):
     return hashlib.sha256(json.dumps([target(entry), history([list(p) for p in past]), extras(**told), last(q, block)]).encode()).hexdigest()
 

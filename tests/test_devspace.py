@@ -1,5 +1,5 @@
 """Code workspace engine, with made-up files in a temporary folder. No model."""
-import fcntl, os, pathlib, queue, runpy, shutil, sqlite3, struct, subprocess, sys, tempfile, termios, threading, time
+import fcntl, os, pathlib, pwd, queue, runpy, shutil, sqlite3, struct, subprocess, sys, tempfile, termios, threading, time, types
 M = runpy.run_path('devspace.py'); Dev, Problem = M['Dev'], M['Problem']
 P = pathlib.Path
 os.environ.update(GIT_CONFIG_GLOBAL='/dev/null', GIT_AUTHOR_NAME='Test', GIT_AUTHOR_EMAIL='t@example.test', GIT_COMMITTER_NAME='Test', GIT_COMMITTER_EMAIL='t@example.test')
@@ -215,8 +215,13 @@ with tempfile.TemporaryDirectory() as t:
             if 'exit' in v: got += '<exit>'
             if text in got: return got
         raise AssertionError((text, got[-400:]))
+    # The shells of this test get a home of their own, so what it types stays out of the owner's history. devspace.py asks the system for the home, not HOME.
+    home = t / 'shell-home'; home.mkdir(); (home / '.zshrc').touch(); history = home / '.zsh_history'
+    os.environ.update(HOME=str(home), ZDOTDIR=str(home), HISTFILE=str(history)); real = pwd.getpwuid(os.getuid())
+    M['Terminal'].__init__.__globals__['pwd'] = types.SimpleNamespace(getpwuid=lambda uid: types.SimpleNamespace(pw_dir=str(home), pw_shell=real.pw_shell, pw_name=real.pw_name))
     d.open(str(root)); os.environ['HARBOR_CASE'] = 'private'
     n = d.terminal(91, 33)['term']; key = lambda s: d.handle(dict(op='keys', term=n, data=s))
+    key('echo "home=$HOME= history=$HISTFILE="\r'); until('home=%s= history=%s=' % (home, history), n)
     key('stty size; pwd; tty; echo "case=[$HARBOR_CASE]" ok$((40+2))\r'); got = until('ok42', n); assert '33 91' in got and str(root) in got and '/dev/ttys' in got and 'case=[]' in got, got
     def comes(f, secs=15):
         end = time.time() + secs

@@ -129,7 +129,7 @@ agent=agents['Agent'](db,dev,fromagent,Problem,extend=extend,module=extends,onma
 def record():
  """What the agent did in apps and on the web, newest task first, with the task's own words."""
  names=onmain(lambda:dict(db.execute('select id,task from agent_runs').fetchall()))
- return [dict(t,task=names.get(t['run'],'')[:200]) for t in agent.journal.all()]
+ return [dict(t,task=names.get(t['run'],'')[:200]) for t in agent.acted()]
 for run_,turn_ in store.runs().items():
  # The app closed during a task from a chat: the message gets the task's own account of where it stopped.
  told_=agent.one(run_)
@@ -792,7 +792,7 @@ def testpick():
  return (p.read_text() or None) if p.exists() else None
 quitting=threading.Event();trying=set()
 def tryout(number,i):
- """Connects once to read the list of tools."""
+ """Connects once to read the list of tools. No tool is switched on yet, so the program gets no files of the open project."""
  r=extend.ready(i)
  if i in trying:raise Trouble('Already connecting.')
  trying.add(i)
@@ -1760,6 +1760,9 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    f=artifact(n)
    if not f:return
    if action=='export':
+    held=store.held([r for r,v in db.execute('select room,files from turns') if n in store.records(v)])
+    if store.current in held:return send(outgoing.hold(store.current))
+    if held:return send(outgoing.elsewhere(*db.execute('select title,trashed from rooms where id=?',(held[0],)).fetchone()))
     panel=A.NSSavePanel.savePanel();panel.setNameFieldStringValue_(store.filename(n))
     if panel.runModal()==A.NSModalResponseOK:
      try:shutil.copyfile(f,panel.URL().path())

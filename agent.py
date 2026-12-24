@@ -42,16 +42,6 @@ def secret(path):
     return any(fnmatch.fnmatch(part.lower(), s) for part in P(path).parts for s in SECRET) and not path.endswith(('.example', '.sample', '.template'))
 
 
-def xcrun_cache():
-    """Apple's command-line shims (python3, git, clang) keep a cache file named xcrun_db in the user's own
-    macOS temp folder. Allowing exactly that name keeps their output clean; nothing else there is writable."""
-    try:
-        t = os.path.realpath(os.confstr(65537))  # _CS_DARWIN_USER_TEMP_DIR
-    except (ValueError, OSError):
-        return []
-    return [f'(allow file-write* (regex #"^{re.escape(t)}/xcrun_db[^/]*$"))'] if t.startswith('/private/var/folders/') else []
-
-
 # Names that a sandbox rule closes, in capitals and small letters alike: macOS 27 compares them so by itself, but nothing promises it for every macOS and disk.
 either = lambda *rules: ' '.join('(regex #"%s")' % re.sub('[a-z]', lambda c: '[%s%s]' % (c[0], c[0].upper()), r) for r in rules)
 GIT = either(r'/\.git($|/(hooks|config|commondir|modules|worktrees|(info|objects|objects/info)$))', '/(info/attributes|objects/info/alternates)$')
@@ -65,25 +55,45 @@ NODISK = (
     '(deny mach-lookup (global-name-prefix "com.apple.diskimages") (global-name-prefix "com.apple.DiskArbitration") (global-name-prefix "com.apple.diskarbitration") (global-name-prefix "com.apple.diskmanagement"))')
 
 
+# What other programs were started with stays theirs. The first two rules are both needed: macOS hands it out if either allows. sysmond tells it, too (pgrep -l),
+# and the tools after it read the memory of other programs. The same text as in extend.py.
+OTHERS = (
+    '(deny sysctl-read (sysctl-name-prefix "kern.procargs"))',
+    '(deny process-info-pidinfo)', '(allow process-info-pidinfo (target same-sandbox))',
+    '(deny mach-lookup (global-name "com.apple.sysmond"))',
+    '(deny mach-priv-task-port)', '(allow mach-priv-task-port (target same-sandbox))',
+    '(deny process-exec %s)' % ' '.join('(literal "/usr/bin/%s")' % n for n in ('heap', 'vmmap', 'leaks', 'sample', 'malloc_history', 'stringdups', 'gcore')))
+
+
+def keepout(app, own):
+    """Rules that keep DENBOX's own folder closed also when a folder the owner opened contains it, as the home folder does. They go after every allow.
+    `own`: what lies in that folder and is given all the same. The same text as in extend.py."""
+    q = lambda p: json.dumps(str(p), ensure_ascii=False)
+    these = '(subpath %s)' % q(app) + ''.join(' (require-not (subpath %s))' % q(p) for p in own if app in P(p).parents)
+    return ['(deny file-read-data file-read-xattr file-write* file-link file-clone (require-all %s))' % these,
+            '(deny file-write-unlink file-clone %s)' % ' '.join('(literal %s)' % q(p) for p in app.parents if p != p.parent)]   # nor carried away with a folder around it
+
+
 def profile(root, temp):
     q = lambda p: json.dumps(str(p), ensure_ascii=False)
     home = P.home().resolve()   # the real folder: where it is a link to another disk, closing only the link would leave that disk open
+    base = pathlib.Path(sys.base_prefix).resolve()
     return '\n'.join([
         '(version 1)', '(allow default)', '(deny network*)', '(deny appleevent-send)', '(deny job-creation)',
         '(deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript") (literal "/bin/launchctl") (literal "/usr/bin/security") (literal "/usr/bin/sandbox-exec") (literal "/usr/bin/sudo") (literal "/usr/bin/crontab") (literal "/usr/bin/at"))',
         '(deny mach-lookup (global-name-prefix "com.apple.coreservices.") (global-name-prefix "com.apple.lsd") (global-name-prefix "com.apple.securityd") (global-name "com.apple.SecurityServer") (global-name-prefix "com.apple.pasteboard") (global-name-prefix "com.apple.tccd") (global-name "com.apple.dnssd.service"))',
-        '(deny device-camera device-microphone)', *NODISK,
+        '(deny device-camera device-microphone)', *NODISK, *OTHERS,
         '(deny user-preference-read user-preference-write)', '(allow user-preference-read (preference-domain "kCFPreferencesAnyApplication"))',   # what other apps keep in their settings, like their files below. Language and region stay readable, as for every app
         '(deny signal)', '(allow signal (target same-sandbox))',
         '(deny file-write*)', f'(allow file-write* (subpath {q(root)}) (subpath {q(temp)}) (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))',
-        *xcrun_cache(),
         '(deny file-write* ' + GIT + ')',   # also not by renaming the folder: DENBOX runs Git outside this sandbox
         '(deny file-write-unlink file-link ' + PRIVATE + ')',   # nor read under another name
         f'(deny file-read* (subpath {q(home)}))', f'(allow file-read-metadata (subpath {q(home)}))',
         *(f'(allow file-read* (subpath {q(home / d)}))' for d in ('.cargo', '.rustup', '.nvm', '.pyenv', '.rbenv', '.local/bin', '.local/share/uv')),
-        f'(allow file-read* (subpath {q(pathlib.Path(sys.base_prefix).resolve())}))',  # DENBOX's own Python runtime, read-only
+        f'(allow file-read* (subpath {q(base)}))',  # DENBOX's own Python runtime, read-only
         f'(allow file-read* (subpath {q(root)}) (subpath {q(temp)}))',
-        '(deny file-read-data ' + PRIVATE + ')'])
+        '(deny file-read-data ' + PRIVATE + ')',
+        *keepout(P('.').resolve(), [root, temp, base])])
 
 
 def sandboxed(command, root, stop, seconds=180):
@@ -94,7 +104,8 @@ def sandboxed(command, root, stop, seconds=180):
         temp = P(temp).resolve()
         rules = temp / 'rules.sb'
         rules.write_text(profile(root, temp))
-        env = dict(PATH='/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin', HOME=str(P.home()), TMPDIR=str(temp), TMPPREFIX=str(temp / 'zsh'), LANG='en_US.UTF-8', TERM='dumb', CI='1', PYTHONDONTWRITEBYTECODE='1', GIT_CONFIG_GLOBAL='/dev/null', GIT_TERMINAL_PROMPT='0')
+        env = dict(PATH='/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin', HOME=str(P.home()), TMPDIR=str(temp), TMPPREFIX=str(temp / 'zsh'), LANG='en_US.UTF-8', TERM='dumb', CI='1', PYTHONDONTWRITEBYTECODE='1', GIT_CONFIG_GLOBAL='/dev/null', GIT_TERMINAL_PROMPT='0',
+                   xcrun_db=str(temp / 'xcrun_db'))   # where Apple's tools note their places: the one every program of this account shares stays as it is
         with open(temp / 'output', 'w+b') as out:
             p = subprocess.Popen(['/usr/bin/sandbox-exec', '-f', str(rules), '/bin/zsh', '-fc', command], cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
             end, note = time.time() + seconds, ''
@@ -234,9 +245,13 @@ def noted(mode, state, steps, saved):
     files = [x for x in saved or [] if isinstance(x, dict) and x.get('after') != x.get('before')]
     if not whole: add(MISSING % ('else ' if files else ''))
     ran = [s for s in steps if s['name'] == 'run_command' and s['state'] != 'declined' and not str(s.get('detail')).startswith('Send one command')] if whole else []
+    lost = not saved and whole and any(s['name'] in CHANGES and s['state'] == 'done' for s in steps)   # a restore brings the steps back, not the list of files
     if mode in MODES and (whole or files):
-        also = ' by edits. Changes made by commands are not counted' if ran else ''
-        add((many(len(files), 'file changed', 'files changed') if files else 'No file was changed') + also, [(x.get('path'), 'undone since' if x.get('undone') else '' if x.get('existed') else 'new') for x in files])
+        more = '. Changes made by commands are not counted' if ran else ''
+        if lost:
+            add('Files were changed by edits, but the list of them is not kept here' + more)
+        else:
+            add((many(len(files), 'file changed', 'files changed') if files else 'No file was changed') + (' by edits' + more if ran else ''), [(x.get('path'), 'undone since' if x.get('undone') else '' if x.get('existed') else 'new') for x in files])
     if not whole: return out
     if mode in MODES:
         def code(s): m = re.match(r'Exit code (-?\d+)\.', str(s.get('detail'))); return 'exit code ' + m[1] if m else 'it is not known how it ended' if s['state'] == 'working' else 'it did not finish'
@@ -282,6 +297,11 @@ def foryou(says):
     return re.sub(r' (Look at the window again|Read (the|it|this) ?(app|page|window)? ?again|Do not try another|Choose the app again|Finish( now)? and)[^.]*\.', '', says)
 
 
+def owned(step):
+    """A step from the gate's journal as the owner reads it. The journal keeps the words the model was told."""
+    return dict(step, evidence=foryou(step.get('evidence') or '')) if step.get('state') == 'canceled' else step
+
+
 class Agent:
     """One task at a time. `dev` is the workspace engine, whose path rules every file operation goes through."""
 
@@ -308,7 +328,7 @@ class Agent:
             except (OSError, ValueError):
                 steps = None
             if steps is None and mode in self.far and journal:   # the record of far modes is the journal of their gate
-                steps = [dict(n=n, name='step', title=s['title'], target='', said='', detail='', state={'declined': 'declined', 'failed': 'failed', 'canceled': 'skipped'}.get(s['state'], 'done'), receipt=dict(state=s['state'], evidence=s.get('evidence') or '')) for n, s in enumerate(journal.steps(i), 1)] or None
+                steps = [dict(n=n, name='step', title=s['title'], target='', said='', detail='', state={'declined': 'declined', 'failed': 'failed', 'canceled': 'skipped'}.get(s['state'], 'done'), receipt=dict(state=s['state'], evidence=owned(s).get('evidence') or '')) for n, s in enumerate(journal.steps(i), 1)] or None
             db.execute("update agent_runs set state='interrupted',ended=started,saved=?,answer=?,steps=?,noted=? where id=?", (saved, says, json.dumps(steps or []), int(steps is not None), i))
         if 'chat' not in [c[1] for c in db.execute('pragma table_info(agent_runs)')]:
             db.execute('alter table agent_runs add column chat integer default 0')   # 1: started in a chat, and erased with it
@@ -711,6 +731,10 @@ class Agent:
             if run['saved']:
                 answer += ' Changes made before that are listed and can be undone.'
         self.emit({'agent': {'ended': (run, answer, state)}})
+
+    def acted(self):
+        """The record of actions in apps and on the web, newest task first, in the owner's words."""
+        return [dict(t, steps=[owned(x) for x in t['steps']]) for t in self.journal.all()]
 
     def evidence(self, run):
         """What the check of the result may go by: the app's own record and a fresh look at the window. Nothing the model said."""

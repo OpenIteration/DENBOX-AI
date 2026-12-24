@@ -196,4 +196,14 @@ with tempfile.TemporaryDirectory() as t:
     finally:
         for s in servers: s.terminate(); s.wait(); s.stdout.close()
         db.close(); os.chdir(here)
+# Connect, as the button does it (tryout in release.py): no tool is switched on yet, so the program gets no files of the open project, whatever is open and allowed
+import ast, types
+fn = next(n for n in ast.parse((here / 'release.py').read_text()).body if isinstance(n, ast.FunctionDef) and n.name == 'tryout')
+def button(where, scope):
+    got, done = [], threading.Event(); way = types.SimpleNamespace(tools=lambda: [], way=types.SimpleNamespace(close=lambda: None))
+    app = dict(threading=threading, trying=set(), quitting=threading.Event(), Trouble=Trouble, AppHelper=types.SimpleNamespace(callAfter=lambda f: f()), emit=lambda v: done.set(),
+               extend=types.SimpleNamespace(ready=lambda i: dict(where=where, scope=scope, folder='Change'), here=lambda: '/made-up/open', learned=lambda *a: None, view=lambda: {}),
+               extends=dict(fits=M['fits'], hide=M['hide'], connect=lambda r, stop, project=None: got.append(project) or way))
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), 'release.py', 'exec'), app); app['tryout'](1, 1); done.wait(5); return got
+check('Connect gives no files of the open project', lambda: [button('new', []), button('', None), button('x', ['/made-up/open'])] == [[None]] * 3)
 print('%s versions, cancelling and passwords of connections' % ('PASS' if not bad else 'FAIL (%d)' % bad)); sys.exit(1 if bad else 0)

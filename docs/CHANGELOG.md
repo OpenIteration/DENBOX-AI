@@ -1,4 +1,17 @@
 # Changelog
+## 0.17.1 (developer preview) — 2026-12-24
+
+**In short.** A correction of 0.17.0. If you use 0.17.0, please update. How to install it, and the most important points in plain words: [RELEASE-0.17.1.md](RELEASE-0.17.1.md).
+
+- A connected program and a command of the agent can no longer see what other programs that run at the same moment were started with, for example a password you gave to another connection. With that, `pgrep` and `pkill` no longer work in them, nor do the tools that look into another program's memory (`leaks`, `heap`, `vmmap`, `sample`, `malloc_history`, `stringdups`, `gcore`). Other tools that read a running program, such as `atos -p`, work only on programs that the same command or connection started.
+- DENBOX AI's own folder, with your chats, stays closed to them also when the open project contains it, for example when it is your home folder. A connected program in such a project also changes nothing in your Library folder or in the files of your home folder that start with a dot. A dot file that is a link to a visible file elsewhere can still be changed.
+- The question before a connected program starts says when it can also change the open project. A program named by its full path also finds a program beside it, as npx from nvm finds its node, when the usual folders have none of that name. Python programs that pipx installed in its folder `~/.local/pipx` start.
+- A command the agent runs keeps its own note of where Apple's developer tools are, and no longer writes to the one your other programs use.
+- After DENBOX AI was closed during a task, a step that a pause had held back is told in words for you, not in those for the model.
+- After a restore, a task no longer says that no file was changed when the backup did not hold its list of files.
+- “Export” of a file from a chat of a damaged history, and “Save a copy” in the Files list, wait until you allow the chat, like the other exports. If another chat holds the file, it is named, and nothing is allowed from the chat you look at.
+- The list of licences names MLX, not mlx-lm, for code in two files of mlx-vlm.
+
 ## 0.17.0 (developer preview) — 2026-12-24
 
 **In short.** Open DENBOX, write, get an answer: it picks and downloads a free AI model for your Mac by itself and tells you before it does. Denbo, a small robot, lives on the start page and can chat with you.

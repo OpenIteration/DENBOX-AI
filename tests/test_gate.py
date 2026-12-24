@@ -230,7 +230,10 @@ print(json.dumps(dict(answer="Finished.")),flush=True)
     # the model process dies: the task ends, nothing more is done
     r = play([job[0], job[2], 'die']); assert r['state'] == 'failed' and 'model process ended' in r['answer'] and len(apps[-1].did) == 1 and not agent.view()['keep']
     # the app itself dies in the middle of a step: after reopening nothing continues and the doubt is told
-    P('script.json').write_text(json.dumps(job[:1] + ['hang'])); agent.start('x', 'Computer'); finish([], until=lambda: agent.run and len(agent.run['steps']) == 1 and agent.run['steps'][0]['state'] == 'done'); i = agent.run['id']; jr.write(i, what='intent', key='%d-9' % i, op='press', title='Press “Send” in Mail?', where='Mail', risk='grave'); agent.stop()
+    P('script.json').write_text(json.dumps(job[:1] + ['hang'])); agent.start('x', 'Computer'); finish([], until=lambda: agent.run and len(agent.run['steps']) == 1 and agent.run['steps'][0]['state'] == 'done'); i = agent.run['id']; jr.write(i, what='intent', key='%d-8' % i, op='press', title='Press “Archive” in Mail?', where='Mail', risk='grave'); jr.write(i, what='result', key='%d-8' % i, state='canceled', evidence=G['PAUSED'], took=0); jr.write(i, what='intent', key='%d-9' % i, op='press', title='Press “Send” in Mail?', where='Mail', risk='grave'); agent.stop()
     had = len(apps); agent = new(); r = agent.view()['runs'][-1]; assert r['state'] == 'interrupted' and 'was: Press “Send” in Mail. It may or may not have happened' in r['answer'] and not agent.busy() and len(apps) == had, r
+    # a step that a pause held back is told to the owner in the owner's words, after such an end and in the record of actions
+    said = 'You paused the task, so this was not done.'; assert [s['receipt']['evidence'] for s in r['steps'] if s['receipt']['state'] == 'canceled'] == [said], r['steps']
+    assert [s['evidence'] for t in agent.acted() if t['run'] == i for s in t['steps'] if s['state'] == 'canceled'] == [said] and jr.steps(i)[-2]['evidence'] == G['PAUSED']
     agent.forget(i); assert not jr.file(i).exists(); db.close(); os.chdir(here)
 print('PASS gate: single-use permissions, limits, pausing, records, refusals, repeating without a model; stop refused new steps after %.2f ms (median), %.2f ms (95%%), %.2f ms (worst of 40)' % (statistics.median(late), p95, late[-1]))

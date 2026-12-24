@@ -12,6 +12,14 @@ tokens or other private data.
 
 DENBOX AI is in development, and only the newest version on `main` receives fixes. There is no signed public release yet.
 
+## Corrected in 0.17.1
+
+These problems are in 0.17.0 and earlier. Please update.
+
+- **Connected programs and allowed commands.** Affected: you connected a program, or allowed the agent a command, that you do not fully trust. It could learn more about other
+  programs on this Mac than it should, or get past other limits set for it, and in some projects it could reach DENBOX AI's own data, with your chats. If another connection had a password while such a program ran,
+  change that password.
+
 ## Corrected in 0.17.0
 
 These problems are in 0.16.0 to 0.16.4. Please update.

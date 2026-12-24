@@ -66,6 +66,8 @@ swap("alert.runModal()","(print('QUIT?',alert.informativeText(),flush=True),A.NS
 swap("picked=str(panel.URL().path()) if panel.runModal()==A.NSModalResponseOK else None","picked=str(pathlib.Path('project').resolve())")
 # macOS pauses page timers in a hidden window when the display sleeps. Tests run unattended, so the test page opts out.
 swap("config=W.WKWebViewConfiguration.new();","config=W.WKWebViewConfiguration.new();config.preferences()._setHiddenPageDOMTimerThrottlingEnabled_(False);config.preferences()._setPageVisibilityBasedProcessSuppressionEnabled_(False);awake=A.NSProcessInfo.processInfo().beginActivityWithOptions_reason_(A.NSActivityUserInitiated,'DENBOX tests');")
+# The terminals of a test window get a home of their own: what a test types stays out of the owner's shell history. devspace.py asks the system for the home, not HOME.
+swap("space=runpy.run_path('devspace.py');", "space=runpy.run_path('devspace.py');import pwd,types;_home=pathlib.Path('shell-home').resolve();_home.mkdir(exist_ok=True);(_home/'.zshrc').touch();os.environ.update(ZDOTDIR=str(_home),HISTFILE=str(_home/'.zsh_history'));_me=pwd.getpwuid(os.getuid());space['Terminal'].__init__.__globals__['pwd']=types.SimpleNamespace(getpwuid=lambda uid:types.SimpleNamespace(pw_dir=str(_home),pw_shell=_me.pw_shell,pw_name=_me.pw_name));")
 # Voice tests hear computer-made speech from a stand-in helper, and answers are spoken into files, not out loud.
 swap("speech['Voice'](tell,talkready)","speech['Voice'](tell,talkready,lambda path:subprocess.Popen([sys.executable,'-I','fakemic.py',path]))")
 swap("command=['/usr/bin/say',","command=['/bin/sh','-c','/usr/bin/say \"$@\" -o spoken-$$.aiff; exec sleep 3','say',")

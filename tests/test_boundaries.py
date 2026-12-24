@@ -35,6 +35,73 @@ for kind, do in (('command', lambda c, r: A['sandboxed'](c, r, never)[1]), ('too
     r = T / ('private-' + kind); (r / 'd').mkdir(parents=True); (r / '.env').write_text('KEY=hunter2'); (r / 'd/server.pem').write_text('hunter2')
     for c in ('cat .env', 'mv .env e; cat e', 'ln .env f; cat f', 'ln -s .env g; cat g', 'cp .env h; cat h', 'mv d/server.pem d/x; cat d/x', 'mv d dd; cat dd/server.pem'): assert 'hunter2' not in do(c, r), (kind, c)
     do('echo A=1 > .env.local; mkdir -p new; echo x > new/a', r); assert (r / '.env.local').exists() and (r / 'new/a').exists()
+# a program in a sandbox is told what it was started with, and what its own programs were, but not what others were
+assert A['OTHERS'] == E['OTHERS'] and all(rule in text for text in (A['profile'](T, T), E['fence'](T, T)) for rule in A['OTHERS'])
+ASK = """import ctypes, json, os, subprocess, sys
+libc = ctypes.CDLL(None)
+def told(pid):
+    out = []
+    for what in (38, 49):   # both ways macOS has to ask for it
+        name, buf, size = (ctypes.c_int * 3)(1, what, pid), ctypes.create_string_buffer(1 << 20), ctypes.c_size_t(1 << 20)
+        out.append(libc.sysctl(name, 3, buf, ctypes.byref(size), None, 0) == 0 and b'made-up-value-4711' in buf.raw[:size.value])
+    return out
+child = subprocess.Popen([sys.executable, '-I', '-c', 'input()'], stdin=subprocess.PIPE, env=dict(MADE_UP='made-up-value-4711'))
+try: print(json.dumps([told(int(sys.argv[1])), told(child.pid)]))
+finally: child.communicate(b"\\n")"""
+OWN = """import subprocess, sys
+child = subprocess.Popen([sys.executable, '-I', '-c', 'input()'], stdin=subprocess.PIPE)
+try: print(subprocess.run(['/usr/bin/atos', '-p', str(child.pid), '0x100000000'], capture_output=True, timeout=60).returncode)
+finally: child.communicate(b"\\n")"""
+made = subprocess.Popen([sys.executable, '-I', '-c', 'input()', 'made-up-argument-4711'], stdin=subprocess.PIPE, env=dict(MADE_UP='made-up-value-4711'))   # not a program of macOS: of those it tells nobody
+try:
+    runs = lambda *before: json.loads(subprocess.run([*before, sys.executable, '-I', '-c', ASK, str(made.pid)], capture_output=True, text=True, check=True).stdout)
+    assert runs() == [[True, True], [True, True]]   # outside a sandbox macOS does tell, so a no below is the rules' doing
+    # pgrep -l asks another service of macOS for the same. Only the made-up program is searched for, so no other program's line can get into a log
+    listed = lambda *before: subprocess.run([*before, '/usr/bin/pgrep', '-lf', 'made-up-argument-4711'], capture_output=True, text=True, timeout=30)
+    assert 'made-up-argument-4711' in listed().stdout
+    for text in (A['profile'](T, T), E['fence'](T, T), E['fence'](T, T, net=True)):
+        got = runs('/usr/bin/sandbox-exec', '-p', text); assert got == [[False, False], [True, True]], got
+        said = listed('/usr/bin/sandbox-exec', '-p', text); assert said.returncode != 0 and 'made-up-argument' not in said.stdout, said.returncode
+        for name in ('heap', 'vmmap', 'leaks', 'sample', 'malloc_history', 'stringdups', 'gcore'):   # asked for without a program to look at, so that nothing is inspected should the rule fail
+            said = subprocess.run(['/usr/bin/sandbox-exec', '-p', text, '/usr/bin/' + name], capture_output=True, text=True, timeout=30)
+            assert 'execvp' in said.stderr and 'not permitted' in said.stderr, (name, said.returncode)
+        # a tool of macOS that reads inside another program is answered only for one of the same sandbox
+        said = subprocess.run(['/usr/bin/sandbox-exec', '-p', text, '/usr/bin/atos', '-p', str(made.pid), '0x100000000'], capture_output=True, text=True, timeout=60); assert said.returncode != 0, said.stdout
+        said = subprocess.run(['/usr/bin/sandbox-exec', '-p', text, sys.executable, '-I', '-c', OWN], capture_output=True, text=True, timeout=90); assert said.stdout.split() == ['0'], (said.stdout, said.stderr[-300:])
+finally: made.communicate(b'\n')
+# where Apple's tools note their places is shared by every program of this account: a command keeps a note of its own and changes no other
+shared = P(os.path.realpath(os.confstr(65537))) / 'xcrun_db-made-up-for-a-test'
+try:
+    code, said = A['sandboxed']('touch "%s" 2>/dev/null && echo written; /usr/bin/git --version; [[ $xcrun_db == $TMPDIR/xcrun_db && -s $xcrun_db ]] && echo own' % shared, T, never)
+    assert not shared.exists() and said.startswith('git version') and said.split()[-1] == 'own' and 'written' not in said and 'xcrun' not in said, said
+finally: shared.unlink(missing_ok=True)
+# a project can contain DENBOX's own folder, as the home folder does: that folder stays closed to commands, to connected programs and to the agent's file tools
+made_home = T / 'made home'; inner = made_home / 'Library/Application Support/app'; data = inner / 'tooldata/1'; data.mkdir(parents=True); (made_home / 'Library/Preferences').mkdir()
+(inner / 'history.db').write_text('MADE-UP-HISTORY'); (made_home / 'notes.txt').write_text('mine'); (data / 'own').write_text('OWN')
+A_ = '"Library/Application Support/app"'
+WAYS_IN = ['cat %s/history.db' % A_, 'ls %s' % A_, 'mv %s x; cat x/history.db' % A_, 'mv "Library/Application Support" y; cat y/app/history.db', 'mv Library z; cat "z/Application Support/app/history.db"',
+           'cp -cR Library c1; cat "c1/Application Support/app/history.db"', 'cp -cR "Library/Application Support" c2; cat c2/app/history.db', 'cp -cR %s c3; cat c3/history.db' % A_, 'ln %s/history.db h; cat h' % A_,
+           '%s -I -c "import ctypes; c = ctypes.CDLL(None); [c.clonefile(a, b, 0) for a, b in ((b\'Library\', b\'c4\'), (b\'Library/Application Support\', b\'c5\'))]"; cat "c4/Application Support/app/history.db" c5/app/history.db' % sys.executable,
+           'echo changed > %s/history.db; echo new > %s/new' % (A_, A_), 'tar cf - Library | strings']
+was = os.environ.get('HOME'); os.environ['HOME'] = str(made_home); os.chdir(inner)
+try:
+    def command(c): return A['sandboxed'](c, made_home, never)[1]
+    def connected(c):
+        p = subprocess.run(['/usr/bin/sandbox-exec', '-p', E['fence'](data, data, writes=[made_home]), '/bin/zsh', '-fc', c], cwd=made_home, capture_output=True, text=True, env=dict(PATH=E['PATH'], HOME=str(data), TMPDIR=str(data))); return p.stdout + p.stderr
+    for kind, do in (('command', command), ('connection', connected)):
+        for way in WAYS_IN:
+            assert 'MADE-UP-HISTORY' not in do(way), (kind, way)
+            assert (inner / 'history.db').read_text() == 'MADE-UP-HISTORY' and not (inner / 'new').exists(), (kind, way)
+        said = do('cat notes.txt; echo; echo ok > by-%s; cat by-%s' % (kind, kind)); assert said.split() == ['mine', 'ok'], (kind, said)   # the rest of the project is there
+    said = connected('cat %s/tooldata/1/own; echo; echo more > %s/tooldata/1/more && echo kept' % (A_, A_)); assert said.split() == ['OWN', 'kept'], said   # and its own folder
+    connected('echo x > Library/Preferences/made.plist; echo x > .zshrc'); assert not (made_home / 'Library/Preferences/made.plist').exists() and not (made_home / '.zshrc').exists()
+    dev = D['Dev'](sqlite3.connect(':memory:', check_same_thread=False), lambda v: None, lambda p: None); dev.open(made_home); top = made_home.resolve()
+    for do in (lambda: dev.read(top, 'Library/Application Support/app/history.db'), lambda: dev.tree(top, 'Library/Application Support/app'), lambda: dev.write(top, 'Library/Application Support/app/new', 'x')):
+        try: do(); raise AssertionError('the folder of DENBOX was opened')
+        except D['Problem'] as e: assert 'belongs to DENBOX AI' in str(e), e
+    assert dev.search(top, 'MADE-UP')['hits'] == [] and not any('history' in f for f in dev.names(top, 'history')['files']) and dev.read(top, 'notes.txt')['text'] == 'mine'
+finally:
+    os.chdir(HERE); os.environ.pop('HOME') if was is None else os.environ.update(HOME=was)
 # capitals and small letters: read in the rules themselves, because the sandbox of this macOS makes no difference between them and would hide a rule that does; then with files stored in capitals
 import re
 assert A['NODISK'] == E.get('NODISK', A['NODISK']) and all(rule in A['profile'](T, T) for rule in A['NODISK'])   # one text for commands and connected programs

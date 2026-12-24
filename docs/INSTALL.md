@@ -9,7 +9,7 @@ An Apple silicon Mac (M1 or later) with macOS 14 or later, about 1.1 GB for the 
 The `.sha256` file beside the image holds its checksum. In the folder with both files:
 
 ```bash
-shasum -a 256 -c DENBOX-AI-0.17.0-macOS-arm64.dmg.sha256
+shasum -a 256 -c DENBOX-AI-0.17.1-macOS-arm64.dmg.sha256
 ```
 
 It must say `OK`. If not, do not open the image. For a download from a release page, compare the number of `shasum -a 256 <file>` with the one in `SHA256SUMS.txt` there.
@@ -24,7 +24,7 @@ Quit the app and drag the new one over the old one. Chats, files, settings and m
 After an update that contains a new app-control helper, macOS asks again for Accessibility and Screen Recording. If a switch is already on but does nothing, remove the old entry with the minus button and allow it again.
 
 ## Go back
-Older versions are no longer offered for download, so keep a copy of the app you have before you replace it. To go back, quit, and drag that copy over the app. Older versions ignore what newer ones added: agent records, the performance mode, the speed list. Tasks in the chat look like normal messages there. Before going back from 0.17.0, choose an MLX model that DENBOX AI downloaded: earlier versions do not know GGUF models, Ollama or LM Studio.
+Older versions are no longer offered for download, so keep a copy of the app you have before you replace it. To go back, quit, and drag that copy over the app. Older versions ignore what newer ones added: agent records, the performance mode, the speed list. Tasks in the chat look like normal messages there. Before going back to 0.16, choose an MLX model that DENBOX AI downloaded: earlier versions do not know GGUF models, Ollama or LM Studio.
 
 ## Remove
 - **The app only:** quit DENBOX AI and drag it from Applications to the Trash. Your chats, files, cases, settings and models stay in the data folder, and a reinstalled DENBOX AI opens them again.

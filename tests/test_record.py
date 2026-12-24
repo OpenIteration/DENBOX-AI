@@ -32,6 +32,10 @@ f = noted('Agent', 'done', ran('pytest', 0, state='declined'), []); assert 'No c
 s = lambda **k: dict(dict(path='a.py', copy='000', existed=True, before='1', after='2'), **k); edit = [dict(n=1, name='edit_file', target='a.py', state='done', detail='')]
 assert texts(noted('Edit', 'done', edit, [s()]))[0] == '1 file changed' and noted('Edit', 'done', edit, [s(existed=False, before=None)])[0]['names'] == [['a.py', 'new']] and noted('Edit', 'done', edit, [s(undone=True)])[0] == dict(text='1 file changed', names=[['a.py', 'undone since']])
 assert texts(noted('Edit', 'done', edit, [s(after='1')]))[0] == 'No file was changed' and 'by edits' in texts(noted('Agent', 'done', ran('ls'), []))[0] and 'made by commands are not counted' in texts(noted('Agent', 'done', ran('ls'), []))[0]
+# the steps tell of an edit and no list of files came with them, as after a restore: that is not "no file"
+lost = 'Files were changed by edits, but the list of them is not kept here'
+assert texts(noted('Edit', 'done', edit, []))[0] == texts(noted('Edit', 'done', edit, None))[0] == lost and noted('Edit', 'done', edit, [])[0]['names'] == []
+assert lost + '. Changes made by commands are not counted' in texts(noted('Agent', 'done', ran('ls', after=['edit_file']), [])) and texts(noted('Edit', 'done', [dict(edit[0], state='declined')], []))[0] == 'No file was changed'
 assert any('1 connected tool was used' in t for t in texts(noted('Agent', 'done', [dict(n=1, name='mcp__x', outside='Notes', target='add', state='done', detail='')], [])))
 # ---- an early end, a step under way, a record that is missing or damaged
 for state in ('stopped', 'failed', 'interrupted'): assert texts(noted('Agent', state, [], []))[0] == 'Stopped before the end'

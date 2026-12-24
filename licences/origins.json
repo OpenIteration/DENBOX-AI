@@ -709,7 +709,7 @@
    "licence": "MIT"
   },
   "mlx_vlm/models/masked_quantized": {
-   "origin": "mlx-lm by Apple (a part); one function from PyTorch, BSD-3-Clause",
+   "origin": "MLX by Apple, code of its Metal kernels (a part); one function from PyTorch, BSD-3-Clause",
    "licence": "MIT"
   },
   "mlx_vlm/models/mla": {
@@ -753,7 +753,7 @@
    "licence": "MIT"
   },
   "mlx_vlm/models/wide_linear": {
-   "origin": "mlx-lm by Apple (all)",
+   "origin": "MLX by Apple, code of its Metal kernels (a part)",
    "licence": "MIT"
   },
   "mlx_vlm/speculative/drafters/compatibility": {

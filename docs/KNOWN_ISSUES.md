@@ -1,6 +1,6 @@
 # Known issues and release blockers
 
-**Status: previews only.** 0.16.0 to 0.17.0 are published as developer previews, neither signed nor notarized. Not ready for a stable release.
+**Status: previews only.** 0.16.0 to 0.17.1 are published as developer previews, neither signed nor notarized. Not ready for a stable release.
 
 Blockers (need the owner): see RELEASE_BLOCKERS.md (signing and notarization, other Macs, cloud token, payment
 links, oMLX permission for Qwen4, licence acceptance, hosting). The app carries its own runtime
@@ -83,7 +83,7 @@ Limitations:
 - The `away` suite needs an unlocked screen (it passes when unlocked).
 
 
-## 2026-12-23 · answers and files (for 0.17.1)
+## 2026-12-23 · answers and files (still so in 0.17.1)
 - When you ask for a file (Word, PDF, slides, a table, a text file or a page), the instructions of an assistant, your notes and a chosen skill are not used for it, and the model is not told to keep to the documents. Write in the message what the file should keep to.
 - DENBOX tells every model that it runs on this Mac, also a cloud model or one on another computer. If you ask such a model whether the chat is private, its answer can be wrong. Preferences → Privacy says what goes where.
 - A page or game made by DENBOX may use the pop-up questions of a browser, which do not open in the app, so a button seems to do nothing. Ask for fields and buttons on the page itself.
@@ -124,7 +124,7 @@ Limitations:
 - The first screen was tested with made-up models and a stand-in for Hugging Face. It suggests one of three models by rule and estimate, from figures that come with the app. None of the three has a passed test with this version in `tested.json`, and the screen says so. The new way with a real download, which `./stage.command fresh` tries, has not been run since it was changed. No Mac with 8 or 16 GB was tried.
 - If the disk of your Mac is completely full, DENBOX AI may not open after a click on its icon, without a word. Free some space and open it again: your chats and files are still there.
 - If "Save as new version" fails for a file you edited in a chat, for example because the disk is full, DENBOX AI can answer "Wait for the answer in this chat, then save again" from then on. Copy your text, quit DENBOX AI, open it again and save once more.
-- After a damaged chat history was put right, an older part of the file cannot always be told from a newer one. A text can then stand in the wrong message, or be back after you deleted it. Your chats wait for your word before anything of them leaves this Mac. Connections, plugins, skills, scheduled tasks, cloud answers and the trust in folders are off until you switch them on again. Your notes and assistants do not wait: look through them in Preferences.
+- After a damaged chat history was put right, an older part of the file cannot always be told from a newer one. A text can then stand in the wrong message, or be back after you deleted it. Your chats wait for your word before they are sent anywhere or exported, and so do the files made in them. Copying is not held back: text that you copy from such a chat can be pasted anywhere. Connections, plugins, skills, scheduled tasks, cloud answers and the trust in folders are off until you switch them on again. Your notes and assistants do not wait: look through them in Preferences.
 - A damaged chat history is put right by itself as far as it can be read. The files of legal cases and of Knowledge are not: if one of them is damaged, restore a backup.
 - Typed text on a full disk: it stays in the message box, and DENBOX asks before it closes. If the Mac switches off or the app is ended by force before there is room again, the text since the last saving is lost.
 - Not available: DENBOX choosing a model by itself for each kind of task (you can choose one for a project or a kind of task), fine-tuning, dragging in other apps. The app does not claim them.
@@ -159,7 +159,7 @@ Limitations:
 - Arabic text recognition was tried only with a picture drawn without joined letters; its order and quality are not verified. Chinese and Japanese text recognition is tested, searching such text in Knowledge finds whole phrases only.
 - The check of a quotation compares words. A citation that is right for the words but wrong for the meaning is not noticed.
 
-## 2026-12-23 · files, scans and Knowledge: what 0.17.0 still gets wrong (planned for 0.17.1)
+## 2026-12-23 · files, scans and Knowledge: what 0.17.1 still gets wrong
 - **Of a scan attached to a message, at most 20 pages are read, in Knowledge and legal cases 60.** The answer does not say which pages or sheets were left out; only the AI model is told. The same holds for text after the first 18,000 characters of a file. For a long document use Knowledge.
 - A scanned page that carries a typed line of 60 or more characters, such as the stamp of a court, counts as typed: only that line is read, and nothing says so.
 - A picture attached to a message can lose its writing in the copy that DENBOX makes: very long screenshots become too small to read, and pictures with a see-through background can turn black. Cut a long screenshot into parts, and save such a picture with a white background.
@@ -174,7 +174,7 @@ Limitations:
 - After a document is removed from Knowledge, single words of it can stay in the search file of DENBOX on this Mac. Nothing in the app shows them.
 - A file whose name has more than 160 characters is refused with a wrong reason. Give it a shorter name.
 
-## 2026-12-23 · Diagnostics and model folders: what 0.17.0 still gets wrong (planned for 0.17.1)
+## 2026-12-23 · Diagnostics and model folders: what 0.17.1 still gets wrong
 - MLX models of the kind "mistral" and a few rarer kinds are refused as not supported, although the built-in engine could load them.
 - If you take longer than 60 seconds in the window that asks for a model folder or for the place of the compatibility report, your choice is lost. Press the button again.
 - Diagnostics can say "HEALTHY" or "RECOVERED" for the AI engine while every answer ends with "Could not finish". The answer in the chat is right.
@@ -304,9 +304,9 @@ Limitations:
 - A yes to a long text waits until its end was in sight or "Show all of it" was pressed. This was tested with the keyboard, not with VoiceOver.
 - Chats in Arabic and Hebrew are laid out from right to left. Other languages of this kind follow the same rule and were not looked at.
 
-## 2026-12-23 · tasks and the Code page, left for 0.17.1
+## 2026-12-23 · tasks and the Code page, still so in 0.17.1
 - A coding task with a text model ends when a single step takes longer than about five minutes. That can happen on a slow Mac.
-- After a restore without the list of changed files, a task can say that no file was changed although some were. The record of a task in an app or on the web from 0.16 can call a step confirmed although only the window had changed.
+- After a restore, a task does not say which files it changed: the backup does not hold that list, or the copies for Undo. A line that 0.17.0 added under an older report after a restore can still say that no file was changed although some were. The record of a task in an app or on the web from 0.16 can call a step confirmed although only the window had changed.
 - A push or pull on the Code page has no Stop button. It ends by itself after three minutes without a sign of life.
 - The Return that accepts a Japanese or Chinese suggestion may already start the agent's task. This was read in the code and not tried.
 - In the terminal of the Code page, a bare repository has to be named: `git --git-dir=.`
@@ -330,10 +330,11 @@ Limitations:
 
 ## 2026-12-23 · privacy and action boundaries (card P22)
 - A command you allowed the agent can still read files on other disks, in the Shared folder of this Mac and in temporary folders, and in the open project files such as `credentials.json`, `secrets.yml` or `server.key`. Read a command before you allow it. It has no internet; what it prints goes to the AI model on this Mac. The agent's own file tools refuse such names, and connected programs are kept from all of these files and places.
-- An allowed command shares a small cache of Apple's command line tools (`xcrun_db`, the places where these tools are) with your other programs, and can also write to it.
 - In a fresh copy of a project that holds a `.env` or `.pem` file in Git, an allowed command such as `git status` can show this file as changed although it is not, and `git add -A` fails. If such a file differs between two branches, an allowed command that switches or merges them does only part of it. Commit and switch branches in Code instead.
+- In commands of the agent and in connected programs, `pgrep` and `pkill` do not work, nor do the tools that look into the memory of another program (`leaks`, `heap`, `vmmap`, `sample`, `malloc_history`, `stringdups`, `gcore`). Other tools that read a running program, such as `atos -p`, work only on programs that the same command or connection started. `kill` and `killall` work.
+- DENBOX AI's own folder stays closed to commands and connected programs also when the open project contains it, as your home folder does. Everything else in such a project is open to them as in any project: a command you allow there can change the settings of other apps and what your shell runs at its start. A connected program there cannot change what is in your Library folder, or in files and folders of your home folder whose names start with a dot. A dot file or folder that is a link to a visible one elsewhere can still be changed, because macOS goes by the place the link leads to. Better open only the folder you want to work on.
 - When you commit in Code, Git runs the hooks and filters that are already set up in the project, outside the sandbox. That is what "Trust this folder" means. If hooks live in ordinary files of the project (husky, for example), an agent task can change them like any other file: look at the changes before you commit.
 - The browser window of the agent checks that an address you allow is public. What a page loads by itself is checked by its written address only, not by where the name leads.
 - The decoder for video and sound is not in a sandbox (known since 0.11.0).
-- A connected program cannot change the settings of other apps, use the camera or microphone, or reach your home folder (so it cannot read the per-app settings kept there either). It can still read settings that every program on this Mac may read (those in `/Library/Preferences`), and the environment of programs running at the same moment, which may include a password you gave to another connection. Use one connection at a time if that matters.
+- A connected program cannot change the settings of other apps, use the camera or microphone, or reach your home folder beyond the open project you allow it (so it cannot read the per-app settings kept there either). It can still read settings that every program on this Mac may read (those in `/Library/Preferences`).
 - If macOS ever removes the switch for browser calls, pages made in a chat are shown without their script.
