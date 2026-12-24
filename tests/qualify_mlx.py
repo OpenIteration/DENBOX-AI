@@ -104,7 +104,7 @@ TINY, TRUE, FAKE = 'real library, tiny model of random numbers', 'real library, 
 
 
 def line(engine, ability, proof, f, *a):
-    if int(subprocess.check_output(['/usr/sbin/sysctl', '-n', 'kern.memorystatus_vm_pressure_level'])) > 1: raise SystemExit('Stopped: this Mac is short of memory. Close other programs and start again.')
+    if proof == TRUE and int(subprocess.check_output(['/usr/sbin/sysctl', '-n', 'kern.memorystatus_vm_pressure_level'])) > 1: raise SystemExit('Stopped: this Mac is short of memory. Close other programs and start again.')
     t = time.monotonic(); failed.clear()
     try: seen, ok = f(*a), True
     except Exception as e: seen, ok = '%s: %s' % (type(e).__name__, e), False
@@ -136,6 +136,8 @@ def worker(folder, kind, question, past=(), pictures=(), **env):
     with tempfile.TemporaryDirectory() as t:
         d = P(t).resolve(); [shutil.copy(f, d) for f in HERE.glob('*.py')]; (d / 'denbox-runtime/bin').mkdir(parents=True); (d / 'denbox-runtime/bin/python3').touch()   # only looked for
         (d / 'active-model.json').write_text(json.dumps(dict(runtime='bundled', key='k', path=str(folder), kind='vision' if kind == 'pictures' else 'text')))
+        if sum(f.stat().st_size for f in P(folder).glob('*.safetensors')) < 2**27:   # a tiny model: whether this Mac is short of memory just now says nothing about it
+            (d / 'bin').mkdir(); (d / 'bin/sysctl').write_text('#!/bin/sh\necho 1\n'); (d / 'bin/sysctl').chmod(0o755); env['PATH'] = '%s:/usr/bin:/bin:/usr/sbin:/sbin' % (d / 'bin')
         start = 'import runpy, sys; sys.path.insert(0, "."); import mlx.core as mx; %s; runpy.run_path("worker4.py", run_name="__main__")' % DEVICE
         p = subprocess.Popen([sys.executable, '-I', '-c', start], cwd=d, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True, env={**{k: v for k, v in os.environ.items() if not k.startswith('HARBOR')}, 'HARBOR_IMAGES': json.dumps(list(map(str, pictures))), **env})
         p.stdin.write(json.dumps([1, question, list(past)]) + '\n'); p.stdin.close()
