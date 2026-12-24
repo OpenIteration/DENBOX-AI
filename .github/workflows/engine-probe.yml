@@ -1,0 +1,119 @@
+# A probe, not a release and not a download: can the GGUF engine be built from the pinned source of llama.cpp, without its web page and TLS,
+# does every part in it have its licence text, and does the app build and start with it? Only on the branch of this probe, which is never merged.
+# It checks out the commit before the one that adds this file. Nothing is uploaded or kept: what it builds goes with the machine, the answer is this log.
+# Read-only token, actions pinned to full commit IDs, no secrets used, no cache. One model comes from outside: Qwen3-1.7B (Apache-2.0),
+# pinned by revision, size and SHA-256 in .engineering/tests/package/engine_answer.py. It asks the engine inside the finished image, as the release run will.
+name: engine-probe
+
+on:
+  push:
+    branches: [overnight/20261223T0702Z/engine-probe-4]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The app: engine, runtime, image, start, scan, and the way of a person. check.command runs beside it, in three parts.
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: The state that is tested, and the tools of this machine
+        run: |
+          git checkout --quiet --detach HEAD^
+          echo "PROBE, not a download. State $(git rev-parse HEAD)"
+          sw_vers; xcodebuild -version; clang --version; git --version; sysctl -n machdep.cpu.brand_string hw.ncpu
+          python3 -c 'import platform; print("Python", platform.python_version())'
+      - name: 1 to 3. Check the source, build the engine, name every part in it
+        run: |
+          mkdir -p build/first/bin
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v python3)" > build/first/bin/python3; chmod 755 build/first/bin/python3
+          time DENBOX_TELL=1 zsh package/llama.command build/first
+          cat build/first/llama/VERSION
+          build/first/llama/llama-server --version 2>&1
+          python3 -I package/engine.py files build/first/llama
+          for f in build/first/llama/*.dylib build/first/llama/llama-server; do otool -L "$f"; done
+      - name: 4a. Build the runtime, with the engine once more
+        run: |
+          time zsh package/runtime.command
+          if diff -r build/first/llama build/runtime/llama; then echo "SAME: both builds of the engine are equal, byte for byte"; else echo "DIFFERENT: the two builds of the engine are not equal"; fi
+      - name: 4b. Every licence text, and the tests of the engine
+        run: |
+          build/runtime/bin/python3 -I package/licences.py check build/runtime
+          export HOME="$RUNNER_TEMP/testhome" DENBOX_NO_KEYCHAIN=1; mkdir -p "$HOME"
+          build/runtime/bin/python3 -I tests/test_gguf.py
+      - name: 4c. Build the app and its image (the tests run in the other three jobs)
+        run: |
+          export HOME="$RUNNER_TEMP/buildhome"; mkdir -p "$HOME"
+          cp check.command "$RUNNER_TEMP/check.command"; printf '#!/bin/sh\nexit 0\n' > check.command
+          time zsh package/build.command 0.0.0
+          cp "$RUNNER_TEMP/check.command" check.command; git status --short
+      - name: 4d. Look into the image and start the app from it
+        run: |
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          build/runtime/bin/python3 -I .engineering/tests/package/inspect_image.py dist/DENBOX-AI-0.0.0-macOS-arm64.dmg --launch
+      - name: 4d2. The engine in the image answers with a real model, on the graphics chip of this machine or on its processor
+        run: |
+          python3 -I .engineering/tests/package/engine_answer.py fetch "$RUNNER_TEMP/model"
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          python3 -I .engineering/tests/package/engine_answer.py dist/DENBOX-AI-0.0.0-macOS-arm64.dmg "$RUNNER_TEMP/model/Qwen3-1.7B-Q8_0.gguf"
+          rm -rf "$RUNNER_TEMP/model"
+      - name: 4e. Scan the source and the app for secrets and personal data
+        run: |
+          git ls-files -z | xargs -0 python3 -I package/scan_release.py
+          M="$RUNNER_TEMP/mnt"; mkdir -p "$M"
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$M" dist/DENBOX-AI-0.0.0-macOS-arm64.dmg >/dev/null
+          trap 'hdiutil detach "$M" -quiet || true' EXIT
+          python3 -I package/scan_release.py "$M"
+      - name: 4f. A new installation, the app replaced by itself, a removal and a restored backup, with a made-up home folder
+        run: |
+          build/runtime/bin/python3 -I .engineering/tests/package/journey.py dist/DENBOX-AI-0.0.0-macOS-arm64.dmg dist/DENBOX-AI-0.0.0-macOS-arm64.dmg --no-window
+      - name: The result
+        if: always()
+        run: echo "PROBE ended. Nothing of it was kept or published."
+
+  # check.command of the state that is tested, unchanged but for this: each part runs every third test, and goes on after one that fails, so that one run tells all.
+  check:
+    runs-on: macos-15
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: The state that is tested, and its runtime
+        run: |
+          git checkout --quiet --detach HEAD^
+          echo "PROBE, not a download. State $(git rev-parse HEAD), part ${{ matrix.part }} of 3"
+          time zsh package/runtime.command
+      - name: The tests of this part
+        run: |
+          export HOME="$RUNNER_TEMP/buildhome" DENBOX_NO_KEYCHAIN=1; mkdir -p "$HOME"
+          git show "$GITHUB_SHA:.github/probe-part.py" > "$RUNNER_TEMP/part.py"
+          python3 -I "$RUNNER_TEMP/part.py" check.command ${{ matrix.part }} 3 > check-part.command
+          time zsh check-part.command
+          rm check-part.command; [[ -z "$(git status --porcelain)" ]] || { echo "The tests changed files:"; git status --short; exit 1; }
