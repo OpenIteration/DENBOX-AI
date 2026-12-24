@@ -219,7 +219,7 @@ def linked():
  return dict(link.view(),busy=bool(job))
 hub=__import__('types').SimpleNamespace(**runpy.run_path('models.py'))
 firstrun=__import__('types').SimpleNamespace(**runpy.run_path('firstrun.py'))
-costly=runpy.run_path('netcost.py')['costly']
+thismac=runpy.run_path('thismac.py');costly=thismac['costly'];chip={}   # chip: what thismac.py read, once
 machine_info={};lengthseen=[None,[]]
 def lengths(model,pictures=0):
  """The steps of the memory control for a model. Worked out again only when the model, its test answer or the room for thinking changed."""
@@ -418,7 +418,47 @@ def begun():
  goes=firstrun.goes_on(v) if not boot['safe'] else '';dear=costly() if goes=='resume' and v['key'] not in downloads else '';return dict(v,goes=bool(goes) and not dear,dear=dear)
 def offered(skip=()):
  """The model behind the one button for somebody who has none. Known here; nobody is asked."""
- return firstrun.easy(hub.RECOMMENDED,hub.memory_gb(),hub.room(link.mb()),shutil.disk_usage(hub.ROOT if hub.ROOT.exists() else '.').free,hub.registry(),skip)
+ if not chip:chip.update(thismac['chip']())
+ try:memory,room=hub.memory_gb(),hub.room(link.mb())/2**30
+ except (OSError,ValueError):memory=room=None
+ try:free=shutil.disk_usage(hub.ROOT if hub.ROOT.exists() else '.').free
+ except OSError:free=None
+ o=firstrun.easy(hub.RECOMMENDED,dict(chip,memory=memory,room=room,free=free),hub.registry(),skip)
+ return dict(o,about=auto['larger'][o['repo']],auto=False) if o and o['repo'] in auto['larger'] else o
+# The model comes by itself once a message was sent that nothing can answer. The line above the message box says so before (firstrun.js, autoSay).
+auto=dict(busy=False,lost=False,error='',larger={},skip=[])   # larger: repository -> its real size, when that is more than was said
+def refrain(o):
+ """Why a message does not start the download o of offered() by itself, as a word for the page; '' if it does."""
+ if store.prefs.get('auto.off')=='1':return 'off'   # somebody canceled it
+ if boot['safe']:return 'safe'
+ if any(v.get('state') in ('READY','INSTALLED','LOADING','SMOKE TEST') for v in hub.installed().values()):return 'have'
+ if away():return 'away'
+ if not o or o['short'] or o['doubt']:return 'room'
+ if o['repo'] in auto['larger']:return 'larger'
+ if not o['auto']:return 'room'
+ if auto['error']:return 'error'
+ return 'dear' if costly() else ''
+def away():
+ """Whether the model that was chosen is only out of reach: on a disk that is not connected, in the cloud or in another program, or its record cannot be read."""
+ if not hub.trouble():return False
+ try:a=json.loads(hub.ACTIVE.read_text());p=str(a.get('path') or '')
+ except (OSError,ValueError,AttributeError):return True
+ return not hub.ENGINE['own'](a.get('runtime')) or p.startswith('/Volumes/') and not os.path.exists(p)
+def autostart():
+ """A question waits and nothing can answer it: the model chosen for this Mac is downloaded, once, unless something speaks against it. Runs after a
+ message was sent and again every 20 seconds (tick), so it begins when the connection is back or no longer costs money, and never twice."""
+ if auto['busy'] or quitting.is_set() or downloads or checking or measuring or hub.active() or begun():return
+ if not any(not store.waits(r)['why'] for r,_ in store.waiting()):auto.update(lost=False);return
+ o=offered(auto['skip'])
+ if refrain(o):auto.update(lost=False);return
+ auto.update(busy=True);store.setting('setup.done','1')
+ modelhub(dict(op='download',repo=o['repo'],about=o['about'],because=o['because'],first=True,skip=list(auto['skip']),auto=True))
+def autoend(lost=False,error='',larger=None,skip=''):
+ """How the start by itself went. Without a connection it is tried again at the next tick; a model that cannot be used here is passed over."""
+ auto.update(busy=False,lost=lost,error=error)
+ if larger:auto['larger'].update(larger)
+ if skip:auto['skip'].append(skip);autostart()
+ send({'autoChanged':1})
 def goon(wait=5):
  """After a start of the app, the setup that somebody began goes on by itself: the download, the check, the test answer. Not in safe mode, and not
  when they pressed Pause. Without a connection it is tried again, less and less often. Over a phone or in Low Data Mode it waits for another network, and without room for the test answer until there is some."""
@@ -437,7 +477,9 @@ def modelhub(x):
  """Preferences, Models and the first-run setup. Network and disk work runs off the main thread."""
  op=x.get('op');rid=x.get('id')
  def reply(v):AppHelper.callAfter(send,{'dev':{'id':rid,'ok':v}})
- def fail(e):AppHelper.callAfter(send,{'dev':{'id':rid,'error':str(e) or 'That did not work.'}})
+ def fail(e):
+  if x.get('auto'):return AppHelper.callAfter(lambda e=str(e):autoend(error=e))   # nobody pressed anything: the line above the message box says it
+  AppHelper.callAfter(send,{'dev':{'id':rid,'error':str(e) or 'That did not work.'}})
  def token():
   try:return hubvault.get('huggingface') or None
   except Exception:return None
@@ -446,7 +488,7 @@ def modelhub(x):
   if not machine_info:
    machine_info.update(chip=health.sysctl('machdep.cpu.brand_string'),architecture=os.uname().machine)
   return dict(machine_info,installed=[dict(v,key=k,tested=hub.TESTED['look'](k,v)) for k,v in have.items()],active=a,trouble=hub.trouble(),route=onmain(shownroute),downloads=[dict(key=k,state='DOWNLOADING',done=d.done,total=d.total) for k,d in list(downloads.items()) if d],
-              memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/1e9),first=first,easy=None if a or tight and first.get('repo') not in firstrun.FACTS else offered([first['repo']] if tight else ()),bare=not hub.ACTIVE.exists(),short=firstrun.SHORT,dear='' if a else costly(),servers=[dict(s,token=bool(s['key'] and s['address'] and servertoken(s['kind']))) for s in map(hub.SERVER['state'],hub.SERVER['KINDS'])],token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
+              memory=round(hub.memory_gb()),free=round(shutil.disk_usage('.').free/1e9),first=first,easy=None if a or tight and first.get('repo') not in firstrun.FACTS else (o:=offered([first['repo']] if tight else auto['skip'])),bare=not hub.ACTIVE.exists(),short=firstrun.SHORT,dear='' if a else costly(),auto=None if a else dict(why=refrain(o),lost=auto['lost'],busy=auto['busy'],error=auto['error']),servers=[dict(s,token=bool(s['key'] and s['address'] and servertoken(s['kind']))) for s in map(hub.SERVER['state'],hub.SERVER['KINDS'])],token=bool(token()),consent=store.prefs.get('cloud.consent')=='1',
               paused=[dict(v,key=k) for k,v in hub.registry().items() if isinstance(v,dict) and v.get('state') in ('PAUSED','FAILED') and not (hub._folder(v) and hub._folder(v).is_dir())])
  def fitted(context=None):
   """The memory every known model needs against the limit that applies now, also noted on the recommended ones."""
@@ -465,10 +507,13 @@ def modelhub(x):
    st,why,kind=judge(i,cfg)
    if st!='supported':
     why=' '.join(why) or 'This model cannot be used.'
+    if x.get('auto'):return AppHelper.callAfter(lambda:autoend(skip=i['repo']))
     return reply(dict(refused=why,easy=offered([*(str(r) for r in x.get('skip') or []),i['repo']]))) if x.get('first') is True else fail(why)
    i['kind']=kind
   about=x.get('about')
-  if type(about) in (int,float) and i['size']>about*1.2:return reply(dict(larger=i['size']))   # more than the first screen said: the owner decides again
+  if type(about) in (int,float) and i['size']>about*1.2:
+   if x.get('auto'):return AppHelper.callAfter(lambda:autoend(larger={i['repo']:i['size']}))
+   return reply(dict(larger=i['size']))   # more than the first screen said: the owner decides again
   def emit(v):
    AppHelper.callAfter(send,{'modelProgress':v})
    if v['state'] in ('INSTALLED','FAILED','PAUSED','CANCELED','BUSY'):
@@ -478,13 +523,16 @@ def modelhub(x):
   mine=x.get('first') is True or bool((hub.registry().get(hub._key(i['repo'],i['commit'],i.get('variant'))) or {}).get('first'))
   d=hub.Download(i,emit,token(),patient=mine,dear=costly if mine and (x.get('goon') or not costly()) else None)   # pressed while on a phone: then that is what was wanted
   if x.get('first') is True:
+   if not x.get('auto'):onmain(lambda:(store.setting('auto.off','0'),auto.update(lost=False,error='',larger={})))   # pressed: what was canceled before does not count any more
+   best=offered(auto['skip']);hub.update(d.key,because=best['because'] if best and best['repo']==i['repo'] and best['auto'] else None)
    if (was:=begun()) and was['key']!=d.key:hub.update(was['key'],first=None)
    if hub.trouble() and hub.chosen()==d.key:hub.ACTIVE.unlink(missing_ok=True)   # the same model again: it answers after its test, not as soon as its folder is back
-   hub.update(d.key,first=True,over=hub.trouble() or None,repo=i['repo'],commit=i['commit'],size=i['size'])   # known from the start, so Try again works after any failure
+   hub.update(d.key,state='DOWNLOADING',first=True,over=hub.trouble() or None,repo=i['repo'],commit=i['commit'],size=i['size'])   # known from the start, so Try again works after any failure
   if mine:hub.update(d.key,held=None)
   downloads[d.key]=d
   health.record('model_download',i['repo'])
   threading.Thread(target=d.run,daemon=True).start();reply(dict(key=d.key,size=i['size']))
+  if x.get('auto'):AppHelper.callAfter(autoend)
  def work():
   nonlocal op
   try:
@@ -555,16 +603,19 @@ def modelhub(x):
    elif op in ('pause','cancel'):
     key=str(x.get('key'));d=downloads.get(key);e=hub.registry().get(key)
     if op=='pause' and isinstance(e,dict):hub.update(key,held=True)   # pressed by a person: it does not go on by itself
+    if op=='cancel' and isinstance(e,dict) and e.get('first'):onmain(lambda:store.setting('auto.off','1'))   # nor does another one begin by itself
     if d:d.pause('paused' if op=='pause' else 'canceled')
     elif op=='cancel':hub.discard(key)
     else:AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='PAUSED')})   # it was waiting for a connection
     reply(listing())
+   elif op=='autooff':onmain(lambda:(store.setting('auto.off','1'),auto.update(lost=False)));reply(listing())   # canceled while it waited for a connection
    elif op=='resume':
     e=hub.registry().get(x.get('key'))
     if not isinstance(e,dict):return fail('Nothing to resume.')
     if not (e.get('repo') and e.get('commit')):return fail('This download did not start, so there is nothing to resume. Discard it and download the model again.')
     x.update(repo=e['repo'],commit=e['commit'],variant=e.get('variant'));op='download';return work()   # the same revision and files, never newer ones
    elif op=='check':
+    if x.get('first') is True and not hub.active() and hub.installed().get(str(x.get('key'))):hub.update(str(x['key']),first=True)   # a model that is here and was never tried
     if not x.get('goon') and hub.registry().get(str(x.get('key')),{}).get('cut'):hub.update(str(x['key']),cut=None)
     smoke(str(x.get('key')));reply(listing())
    elif op=='controls':says=controltest(str(x.get('key')));reply(dict(listing(),notice=says))
@@ -657,6 +708,7 @@ def modelhub(x):
    elif op=='consent':onmain(lambda:store.setting('cloud.consent','1' if x.get('on') else '0'));reply(listing())
    else:fail('Unknown request')
   except (hub.HubError,hub.SERVER['ServerError'],bench.BenchError) as e:
+   if x.get('auto'):return AppHelper.callAfter(lambda e=e:autoend(lost=bool(getattr(e,'retry',False)),error='' if getattr(e,'retry',False) else str(e)))
    if x.get('goon') and getattr(e,'retry',False):return AppHelper.callAfter(lost,str(x['key']),x['goon'])
    if x.get('goon'):hub.update(str(x['key']),state='FAILED',error=str(e));AppHelper.callAfter(send,{'modelProgress':dict(key=str(x['key']),state='FAILED',message=str(e))})
    fail(e)
@@ -906,7 +958,7 @@ def answerwaiting():
    history()
   if job:return
 def tick():
- AppHelper.callLater(20,tick);answerwaiting()
+ AppHelper.callLater(20,tick);answerwaiting();autostart()
  if policy.live:threading.Thread(target=lambda:AppHelper.callAfter(due,perf.sense()),daemon=True).start()
  else:due()
 held=None   # the scheduled task that waits, told once
@@ -1353,7 +1405,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    zoomed();history()
    if not said_boot:
     said_boot=True
-    AppHelper.callLater(2,goon);AppHelper.callLater(2,answerwaiting)
+    AppHelper.callLater(2,goon);AppHelper.callLater(2,answerwaiting);AppHelper.callLater(3,autostart)
     if boot['loop']:send({'safeOffer':1})
     elif boot['abnormal']:send({'notice':'DENBOX AI did not close normally last time. Your chats are saved.'+(' The backup was not finished. You can delete “%s” where you wanted to save it, and back up again.'%halfbackup if halfbackup else ''),**(dict(stay='backup') if halfbackup else {})})
     if boot['safe']:send({'safeMode':1})
@@ -1632,9 +1684,10 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if not model and waited:return
    if not model and (x.get('replace') or x.get('style')=='Spoken'):return retry(hub.trouble() or 'No AI model can answer yet. The line above the message box shows the way to one.')
    if not model:   # the question waits in its chat; answerwaiting() asks it when there is a model
+    if db.execute('select temp from rooms where id=?',(store.current,)).fetchone()[0]:return retry('A temporary chat is not written down, so a question cannot wait here for the AI model, and it starts no download. Your text stays in the message box: send it when the model is ready.')
     if store.waits():return retry('One question is waiting in this chat already. This one stays in the message box.')
     store.wait(q,wanted,str(x.get('skill') or ''));typed.pop(store.current,None);db.execute("update rooms set draft='' where id=?",(store.current,));db.commit()
-    return history()
+    history();return autostart()
    if x.get('shown') and x['shown']!=route['key'] and not x.get('_yes'):history();return retry('The model that answers changed after it was shown: it would be “%s” now. Nothing was asked. Look at the model below the message box and send again.'%route['name'])
    helper=store.assistant(db.execute('select assistant from rooms where id=?',(store.current,)).fetchone()[0])
    if helper and helper['docs'] is None:return retry('The settings of the assistant “%s” are damaged, so it did not answer. Open Preferences, Assistants, choose its documents again and save.'%helper['name'])

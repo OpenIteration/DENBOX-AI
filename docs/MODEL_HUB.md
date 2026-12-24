@@ -19,7 +19,7 @@ How DENBOX AI finds, downloads, checks and runs AI models. Code: `models.py` (ca
 ## The catalogue
 
 Preferences, Models, "Browse Hugging Face". Nothing is asked before the owner presses "Open the catalogue"; then the recommended models are
-checked and the first page is loaded. The first screen asks nobody by itself.
+checked and the first page is loaded. The first screen asks nobody by itself; a message sent without a model starts the download it announces (docs/ONBOARDING.md).
 
 - **Requests.** `GET https://huggingface.co/api/models` with the words typed (80 characters at most), `filter=mlx` or `filter=gguf`, order, kind and
   page. "MLX and GGUF" makes one request for each. Opening a model reads its details, `config.json` and model card. No access token is sent with

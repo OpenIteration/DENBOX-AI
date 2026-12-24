@@ -121,7 +121,7 @@ class Backend:
 
     def __init__(self, release_py):
         import runpy, shutil, sys, tempfile, base64, uuid, time, types
-        self.sent, self.errors, self.threads, self.jobs = [], [], [], []
+        self.sent, self.errors, self.threads, self.jobs, self.starts = [], [], [], [], []   # starts: a message without a model
         self.terminated, self.alerts, self.alert_answer = False, 0, 1000      # 1000: the alert's first button, Cancel
         self.model = {'runtime': 'local', 'key': 'mock'}     # what the stand-in model registry answers; an Exception is raised
         self.installed, self.fits = {}, {}                   # models on this Mac, and what is known of their memory
@@ -184,7 +184,7 @@ class Backend:
             dev=ns(shut=nothing, terms={}, unsaved=0), app=ns(terminate_=terminate),
             A=ns(NSTerminateNow=1, NSTerminateCancel=0, NSAlertSecondButtonReturn=1001, NSAlert=Alert),
             extend=ns(skill=lambda name: {'text': ''}), Trouble=type('Trouble', (Exception,), {}),
-            onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f: f()), cool=lambda: None, zoomed=lambda: 1, limited=lambda model: {}, stop=lambda: None, knowstop=lambda: None, answered_by={}, stayed={}, heard=[], run=lambda *a: None, converse=lambda *a: None)
+            onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f: f()), cool=lambda: None, zoomed=lambda: 1, limited=lambda model: {}, stop=lambda: None, knowstop=lambda: None, autostart=lambda: self.starts.append(store.current), answered_by={}, stayed={}, heard=[], run=lambda *a: None, converse=lambda *a: None)
         g['routes'] = runpy.run_path(str(PROJECT / 'routing.py'))['Routes'](store.db, g['hub'], lambda: store.prefs)
         tree = ast.parse(pathlib.Path(release_py).read_text())
         for node in tree.body:

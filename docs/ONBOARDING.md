@@ -1,10 +1,52 @@
 # First start
 
 Someone new without a model sees one sentence and one button: "To chat, DENBOX needs an AI model on this Mac. It is free, and works without
-internet afterwards." and **Download and start chatting, 3.1 GB**. DENBOX picks the model (`firstrun.py`, `easy`): of three recommended ones the first that suits
-the memory, the limit from PerfLimiter and the free storage without a doubt. This is made from what the app knows by itself. Nobody is asked and
-nothing is downloaded before the press. The button names the size, because a download can cost money on some connections; the line under it
-names the model, its licence, and what huggingface.co sees.
+internet afterwards." and **Download and start chatting, 3.1 GB**. DENBOX picks the model by itself (below). Opening the app and typing
+ask nobody and download nothing. The button names the size, because a download can cost money on some connections; the line under it names the model, its licence, and what huggingface.co sees.
+
+## Or just write
+
+A message sent while no model can answer starts the same download by itself (`autostart` in `studio.py`). The line above the message box says so before: "Sending a message
+starts the download of Qwen3-VL 4B, 3.1 GB, from Hugging Face. It is free. Then DENBOX answers." The question stands in the chat. Under it: which model is coming and why, the progress,
+percent, time left, Pause and Cancel. When the model is ready, the question is answered without a press and the model stays chosen. Two messages start one download.
+
+**Cancel is respected.** The question stays, and nothing starts by itself any more, not for this question, the next ones, or after a restart (setting `auto.off`). The line says so and has the button. Pressing it takes the "no" back.
+
+It never starts by itself, and the line says why:
+
+| When | Then |
+|---|---|
+| A model is here and only needs to be chosen or tried | The button uses that one |
+| Another download is running, or one was paused | That one goes on, or waits for Go on |
+| Expensive connection or Low Data Mode | The size, and one press. On another network it starts by itself |
+| Too little storage or memory for `pick()` | The reason; a press is still possible where the model may fit |
+| A temporary chat | Nothing of it is written down for the wait: the text stays in the message box |
+| The chosen model is on a disk that is not connected, or its record cannot be read | The reason and the button. A cloud model or another program that cannot be reached is still the chosen model: nothing starts |
+| The real size is more than a fifth larger than the figure shown | The real size, and one press |
+| Safe mode | The button |
+
+Without internet the line says so; the question waits, and the download starts within about 20 seconds after the connection is back, unless Cancel was pressed.
+
+## The model chosen for this Mac
+
+`firstrun.pick()` is one pure function; the button and the message use the same answer. It takes what was read on this Mac: memory, the memory macOS gives a program on the graphics chip
+(Metal), a limit from PerfLimiter, graphics cores (`ioreg`), free storage and the version of macOS (`thismac.py`; nobody else is asked). It returns the largest model that runs well, not the largest that fits:
+
+1. Only recommended models with a real run of ours. That is Qwen3-VL 4B and Qwen3 1.7B today. **Qwen3 8B had none, so it is never taken by itself**; with a measured speed in `FACTS` it would be, from 24 GB on.
+2. The need by the estimate of the app and a fifth more must fit in the smallest of: 80 % of the memory, the limit of macOS, the limit of PerfLimiter. The Mac has the memory the model is meant for.
+3. Speed: tokens per second measured on an M4 Max (40 graphics cores), times the share of the cores, and half of that, must be 15 or more. **This is a careful rule and not a measurement:** no other chip was tried.
+4. 6 GB of storage stay free after the download. (With less than 5 GB of 2^30 bytes no model is loaded.)
+5. What could not be read makes it the smallest model.
+
+| Mac | Chosen |
+|---|---|
+| 8 GB | Qwen3 1.7B |
+| 16 GB with 7 graphics cores | Qwen3 1.7B |
+| 16 to 128 GB with 8 graphics cores or more | Qwen3-VL 4B |
+| the same with less than about 9.1 GB of free storage | Qwen3 1.7B |
+| less than about 7 GB of free storage, or macOS 13 | none by itself |
+
+The words are "chosen for 48 GB of memory, 40 graphics cores and 735 GB of free storage", never "best".
 
 The same button stands above the message box whenever no model can answer, for example in an old chat after the chosen model was removed or its disk is gone. Then the
 line says that first. If another model on this Mac is ready, it offers that one instead of a download.
@@ -20,22 +62,22 @@ line says that first. If another model on this Mac is ready, it offers that one 
 
 ## From the press to the first answer
 
-A line above the message box shows the download, the check of the files and the test answer. Percent are the bytes received; the time left is said only after
+A line above the message box, or under the question that waits, shows the download, the check of the files and the test answer. Percent are the bytes received; the time left is said only after
 five seconds of measuring, from the speed of the last half minute.
 
 The line below the message box and the model chip follow: "Getting your AI model, 11%", "Almost ready", then the short name of the model with the full one in its tip. Without a model they lead to the button.
 
 A question can be sent at any time. Without a model it stands in the chat (`rooms.waiting` in `store.py`) with "Will be answered as soon as the model is ready",
 can be edited or taken back, and survives a restart. When a model on this Mac can answer, it is asked once by itself (`answerwaiting` in `studio.py`). It is never sent to a cloud model or
-another program that way: then it says so and offers **Send now**. In an archived chat or one in the Trash it waits until the chat is back; a temporary chat takes it with it. One question can wait in each chat; the text of a second one stays in the message box.
+another program that way: then it says so and offers **Send now**. In an archived chat or one in the Trash it waits until the chat is back; a question in a temporary chat does not wait at all. One question can wait in each chat; the text of a second one stays in the message box.
 
 When the test answer has passed and no model was chosen, this model answers from then on; a choice made by hand is never replaced, and a model chosen for a project or a kind of task still answers there. So it takes
-two presses: Download and start chatting, then Send, in any order. The tests of answers as data and of tools come after it. They end when a question is asked and run again after the answer.
+one press: Send, or Download and start chatting and then Send. The tests of answers as data and of tools come after it. They end when a question is asked and run again after the answer.
 
 | What happens | What the line says and offers |
 |---|---|
 | The connection is lost, or this Mac slept | It says so and goes on by itself, however long it takes, at most a minute after the connection is back |
-| The Mac is now online through a phone, or Low Data Mode is on (`netcost.py` asks macOS) | It says so, waits, and goes on by itself on another network; Go on anyway. Whoever presses the button while on a phone has decided, and the text beside the button says it |
+| The Mac is now online through a phone, or Low Data Mode is on (`thismac.py` asks macOS) | It says so, waits, and goes on by itself on another network; Go on anyway. Whoever presses the button while on a phone has decided, and the text beside the button says it |
 | The model is here, but there is not enough free memory (or disk space) for its test answer | It says how much it needs and how much is free, looks again every minute and goes on by itself; Try again, or the smaller model with one press |
 | DENBOX was closed or ended | The download, or the test answer, goes on by itself at the next start. If DENBOX ended twice during the test answer, it waits for Go on, in case the load was what ended it |
 | Pause was pressed | Go on (from the bytes received), More choices. It stays paused, also after a restart |
