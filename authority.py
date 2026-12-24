@@ -62,6 +62,7 @@ def private_terms(db, cid, query):
     for row in db.execute('select actor,place from facts where case_id=?', (cid,)):
         for w in word.findall(f'{row[0] or ""} {row[1] or ""}'): known |= spellings(w)
     for t in texts:   # a capital inside a sentence, and every word that these documents write with a capital, or in a script without them, and never small
+        t = re.sub(r'\S+@\S+|(?:https?://|www\.)\S+|(?:[\w-]+\.)+[^\W\d_]{2,}/\S*', ' ', t, flags=re.I)   # the small letters of a mail address or web link do not say that a name is an everyday word
         for m in word.finditer(t):
             forms = spellings(m[0])
             if m[0][0].islower(): small |= forms

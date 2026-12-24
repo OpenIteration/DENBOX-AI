@@ -112,6 +112,14 @@ with tempfile.TemporaryDirectory() as folder:
     assert '1 retrieved regulation(s) quoted' in r.said and 'Retrieved into this case from official sources' in text and 'D3: 8 CFR 208.13' in text and 'Zephyrine' in text and 'NEWARK' not in text.split('Text as retrieved')[1], text[-1500:]
     assert not rows("select 1 from facts f join documents d on d.id=f.doc_id where d.label='D3'")
     db = cs.connect(); assert law.private_terms(db, cid, 'the zephyrine rule') == []; db.close()
+    # a name that stands in header fields only stays private when the papers also hold it in a mail address or a web link
+    import sqlite3
+    for head, q in (('Family name: Kestrel\nGiven name: Mira\nE-mail: mira.kestrel@example.com', 'Mira Kestrel'), ('TOMASZ BRANDT\nContact: tbrandt@example.com\nhttps://example.com/tomasz-brandt', 'Tomasz Brandt'),
+                    ('Surname: Brandt\nFirst name: Tomasz\nProfile: www.example.com/p/tomasz-brandt and example.org/brandt', 'Tomasz Brandt')):
+        mem = sqlite3.connect(':memory:'); mem.executescript('create table documents(id integer,case_id integer,category text); create table passages(doc_id integer,text text); create table facts(case_id integer,actor text,place text);')
+        mem.execute("insert into documents values(1,1,'Uncategorized')"); mem.execute('insert into passages values(1,?)', (head,))
+        assert law.private_terms(mem, 1, 'asylum ' + q) == sorted(q.lower().split()), (head, law.private_terms(mem, 1, 'asylum ' + q))
+        mem.close()
     # a case of an earlier version, in which such a paper was taken for law and a letter for the applicant's own declaration
     db = cs.connect(); cid = cs.case_id(db, 'Old'); db.close()
     add('Old', 'Declaration.txt', OWN); add('Old', 'Statement of Reller.txt', CAPTION + 'STATEMENT OF TOMAS RELLER\n\nOn 21 March 2023 two men attacked Mira Kestrel.\n'); add('Old', 'Letter.txt', 'Dear Officer, I have read the applicant\'s declaration. I am her pastor. Sincerely, P. Orr\n')
