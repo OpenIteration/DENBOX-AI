@@ -107,9 +107,9 @@ vision tests/test_assistants.py
 "$P" -I tests/test_textagent.py
 "$P" -I tests/test_record.py
 "$P" -I tests/test_gate.py
-"$P" -I tests/test_work.py
-"$P" -I tests/test_obedient.py
-"$P" -I tests/test_workpage.py
+part tests/test_work.py
+part tests/test_obedient.py
+part tests/test_workpage.py
 "$P" -I tests/test_searchers.py
 "$P" -I tests/test_takeover.py
 "$P" -I tests/test_controls.py

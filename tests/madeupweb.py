@@ -118,6 +118,6 @@ def starts(alone):
         if (code, out) == (0, '42\n'): return True
         assert int(os.uname().release.split('.')[0]) < 27, (code, out)
         assert code != 0 and not (o / 'ran').exists() and '42' not in out.split(), (code, out)
-    print('NOT CHECKED on this macOS (Darwin %s): the sandbox does not start a program of the model. Checked only that nothing ran; none of the limits of such a program '
+    print('PARTIAL: NOT CHECKED on this macOS (Darwin %s): the sandbox does not start a program of the model. Checked only that nothing ran; none of the limits of such a program '
           'was checked, and run_python does not work here. It said: %s' % (os.uname().release, out.strip()[-300:]))
     return False
