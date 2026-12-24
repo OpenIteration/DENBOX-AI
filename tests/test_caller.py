@@ -33,7 +33,9 @@ with tempfile.TemporaryDirectory() as t:
         for f in [*P('/Applications').glob('*.app'), *P('/System/Applications').glob('*.app'), *P('/System/Applications/Utilities').glob('*.app')]:   # only their description is read
             try: rows.append((str(plistlib.loads((f / 'Contents/Info.plist').read_bytes()).get('CFBundleIdentifier', '')), f.stem, str(f)))
             except (OSError, ValueError, plistlib.InvalidFileException): pass
-        odd = [r for r in rows if ask('barred', bundle=r[0], name=r[1], path=r[2])['barred'] != bool(no_go(*r))]; assert not odd and len(rows) > 30, odd
+        # apps named in control.MORE are not in the built helper yet: control.py refuses them before the helper is asked, so there the helper may refuse less, never more
+        later = lambda r: any(rule.search(r[0]) or rule.search(r[1]) for rule, _ in C['MORE'])
+        odd = [r for r in rows for barred in [ask('barred', bundle=r[0], name=r[1], path=r[2])['barred']] if barred != bool(no_go(*r)) and not (later(r) and not barred)]; assert not odd and len(rows) > 30, odd
         # an app on the list is neither opened nor read, whatever control.py would say
         hidden = t / 'Garden.app/Contents'; (hidden / 'MacOS').mkdir(parents=True); (hidden / 'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleIdentifier='com.example.garden', CFBundleName='Proton Pass', CFBundleExecutable='x'))); assert ask('open', path=str(hidden.parent)) == dict(barred=True)
     finally: end(w, pids)

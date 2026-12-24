@@ -333,6 +333,7 @@ Limitations:
 
 ## 2026-12-23 · Stop in other apps (card M45)
 - A click in the picture of a window that has already begun when you press the Stop button can still go out. It did in 16 of 40 stops, up to 0.5 seconds after Stop (0.16.1: 4 of 15). No app was left with a pressed button.
+- The newest names on the never-touch list (some editors, password managers, AI apps and remote-control apps) are refused by DENBOX itself. The separately built control helper does not know them yet.
 - The stop key and the banner stop the helper itself. A click that is just being sent can still arrive: once in 30 stops, 24 ms after Stop.
 - "Stop Agent" on the blue banner is hard to read in light mode: dark on dark blue, contrast 1.94 : 1 (5.96 : 1 in dark mode). The stop key is named on the banner in white.
 - In one test run 4 of 40 clicks in a picture reached nothing. In the next 240 all arrived. The reason was not found.
