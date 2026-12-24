@@ -1,0 +1,25 @@
+<script>
+const part=REQUEST_HERE,log=[],wait=ms=>new Promise(r=>setTimeout(r,ms)),DRILLS='What is the difference in weight between the Norvik D18 and the Brannock Pro 20 cordless drills? Write the two weights into weights.csv.',THREE='Find out which three cordless drills under 100 dollars are best and make me a table. Also tell me what the three cost together.'
+const until=async(f,what,ms=20000)=>{let t=Date.now(),v;while(!(v=f())){if(Date.now()-t>ms)throw Error('timeout: '+what+' | '+notice.innerText+' | '+document.body.innerText.slice(-400));await wait(20)}return v}
+const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,900)])
+const snap=async f=>{await wait(350);document.getAnimations().forEach(a=>{try{a.finish()}catch(e){}});await wait(60);post('snapshot',{file:'workreal-'+f});await wait(500)}
+const named=label=>[...document.querySelectorAll('button')].filter(b=>(b.innerText.trim()||b.title)===label&&!b.disabled&&b.offsetParent).at(-1)
+const give=async text=>{agentMenu(new MouseEvent('click'));(await until(()=>[...document.querySelectorAll('#menu button')].find(b=>b.innerText.trim()==='DENBOX does it alone'),'the menu')).click();await wait(100);q.value=text;q.oninput();go.click();return until(()=>named('Start')&&document.querySelector('.workcard'),'the card',60000)}
+const press=async label=>(await until(()=>named(label),'the button '+label)).click()   // looked for when it is pressed: the page draws the card anew
+const idle=()=>!agentUI.live&&!busy
+async function first(){
+ await until(()=>hubState?.active,'the model');let card=await give(DRILLS);check('a card asks before anything happens',/Findwell/.test(card.innerText)&&!agentUI.live?.steps?.some(s=>s.name==='work_web_search'),card.innerText);await snap('1-card')
+ await press('Start');let began=Date.now();await until(()=>document.querySelector('.work .grow')?.innerText.includes('works alone'),'at work',30000);await snap('2-at-work')
+ await until(idle,'the end',240000);log.push(['seconds',true,(Date.now()-began)/1000]);await until(()=>document.querySelector('.workresult details'),'the result');await snap('3-result')
+ let r=document.querySelector('.workresult');check('the file and its pages stand under the answer',/weights\.csv/.test(r.innerText)&&/Source/.test(r.innerText),r.innerText);log.push(['answer',true,rows.at(-1)[2]])
+ card=await give(THREE);await press('Start');await until(()=>agentUI.live?.steps?.filter(s=>s.state==='done').length>1,'two steps',90000)
+ await press('Pause');await until(()=>/Paused/.test(document.querySelector('.work .grow')?.innerText),'paused',10000);let n=agentUI.live.steps.length;await wait(3000);check('nothing goes on while it is paused',agentUI.live.steps.length<=n+1,n+' then '+agentUI.live.steps.length)
+ await press('Continue');await wait(500);began=performance.now();await press('Stop');await until(idle,'stopped',10000);log.push(['stopped after',true,Math.round(performance.now()-began)+' ms']);check('Stop ends it within a second',performance.now()-began<1000,Math.round(performance.now()-began)+' ms')
+ card=await give(THREE);await press('Start');await until(()=>agentUI.live?.steps?.filter(s=>s.state==='done').length>2,'three steps',90000);post('test',{result:JSON.stringify(log)+' KILL'});await wait(60000)
+}
+async function again(){
+ let b=await until(()=>named('Continue this task'),'the task that was cut off');check('after the app was ended by force its task can go on',true,rows.at(-1)[2]);await snap('4-after-restart');b.click();await until(()=>!idle(),'it goes on')
+ let card=await until(()=>named('Go on')&&document.querySelector('.workcard')||idle()&&1,'the card again or the end',240000);if(card!==1){check('it asks again before anything leaves this Mac',/Go on with this task/.test(card.innerText),card.innerText);await press('Go on')}else check('it needed nothing more from the web, so it did not ask',true);await wait(500);await until(idle,'the end',240000);await until(()=>document.querySelector('.workresult'),'the result');await snap('5-went-on');log.push(['answer',true,rows.at(-1)[2]])
+}
+setTimeout(async()=>{try{await ({first,again})[part]()}catch(e){check('RUN',false,e.message)}post('test',{result:JSON.stringify(log)})},900)
+</script>

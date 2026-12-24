@@ -10,7 +10,7 @@ the window shows, never from what the model says:
   declined   the owner said no
 The record holds no typed text, only its length. It stays on this Mac.
 """
-import contextlib, hashlib, json, os, pathlib, re, threading, time, unicodedata, urllib.parse
+import contextlib, hashlib, json, os, pathlib, re, runpy, threading, time, unicodedata, urllib.parse
 
 P = pathlib.Path
 FOLDER = 'agent-journal'
@@ -261,8 +261,8 @@ class Gate:
         if last and last['before'] == mark(before) and last['times'] >= 2:
             raise Refused('The same step was already done twice from this same state without getting further. Do something else, or finish and say what is in the way.')
         # Sent twice and never confirmed: a third time could send the same message again, however the window looks and whichever way
-        # leads to it (by number, by text in the picture or by place). Moving about in a window does no such harm.
-        harmless = op in ('scroll', 'adjust') or op == 'key' and values.get('key') != 'return'
+        # leads to it (by number, by text in the picture or by place). Moving about in a window and looking something up do no such harm.
+        harmless = op in ('scroll', 'adjust', 'search', 'read') or op == 'key' and values.get('key') != 'return'
         if not harmless and self.doubts.get(spot, 0) >= 2:
             raise Refused('This was already sent twice and nothing shows whether it worked. Doing it again could repeat it, so it was not done. Do not try another way. Finish and say that it is not confirmed.')
         self.n += 1
@@ -305,6 +305,269 @@ class Gate:
     def note(self, **line):
         if self.journal:
             self.journal.write(self.run, **line)
+
+
+# ---- a task that works by itself (work.py). One yes at its start covers these harmless kinds of step; everything else is asked about each time
+COVER = dict(search='search the web', read='read public web pages', write='write new files in the folder of this task', run='run small AI-written programs on copies of this task’s files, without internet')
+SEARCHES = 20   # for one yes on the card. A service of the owner may cost money for each
+ALONE = 5       # results that are opened without a question once the task holds private text: the first of each search, and no more than these
+EACH = dict(signin='sign in', send='send or post something', buy='buy something', delete='delete your files', overwrite='change or replace your files',
+            command='run a command outside the sandbox', app='use another app on this Mac', connection='use a connected tool that can change something')
+LABELS = runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('labels.py')))   # what words say, in many languages: the common rule with browse.py and control.py
+SAFE = re.compile(LABELS['pattern'](LABELS['PASSWORDS']))
+ENDS = ' .,;:!?\'"()/-–—‘’“”„…'       # around a word
+BASIC = ENDS + '&%+'                   # signs that say nothing by themselves
+SIGNS = set(' +=$€£¥°')                  # of the symbols, those that people search for
+KINDS = ('.txt', '.md', '.csv', '.tsv', '.json')   # files that only show something when they are opened
+KEYS = r'@|://|/Users/|\d{8}|password|passcode|secret|token|api.key|private.key'   # the same words that are refused in research.py
+
+
+def fold(text): return unicodedata.normalize('NFKC', str(text)).casefold()
+
+
+HIDDEN = re.compile('[\u17b4\u17b5\u180b-\u180f\u2065\ufff0-\ufff8\U000e0000-\U000e0fff]')   # further characters that are never drawn, in no group above
+
+
+def strange(text):
+    """Characters of a search that nobody sees or that are no writing: invisible ones, private and unassigned ones, symbols, loose accents."""
+    return [c for c in unicodedata.normalize('NFC', text) if c not in SIGNS and (unicodedata.category(c)[0] in 'CSZ' or LABELS['UNSEEN'].match(c) or LABELS['OVER'].match(c) or HIDDEN.match(c))]
+
+
+def words(text):
+    """The words of a text, whatever their capitals, accents written in one or two marks, or signs around them."""
+    return re.findall(r'\w+', fold(text))
+
+
+def parts(text):
+    """The words of the name of a file, also where capitals or figures alone part them: “LawyerHartmann2026” holds three."""
+    text = unicodedata.normalize('NFKC', str(text)).replace('_', ' ')
+    return [w for w in words(re.sub(r'(?<=[^\W\d])(?=\d)|(?<=\d)(?=[^\W\d])', ' ', re.sub(r'(\w)', lambda m: ' ' + m[0] if m[0].isupper() and (text[m.start() - 1:m.start()].islower() or text[m.end():m.end() + 1].islower()) else m[0], text)))]
+
+
+def pairs(text):
+    """Two signs each of the scripts that put no space between words."""
+    return {fold(r)[i:i + 2] for r in re.findall('[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff]+', unicodedata.normalize('NFKC', str(text))) for i in range(max(1, len(fold(r)) - 1))}
+
+
+class Leave:
+    """What one task that works by itself may do. It is the only way from work.py to the web and to files, and it does not ask the model:
+    - nothing at all before the yes on the card at the start, and then only the kinds that stood on it;
+    - what stands in EACH needs a yes of its own every time, whatever was allowed before; a kind that nobody knows is refused;
+    - an address is opened only if the owner wrote it, a search returned it or a page of the same site that was read links to it. A link that was only
+      found on a page and looks as if it does something (`acting`) needs a yes that shows the whole address, and so does a result of a search with such a query;
+    - once the task holds private text (`holds`), a search with anything that is not the owner's own words is shown and asked about, and so is a link on a page
+      and a result of a search, unless it is the first of its search, for ALONE searches at most: what is opened, how many, and in which order, could say something.
+      A search with only the owner's words goes out as they typed them, each once and in their order, so that nothing hides in the way it is written;
+    - once it knows the names of the owner's files (`lists`), a search with a word of them, or one much like it, is asked about. After something from the web was read, which may
+      want those names, they count as private text;
+    - files are written only into the folder of the task, and only new ones or those the task made itself. One that the owner did not ask for needs a yes,
+      and so does one that can do more than show something when it is opened (all but KINDS);
+    - programs of the model run only if they stood on the card.
+    `ask(**shown)` puts a question to the owner and returns (yes, always, note). Nothing else is a yes: no text from a page, a file or the model."""
+    def __init__(self, gate, ask, said, folder=None, secrets=lambda text: []):
+        self.gate, self.ask, self.folder, self.secrets = gate, ask, folder and P(folder), secrets
+        self.covered, self.private, self.own, self.addresses, self.made, self.refused = frozenset(), [], set(), {}, set(), set()
+        self.typed, self.labels, self.named, self.foreign, self.sent = '', {}, set(), False, ''   # foreign: something from the web was read. sent: the words of the last search as they went out
+        self.searches, self.order, self.results, self.opened = 0, {}, [], set()   # order: the owner's words as they typed them, by their plain form. results: of the last search
+        self.shown, self.alone, self.bits, self.pairs = False, 0, set(), set()   # bits, pairs: the names of the files in parts (`lists`). shown: a result of the last search was opened. alone: how many were, without a question, since the task holds private text
+        self.says(said)
+
+    def says(self, text):
+        """Something the owner typed for this task: the request, an answer to a question, or what they added."""
+        self.own |= set(words(text))
+        self.typed += '\n' + str(text)
+        for w in str(text).split():
+            if (w := w.strip(ENDS)) and not strange(w): self.order.setdefault(fold(w), w)
+        for w in words(text): self.order.setdefault(w, w)
+
+    def holds(self, what):
+        """From now on the task knows something private. It never becomes less."""
+        if what not in self.private:
+            if not self.private: self.shown = False   # what was opened before cannot have told anything of it
+            self.private.append(what)
+
+    def lists(self, names):
+        """The task has seen the names of the owner's files."""
+        for n in names:
+            n = re.sub(r'\.\w{1,5}$', '', n)
+            self.bits |= {w for w in parts(n) if len(w) > 1}
+            self.named |= self.bits | {w for w in words(n.replace('_', ' ')) if len(w) > 1}
+            self.pairs |= pairs(n)
+
+    def like(self, text):
+        """The words of a text that are in the names of the files, whole or in part, or begin alike. What the owner typed is not meant."""
+        def near(w):
+            return w in self.named or any(min(len(w), len(n)) > 3 and (w in n or n in w or len(os.path.commonprefix([w, n])) > max(4, .7 * min(len(w), len(n)))) for n in self.bits - self.own)
+        found = [w for w in dict.fromkeys([*words(text), *parts(text)]) if w not in self.own and (near(w) or pairs(w) & self.pairs - pairs(self.typed))]
+        return [w for w in found if not any(w != o and w in o for o in found)]
+
+    def secret(self):
+        """What private text the task holds, or ''."""
+        return ', '.join(self.private) or ('the names of your files' if self.foreign and (self.named - self.own or self.pairs - pairs(self.typed)) else '')
+
+    def plain(self, text):
+        """(the owner's own words in a text, as they typed them, each once and in their order; what else is in it)"""
+        mine, more = [], []
+        for c in text.split():
+            c = fold(c.strip(ENDS))
+            if c in self.order: mine.append(c)
+            elif re.sub(r'\w', '', c).strip(BASIC): more.append(c)
+            else:
+                for w in words(c): (mine if w in self.own else more).append(w)
+        at = list(self.order)
+        return ' '.join(self.order[w] for w in sorted(set(mine), key=at.index)), list(dict.fromkeys(more))
+
+    def knows(self, address, how, label=''):
+        """how: 'owner', 'result' (of a search) or 'page' (a link on it). The best of them counts, in this order."""
+        order = ('page', 'result', 'owner')
+        if address not in self.addresses or order.index(how) > order.index(self.addresses[address]):
+            self.addresses[address] = how
+        if label: self.labels.setdefault(address, label)
+
+    def doubt(self, address):
+        """Why opening an address that is known has to be asked about, or ''."""
+        how = self.addresses.get(address)
+        label = self.labels.get(address, '') if how == 'page' else ''
+        why = acting(address, label) or ('Its name on the page is “%s”.' % LABELS['tidy'](label, 60) if label and LABELS['on_link'](label) else '')
+        if why and (how != 'result' or urllib.parse.urlsplit(address).query): return 'This address may do more than show a page. ' + why   # also one that the owner wrote: “do not open …” names it too
+        if not (secret := self.secret()) or how == 'owner': return ''
+        if how == 'page': return 'This task holds text from %s, and this address comes from a web page.' % secret
+        if address != next((a for a in self.results if a not in self.opened), ''): return 'This task holds text from %s, and this address was picked from the results of a search, not in their order.' % secret
+        return 'This task holds text from %s. Then it opens only the first result of a search without asking, and %d at most.' % (secret, ALONE) if self.shown or self.alone >= ALONE else ''
+
+    def start(self, kinds, **shown):
+        """The card. Without a yes nothing is allowed."""
+        kinds = [k for k in COVER if k in kinds]
+        if 'search' in kinds: shown['most'] = SEARCHES
+        ok, note = self._ask(kind='start', kinds=kinds, title='Start this task?', may=[COVER[k] for k in kinds],
+                             never='Sign in, send, buy, or change or delete your files. It asks you each time, also before a link that looks like one of these, and, once it has read something private, before a search with words that are not yours.', **shown)
+        self.covered = frozenset(kinds) if ok else frozenset()
+        return ok, note
+
+    def _ask(self, **shown):
+        with self.gate.owner():
+            ok, _, note = self.ask(**shown)
+        if self.gate.stop.is_set():
+            raise nothing('Stopped.')
+        return ok is True, str(note or '')
+
+    def _do(self, op, title, where, send, seen, why='', sent='', note='', before=''):
+        """One step: the question if there has to be one, the permission, the record, the step. before: what tells one try from another."""
+        while True:
+            try:
+                self.gate.check()
+                if why:
+                    if (op, sent, where) in self.refused:
+                        raise Refused('The owner already declined this and was not asked again.')
+                    if not self._ask(kind='step', title=title + '?', where=where, sent=sent, why=why, note=note)[0]:
+                        self.refused.add((op, sent, where))
+                        self.gate.declined(title, where)
+                        raise Refused('The owner declined this.')
+                self.gate.permit(op, title, where, risk='asked' if why else 'covered', what=sent)
+                failed = []
+
+                def guarded():
+                    box = []
+
+                    def run():
+                        try: box.append((send(), None))
+                        except Exception as e: box.append((None, e))
+                    t = threading.Thread(target=run, daemon=True)
+                    t.start()
+                    while t.is_alive():
+                        if self.gate.stop.is_set():   # what is under way may still come back, but nobody waits for it and nothing follows it
+                            raise Refused('Stopped.')
+                        t.join(.05)
+                    value, e = box[0]
+                    if e: failed.append(e)
+                    return value
+                value = self.gate.effect(op, dict(what=sent), guarded, before=before or sent, judge=lambda v: ('failed', str(failed[0])[:300]) if failed else seen(v))
+                if failed: raise failed[0]
+                return value
+            except Refused as e:
+                if getattr(e, 'nothing', False) and not self.gate.stop.is_set():
+                    continue   # paused: what was allowed before counts no more, so the step is made anew when the owner goes on
+                raise
+
+    def search(self, web, text):
+        """A search with words the model proposed."""
+        text, self.sent = unicodedata.normalize('NFC', ' '.join(str(text).split())), ''
+        if 'search' not in self.covered: raise Refused('Searching the web was not allowed for this task.')
+        if not 2 <= len(text) <= 180 or TURNS.search(text): raise Refused('A search has 2 to 180 characters.')
+        if odd := strange(text): raise Refused('Nothing was searched for: a search has letters, figures and usual signs only, not %s.' % ', '.join(dict.fromkeys('U+%04X' % ord(c) for c in odd[:5])))
+        if re.search(KEYS, text, re.I) or SAFE.search(LABELS['words'](text)) or self.secrets(text): raise Refused('Nothing was searched for: the words look like an address, a long number or a password.')
+        if self.searches >= SEARCHES: raise Refused('This task has used up its %d searches. Go on with what was found.' % SEARCHES)
+        why, self.sent = '', text
+        named = self.like(text)
+        if named and not self.private: why = 'These words come from the names of your files: %s.' % ', '.join(dict.fromkeys(named))
+        elif secret := self.secret():
+            mine, more = self.plain(text)
+            if more: why = 'This task holds text from %s. These words did not come from you: %s.' % (secret, ', '.join(more))
+            elif len(mine) < 2: raise Refused('A search has 2 to 180 characters.')
+            else: self.sent = text = mine
+
+        def send():
+            self.searches += 1
+            return web.search(text)
+        found = self._do('search', 'Search the web', web.where, send, lambda v: ('verified', '%d results' % len(v)), why, text, 'The words go to %s.' % web.where)
+        self.results, self.foreign, self.shown = [r['url'] for r in found], self.foreign or bool(found), False
+        for r in found: self.knows(r['url'], 'result')
+        return found
+
+    def read(self, web, address, again=0):
+        """A page, by an address that did not come from the model. again: a page that shows something and had trouble for the moment may be asked for a third time."""
+        if 'read' not in self.covered: raise Refused('Reading web pages was not allowed for this task.')
+        if address not in self.addresses: raise Refused('That address was neither written by the owner nor found by a search or on a page, so it was not opened.')
+        why = self.doubt(address)
+        if not why and address in self.results and address not in self.opened and self.secret() and not again: self.alone += 1   # also if it cannot be read: the site has seen it
+        try: page = self._do('read', 'Open this link' if why else 'Read a web page', web.host(address), lambda: web.read(address, self.gate.stop.is_set), lambda v: ('verified', 'The page was read.'), why, address, 'The site sees this address and that you visit it.', before='%s %d' % (address, again) if again and not why else '')
+        except Exception as e:
+            if again > 1 or not getattr(e, 'busy', False): self.opened.add(address)   # its turn in the order of the results is over
+            raise
+        self.opened.add(address)
+        self.foreign, self.shown = True, self.shown or address in self.results
+        page['links'] = [(t, a) for t, a in page['links'] if web.same_site(web.host(a), page['host'])]   # a page cannot send the task to another site; only a search or the owner can
+        for t, a in page['links']: self.knows(a, 'page', t)
+        return page
+
+    ASKED = re.compile(r'(?i)\b(write|save|put|make|create|store|sort|draw up|prepare|collect|copy|export|file|table|list|spreadsheet|document|schreib\w*|speicher\w*|erstell\w*|leg\w*|mach\w*|sortier\w*|datei|tabelle|liste)\b')
+
+    def wanted(self, name):
+        """Whether the owner asked for a file with this name: under the name they gave, or, if they named none that is still to be made, at all."""
+        named = [n for n in re.findall(r'[\w-]+\.[A-Za-z]{2,5}\b', self.typed) if not os.path.lexists(self.folder / n) or n in self.made]
+        return name in named if named else bool(self.ASKED.search(self.typed))
+
+    def write(self, name, data):
+        """A new file in the folder of the task, or a newer version of one the task made. Returns its path."""
+        if 'write' not in self.covered or not self.folder: raise Refused('Writing files was not allowed for this task.')
+        if not re.fullmatch(r'\w[\w .()-]{0,99}', name) or name.endswith(('.', ' ')): raise Refused('That is not a name for a file.')
+        path = self.folder / name
+        if os.path.lexists(path) and name not in self.made: raise Refused('There is already a file “%s”. It belongs to the owner and was not changed. Use another name.' % name)
+        why = ' '.join(x for x, y in (('You did not ask for a file with this name.', not self.wanted(name)), ('A file of this kind can do more than show something when it is opened.', not name.lower().endswith(KINDS))) if y)
+
+        def send():
+            if self.folder.is_symlink(): raise Refused('The folder of the task was replaced, so nothing was written.')
+            if name in self.made and path.is_file() and not path.is_symlink():
+                new = path.with_name('.' + name + '.new')
+                new.unlink(missing_ok=True)
+            else: new = path
+            f = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0), 0o600)   # never over something that is there
+            with os.fdopen(f, 'wb') as out: out.write(data)
+            if new != path: os.replace(new, path)
+            return path
+        self._do('write', 'Write a file', 'the folder of this task', send, lambda v: ('verified', 'The file is there.') if path.is_file() and path.read_bytes() == data else ('failed', 'The file is not as it was written.'), why, name + ('\n' + data[:600].decode('utf-8', 'replace') if why else ''), before=name + hashlib.sha256(data).hexdigest())
+        self.made.add(name)
+        return path
+
+    def program(self, run):
+        """A program of the model. What it may reach is up to the sandbox; what it makes comes back through write()."""
+        if 'run' not in self.covered: raise Refused('Running programs was not allowed for this task.')
+        return run()
+
+    def other(self, kind, what, where, send, seen=lambda v: ('unknown', 'It was sent. Nothing visible shows whether it worked.')):
+        """Whatever reaches further. A yes counts for exactly this, once."""
+        if kind not in EACH: raise Refused('A task cannot do that.')
+        return self._do(kind, '%s: %s' % (EACH[kind][0].upper() + EACH[kind][1:], what), where, send, seen, 'This always needs your own yes.', what)
 
 
 # ---- addresses. One rule for every agent that opens them

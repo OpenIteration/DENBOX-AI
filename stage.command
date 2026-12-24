@@ -18,7 +18,7 @@ cp *.py q4run q4.json tested.json built.html Harbor.icns tests/* "$D/"
 R="$PWD/build/runtime"; [[ -x "$R/bin/python3" ]] || { echo "Build the runtime first: package/runtime.command"; exit 1 }
 ln -s "$R" "$D/denbox-runtime"
 "$R/bin/python3" -I tests/make_tram_fixture.py "$D/fixtures/Harbor-31.pdf"
-if [[ "${1:-}" == (fresh|newcomer|servers|firstrun|easyreal) ]]; then
+if [[ "${1:-}" == (fresh|newcomer|servers|firstrun|easyreal|workreal) ]]; then
   # A new customer: no Harbor runtime, no oMLX, no model, no optional engines. Only the app and its own runtime.
   rm -f "$D/q4.json"; : >"$D/gpu.lock"
 else
@@ -44,6 +44,8 @@ case "${1:-preview}" in
         exec "$PY" -I verify_fresh.py newcomer ;;
  firstrun) "$PY" -I stage.py
         exec "$PY" -I verify_firstrun.py ;;
+ workreal) "$PY" -I stage.py
+        exec "$PY" -I verify_workreal.py ;;
  easyreal) "$PY" -I stage.py
         exec "$PY" -I verify_easyreal.py ;;
  servers) "$PY" -I stage.py

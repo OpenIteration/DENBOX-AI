@@ -207,6 +207,85 @@ def memory(need, entry, mode):
     return need(entry, ROOM, int(mode in FAR and entry.get('kind') == 'vision'))
 
 
+SHORT = 20480   # tokens of the conversation in a task that works by itself: less memory than the longest conversation
+
+
+def several(text):
+    """The tool calls in an answer, read kindly: ([[name, arguments]], whether one could not be read). work.py checks each of them, and the gate each step."""
+    out, bad = [], False
+    for p in text.split('<tool_call>')[1:]:
+        body = p.split('</tool_call>')[0]
+        if '<function=' in body and (got := parse('<tool_call>' + body + '</tool_call>')):
+            out.append(list(got))
+            continue
+        try:
+            v = json.loads(body, strict=False)
+            a = v['arguments']
+            a = json.loads(a) if isinstance(a, str) else a
+            if not isinstance(a, dict): raise ValueError
+            out.append([str(v['name']), a])
+        except (ValueError, KeyError, TypeError, RecursionError):
+            bad = True
+    return out, bad
+
+
+def linked(messages):
+    """The same messages with the marks that tie a result to its call, for templates that insist on them."""
+    out, open_, n = [], [], 0
+    for m in messages:
+        if m.get('tool_calls'):
+            open_ = [dict(id='call%05d' % (n + i), type='function', function=c['function']) for i, c in enumerate(m['tool_calls'])]
+            n += len(open_)
+            m = dict(m, tool_calls=list(open_))
+        elif m['role'] == 'tool' and open_:
+            c = open_.pop(0)
+            m = dict(m, tool_call_id=c['id'], name=c['function']['name'])
+        out.append(m)
+    return out
+
+
+def serve(model):
+    """For work.py, which holds the task itself: writes the next answer of its conversation, or of a short one beside it, until the app closes the pipe.
+    With tools it says which calls it wants. It carries out nothing."""
+    eyes = getattr(model, 'vision', False) and model.sees
+    if eyes:
+        from mlx_vlm.generate.common import PromptCacheState
+        cache = PromptCacheState()   # what was read of the one conversation that has tools
+    emit(ready=True)
+    for line in sys.stdin:
+        v = json.loads(line)
+        signal.alarm(300)
+        messages, tools, limit, most = v['messages'], v.get('tools') or [], int(v['limit']), min(SHORT, getattr(model, 'context', SHORT))
+        if not tools or not eyes:
+            size = model.size(messages, tools, False) if tools else model.count(messages, False)
+        else:
+            ids = model.ids(messages, False, tools=tools)
+            size = len(ids)
+        if size + limit > most:
+            emit(said=None, why='long', context=size)
+            signal.alarm(0)
+            continue
+        text, n, cut, got, broken = '', 0, False, [], False
+        if not tools:
+            for r in model.stream(messages, limit, float(v.get('heat') or 0.0), False):
+                text, n, cut = text + r.text, r.count, r.cut
+        elif eyes:
+            for n, r in enumerate(model.run(ids, limit, prompt_cache_state=cache), 1):
+                text += r.text
+                if n % 64 == 0 and len(text) > 2000 and text.count(text[-150:]) > 3:   # it repeats itself and would do so to the limit
+                    cut, cache = True, PromptCacheState()   # what was read no longer fits its record
+                    break
+            cut = cut or n >= limit
+            text = spoken(text)
+            got, broken = several(text)
+        else:
+            calls_, text, broken = turn(model, linked(messages), tools, limit, False)
+            got = [list(c) for c in calls_]
+        said = re.sub(r'<\|[\w-]+\|>|</s>', '', text.rpartition('</think>')[2].split('<tool_call>')[0]).strip()
+        emit(said=said, calls=got, broken=broken, tokens=n, context=size, cut=bool(cut))
+        signal.alarm(0)
+
+
 def main():
     job = json.loads(sys.stdin.readline())
     emit(status='Waiting for the model')
@@ -215,10 +294,13 @@ def main():
     signal.alarm(240)
     from backends import chosen, need
     entry = chosen()
-    runpy.run_path('resources.py')['admit'](*memory(need, entry, job['mode']))
+    runpy.run_path('resources.py')['admit'](*(need(entry, SHORT) if job['mode'] == 'Work' else memory(need, entry, job['mode'])))
     emit(status='Loading the model')
     from qwen import load4
     model, _ = load4()
+    if job['mode'] == 'Work':
+        signal.alarm(0)
+        return serve(model)
     eyes = getattr(model, 'vision', False) and model.sees
     if eyes:
         from mlx_vlm.generate.common import PromptCacheState

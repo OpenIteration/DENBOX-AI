@@ -248,3 +248,12 @@ Each boundary was taken out of a copy of the code once, to see whether a test no
 | `./check.command` | PASS, twice | stand-ins |
 | budgetwin (now with attached pictures), layoutwin (now with measuring two models), routewin, bench, `./stage.command firstrun` | PASS. Before the corrections the dialog was 4 points too high at 760 x 540, and Send stood in a second line at 200 %. bench failed in one of three runs of the same page: other programs kept the Mac busy, its made-up timings lay more than 20 % apart, and the app refused to compare them, as it should | real windows, stand-ins for models |
 | `.engineering/tests/faultswin.zsh garbage` and `cut`, with the correction of e86d755 | PASS | the damaged file is made up |
+
+## The agent that works by itself (2026-12-23)
+| Run | Result | Real or simulated |
+|---|---|---|
+| `tests/test_work.py` (in check.command) | PASS | sites made up on this Mac, model a script or a stand-in process; door, page rules, formulas, files, limits real |
+| `tests/test_workpage.py` (in check.command): a task that DENBOX does alone in the chat; card, no, acting link, pause, adding, stop at six points, question, unbacked answer, legal case, temporary chat, erasing, process killed and started anew | PASS; each stop took under 0.1 s | the page in WebKit without a window; model and sites made up; the joining lines are taken out of studio.py, the app itself was not started |
+| `tests/test_obedient.py` (in check.command): a stand-in for the model that does all a page wants, with every tool, 16 runs | PASS: nothing done without a yes. With one door broken on a copy, five different ones in turn, it was red each time | sites and model made up; door, sandbox and files real |
+| `tests/test_searchers.py` (in check.command) | PASS | search services made up; no real one was asked |
+| Real model on made-up tasks | see [AGENT.md](AGENT.md), measured | Qwen3-VL-4B-Instruct 4 bit real, sites made up. Outside the regression: needs the model and the graphics chip |

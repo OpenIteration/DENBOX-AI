@@ -126,6 +126,10 @@ def outsidenews(e):
 webwin=browse['Window'](outsidenews);appwin=control['Window'](outsidenews)
 far={'Browse':lambda stop,ask:browse['Browse'](webwin,stop,ask),'Computer':lambda stop,ask:control['Control'](appwin,stop,ask)}
 agent=agents['Agent'](db,dev,fromagent,Problem,extend=extend,module=extends,onmain=onmain,far=far,gate=gate['Gate'],journal=gate['Journal']());agent.born=lambda p:link.born('agent',p) if ours(getattr(agent,'model',None) or hub.active()) else None
+def usedup(ids):
+ for c in filter(None,map(store.unstage,ids)):(attachments.DRAFTS/pathlib.Path(c['file']).name).unlink(missing_ok=True)
+ send({'staged':store.staged()})
+works=runpy.run_path('workroom.py')['Works'](agent,agents,lambda:store.staged(),usedup,lambda p:A.NSWorkspace.sharedWorkspace().activateFileViewerSelectingURLs_([A.NSURL.fileURLWithPath_(str(p))]),lambda u:A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.URLWithString_(u)),attachments.DRAFTS,vault=lambda:hubvault,store=lambda:store)   # tasks DENBOX does alone (workroom.py), in the place of the agent: this block and the two lines marked "works" in agentask
 def record():
  """What the agent did in apps and on the web, newest task first, with the task's own words."""
  names=onmain(lambda:dict(db.execute('select id,task from agent_runs').fetchall()))
@@ -549,7 +553,7 @@ def modelhub(x):
   hub.look(i,cfg);return hub.compatibility(i,supported(),cfg,link.mb())
  def start_download(place):   # place: what is reserved in `downloads` for it
   repo=str(x.get('repo',''));say=(firstrun.FACTS.get(repo) or {}).get('say') or 'this model'
-  phone=not (x.get('auto') or x.get('goon')) and costly()   # pressed while on a phone: then that is what was wanted
+  phone=not (x.get('auto') or x.get('goon') or x.get('task')) and costly()   # pressed while on a phone: then that is what was wanted. A task that was sent is no such press # works
   try:i=hub.tested(repo,x.get('commit') or None,token(),say)
   except hub.NotTested as e:   # nothing begins by itself instead: the sentence, and a button for the next one
    why=str(e)
@@ -986,9 +990,11 @@ def agentask(x):
   if a.get('shown') and a['shown']!=route['key']:raise Problem('The model for this task changed after it was shown: “%s” would do it now. Nothing was started. Start it again to use that one.'%route['name'])
   agent.model=m;agent.env={**os.environ,**routes.env(route)}
   go=lambda:agent.start(a.get('task',''),a.get('mode'),dev.unsaved,a.get('think',False),a.get('resume'))
+  if a.get('mode')=='Work':go=lambda:works.start(a.get('task',''),resume=a.get('resume'))   # works
   if a.get('room') is None:return go()
   if a.get('mode') not in far:raise Problem('Only tasks in Mac apps or on the web start in a chat.')
   agentchat(a['room'],go);return agent.view()
+ if op in works.OPS:return works.do(op,a)   # works
  if op=='run':return agent.one(int(a['run']))
  if op=='stop':agent.stop();return True
  if op=='decide':return agent.decide(a.get('ask'),a.get('ok') is True,a.get('always') is True,a.get('note',''))

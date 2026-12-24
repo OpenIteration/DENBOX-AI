@@ -113,22 +113,28 @@ class Text(HTMLParser):
             self.out.append(re.sub(r'\s+', ' ', data))
 
 
-def extract(raw, kind):
+def decoded(raw, kind):
     name = re.search(r'charset=["\']?([\w-]+)', kind + ' ' + raw[:2000].decode('latin-1'), re.I)
     try:
-        text = raw.decode(name.group(1) if name else 'utf-8', 'replace')
+        return raw.decode(name.group(1) if name else 'utf-8', 'replace')
     except LookupError:
-        text = raw.decode('utf-8', 'replace')
+        return raw.decode('utf-8', 'replace')
+
+
+def extract(raw, kind, p=None):
+    """(title, text). p: another reader than Text, for the agent, which also needs the links."""
+    text = decoded(raw, kind)
     if 'html' not in kind:
         return '', text.strip()
-    p = Text()
+    p = p or Text()
     p.feed(text)
     p.close()
     body = re.sub(r'\n\s*\n+', '\n\n', '\n'.join(l.strip() for l in ''.join(p.out).split('\n'))).replace('\n- \n', '\n').strip()
     return ' '.join(p.title.split())[:200], body
 
 
-def read(url, fetch=request, resolve=socket.getaddrinfo):
+def bring(url, fetch=request, resolve=socket.getaddrinfo):
+    """One public page by the rules above: (address it was at in the end, host, kind, bytes). For read() and for the agent (publicweb.py)."""
     url, first = address(url)
     host = first
     for _ in range(6):
@@ -149,6 +155,11 @@ def read(url, fetch=request, resolve=socket.getaddrinfo):
     kind = headers.get('content-type', 'text/html').lower()
     if not re.match(r'(text/(html|plain|markdown|csv)|application/(xhtml\+xml|json))', kind):
         raise Refused('That address is a file, not a page. Download it yourself and attach it.')
+    return url, host, kind, raw
+
+
+def read(url, fetch=request, resolve=socket.getaddrinfo):
+    url, host, kind, raw = bring(url, fetch, resolve)
     title, text = extract(raw, kind)
     if len(text) < 40:
         raise Refused('The page has almost no readable text. It may need a browser to show its content.')

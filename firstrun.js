@@ -60,9 +60,9 @@ function easyNow(){
  if(o.short)return{id:'full',text:[why,ask,o.doubt].filter(Boolean).join(' ')}
  return{id:'need',text:[why,easySaid,ask].filter(Boolean).join(' '),get:o,auto:autoSay(),lost:!!hubState.auto?.lost&&!!waits}
 }
-async function easyGo(o,about=o.about){
+async function easyGo(o,about=o.about,more={}){   // more: {task:true} when nobody pressed the button but sent a task (work.js): it then waits for another network over a phone
  if(easyAsks)return;easyAsks=true;setPref('setup.done','1');setupBar()
- try{let r=await hubAsk('download',{repo:o.repo,about,first:true,skip:easySkip})
+ try{let r=await hubAsk('download',{repo:o.repo,about,first:true,skip:easySkip,...more})
   if(r.larger){easyBig={repo:o.repo,size:r.larger};easySaid='The download is '+gb(r.larger)+', more than the '+gb(about)+' expected. Nothing was downloaded yet.'}
   else if(r.refused){easySkip.push(o.repo);easySaid=(r.gone?'':o.say+' cannot be used on this Mac. ')+sentence(r.refused)+(r.easy?' This is the next smaller one.':'');hubState.easy=r.easy}
   else{easySaid='';easyBig=null;hubProgress[r.key]={key:r.key,state:'DOWNLOADING',done:0,total:r.size};await hubRefresh()}

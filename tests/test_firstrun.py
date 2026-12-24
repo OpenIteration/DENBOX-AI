@@ -161,6 +161,13 @@ with folder() as t:
     assert a.hub.active()['key'] == KEY and a.do('list')['first'] is None
     print('ok   one press: asked, downloaded, checked, tested and, as nothing was chosen, used; a larger download than announced is asked about first')
 
+with folder() as t:   # a task that was sent is no press of the button: over a phone it begins nothing that costs money
+    a = App(t); a.dear = 'You are on a phone.'; a.do('download', repo=REPO, about=1e9, first=True, task=True); f = a.do('list')['first']; assert f['state'] == 'PAUSED' and f['dear'] == a.dear and a.hub.active() is None, f
+    a.dear = ''; a.g['goon'](); assert a.hub.active()['key'] == KEY
+with folder() as t:
+    a = App(t); a.dear = 'You are on a phone.'; a.do('download', repo=REPO, about=1e9, first=True); assert a.hub.active()['key'] == KEY   # pressed there: that is what was wanted
+    print('ok   a task does not download over a phone, the button does')
+
 with folder() as t:
     a = App(t); P('load-fails').touch(); a.do('download', repo=REPO, about=1e9, first=True); f = a.do('list')['first']; assert f['key'] == KEY and f['state'] == 'FAILED' and 'made up' in f['error'] and a.hub.active() is None, f
     a = App(t); f = a.do('list')['first']; assert f['state'] == 'FAILED'   # also after a restart
