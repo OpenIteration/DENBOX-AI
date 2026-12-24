@@ -91,7 +91,7 @@ try:
     print('ok   redirects reach nobody; legal cases, Knowledge and voice are refused before the program is contacted')
 
     # ---- through the real worker and coordinator, started as the app does; another engine is never used instead
-    import sqlite3; d = sqlite3.connect('history.db'); d.executescript("create table rooms(id integer primary key,local text default ''); create table turns(id integer primary key,room int,attached text default '',files text default '[]'); insert into rooms(id) values(1); insert into turns(id,room) values(5,1);"); d.commit(); d.close()   # the message is in a chat that may be given away
+    import sqlite3; d = sqlite3.connect('history.db'); d.executescript("create table rooms(id integer primary key,local text default ''); create table turns(id integer primary key,room int,attached text default '',files text default '[]',kind text default '',stats text default ''); insert into rooms(id) values(1); insert into turns(id,room) values(5,1);"); d.commit(); d.close()   # the message is in a chat that may be given away
     def start(q):
         p = subprocess.Popen([sys.executable, '-I', 'coordinator.py'], stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, text=True, start_new_session=True, env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'}); procs.append(p)
         p.stdin.write(json.dumps([5, q, [], given(r)]) + '\n'); p.stdin.close(); return p

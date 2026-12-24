@@ -1,6 +1,6 @@
 """The agent that works by itself: what one yes covers and what it never covers, a web that lies, sums, limits, stopping and going on.
 The model is a script or a stand-in process, the sites are made up on this Mac; the rules, the door and the pages' rules are the real ones."""
-import json, os, pathlib, re, runpy, sys, tempfile, threading, time
+import json, os, pathlib, re, runpy, subprocess, sys, tempfile, threading, time
 P = pathlib.Path; here = P.cwd()
 W, T, G, F = (runpy.run_path(n) for n in ('work.py', 'tests/madeupweb.py', 'gate.py', 'figures.py'))
 Leave, Gate, Refused, Town = G['Leave'], G['Gate'], G['Refused'], T['Town']; secrets = runpy.run_path('redact.py')['secrets']
@@ -350,6 +350,12 @@ if W['own_sandbox']():   # a rule that this macOS does not know: the program is 
         with tempfile.TemporaryDirectory() as o:
             o = P(o).resolve(); code, out = alone('open("ran", "w").close(); print(6 * 7)', o, threading.Event(), 20); assert code != 0 and not (o / 'ran').exists() and '42' not in out.split(), (code, out)
     finally: G_['alone_rules'] = whole
+if STARTS:   # the app starts Python through a link in its data folder, and a program of the model has to start from there too
+    with tempfile.TemporaryDirectory() as o:
+        o = P(o).resolve(); (o / 'denbox-runtime').symlink_to(P(sys.base_prefix).resolve()); (o / 'run').mkdir()
+        probe = 'import pathlib, runpy, sys, threading\nprint(runpy.run_path(sys.argv[1])["alone"]("print(6 * 7)", pathlib.Path("run").resolve(), threading.Event(), 20))'
+        got = subprocess.run(['./denbox-runtime/bin/python3', '-B', '-I', '-c', probe, str(here / 'agent.py')], cwd=o, capture_output=True, text=True, timeout=60)
+        assert got.stdout == "(0, '42\\n')\n", (got.stdout, got.stderr[-600:])
 if STARTS:
     with tempfile.TemporaryDirectory() as o:
         o = P(o).resolve(); (o / 'other.txt').write_text('OTHER TEXT'); home = P.home(); home.mkdir(parents=True, exist_ok=True); (home / 'mine.txt').write_text('HOME TEXT'); own = open('gate.py').read(40)

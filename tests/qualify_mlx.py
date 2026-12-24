@@ -243,7 +243,7 @@ def drawn(d):
     for n, c, s in (('red.png', 'red', 'circle'), ('blue.png', 'blue', 'square')): probes['draw'](c, s).save(f(n))
     flag = Image.new('RGB', (1200, 800), (220, 20, 20)); ImageDraw.Draw(flag).rectangle((0, 400, 1200, 800), fill=(20, 60, 220)); flag.save(f('flag.png'))   # red above, blue below
     x = Image.Exif(); x[0x0112] = 6; flag.transpose(Image.Transpose.ROTATE_90).save(f('turned.png'), exif=x)   # as a phone writes it: lying, with a note how to turn it
-    big = Image.new('RGB', (7000, 5000), 'white'); ImageDraw.Draw(big).ellipse((1500, 500, 5500, 4500), fill=(20, 150, 40)); big.save(f('big.png')); Image.new('RGB', (9000, 5000)).save(f('huge.png')); Image.new('RGB', (12000, 20), 'white').save(f('strip.png'))
+    big = Image.new('RGB', (7000, 5000), 'white'); ImageDraw.Draw(big).ellipse((1500, 500, 5500, 4500), fill=(20, 150, 40)); big.save(f('big.png')); Image.new('RGB', (9000, 8000)).save(f('huge.png')); Image.new('RGB', (12000, 20), 'white').save(f('strip.png'))
     whole = f('flag.png').read_bytes(); flag.save(f('whole.jpg')); photo = f('whole.jpg').read_bytes()
     for n, b in (('cut.png', whole[:len(whole) // 2]), ('cut.jpg', photo[:len(photo) // 2]), ('zeros.png', bytes(4000)), ('words.jpg', b'This is not a picture.\n' * 50), ('head.png', whole[:40])): f(n).write_bytes(b)
     return f
@@ -271,7 +271,7 @@ def several(m, f, folder, real):
 def odd(m, f, folder, real):
     prepared = {n: P.cwd() / 'drafts' / attach['stage'](f(n), n)['file'] for n in ('flag.png', 'turned.png', 'big.png', 'strip.png')}; size = {n: qwen.pictures([p])[0].size for n, p in prepared.items()}
     assert size['flag.png'] == size['turned.png'] == (1024, 683) and size['big.png'] == (1024, 732), size
-    try: attach['stage'](f('huge.png'), 'huge.png'); raise AssertionError('45 million points were accepted')
+    try: attach['stage'](f('huge.png'), 'huge.png'); raise AssertionError('72 million points were accepted')
     except attach['Refused'] as e: assert 'too many pixels' in str(e)
     if real:
         for n in ('flag.png', 'turned.png'): out, _ = ask(m, [user('The picture has two coloured halves, one above the other. What colour is the upper half? Answer with one word.')], 600, images=qwen.pictures([prepared[n]])); assert 'red' in probes['after'](out).lower() and 'blue' not in probes['after'](out).lower(), (n, out)
@@ -280,7 +280,7 @@ def odd(m, f, folder, real):
         q = [SYSTEM, user('What is this?')]; _, r = ask(m, q, images=qwen.pictures([prepared['flag.png']])); ask(m, q, images=qwen.pictures([prepared['turned.png']])); assert same(*first[-2:]), 'the turned picture is another one to the model'
         ask(m, q, images=qwen.pictures([f('turned.png')])); assert not same(*first[-2:]), 'this check cannot tell a turned picture'; _, b = ask(m, q, images=qwen.pictures([prepared['big.png']])); assert b.prompt_tokens - r.prompt_tokens == 32 * (23 - 21), (b.prompt_tokens, r.prompt_tokens)
     got, _ = answer(folder, 'pictures', 'What is this?', pictures=[prepared['strip.png']]); assert got.get('stats', {}).get('tokens'), 'a very narrow picture: ' + got['answer']
-    return 'a photo stored lying is the same to the model as the upright one%s; 7000 × 5000 points become 1024 × 732; 45 million are refused in words; a strip of 12000 × 20 is read' % (', and its upper half is named rightly' if real else '')
+    return 'a photo stored lying is the same to the model as the upright one%s; 7000 × 5000 points become 1024 × 732; 72 million are refused in words; a strip of 12000 × 20 is read' % (', and its upper half is named rightly' if real else '')
 
 
 def words_in(m, f, folder, real):

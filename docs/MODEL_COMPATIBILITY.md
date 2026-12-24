@@ -192,7 +192,7 @@ them with a shorter conversation. Results of 2026-12-23 with mlx 0.32.5, mlx-lm 
 | One picture | shape and colour of three pictures, 20 of 20 | cannot see | becomes the right number of tokens; another picture gives other numbers |
 | Several pictures | the colours of two in their order, 20 of 20 | cannot see | all are read, in their order, four at most |
 | Words, a chart | a line of a printed note exactly, 20 of 20; the highest bar and the height of one in a simple bar chart, 20 of 20 | cannot see | not run |
-| Turned, very large | the upper half of a photo stored lying is named rightly; a shape in 7000 × 5000 points is recognised (one run) | cannot see | a photo stored lying is the same to the model as the upright one; 7000 × 5000 points are made smaller; over 40 million are refused; a very narrow strip is read |
+| Turned, very large | the upper half of a photo stored lying is named rightly; a shape in 7000 × 5000 points is recognised (one run) | cannot see | a photo stored lying is the same to the model as the upright one; 7000 × 5000 points are made smaller; over 64 million are refused; a very narrow strip is read |
 | Damaged pictures | the same as with the tiny model | cannot see | refused when attached; damaged afterwards: a message, no answer |
 
 - **The recommended picture model** is `mlx-community/Qwen3-VL-4B-Instruct-4bit` at `2fd8dacbdb8f1e54b8c005f081ec5bf79c56376b` (licence Apache 2.0, no approval

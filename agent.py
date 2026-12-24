@@ -194,7 +194,8 @@ def alone(code, root, stop, seconds=20):
         (temp / 'rules.sb').write_text(alone_rules(root, own))
         env = dict(HOME=str(root), TMPDIR=str(own), LANG='en_US.UTF-8', PYTHONDONTWRITEBYTECODE='1')
         inner = pathlib.Path(sys.base_prefix).resolve() / 'Resources/Python.app/Contents/MacOS/Python'   # a framework build (python.org) starts this from a second program, which the rules refuse
-        return _watched(['/usr/bin/sandbox-exec', '-f', str(temp / 'rules.sb'), str(inner) if inner.is_file() else sys.executable, '-I', '-c', ALONE % (os.uname().release, os.uname().machine), code], root, env, temp, stop, seconds)
+        # the app starts Python through a link in its data folder, and the rules let only the real file run
+        return _watched(['/usr/bin/sandbox-exec', '-f', str(temp / 'rules.sb'), str(inner) if inner.is_file() else os.path.realpath(sys.executable), '-I', '-c', ALONE % (os.uname().release, os.uname().machine), code], root, env, temp, stop, seconds)
     finally:   # a program can leave very many files: after Stop nobody waits until they are gone
         t = threading.Thread(target=made.cleanup, daemon=True); t.start()
         while t.is_alive() and not stop.is_set(): t.join(.05)

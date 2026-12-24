@@ -67,7 +67,7 @@ dialog[open]:has(#cmds){display:flex;flex-direction:column;overflow:hidden}#cmds
 document.documentElement.classList.add('starting')
 const $=id=>document.getElementById(id),toApp=(action,v={})=>webkit.messageHandlers.bridge.postMessage(JSON.stringify({action,...v})),post=(action,v={})=>{let opens=['new','branch'].includes(action)||action==='select'&&v.id!==current;if(opens&&fileEdited())return keepEdit(()=>post(action,v));if(opens)chatLeave();toApp(action,v);if(opens)toApp('opened')},el=(p,t,s='',c='')=>{let a=document.createElement(t);a.textContent=s;a.className=c;p.append(a);return a}
 const find=document.getElementById("find"), q=document.getElementById("q"), go=document.getElementById("go"), side=document.getElementById("side"), right=document.getElementById("right"), list=document.getElementById("list"), statusText=document.getElementById("statusText"), preview=document.getElementById("preview")
-let current=1,all=[],rows=[],waits=null,prefs={},votes=new Map(),chosen=new Map(),followLatest=true,busy=false,behind=false,view='chats',hits=null,matches=[],picking=null,renaming=0,editing=0,jump=0,draftTimer=0,draftSave=null,selected='',inline=null,lastAuto='',stream=null,timer,focus=false,more=false,justMade=false
+let current=1,all=[],rows=[],waits=null,prefs={},votes=new Map(),chosen=new Map(),followLatest=true,busy=false,behind=false,held=()=>busy&&!behind,view='chats',hits=null,matches=[],picking=null,renaming=0,editing=0,jump=0,draftTimer=0,draftSave=null,selected='',inline=null,lastAuto='',stream=null,timer,focus=false,more=false,justMade=false
 const icon=(p,n)=>{let a=el(p,'i');a.dataset.lucide=n},icons=()=>lucide.createIcons(),btn=(p,n,label,fn,title)=>{let a=el(p,'button');if(n)icon(a,n);if(label)el(a,'span',label);a.onclick=fn;a.title=title||label;a.setAttribute('aria-label',a.title);return a}
 // New words on a button are its new name too: VoiceOver reads the name, not the letters.
 const relabel=(b,t)=>{b.lastChild.textContent=t;b.title=t;b.setAttribute('aria-label',t)}
@@ -99,7 +99,6 @@ function menu(e,items){
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.isComposing||e.keyCode===229))e.stopImmediatePropagation()},true)   // a Return that only accepts the characters of a Japanese or Chinese input method; WebKit can report it after the end of the conversion
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#menu'))closeMenu();if(!e.target.closest('#quote'))document.getElementById('quote')?.remove()})
 const free=f=>(...a)=>busy?message('Finish or stop the current task first'):f(...a)
-const held=()=>busy&&!behind   // another chat can be opened while an answer is being written behind this one (the app says so: behind)
 function confirmBox(title,text,label,fn){title=clearText(title);text=clearText(text);modalStart(title);el(modal,'p',text,'muted');let a=command('trash-2',label,fn);a.className='primary danger';command('x','Cancel',()=>{}).focus();icons()}
 // Answers of the app come late and hold every setting: for ten seconds an older one does not take back what was chosen after it (receive)
 function setPref(key,value){chosen.set(key,[String(value).slice(0,120),Date.now()+10000]);prefs[key]=value;applyPrefs();post('pref',{key,value})}

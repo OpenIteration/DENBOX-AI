@@ -161,7 +161,7 @@ def cloud():
 def program():
     sys.path.insert(0, str(here)); kinds = dict(ollama=11434, lmstudio=1234); o = load('outgoing.py')
     with contextlib.chdir(tempfile.mkdtemp()):
-        db = sqlite3.connect('history.db'); db.executescript("create table rooms(id integer primary key,local text default ''); create table turns(id integer primary key,room int,attached text default '',files text default '[]'); insert into rooms values(1,''),(2,'case'),(3,'voice'); insert into turns(id,room) values(1,1),(2,2),(3,3)"); db.commit()
+        db = sqlite3.connect('history.db'); db.executescript("create table rooms(id integer primary key,local text default ''); create table turns(id integer primary key,room int,attached text default '',files text default '[]',kind text default '',stats text default ''); insert into rooms values(1,''),(2,'case'),(3,'voice'); insert into turns(id,room) values(1,1),(2,2),(3,3)"); db.commit()
         for kind, port in kinds.items():
             for host, far in (('127.0.0.1', False), ('192.0.2.7', True), ('my-mac.local', True)):
                 a = dict(runtime=kind, address='http://%s:%d' % (host, port), model='m'); assert o['asks'](a) is far; P('servers.json').write_text(json.dumps({kind: dict(address=a['address'], confirmed=far)}))
