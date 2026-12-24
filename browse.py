@@ -248,15 +248,24 @@ class Browse:
         return any(WEB['same_site'](host, s) for s in self.sites)
 
     def vet(self, url):
+        """The address as it will be asked for, and its host. Nothing is looked up here: see reach()."""
         if self.local and re.match(r'http://(127\.0\.0\.1|localhost):\d+(/|$)', url):
             return url, urllib.parse.urlsplit(url).hostname
         try:
             clean, host = WEB['address'](url)
-            self.public(host)
         except WEB['Refused'] as e:
             raise Trouble(str(e))
         part = str(url).strip().partition('#')[2]   # a browser needs it: many apps on one page tell their screens apart by it
         return clean + ('#' + urllib.parse.quote(part, safe="/%:@!$&'()*+,;=?~-._") if part else ''), host
+
+    def reach(self, url, host):
+        """Looks the host name up and refuses one that is not on the public internet. The look-up itself tells the name's server, so it comes after the owner's yes."""
+        if self.local and re.match(r'http://(127\.0\.0\.1|localhost):\d+(/|$)', url):
+            return
+        try:
+            self.public(host)
+        except WEB['Refused'] as e:
+            raise Trouble(str(e))
 
     def consent(self, key, line, always=None, exact='', content='', also=(), leaves=(), facts=(), **shown):
         """True if the owner agrees now or did for this kind of step. exact: what was allowed for the rest of the task holds for this one name only.
@@ -446,6 +455,7 @@ class Browse:
                 self.leads(host, url)
             elif told and url not in self.been and not (host in self.sites and urllib.parse.urlsplit(url)[2:] == ('/', '', '')) and not any(re.sub(r'^https?://', '', a).rstrip('/') in self.task + '\n' + self.seen for a in (url, args['address'].strip())):
                 self.consent(('page', host), 'Open this address on %s' % host, content=url, always='Allow any address on this site for the rest of this task', title='Open this address?', facts=[('Site', host)], sent=url, note='The agent put this address together itself. The site can read everything in it.', yes='Open it')
+            self.reach(url, host)
             self.been.add(url)
             self.gate.permit('open', 'Open ' + tidy(url.split('?')[0]), host, 'open', url=url)
             v = self.effect('open', self.opened, url=url)
@@ -478,6 +488,7 @@ class Browse:
                 url, target = self.vet(d['href'])
                 self.site(target, url)
                 self.leads(host, url, d['href'], d['label'])
+                self.reach(url, target)
                 # A list page has many links of one name. Where each one leads tells them apart.
                 self.gate.permit('click', 'Follow “%s” on %s' % (label, host), self.where(), 'open', same=d['href'], ref=int(args['number'].strip(' []')))
                 r = self.do('click', args['number'], d, 'Followed the link “%s”.' % label)

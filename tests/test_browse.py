@@ -38,6 +38,14 @@ page, says, b = visit(); page.href, page.label = SITE + '/x', 'Delete my account
 page, says, b = visit(answer=(True, True, '')); page.label = 'Details'; page.extra = dict(kind='button', submit=False, fields=[]); assert tries(b, 'click', dict(number='1')) and tries(b, 'click', dict(number='1')) and len(says) == 1
 page.extra = dict(kind='button', submit=True, to=SITE + '/basket?do=order', fields=[])
 for n in (2, 3): assert tries(b, 'click', dict(number='1')) and len(says) == n and ['Goes to', SITE + '/basket?do=order'] in says[-1]['facts'] and not says[-1]['always'], 'a form was sent without a question'
+# A host name is looked up only after every question about the address was answered with yes: the look-up itself tells the name's own server.
+looked = []; seen = lambda h: looked.append(h) or '1.1.1.1'; far = 'https://the-code-is-4711.example.com/'
+def watched(answer, public=seen):
+    b = B['Browse'](Page(), threading.Event(), lambda **q: (answer, False, ''), public=public); b.task = 'Look around.'; return b
+b = watched(False); assert not tries(b, 'open_page', dict(address=far)) and not looked and not b.w.did, looked
+page, says, b = visit(); b.public, b.ask = seen, lambda **q: (False, False, ''); page.href = far; b.act('read_page', {}); assert not tries(b, 'click', dict(number='1')) and not looked and not page.did, looked
+b = watched(True); assert tries(b, 'open_page', dict(address=far)) and looked == ['the-code-is-4711.example.com'] and b.w.did == [far], (looked, b.w.did)
+b = watched(True, lambda h: B['WEB']['public'](h, lambda *a, **k: [(0, 0, 0, '', ('192.168.0.9', 443))])); assert not tries(b, 'open_page', dict(address=far)) and not b.w.did, 'a name of a private address was opened'
 with tempfile.TemporaryDirectory() as t:
     log = t + '/log'; P(log).touch(); site = subprocess.Popen([sys.executable, '-I', 'tests/fakesite.py', log], stdout=-1, text=True); port = site.stdout.readline().strip(); U = 'http://127.0.0.1:' + port; O = 'http://localhost:' + port
     got = lambda: [json.loads(l) for l in P(log).read_text().splitlines()]; visits = lambda path: [g for g in got() if g[2].split('?')[0] == path]
@@ -55,7 +63,8 @@ with tempfile.TemporaryDirectory() as t:
         # addresses
         strict = B['Browse'](w, stop, ask)
         for u in ('http://example.com', 'file:///etc/hosts', 'https://127.0.0.1/', 'https://localhost/', 'https://10.0.0.1/', 'javascript:alert(1)', 'https://a:b@example.com/', U): no(lambda: strict.act('open_page', dict(address=u)), '')
-        no(lambda: B['Browse'](w, stop, ask, public=lambda h: B['WEB']['public'](h, lambda *a, **k: [(0, 0, 0, '', ('192.168.0.9', 443))])).act('open_page', dict(address='https://inside.example.com')), 'private'); no(lambda: b.act('read_page', {}), 'no page'); assert not asked
+        answers[:] = [YES]   # the name is looked up only after the yes for the site
+        no(lambda: B['Browse'](w, stop, ask, public=lambda h: B['WEB']['public'](h, lambda *a, **k: [(0, 0, 0, '', ('192.168.0.9', 443))])).act('open_page', dict(address='https://inside.example.com')), 'private'); no(lambda: b.act('read_page', {}), 'no page'); assert [q['title'] for q in asked] == ['Let the agent open this site?']; asked.clear()
         # a site is asked about once, and a refusal stays refused
         answers[:] = [NO]; no(lambda: b.act('open_page', dict(address=U)), 'not now', Declined); no(lambda: b.act('open_page', dict(address=U)), 'already'); assert len(asked) == 1 and not got(); b = new()
         r = go(U, YES); assert 'Open Tuesday' in r and '[' in r and 'Part 1 of 1' in r and 'HIDDEN' not in r and 'frame text' not in r and 'localhost' in r, r
