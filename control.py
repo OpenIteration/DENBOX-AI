@@ -30,7 +30,14 @@ MORE = [(re.compile(p, re.I), why) for p, why in (
     (r'^org\.gnu\.emacs|emacs|macvim|\bvim\b|^org\.python\.idle|^idle$|textmate|^com\.panic\.nova|^nova$', NEVER[3][1]),
     (r'keeweb|safeincloud', NEVER[4][1]),
     (r'gpt4all|anythingllm|openuncensored|\bomlx\b', NEVER[1][1]),
-    (r'rustdesk|screencontinuity|iphone mirroring|systemprofiler|system information', NEVER[5][1]))]
+    (r'rustdesk|screencontinuity|iphone mirroring|systemprofiler|system information', NEVER[5][1]),
+    (r'^com\.meta\.endo$|^com\.apple\.campo$|^com\.apple\.siri($|\.)|^com\.lmstudio\.app$|^lm studio$|^gemini$', NEVER[1][1]),
+    (r'^cmux$|^securecrt$|^zoc\d*$|^prompt( \d)?$', NEVER[2][1]),
+    (r'^windsurf$|^antigravity$|^trae$|^rstudio$|^jupyterlab$|^docker( desktop)?$|^bbedit$', NEVER[3][1]),
+    (r'^secrets( \d)?$', NEVER[4][1]),
+    (r'^virtualbox$|^jump desktop$|^nomachine$', NEVER[5][1]))]
+# What press, a place in the picture, a menu and a key say instead of pressing what is named as a password or key.
+OWNERS = 'That button is about a password or key. Only the owner presses it. Finish and tell them.'
 
 
 class Window(SHARED['Window']):
@@ -398,6 +405,9 @@ class Control(SHARED['Browse']):
         here = self.app and self.app['name']
         app, called = ('App', here), here and tidy(here)
         steps = [s.strip() for s in re.split(r'\s*[>›→]\s*', args.get('menu', '')) if s.strip()]
+        # The helper finds a menu also when dots or an ellipsis stand around its name, so the name is compared without them.
+        if name in ('read_menu', 'choose_menu') and steps and (steps[0].strip(' …. ').lower() in ('apple', '') or re.search(r'\bservices\b', ' '.join(steps), re.I)):
+            raise Trouble('That menu is not available.')
         if name == 'read_menu':
             v = self.on('menu', path=steps)
             return ('Items: ' if v['found'] else 'Not found. At that level there are: ') + ', '.join(v['items']), ' › '.join(steps) or 'Menu bar', {}
@@ -405,8 +415,8 @@ class Control(SHARED['Browse']):
             v = self.on('menu', path=steps)
             if not v['found'] or len(steps) < 2 or v['items']:
                 raise Trouble('Give the full path to one menu item. Available there: ' + ', '.join(v['items'])[:1500])
-            if steps[0].lower() in ('apple', '') or re.search(r'\bservices\b', ' '.join(steps), re.I):
-                raise Trouble('That menu is not available.')
+            if hides(steps[-1]):
+                raise Trouble(OWNERS)
             path = ' › '.join(steps)
             self.seen = self.on('read').get('text', '')
             front = self.front()
@@ -420,6 +430,8 @@ class Control(SHARED['Browse']):
             self.seen = self.on('read').get('text', '')
             at = self.on('focus')['thing']   # the helper remembers this and gives up if something else is in front by the time of the answer
             goes = (at.get('focus') or {}).get('label') or (at.get('focus') or {}).get('kind') or ''
+            if key in ('return', 'space') and (hides(goes) or key == 'return' and hides(at.get('button') or '')):
+                raise Trouble(OWNERS)
             no = [t[2] for t, _, _ in self.refused if t[:2] == ('act', here)]
             line, can, again = 'Press the %s key in %s' % (key, called), at.get('button') if key == 'return' else '', no[-1] or 'a control without a name' if no and key in ('return', 'space') else ''
             note = ['' if goes else 'It goes to whatever is selected in the app.', 'It can press the button that is named here.' if can else '', 'You declined something before. This key could have the same effect.' if again else '']
@@ -467,7 +479,7 @@ class Control(SHARED['Browse']):
             facts = [app, ('Window', d.get('window')), *ahead]
             if name == 'press':
                 if hides(d['label']):
-                    raise Trouble('That button is about a password or key. Only the owner presses it. Finish and tell them.')
+                    raise Trouble(OWNERS)
                 picks, leads = d['kind'] == 'row' and not d.get('acts'), d['kind'] == 'link'
                 level = 'grave' if over or leads or not picks and not d['label'] else 'harmless' if picks else weigh(d['label'], d['kind'] == 'tick box', app=True)
                 more, about = self.offer(level, d['label'], 'Allow showing, hiding, sorting and selecting in this app for the rest of this task', '%s in %s:' % (d['kind'], plain(d.get('window') or '')))
@@ -503,6 +515,8 @@ class Control(SHARED['Browse']):
         here, path = self.app and self.app['name'], P(self.folder.name).resolve() / 'place.png'
         v = self.on('aim', path=str(path), **at)
         d = v['thing']
+        if hides(d['under']) or hides(d['label']):   # label: the words that were found in the picture at this place
+            raise Trouble(OWNERS)
         name = d['under'] or d['label']
         label = '“%s”' % tidy(name) if tidy(name) else 'a place without a name'
         self.seen = self.on('read').get('text', '') + '\n[look %s]' % v.get('look')   # what is drawn counts as the state too

@@ -238,6 +238,8 @@ class Browse:
         if op in ('read', 'describe', 'click', 'enter', 'fill'):
             k['secrets'] = PRIVATE
         v = self.w.ask(op, self.stop, allow=self.sites, **k)
+        if v.get('unreadable'):
+            raise Trouble('The page holds something that cannot be passed on, so it was not read.')
         if v.get('pending'):
             raise untouched('A page that the owner opened or sent is still loading, so nothing was done. Read it again in a moment.')
         return v
@@ -249,11 +251,12 @@ class Browse:
         if self.local and re.match(r'http://(127\.0\.0\.1|localhost):\d+(/|$)', url):
             return url, urllib.parse.urlsplit(url).hostname
         try:
-            url, host = WEB['address'](url)
+            clean, host = WEB['address'](url)
             self.public(host)
         except WEB['Refused'] as e:
             raise Trouble(str(e))
-        return url, host
+        part = str(url).strip().partition('#')[2]   # a browser needs it: many apps on one page tell their screens apart by it
+        return clean + ('#' + urllib.parse.quote(part, safe="/%:@!$&'()*+,;=?~-._") if part else ''), host
 
     def consent(self, key, line, always=None, exact='', content='', also=(), leaves=(), facts=(), **shown):
         """True if the owner agrees now or did for this kind of step. exact: what was allowed for the rest of the task holds for this one name only.
@@ -304,7 +307,8 @@ class Browse:
         why = acting(shown or url, label or '')
         if not why and not on_link(label):
             return False
-        keys = [('act', host, url)] + ([('act', host, plain(label))] if label is not None else [])
+        bare = url.partition('#')[0]   # a refusal of an address holds for it with any part after # too
+        keys = ([('act', host, bare)] if bare != url and acting(bare) else []) + [('act', host, url)] + ([('act', host, plain(label))] if label is not None else [])
         link = label is not None
         return self.consent(keys[-1], 'Follow “%s” on %s' % (tidy(label) or 'no label', host) if link else 'Open this address on %s' % host, content=url, also=keys, leaves=keys,
                             title='Follow this link?' if link else 'Open this address?', facts=[('Link', label), ('Site', host)], sent=shown or url,
@@ -440,12 +444,14 @@ class Browse:
             # Whoever makes an address decides what the site gets to read in it. Without a question only one that was already there: in the task, on the page, opened before, or the start of the site.
             if told and why:
                 self.leads(host, url)
-            elif told and url not in self.been and not (host in self.sites and urllib.parse.urlsplit(url)[2:4] == ('/', '')) and not any(re.sub(r'^https?://', '', a).rstrip('/') in self.task + '\n' + self.seen for a in (url, args['address'].strip())):
+            elif told and url not in self.been and not (host in self.sites and urllib.parse.urlsplit(url)[2:] == ('/', '', '')) and not any(re.sub(r'^https?://', '', a).rstrip('/') in self.task + '\n' + self.seen for a in (url, args['address'].strip())):
                 self.consent(('page', host), 'Open this address on %s' % host, content=url, always='Allow any address on this site for the rest of this task', title='Open this address?', facts=[('Site', host)], sent=url, note='The agent put this address together itself. The site can read everything in it.', yes='Open it')
             self.been.add(url)
             self.gate.permit('open', 'Open ' + tidy(url.split('?')[0]), host, 'open', url=url)
             v = self.effect('open', self.opened, url=url)
-            if v.get('url', '') in ('', 'about:blank') and not v.get('blocked'):
+            if v.get('url', '') in ('', 'about:blank'):
+                if v.get('blocked'):   # the window is still empty, so this is all there is to tell, and where it led
+                    raise Trouble(' '.join(self.report(v)))
                 raise Trouble('The page could not be loaded%s. It may be offline. Do not keep trying.' % (': ' + v['failed'] if v.get('failed') else ''))
             self.keep(name, address=url)
             return *self.page(v), {}
@@ -472,7 +478,8 @@ class Browse:
                 url, target = self.vet(d['href'])
                 self.site(target, url)
                 self.leads(host, url, d['href'], d['label'])
-                self.gate.permit('click', 'Follow “%s” on %s' % (label, host), self.where(), 'open', ref=int(args['number'].strip(' []')))
+                # A list page has many links of one name. Where each one leads tells them apart.
+                self.gate.permit('click', 'Follow “%s” on %s' % (label, host), self.where(), 'open', same=d['href'], ref=int(args['number'].strip(' []')))
                 r = self.do('click', args['number'], d, 'Followed the link “%s”.' % label)
                 self.keep(name, kind=d['kind'], label=d['label'])
                 return *r, {}

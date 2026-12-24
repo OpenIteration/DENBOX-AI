@@ -164,7 +164,9 @@ part tests/test_video.py
 "$P" -I tests/test_versions.py
 "$P" -I tests/test_samples.py
 "$P" -I tests/test_browse.py
+"$P" -I tests/test_reachrules.py
 "$P" -I tests/test_pagescript.py
+"$P" -I tests/test_browsersave.py
 "$P" -I tests/test_fields.py
 "$P" -I tests/test_labels.py
 "$P" -I tests/test_agentasks.py

@@ -61,7 +61,7 @@ Limitations:
 - Some web pages cannot be read whole: those built from parts that the page fills in itself, those with a damaged emoji in their text, and those that take longer than 25 seconds. Check in the browser window what the agent says about them.
 - In tasks in Mac apps, a paragraph or name of more than 200 characters is read only up to there, and the agent does not say so. What it says about a long text in a window can be wrong. Text that you can type into is read up to 4,000 characters.
 - The stop key ⌃⌥⌘. works where an English or German keyboard has the full stop. On French, Belgian, Turkish Q and Dvorak keyboards that key has another sign. Use the Stop button in the blue bar or in the chat there.
-- DENBOX knows the common password apps, terminals, browsers, finance and AI apps, not every one. Allow the agent only apps that you would show it yourself. It never reads a password field or presses a button that shows a password, in any app.
+- DENBOX knows the common password apps, terminals, browsers, finance and AI apps, not every one. Allow the agent only apps that you would show it yourself. It never reads a password field, and in any app it does not press what is named as showing or copying a password or key, whether by number, by place, by menu or with a key. A button that has no name, in the app or in the picture, cannot be told apart.
 - mlx-vlm's image-processor loader asks transformers for `trust_remote_code=True` internally; harmless here because
   repository code is never downloaded and models declaring `auto_map` are refused.
 - If DENBOX was installed before Harbor on the same Mac, it keeps its own GPU lock file and the two apps would not

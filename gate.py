@@ -238,13 +238,14 @@ class Gate:
         finally:
             self.waited += self.clock() - began
 
-    def permit(self, op, title, where, risk='ordinary', **bound):
-        """One use, for exactly this step, for a short time. Given only by the rules in browse.py and control.py."""
-        self.grant = dict(op=op, bound=bound, until=self.clock() + FRESH, title=title, where=where, risk=risk)
+    def permit(self, op, title, where, risk='ordinary', same='', **bound):
+        """One use, for exactly this step, for a short time. Given only by the rules in browse.py and control.py.
+        same: what else tells this step from another one of the same name, such as where a link leads."""
+        self.grant = dict(op=op, bound=bound, until=self.clock() + FRESH, title=title, where=where, risk=risk, same=same)
 
     def doubtful(self, title, where):
         """True if the same step was sent before in this task and nobody knows whether it worked."""
-        return self.tried.get((plain(title), plain(where)), {}).get('state') == 'unknown'
+        return any(v['state'] == 'unknown' for k, v in self.tried.items() if k[:2] == (plain(title), plain(where)))
 
     # ---- the step
     def effect(self, op, values, send, before='', judge=None):
@@ -256,7 +257,7 @@ class Gate:
             raise Refused('There is no permission for this step, so it was not done.')
         if self.clock() > g['until']:
             raise Refused('The permission for this step is too old. Look at the window again and ask once more.')
-        spot = (plain(g['title']), plain(g['where']))
+        spot = (plain(g['title']), plain(g['where']), g['same'])
         last = self.tried.get(spot)
         if last and last['before'] == mark(before) and last['times'] >= 2:
             raise Refused('The same step was already done twice from this same state without getting further. Do something else, or finish and say what is in the way.')

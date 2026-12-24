@@ -8,7 +8,8 @@ import UniformTypeIdentifiers
 signal(SIGPIPE, SIG_IGN)
 let test = ProcessInfo.processInfo.environment["DENBOX_BROWSER_TEST"]   // a folder: local pages are allowed and panels answer themselves
 func emit(_ v: [String: Any]) {
-    guard let d = try? JSONSerialization.data(withJSONObject: v) else { return }
+    // An answer that cannot be written down, because of a text from the page, is answered all the same, so that DENBOX does not wait for it.
+    guard let d = (try? JSONSerialization.data(withJSONObject: v)) ?? v["id"].flatMap({ try? JSONSerialization.data(withJSONObject: ["id": $0, "unreadable": true]) }) else { return }
     FileHandle.standardOutput.write(d + Data([10]))
 }
 /// Words from a page or of a file in one of our sentences: in one line, and nothing in them ends our quotation marks.
@@ -25,7 +26,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     let world = WKContentWorld.world(name: "denbox")
     let script = try! String(contentsOf: Bundle.main.url(forResource: "page", withExtension: "js")!, encoding: .utf8)
     var allowed: [String] = [], working = false, touched = Date.distantPast, blocked = "", notes: [String] = [], failed = "", ready = false, waiting: [[String: Any]] = []
-    var saving: [ObjectIdentifier: URL] = [:]
+    var saving: [ObjectIdentifier: Saving] = [:]
+    var watches: [NSKeyValueObservation] = [], committed: URL?
     // hand: the window is the person's, because no task runs or it is paused. way: a page is on its way that the agent (1) or the person (2) began.
     var hand = false, way = 0, begun = 0, resend = false, words = "", told = 0
 
@@ -48,6 +50,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         let all = NSStackView(views: [top, bar, view]); all.orientation = .vertical; all.spacing = 0; all.alignment = .leading
         for v in [top, bar, view!] { v.widthAnchor.constraint(equalTo: all.widthAnchor).isActive = true }
         view.setContentHuggingPriority(.init(1), for: .vertical); window.contentView = all; menus()
+        // A site can change its address and title without loading a page. Only an address of the site that is shown is taken over then, not one still on its way.
+        watches = [view.observe(\.url) { [weak self] v, _ in
+            guard let self, let u = v.url, let c = self.committed, u.scheme == c.scheme, u.host == c.host, u.port == c.port, self.field.currentEditor() == nil else { return }
+            self.field.stringValue = u.absoluteString
+        }, view.observe(\.title) { [weak self] v, _ in self?.window.title = (v.title ?? "").isEmpty ? "DENBOX Browser" : v.title! }]
         // Only real mouse and key presses in this window count as the owner acting.
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { e in if e.window === self.window { self.touched = Date() }; return e }
         if test != nil { window.orderBack(nil) } else { window.center(); window.orderFront(nil) }
@@ -79,8 +86,24 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         if !t.contains("://") { t = "https://" + t }
         if let u = URL(string: t) { view.load(URLRequest(url: u)) }; window.makeFirstResponder(view)
     }
-    func windowWillClose(_ n: Notification) { emit(["event": "closed"]); exit(0) }
+    func windowWillClose(_ n: Notification) { dropDownloads(); emit(["event": "closed"]); exit(0) }
     func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { true }
+    func applicationWillTerminate(_ n: Notification) { dropDownloads(); emit(["event": "closed"]) }   // Quit ends a task like closing the window
+    func dropDownloads() { for s in saving.values { s.drop() }; saving = [:] }
+    /// Closing and quitting stop a download, so that is asked first.
+    func leave(_ done: @escaping (Bool) -> Void) {
+        if test != nil { return done(true) }
+        let a = NSAlert(); a.messageText = "A download is not finished"; a.informativeText = "Closing now stops it. A file that has the same name stays as it is."
+        a.addButton(withTitle: "Keep Downloading"); a.addButton(withTitle: "Stop Download"); a.beginSheetModal(for: window) { done($0 == .alertSecondButtonReturn) }
+    }
+    func windowShouldClose(_ w: NSWindow) -> Bool {
+        if saving.isEmpty { return true }
+        leave { if $0 { w.close() } }; return false
+    }
+    func applicationShouldTerminate(_ a: NSApplication) -> NSApplication.TerminateReply {
+        if saving.isEmpty { return .terminateNow }
+        leave { a.reply(toApplicationShouldTerminate: $0) }; return .terminateLater
+    }
 
     /// What was stopped, for whoever looks at the window. The line about the agent comes back after it.
     func show(_ t: String) {
@@ -103,6 +126,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         guard let u = a.request.url else { return decisionHandler(.cancel) }
         if let f = a.targetFrame, !f.isMainFrame { return decisionHandler(["https", "about", "data", "blob"].contains(u.scheme ?? "") || plain(u) ? .allow : .cancel) }
         if u.absoluteString == "about:blank" { return decisionHandler(.allow) }
+        // A file that the page puts together itself. Where it goes is the owner's choice, as with every download.
+        let source: WKFrameInfo? = a.sourceFrame, from = source?.securityOrigin.protocol
+        if madeByPage(u.scheme, download: a.shouldPerformDownload, from: test != nil && from == "http" && ["127.0.0.1", "localhost"].contains(source?.securityOrigin.host ?? "") ? "https" : from) { return decisionHandler(.download) }
         let sends = a.request.httpMethod.map { $0 != "GET" } ?? false
         guard plain(u) else {
             blocked = u.scheme == "http" ? "an unprotected http page" : "an address that is not a public https page"
@@ -128,7 +154,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         decisionHandler(r.isForMainFrame && (!r.canShowMIMEType || h.lowercased().hasPrefix("attachment")) ? .download : .allow)
     }
     func webView(_ v: WKWebView, didStartProvisionalNavigation n: WKNavigation!) { way = begun }
-    func webView(_ v: WKWebView, didCommit n: WKNavigation!) { failed = ""; way = 0; field.stringValue = v.url?.absoluteString ?? "" }
+    func webView(_ v: WKWebView, didCommit n: WKNavigation!) { failed = ""; way = 0; committed = v.url; field.stringValue = v.url?.absoluteString ?? "" }
     func webView(_ v: WKWebView, didFinish n: WKNavigation!) { field.stringValue = v.url?.absoluteString ?? ""; window.title = (v.title ?? "").isEmpty ? "DENBOX Browser" : v.title! }
     func fail(_ e: Error) { let e = e as NSError; if e.code != NSURLErrorCancelled { way = 0 }; if e.code != NSURLErrorCancelled && e.code != 102 { failed = e.localizedDescription } }
     func webView(_ v: WKWebView, didFail n: WKNavigation!, withError e: Error) { fail(e) }
@@ -162,7 +188,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     func download(_ d: WKDownload, decideDestinationUsing r: URLResponse, suggestedFilename name: String, completionHandler: @escaping (URL?) -> Void) {
         func use(_ u: URL?) {
             guard let u else { notes.append("The owner did not save the file \(quoted(name))."); return completionHandler(nil) }
-            saving[ObjectIdentifier(d)] = u; try? FileManager.default.removeItem(at: u); completionHandler(u)
+            guard let s = try? Saving(u) else { notes.append("The file \(quoted(name)) could not be saved there."); show("The file could not be saved there."); return completionHandler(nil) }
+            saving[ObjectIdentifier(d)] = s; completionHandler(s.part)
         }
         if let test { return use(URL(fileURLWithPath: test).appendingPathComponent(name)) }
         notes.append("The owner was asked where to save the file \(quoted(name)).")
@@ -170,11 +197,16 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         s.beginSheetModal(for: window) { use($0 == .OK ? s.url : nil) }
     }
     func downloadDidFinish(_ d: WKDownload) {
-        guard var u = saving.removeValue(forKey: ObjectIdentifier(d)) else { return }
+        guard let s = saving.removeValue(forKey: ObjectIdentifier(d)) else { return }
+        var u = s.to
+        do { try s.keep() } catch { notes.append("The file \(quoted(u.lastPathComponent)) could not be saved."); return show("The file \(quoted(u.lastPathComponent)) could not be saved.") }
         var v = URLResourceValues(); v.quarantineProperties = ["LSQuarantineAgentName": "DENBOX Browser", "LSQuarantineType": "LSQuarantineTypeWebDownload"]; try? u.setResourceValues(v)
         notes.append("Saved the file \(quoted(u.lastPathComponent)).")
+        show("Saved the file \(quoted(u.lastPathComponent)).")
     }
-    func download(_ d: WKDownload, didFailWithError e: Error, resumeData: Data?) { saving.removeValue(forKey: ObjectIdentifier(d)); notes.append("A download did not finish.") }
+    func download(_ d: WKDownload, didFailWithError e: Error, resumeData: Data?) {
+        saving.removeValue(forKey: ObjectIdentifier(d))?.drop(); notes.append("A download did not finish."); show("A download did not finish. No file was changed.")
+    }
 
     // ---- requests
     /// keep: an answer in which nobody looks for what happened meanwhile. It is told with the next one.
@@ -238,6 +270,7 @@ let app = NSApplication.shared, browser = Browser()
 app.delegate = browser; app.setActivationPolicy(test != nil ? .accessory : .regular)
 Thread.detachNewThread {
     while let line = readLine() { if let v = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] { DispatchQueue.main.async { browser.take(v) } } }
+    DispatchQueue.main.sync { browser.dropDownloads() }
     exit(0)   // DENBOX has quit
 }
 app.run()

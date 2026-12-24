@@ -89,6 +89,49 @@ check('far below: the page is left as it was', p.js(LEFT, None) == 'auto|auto 30
 p = Page('<x-field><span>Card number</span></x-field><div id="w"></div><script>customElements.define("x-field",class extends HTMLElement{connectedCallback(){this.attachShadow({mode:"open"}).innerHTML=\'<label><slot></slot><input value="made-up words"></label>\'}})</script>'); text = p.read()
 check('a label filled through a slot names its field', 'made-up words' not in text and 'private' in text, text)
 
+# ---- tick boxes and radio buttons that a label or wrapper draws over a see-through input are listed and can be ticked
+CLEAR = 'input{position:absolute;opacity:0;margin:0;width:18px;height:18px} .box{display:inline-block;width:18px;height:18px;border:1px solid}'
+p = Page('<p><label><input type="checkbox" id="a"><span class="box"></span> I accept the terms</label></p>'
+         '<p><input type="radio" name="s" id="m"><label for="m">Medium</label> <input type="radio" name="s" id="l"><label for="l">Large</label></p>'
+         '<p><span style="position:relative;display:inline-block;width:20px;height:20px"><input type="checkbox" id="bare" aria-label="Gift wrap" style="z-index:1;top:0;left:0"><span class="box"></span></span></p>'
+         '<p><label><input type="checkbox" id="sw" aria-label="Dark mode" style="width:0;height:0"><span class="box"></span></label></p>'
+         '<form><p>A form</p><input type="checkbox" name="trap" aria-label="Leave this empty"><label><input type="checkbox" aria-label="Trap two"></label>'
+         '<div style="opacity:0"><label><input type="checkbox"> Faded away</label></div><p><label style="display:none" for="h">Gone</label><input type="checkbox" id="h" aria-label="Trap three"></p></form>', CLEAR); text = p.read()
+for label in ('I accept the terms', 'Medium', 'Large', 'Gift wrap', 'Dark mode'): check('a drawn tick box is listed: ' + label, p.number(text, label), text)
+for label in ('Leave this empty', 'Trap two', 'Faded away', 'Trap three'): check('one that nothing draws is not: ' + label, not p.number(text, label), text)
+for label, ident in (('I accept the terms', 'a'), ('Large', 'l'), ('Gift wrap', 'bare'), ('Dark mode', 'sw')):
+    n = p.number(text, label); got = p.click(n) if n else {}; check('and it can be ticked: ' + label, got.get('ok') and p.js('document.getElementById("%s").checked' % ident, None), got)
+
+# ---- what a panel that scrolls by itself has moved out of sight is still part of the page
+LINES = ''.join('<p>Line %d</p>' % i for i in range(80))
+for how, style, move in (('down', 'main{height:500px;overflow:auto}', 'document.querySelector("main").scrollTop = 1e6'), ('sideways', 'main{width:300px;height:500px;overflow:auto} main>div{width:3000px}', 'document.querySelector("main").scrollLeft = 1e6'),
+                         ('from the end', 'main{height:500px;overflow:auto;display:flex;flex-direction:column-reverse}', 'document.querySelector("main").scrollTop = 0')):
+    p = Page('<main><div><b>Total: 420</b> <button>Edit</button>%s</div></main>' % LINES + '<div style="position:absolute;left:-9999px">parked off the screen</div>', 'body{margin:0} ' + style); p.js(move + ', 1', None); text = p.read()
+    check('scrolled panel (%s): all of it is read' % how, 'Total: 420' in text and 'Line 0' in text and 'Line 79' in text and p.number(text, 'Edit'), text[:300])
+    check('scrolled panel (%s): what is parked off the screen stays out' % how, 'parked' not in text, text[-300:])
+p = Page('<main style="height:300px;overflow:auto"><div style="position:absolute;top:-500px">parked above</div><div style="position:fixed;left:-900px">parked aside</div>%s</main>' % LINES); p.js('document.querySelector("main").scrollTop = 1e6, 1', None); text = p.read()
+check('scrolled panel: what it does not move stays out', 'parked' not in text and 'Line 0' in text, text[:300])
+
+# ---- a part that fades in once it is scrolled to is read, and the page is put back where it was
+p = Page('<h1>Plans</h1><p>Welcome</p><div style="height:1500px"></div><section id="s" style="opacity:0"><p>PRICE 42 EUR</p><a href="https://made-up.example/more">Order here</a></section><div style="height:900px"></div>'
+         '<script>new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) e.target.style.opacity = 1 })).observe(document.getElementById("s"))</script>'); text = p.read()
+check('a part that fades in on scroll is read', 'PRICE 42 EUR' in text and p.number(text, 'Order here'), text)
+check('and the page is where it was', p.js('scrollY', None) == 0, p.js('scrollY', None))
+
+# ---- a drop-down that the page makes itself
+p = Page('<span id="n">Country</span><div role="combobox" tabindex="0" aria-labelledby="n" id="c">Choose a country</div><button>Next</button>'
+         '<script>document.getElementById("c").addEventListener("mousedown", () => document.title = "open")</script>'); text = p.read(); n = p.number(text, 'Country')
+check('a drop-down of the page\'s own is listed with what it shows', n and '= "Choose a country"' in text, text)
+got = p.click(n) if n else {}; check('and it opens', got.get('ok') and p.js('document.title', None) == 'open', got)
+
+# ---- a name that is cut inside an emoji can still be passed on
+CUT = 'x' * 159 + '\U0001F600'
+p = Page('<a href="https://made-up.example/a">%s</a><input aria-label="Note" value="%s"><textarea aria-label="Long">%s</textarea>' % (CUT, 'y' * 199 + '\U0001F600', 'z' * 3999 + '\U0001F600'))
+text = p.read(); lone = [hex(ord(c)) for c in text if '\ud800' <= c <= '\udfff']
+check('a cut emoji leaves no half behind', not lone and 'x' * 159 in text, lone)
+ok = p.js(SCRIPT.replace("if (op === 'read') { await reveal(); return laidOut(read) }", "if (op === 'read') return JSON.stringify(laidOut(read)).search(/\\\\ud[89a-f]/i)"), op='read', ref=0, value='', expect='', secrets='')
+check('nowhere in what is read', ok == -1, ok)
+
 check('the built browser carries the same script', (HERE / 'browser/DENBOX Browser.app/Contents/Resources/page.js').read_text() == SCRIPT)
 if wrong: sys.exit('%d failed' % len(wrong))
 print('PASS page script')
