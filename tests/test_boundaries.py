@@ -59,6 +59,9 @@ try:
     # pgrep -l asks another service of macOS for the same. Only the made-up program is searched for, so no other program's line can get into a log
     listed = lambda *before: subprocess.run([*before, '/usr/bin/pgrep', '-lf', 'made-up-argument-4711'], capture_output=True, text=True, timeout=30)
     assert 'made-up-argument-4711' in listed().stdout
+    # whether macOS lets a tool read inside a program at all differs from Mac to Mac (developer mode, who may debug). For a program of the same sandbox the answer inside is the one given without it
+    free = subprocess.run([sys.executable, '-I', '-c', OWN], capture_output=True, text=True, timeout=90).stdout.split()
+    if free != ['0']: print('NOT CHECKED: this Mac lets no tool read inside another program, with or without the sandbox (atos says %s)' % free)
     for text in (A['profile'](T, T), E['fence'](T, T), E['fence'](T, T, net=True)):
         got = runs('/usr/bin/sandbox-exec', '-p', text); assert got == [[False, False], [True, True]], got
         said = listed('/usr/bin/sandbox-exec', '-p', text); assert said.returncode != 0 and 'made-up-argument' not in said.stdout, said.returncode
@@ -67,7 +70,7 @@ try:
             assert 'execvp' in said.stderr and 'not permitted' in said.stderr, (name, said.returncode)
         # a tool of macOS that reads inside another program is answered only for one of the same sandbox
         said = subprocess.run(['/usr/bin/sandbox-exec', '-p', text, '/usr/bin/atos', '-p', str(made.pid), '0x100000000'], capture_output=True, text=True, timeout=60); assert said.returncode != 0, said.stdout
-        said = subprocess.run(['/usr/bin/sandbox-exec', '-p', text, sys.executable, '-I', '-c', OWN], capture_output=True, text=True, timeout=90); assert said.stdout.split() == ['0'], (said.stdout, said.stderr[-300:])
+        said = subprocess.run(['/usr/bin/sandbox-exec', '-p', text, sys.executable, '-I', '-c', OWN], capture_output=True, text=True, timeout=90); assert said.stdout.split() == free, (free, said.stdout, said.stderr[-300:])
 finally: made.communicate(b'\n')
 # where Apple's tools note their places is shared by every program of this account: a command keeps a note of its own and changes no other
 shared = P(os.path.realpath(os.confstr(65537))) / 'xcrun_db-made-up-for-a-test'
