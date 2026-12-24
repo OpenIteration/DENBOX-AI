@@ -27,8 +27,15 @@ click = noise(3, 20); click[R:R + 600] += 12000; assert not [x for x in heard(cl
 fan = np.concatenate([noise(3, 20), noise(60, 400)]); assert len([x for x in heard(fan) if x[0] == 'turn']) <= 1  # a fan switching on does not keep it busy
 long = spoken.tolist() * 60; assert max(len(x[1]) for x in heard(np.array(long)[:R * 100]) if x[0] == 'turn') <= 61 * R
 
+# the list of voices is read once and kept, so that reading an answer aloud does not wait for it each time
+runs, real = [], V['voices'].__globals__['subprocess']
+V['voices'].__globals__['subprocess'] = type('Say', (), dict(run=staticmethod(lambda *a, **k: (runs.append(a), type('R', (), dict(stdout='Anna                de_DE    # Hallo\n')))[1])))
+try: assert V['voices']() == V['voices']() == [['Anna', 'de_DE']] and len(runs) == 1 and V['voices'](True) and len(runs) == 2, runs
+finally: V['voices'].__globals__['subprocess'] = real
+studio = (pathlib.Path.cwd() / 'studio.py').read_text(); assert "elif op=='voices':threading.Thread(" in studio and "threading.Thread(target=speech['voices'],daemon=True).start()" in studio, 'the window waits for the list of voices'
+
 say = V['sayable']
-assert say('**Hi** there, see [the page](https://x.y/z) or https://a.b.') == 'Hi there, see the page or a link' or 'a link' in say('see https://a.b.')
+assert say('**Hi** there, see [the page](https://x.y/z) or https://a.b.') == 'Hi there, see the page or a link'
 out = say('# Title\n\n- one\n- two\n\n```py\nrm -rf /\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nDone [[rate 900]] `x`.'); assert 'rm' not in out and '|' not in out and '[[' not in out and '#' not in out and 'one' in out and 'Done' in out and 'in the chat' in out, out
 assert len(say('Long sentence here. ' * 400)) < 1900 and say('```\ncode') == 'The rest is in the chat.' and say('---') == ''
 assert V['plain']('What is seven plus five?') and V['plain']('Write me a short greeting') and not any(map(V['plain'], ('Make a PDF about herons', 'Search the web for herons', 'Calculate 4*5', 'Draw a picture')))
@@ -90,4 +97,7 @@ swift = (here / 'microphone/main.swift').read_text(); look = swift.index('argume
 import plistlib
 app = here / 'microphone/DENBOX Microphone.app'; info = plistlib.loads((app / 'Contents/Info.plist').read_bytes()); assert info['NSMicrophoneUsageDescription'] and subprocess.run(['codesign', '--verify', '--strict', app], capture_output=True).returncode == 0
 assert (app / 'Contents/Info.plist').read_bytes() == (here / 'microphone/Info.plist').read_bytes()
+# a build signed for others (hardened runtime) signs this helper as one that records, else macOS gives it no microphone
+assert plistlib.loads((here / 'package/microphone.entitlements').read_bytes()) == {'com.apple.security.device.audio-input': True}
+signed = [l for l in (here / 'package/build.command').read_text().splitlines() if 'DENBOX Microphone.app' in l and '--options runtime' in l]; assert signed and '--entitlements package/microphone.entitlements' in signed[0], signed
 print('PASS voice turns in quiet and noisy rooms, sessions, endings, spoken text and noise filter')

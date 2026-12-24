@@ -10,7 +10,7 @@ DRAFTS = pathlib.Path('drafts')
 MAX_BYTES = 50_000_000
 MAX_SOUND = 4_000_000_000   # these are read from disk piece by piece, never as a whole
 MAX_FILES = 10
-MAX_PIXELS = 40_000_000
+MAX_PIXELS = 64_000_000   # a 48 megapixel photo of a phone passes; it is made smaller below
 TEXT_LIMIT = 18_000
 SCANS = 20                 # pages of one document whose text is recognized from their picture
 PICTURE_TEXT = 4_000
@@ -100,6 +100,15 @@ def office_opens(path):
     except Exception: raise Refused('This document is damaged and could not be opened.')
 
 
+def opaque(im):
+    """The picture in plain colours. What is transparent becomes white: left as it is, dark writing on nothing turns into a black square."""
+    from PIL import Image
+    if im.mode in ('RGBA', 'LA', 'PA', 'RGBa', 'La') or 'transparency' in im.info:
+        im = im.convert('RGBA')
+        return Image.alpha_composite(Image.new('RGBA', im.size, 'white'), im).convert('RGB')
+    return im.convert('RGB')
+
+
 def stage(source, name):
     """Checks and prepares one file. Returns the card. The original is never changed.
     Pictures are turned into PNG (HEIC through macOS sips), turned upright and limited in size."""
@@ -132,7 +141,8 @@ def stage(source, name):
         try:
             with Image.open(work) as im:
                 if im.width * im.height > MAX_PIXELS: raise Refused('This picture has too many pixels.')
-                im = ImageOps.exif_transpose(im).convert('RGB')
+                im.draft('RGB', (2500, 2500))   # a large JPEG is opened at a fraction of its size, which needs much less memory
+                im = opaque(ImageOps.exif_transpose(im))
                 im.thumbnail((2500, 2500))
                 target = DRAFTS / (sid + '.png')
                 im.save(target)
@@ -176,7 +186,7 @@ def extracted(p, limit=TEXT_LIMIT, pictured=None):
         total, seen = len(book.pages), 0
         for j, page in enumerate(book.pages[:40]):
             text, how = page_text(p, j, page, looked < SCANS)
-            looked += 'ocr' in how or not text.strip()
+            looked += 'ocr' in how or 'looked' in how or not text.strip()
             if how == 'left': left.append(j + 1)
             if 'part' in how: part.append(j + 1)
             if 'now' in how: (some if text.strip() else now).append(j + 1)
@@ -260,7 +270,8 @@ def gaps(block):
     """What the owner is told below the answer about scans and pictures that could not be read completely, from the text the model was given."""
     refused = [(name.replace('*', ''), wording()['later'](line), 'this picture' in line) for name, line in HEADS.findall(block)]
     names = '; '.join('“%s”' % name + ('' if picture else ', ' + wording()['spans'](pages)) for name, pages, picture in refused if pages)
-    return ('\n\n*macOS could not read this just now: %s. So text from there may be missing in this answer. The file stays with your message: press Regenerate in a few minutes to try again.*' % names if names else '') + ''.join('\n\n*Parts of %s%s” could not be read, so something may be missing in this answer.*' % ('“' if what == 'this picture' else what + ' of “', name.replace('*', '')) for name, what in dict.fromkeys(PART.findall(block)))
+    cut = '\n\n*Only the first part of what is said in a long recording was given to the model, so this answer does not know the rest.*' if 'The transcript goes on, but you were not given more.' in block else ''
+    return cut + ('\n\n*macOS could not read this just now: %s. So text from there may be missing in this answer. The file stays with your message: press Regenerate in a few minutes to try again.*' % names if names else '') + ''.join('\n\n*Parts of %s%s” could not be read, so something may be missing in this answer.*' % ('“' if what == 'this picture' else what + ' of “', name.replace('*', '')) for name, what in dict.fromkeys(PART.findall(block)))
 
 
 def from_pictures(what):

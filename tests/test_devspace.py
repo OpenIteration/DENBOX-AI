@@ -45,6 +45,11 @@ with tempfile.TemporaryDirectory() as t:
     d.move(R, 'win.txt', 'src/win.txt'); refused(d.move, R, 'run.sh', 'src/win.txt', says='already'); refused(d.move, R, 'src', 'src/in/src'); d.move(R, 'run.sh', 'RUN.sh'); assert 'RUN.sh' in os.listdir(root)
     d.delete(R, 'RUN.sh'); assert not (root / 'RUN.sh').exists() and any('RUN.sh' in n for n in os.listdir(bin_))
     assert not [n for n in os.listdir(root) if n.startswith('.denbox')]
+    # what is made in a project gets the owner's usual rights, though the app itself runs with closed ones
+    old = os.umask(0o077); os.environ['DENBOX_UMASK'] = '022'
+    try: d.create(R, '', 'shared', True); d.create(R, 'shared', 'one.txt'); d.write(R, 'shared/two.txt', 'x')
+    finally: os.umask(old)
+    assert [oct(os.stat(root / p).st_mode & 0o777) for p in ('shared', 'shared/one.txt', 'shared/two.txt')] == ['0o755', '0o644', '0o644']; shutil.rmtree(root / 'shared')
 
     # search
     (root / 'node_modules').mkdir(); (root / 'node_modules/x.js').write_text('needle'); (root / 'src/b.py').write_text('one\n  NEEDLE here\n')
@@ -107,7 +112,12 @@ with tempfile.TemporaryDirectory() as t:
     g('add', 'inner one'); d.commit(S, 'With a pointer, as before 0.17'); st = d.status(S); assert st['inner'] == ['inner one', 'parts/bare'] and not st['changed'], st; (shop / 'inner one/work.txt').write_text('more\n'); g('commit', '-qam', 'More', at=shop / 'inner one'); st = d.status(S); assert 'inner one' in st['inner'] and not st['changed'], st
     g('-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', str(shop / 'inner one'), 'lib'); d.commit(S, 'A real one'); (shop / 'lib/mine.txt').write_text('mine'); g('add', '.', at=shop / 'lib'); g('commit', '-qm', 'Mine', at=shop / 'lib'); st = d.status(S)
     assert [x[:2] for x in st['changed']] == [['lib', 'M']] and 'lib' not in st['inner'], st   # one that says where it comes from is part of the project
-    refused(d.discard, S, 'lib', says='a project of its own'); assert (shop / 'lib/mine.txt').exists(); d.stage(S, ['lib']); assert [x[:2] for x in d.status(S)['staged']] == [['lib', 'M']]; g('reset', '-q', '--hard')
+    refused(d.discard, S, 'lib', says='a project of its own'); assert (shop / 'lib/mine.txt').exists(); d.stage(S, ['lib']); assert [x[:2] for x in d.status(S)['staged']] == [['lib', 'M']]
+    # a look at that change stays on this side of it: nothing that the inner project's own settings name is started
+    g('config', 'diff.submodule', 'diff'); g('config', 'diff.x.textconv', 'touch %s; cat' % (t / 'ran-inner'), at=shop / 'lib'); (shop / 'lib/.gitattributes').write_text('* diff=x\n')
+    d.commit(S, 'The inner project moved'); shown = d.show(S, g('log', '-1', '--format=%h'))['text']; assert 'Subproject commit' in shown and not (t / 'ran-inner').exists(), shown
+    (shop / 'lib/mine.txt').write_text('again'); g('add', '.', at=shop / 'lib'); g('commit', '-qm', 'Again', at=shop / 'lib'); seen = d.diff(S, 'lib'); assert not (t / 'ran-inner').exists(), seen
+    g('config', '--unset', 'diff.submodule'); g('config', '--unset', 'diff.x.textconv', at=shop / 'lib'); (shop / 'lib/.gitattributes').unlink(); g('reset', '-q', '--hard')
 
     # ---- the name in a commit is one that somebody chose. Without one, Git would take the names of the account and of the Mac
     assert d.status(S)['who'] == dict(name='Test', email='t@example.test', known=True), d.status(S)['who']
@@ -220,7 +230,8 @@ with tempfile.TemporaryDirectory() as t:
     os.environ.update(HOME=str(home), ZDOTDIR=str(home), HISTFILE=str(history)); real = pwd.getpwuid(os.getuid())
     M['Terminal'].__init__.__globals__['pwd'] = types.SimpleNamespace(getpwuid=lambda uid: types.SimpleNamespace(pw_dir=str(home), pw_shell=real.pw_shell, pw_name=real.pw_name))
     d.open(str(root)); os.environ['HARBOR_CASE'] = 'private'
-    n = d.terminal(91, 33)['term']; key = lambda s: d.handle(dict(op='keys', term=n, data=s))
+    mask = os.umask(0o077); n = d.terminal(91, 33)['term']; os.umask(mask); key = lambda s: d.handle(dict(op='keys', term=n, data=s))
+    key('echo um-$(umask)-um\r'); until('um-022-um', n)
     key('echo "home=$HOME= history=$HISTFILE="\r'); until('home=%s= history=%s=' % (home, history), n)
     key('stty size; pwd; tty; echo "case=[$HARBOR_CASE]" ok$((40+2))\r'); got = until('ok42', n); assert '33 91' in got and str(root) in got and '/dev/ttys' in got and 'case=[]' in got, got
     def comes(f, secs=15):

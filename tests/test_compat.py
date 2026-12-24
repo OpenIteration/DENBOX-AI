@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as t:
     row('T4 a tool that reports an error', lambda: program('error', lambda c: stock(c)[1]), True)
     # web addresses
     def serve(mode):
-        p = subprocess.Popen([sys.executable, '-I', mcp, '--http', '0'], stdout=-1, text=True, env=dict(os.environ, MODE=mode)); return p, 'http://127.0.0.1:%s' % p.stdout.readline().strip()
+        p = subprocess.Popen([sys.executable, '-I', mcp, '--http', '0'], stdout=-1, text=True, env=dict(os.environ, MODE=mode, TOLD=str(t / 'told'))); return p, 'http://127.0.0.1:%s' % p.stdout.readline().strip()
     (a, good), (b, new) = serve('good'), serve('modern'); key = dict(values=dict(TOKEN='sesame-123'))
     try:
         row('H1 Streamable HTTP with a session, JSON and an event stream', lambda: use(link('web', good + '/mcp', **key), lambda c: [names(c), stock(c)[0].split(' on')[0], c.way.version, c.way.session]), [['stock', 'order'], 'fern: 14 in stock', '2025-06-18', 's1'])
@@ -60,6 +60,11 @@ with tempfile.TemporaryDirectory() as t:
         row('A2 withdrawn token', lambda: use(link('web', good + '/mcp', values=dict(TOKEN='withdrawn')), names), 'refused access (401)')
     finally:
         for p in (a, b): p.terminate(); p.wait(); p.stdout.close()
+    # a stand-in served over HTTP has the person's own HOME: without TOLD it writes nothing there
+    (t / 'own-home').mkdir(); p = subprocess.Popen([sys.executable, '-I', mcp, '--http', '0'], stdout=-1, text=True, env=dict(os.environ, HOME=str(t / 'own-home'), MODE='good'))
+    try: use(link('web', 'http://127.0.0.1:%s/mcp' % p.stdout.readline().strip(), values=dict(TOKEN='sesame-123')), names)
+    finally: p.terminate(); p.wait(); p.stdout.close()
+    if (t / 'own-home/told').exists(): sys.exit('FAIL the stand-in server wrote into the home folder')
     # plugins
     def plugin(files, folder=[0]):
         folder[0] += 1; g = t / ('plugin%d' % folder[0])

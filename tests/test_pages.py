@@ -12,7 +12,15 @@ dns = lambda *ips: (lambda h, p, type=0: [(0, 0, 0, '', (i, p)) for i in ips])
 for ip in ('127.0.0.1', '10.0.0.5', '192.168.1.1', '169.254.169.254', '::1', 'fd00::1', 'fe80::1%en0', '0.0.0.0', '100.64.0.1', '::ffff:10.0.0.1', '224.0.0.1'): no(W['public'], 'x.com', dns(ip), says='private')
 no(W['public'], 'x.com', dns('93.184.216.34', '10.0.0.1'), says='private'); assert W['public']('x.com', dns('93.184.216.34')) == '93.184.216.34'
 page = b'''<html><head><title>Heron  facts</title><style>x</style></head><body><nav>menu</nav><h1>Herons</h1><p>Grey herons &amp; friends wade in shallow water.</p>
-<div hidden>SECRET ORDER</div><div style="display: none">HIDDEN <div>deep</div> TEXT</div><script>bad()</script><ul><li>one<li>two</ul><form><input><p>login</p></form><p>End of the page.</p></body></html>'''
+<div hidden>SECRET ORDER</div><div style="display: none">HIDDEN <div>deep</div> TEXT</div><script>bad()</script><ul><li>one<li>two</ul><form><input><button>login</button></form><p>End of the page.</p></body></html>'''
+# Ordinary untidy pages are read whole: no </head>, the whole page inside one form, a hidden paragraph or list item never closed.
+article = '<p>Grey herons wait without moving.</p><ul><li>one</li><li>two</li></ul><p>End of the page.</p>'
+for body in ('<html><head><title>Herons</title><meta charset=utf-8><style>a{}</style><body>%s', '<html><head><title>Herons</title></head><body><form method=post><input type=hidden><div>%s</div></form>',
+             '<title>Herons</title><p hidden>secret words<p>Before.</p>%s', '<title>Herons</title><div><p aria-hidden="true">secret <b>words</b></div>%s',
+             '<title>Herons</title><ul><li aria-hidden=true>secret words<li>zero</ul>%s', '<title>Herons</title><table><tr style="display:none"><td>secret words<tr><td>a cell</table>%s'):
+    t, x = W['extract']((body % article).encode(), 'text/html'); assert t == 'Herons' and 'Grey herons wait' in x and 'End of the page.' in x and '- two' in x and 'secret' not in x, (body, x)
+for body in ('<ul><li hidden><ul><li>secret</li></ul>secret too</li><li>shown</li></ul>', '<div hidden><div>secret</div>secret too</div>shown', '<nav><ul><li>secret</nav>shown', '<form><button>secret</button><select><option>secret</select>shown</form>'):
+    x = W['extract'](body.encode(), 'text/html')[1]; assert 'shown' in x and 'secret' not in x, (body, x)
 title, text = W['extract'](page, 'text/html; charset=utf-8'); assert title == 'Heron facts' and 'herons & friends' in text and '- one' in text and 'End of the page.' in text
 assert not any(w in text for w in ('SECRET', 'HIDDEN', 'deep', 'TEXT', 'bad()', 'menu', 'login')), text
 ok = dns('93.184.216.34'); calls = []

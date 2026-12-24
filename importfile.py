@@ -3,6 +3,7 @@ import subprocess,sys,os,json,fcntl,signal,tempfile
 signal.alarm(420)
 gate=open('gpu.lock','w');fcntl.flock(gate,fcntl.LOCK_EX)
 class Missing(Exception):pass
+class TooLarge(Exception):pass
 def extract(p,pictured=None):
  if not p.is_file() or p.is_symlink() or p.stat().st_size>50000000:raise ValueError()
  ext=p.suffix.lower()
@@ -29,8 +30,9 @@ if __name__=='__main__':
    from PIL import Image,ImageOps
    import runpy
    im=Image.open(p)
-   if im.width*im.height>26000000:raise ValueError()
-   im=ImageOps.exif_transpose(im).convert('RGB');im.thumbnail((2500,2500))
+   opaque=runpy.run_path('attachments.py')['opaque']
+   if im.width*im.height>64000000:raise TooLarge
+   im.draft('RGB',(2500,2500));im=opaque(ImageOps.exif_transpose(im));im.thumbnail((2500,2500))
    making=tempfile.TemporaryDirectory(dir='artifacts',prefix='making-');target=Path(making.name)/f'Harbor-{i}.png'   # until the answer is there: when this is stopped, nothing of it stays (sweep in studio.py)
    im.save(target);files.append(target.name)
    try:written,missing=runpy.run_path('ocr.py')['reading'](target)
@@ -59,5 +61,6 @@ if __name__=='__main__':
   else:
    assert s.strip()
    print(json.dumps(dict(answer='Local extract · '+display+'\n'+s+note,files=files)))
+ except TooLarge:print(json.dumps(dict(answer='Could not read this file. This picture has too many pixels: up to 64 million can be read.')))
  except Missing:print(json.dumps(dict(answer='This recording was not read: listening to it needs the optional speech engine, which is not installed in this copy of DENBOX AI.')))
  except Exception as e:print(json.dumps(dict(answer='Could not read this file. '+("This Mac's disk is full. Free some space and try again." if isinstance(e,OSError) and e.errno in (28,69) else 'Choose a supported file under 50 MB.'))))

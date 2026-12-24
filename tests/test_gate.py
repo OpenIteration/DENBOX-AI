@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory() as t:
     # damaged, linked and old records
     with open(j.file(3), 'a') as f: f.write('{"what":"result"\nnot json\n[1]\n')
     assert len(j.steps(3)) == 1; outside = P(t, 'outside'); outside.write_text('mine'); os.symlink(outside, j.file(99)); no(lambda: j.write(99, what='intent', key='x'), ''); assert outside.read_text() == 'mine'; j.file(99).unlink()
-    assert [r['run'] for r in j.all()][0] == 8 or j.all(); os.utime(j.file(3), (1, 1)); j.prune(); assert not j.file(3).exists() and j.file(4).exists(); j.clear(); assert not j.all()
+    assert [r['run'] for r in j.all()][0] == 7, 'the newest first; run 8 sent nothing'; os.utime(j.file(3), (1, 1)); j.prune(); assert not j.file(3).exists() and j.file(4).exists(); j.clear(); assert not j.all()
 
     # ---- a made-up app behind the real rules of control.py
     class App:

@@ -11,6 +11,9 @@ for path in [*Path('.').glob('*.py'), *Path('tests').glob('*.py')]:
     compile(path.read_bytes(),str(path),'exec')
 assert Path('studio.py').read_bytes()==Path('release.py').read_bytes(), "Keep studio.py and release.py synchronized"
 assert not Path('built.html').is_symlink(), "Refusing a linked output"
+# The tests read built.html. One that is older than the page files would have them test a page that is not the one.
+import runpy
+assert Path('built.html').read_text()==runpy.run_path('bundle.py')['build'](), "built.html is not what bundle.py builds from the page files now: run bundle.py first"
 PY
 # A test in which macOS reads pictures. 75: macOS itself refused that (tests/real_vision.py). It gets two more tries as a new process; after that it is counted, and check.command does not pass.
 REFUSED=()
@@ -23,6 +26,16 @@ vision() {
   done
   REFUSED+=("$1"); echo "NOT CHECKED: $1, macOS refused to read pictures"
 }
+# A test that could check only a part of what it is for says PARTIAL or SKIPPED. That is named at the end, and is no pass unless
+# DENBOX_PARTIAL_OK says that this computer cannot do that part (GitHub's runner has no Accessibility permission for the app's helper).
+PARTLY=()
+part() {
+  local out rc=0
+  out="$("$P" -I "$1" 2>&1)" || rc=$?
+  print -r -- "$out"
+  (( rc )) && return $rc
+  [[ "$out" != *PARTIAL* && "$out" != *SKIPPED* ]] || PARTLY+=("$1")
+}
 "$P" -I tests/test_names.py
 "$P" -I tests/test_store.py
 "$P" -I tests/test_numbers.py
@@ -31,6 +44,7 @@ vision tests/test_attachments.py
 vision tests/test_ocr.py
 vision tests/test_documents.py
 "$P" -I tests/test_refused.py
+"$P" -I tests/test_reading.py
 "$P" -I tests/test_health.py
 "$P" -I tests/test_help.py
 "$P" -I tests/test_readings.py
@@ -53,6 +67,7 @@ vision tests/test_documents.py
 "$P" -I tests/test_backup.py
 "$P" -I tests/test_backup_whole.py
 "$P" -I tests/test_stage.py
+"$P" -I tests/test_menu.py
 "$P" -I tests/test_restore.py
 "$P" -I tests/test_repairs.py
 "$P" -I tests/test_erase.py
@@ -79,6 +94,7 @@ vision tests/test_assistants.py
 "$P" -I tests/test_alive.py
 "$P" -I tests/test_name.py
 "$P" -I tests/test_compare.py
+"$P" -I tests/test_resolve.py
 "$P" -I tests/test_devspace.py
 "$P" -I tests/test_agent.py
 "$P" -I tests/test_textagent.py
@@ -93,7 +109,7 @@ vision tests/test_assistants.py
 "$P" -I tests/test_ownomlx.py
 "$P" -I tests/test_stop.py
 "$P" -I tests/test_goal.py
-"$P" -I tests/test_video.py
+part tests/test_video.py
 "$P" -I tests/test_perf.py
 "$P" -I tests/test_policy.py
 "$P" -I tests/test_companion.py
@@ -145,8 +161,8 @@ vision tests/test_assistants.py
 "$P" -I tests/test_agentasks.py
 "$P" -I tests/test_byhand.py
 "$P" -I tests/test_caller.py
-"$P" -I tests/test_control.py
-"$P" -I tests/test_targets.py
+part tests/test_control.py
+part tests/test_targets.py
 "$P" -I shared/fixtures/check.py
 "$P" -I shared/fixtures/test.py
 "$P" -I shared/records/check.py
@@ -169,5 +185,7 @@ vision tests/test_shared.py
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc outgoing.js tests/test_outgoing.js
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc tests/test_answer_style.js
 "$P" -I bundle.py
+(( ! $#PARTLY )) || echo "NOT CHECKED in full: $PARTLY ran only in part (see PARTIAL or SKIPPED above)."
 if (( $#REFUSED )); then echo "NOT CHECKED, macOS refused to read pictures: $#REFUSED of the tests ($REFUSED). Everything else passed. This is no pass: run check.command again later."; exit 75; fi
+if (( $#PARTLY )) && [[ -z "${DENBOX_PARTIAL_OK:-}" ]]; then echo "This is no pass."; exit 75; fi
 echo 'Built the development copy only.'

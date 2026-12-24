@@ -319,6 +319,19 @@ def _():
     s.db.close(); s, aside = begin(); assert aside is None and s.mended; s.go(room); assert s.packet()['rows']
 
 
+@case('a page at the top that is older than the pages below it loses no message')
+def _():
+    def add(many):
+        s, _ = begin()
+        for n in range(many): i = s.insert('Question %d' % n); s.db.execute('update turns set response=? where id=?', ('word ' * 400, i)); s.db.commit()
+        c = s.db; c.execute('pragma journal_mode=delete'); ids = {r[0] for r in c.execute('select id from turns')}; root, size = c.execute("select rootpage from sqlite_master where name='turns'").fetchone()[0], c.execute('pragma page_size').fetchone()[0]; c.close()
+        return ids, (root - 1) * size, size
+    _, at, size = add(40); old = P('history.db').read_bytes()[at:at + size]; assert old[0] == 5, 'the page at the top leads to others'
+    ids, _, _ = add(40); raw = P('history.db').read_bytes(); P('history.db').write_bytes(raw[:at] + old + raw[at + size:])
+    R.mend('history.db', 'new.db'); c = sqlite3.connect('new.db'); got = {r[0] for r in c.execute("select id from turns where response like 'word %'")}; c.close()
+    assert got == ids, 'lost %d of %d' % (len(ids - got), len(ids))
+
+
 @case('one letter that is not text does not hide a chat')
 def _():
     fill(); s, _ = begin(); s.db.execute("update turns set question=cast(x'61ff62' as text) where id=3"); s.db.commit(); room = s.db.execute('select room from turns where id=3').fetchone()[0]; s.go(room); assert any(r[1] == 'a\ufffdb' for r in s.packet()['rows'])

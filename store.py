@@ -711,6 +711,20 @@ p{white-space:pre-wrap}aside{border:2px solid #888;border-radius:8px;padding:.6r
         return ''.join(parts) + '</main></html>'
 
     @staticmethod
+    def save_copy(source, path):
+        """A copy of a file at the place the person chose. A file that is there stays as it was until the copy is whole."""
+        import os, shutil, tempfile
+        target = pathlib.Path(path)
+        number, name = tempfile.mkstemp(dir=target.parent, prefix='.denbox-')
+        os.close(number)
+        try:
+            shutil.copyfile(source, name)
+            if target.is_file(): shutil.copymode(target, name)
+            os.replace(name, target)
+        finally:
+            pathlib.Path(name).unlink(missing_ok=True)
+
+    @staticmethod
     def save_export(path, text):
         """Replace the selected destination only after writing the entire UTF-8 document."""
         import os, tempfile

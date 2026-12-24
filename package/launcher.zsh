@@ -4,6 +4,8 @@
 # downloaded models live in the data folder. Nothing else needs to be installed.
 # Optional: on a Mac that already has the Harbor runtime (oMLX, an oMLX model, picture, video and speech
 # engines), those are linked so they keep working. They are never copied, changed or downloaded here.
+# The app keeps its own files private. What Code, its terminal and the agent's commands make in the owner's projects gets the owner's usual rights.
+export DENBOX_UMASK="${DENBOX_UMASK:-$(umask)}"
 umask 077
 setopt null_glob
 CODE="${0:A:h:h}/Resources/denbox"
@@ -115,7 +117,11 @@ for l in "$DATA"/*(@) "$DATA"/.*(@); do
 done
 
 # 4. Make the links.
-for n in ${(ok)want}; do ln -sfn "${want[$n]}" "$DATA/$n" || exit 3; done
+# A link that is right already is left alone: on a full disk it could be taken away and not made again.
+for n in ${(ok)want}; do
+  [[ -L "$DATA/$n" && "$(readlink "$DATA/$n")" == "${want[$n]}" ]] && continue
+  ln -sfn "${want[$n]}" "$DATA/$n" || { ask "DENBOX AI could not prepare its data folder. If this Mac's disk is full, free some space and start DENBOX AI again. Your chats and files are still there." "OK"; exit 3 }
+done
 [[ -e "$DATA/gpu.lock" || -L "$DATA/gpu.lock" ]] || : >"$DATA/gpu.lock"
 mkdir -p "$DATA/artifacts" "$DATA/hf-local"
 note "starting from ${CODE:h:h:h}; extras from ${EXTRAS} where present"

@@ -192,6 +192,10 @@ with folder() as t:   # ended in the middle, without Pause: it goes on by itself
     a = App(t); a.g['goon'](); assert not a.asked and a.hub.active() is None                                                                    # also after the next start
     a.g['boot']['safe'] = True; a.hub.update(KEY, held=None); a.g['goon'](); assert not a.asked; a.g['boot']['safe'] = False
     a.g['goon'](); assert a.hub.active()['key'] == KEY and a.waited == [KEY, KEY], a.waited                                                      # used, and the waiting question is asked as soon as it is
+with folder() as t:   # something else is at work when it is due: it is not given up, and waits in one timer
+    a = App(t); a.hub.update(KEY, repo=REPO, first=True, state='PAUSED'); a.g['checking']['other'] = 1
+    did = []; a.g['modelhub'] = did.append; a.g['goon'](); a.g['goon'](); assert not did and len(a.later) == 1 and a.later[0][0] == 60, a.later
+    a.g['checking'].clear(); a.later.pop(0)[1](); assert [x['op'] for x in did] == ['resume'], did
 with folder() as t:   # Pause pressed during the download holds it over a restart; "Go on" ends that
     a = App(t); real = a.hub.Download._file; a.hub.Download._file = lambda s, f: a.do('pause', key=KEY); a.do('download', repo=REPO, about=1e9, first=True); assert a.hub.registry()[KEY]['held'] and a.hub.registry()[KEY]['state'] == 'PAUSED'
     a = App(t); a.g['goon'](); assert not a.asked; a.do('resume', key=KEY); assert a.hub.active()['key'] == KEY and not a.hub.registry()[KEY]['held']

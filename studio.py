@@ -1,18 +1,18 @@
 import hashlib,os,json,threading,subprocess,sqlite3,sys,base64,mimetypes,pathlib,signal,fcntl,time
 import AppKit as A, WebKit as W,objc
 from PyObjCTools import AppHelper
-lock=open('instance','w')
-try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-except BlockingIOError:sys.exit()
-import runpy,shutil,tempfile,traceback,uuid,re,urllib.parse
 def stopped(kind,e,trace):
  """With too little room on the disk the app can end before there is a window. The person reads why."""
- traceback.print_exception(kind,e,trace)
+ import traceback;traceback.print_exception(kind,e,trace)
  why=str(e) if kind.__name__=='Closed' else "This Mac's disk is full. Free some space, then open DENBOX AI again. Your chats and files are still there." if getattr(e,'errno',0) in (28,69) or 'disk is full' in str(e) else ''
  if not why or os.environ.get('DENBOX_HEADLESS'):return
  a=A.NSApplication.sharedApplication();a.setActivationPolicy_(0);a.activateIgnoringOtherApps_(True)
  box=A.NSAlert.alloc().init();box.setMessageText_('DENBOX AI cannot open now');box.setInformativeText_(why);box.runModal()
 sys.excepthook=stopped
+lock=open('instance','w')
+try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+except BlockingIOError:sys.exit()
+import runpy,shutil,tempfile,traceback,uuid,re,urllib.parse
 outlive=runpy.run_path('guard.py')['begin']()   # from here on, whatever is started ends with the app, also when it is ended by force
 backup=__import__("types").SimpleNamespace(**runpy.run_path("backup.py"))
 def startup_trash(path):
@@ -515,7 +515,12 @@ def goon(wait=5):
  """After a start of the app, the setup that somebody began goes on by itself: the download, the check, the test answer. Not in safe mode, and not
  when they pressed Pause. Without a connection it is tried again, less and less often. Over a phone or in Low Data Mode it waits for another network, and without room for the test answer until there is some."""
  v=begun();what=firstrun.goes_on(v)
- if not what or boot['safe'] or quitting.is_set() or downloads or checking or measuring:return
+ if not what or boot['safe'] or quitting.is_set():return
+ if downloads or checking or measuring:   # something else is at work: looked at again in a minute, by one timer only
+  if not getattr(goon,'later',False):
+   def again():goon.later=False;goon(wait)
+   goon.later=True;AppHelper.callLater(60,again)
+  return
  if v['dear']:send({'modelProgress':dict(key=v['key'],state='PAUSED',dear=v['dear'],done=received(v['key']),total=v.get('size') or 0)});AppHelper.callLater(60,goon);return
  if what=='check' and v.get('error') and not enough(hub.ENGINE['need'](hub.shorter(hub._record(v['key'],v)),4096,True)[1]):AppHelper.callLater(60,goon);return   # there was no room for the test answer, and there is none yet
  modelhub(dict(op=what,key=v['key'],goon=wait))
@@ -1368,7 +1373,8 @@ def companion(i,result,elsewhere=None):
  """After an answer in a chat with a character: the mood he shows, and his voice if the owner chose one."""
  room,q=db.execute('select room,question from turns where id=?',(i,)).fetchone();who=store.character(room)
  if not who:return
- answer=result.get('answer','');mood=cast.outcome(q,answer,bool(result.get('files')))
+ last=[a for a, in db.execute('select question from turns where room=? and active=1 and slot<(select slot from turns where id=?) order by slot desc limit 6',(room,i))]   # as when the answer was asked for
+ answer=result.get('answer','');mood=cast.outcome(q,answer,bool(result.get('files')),last)
  send({'companion':dict(room=room,mood=mood,ready=1)})
  if elsewhere or talk or room!=store.current or answer=='Stopped or interrupted.' or not cast.COMMUNICATION[cast.setting(store.prefs,who,'talk')]['voice']:return
  aloud(answer,who)
@@ -1420,7 +1426,7 @@ def progress(v,worker=None,turn=None,checkpoint=False):
                   and room in (select id from rooms where temp=0)''',(v['stream'],turn))
   except Exception:traceback.print_exc()
  if 'extract' in v:
-  try:db.execute('update turns set extract=? where id=?',(str(v['extract'])[:20000],int(v['turn'])));db.commit()
+  try:db.execute('update turns set extract=? where id=?',(str(v['extract'])[:60000],int(v['turn'])));db.commit()
   except store.Error:traceback.print_exc();db.rollback()   # a full disk; the answer itself goes on
   return
  if background is None or background[0]==store.current:send(v)
@@ -1508,7 +1514,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
   decide(int(bool(f) and (to.split('#')[0]=='about:blank' if f.isMainFrame() else to.startswith(('data:','denbox-page:','about:')))))
  def webViewWebContentProcessDidTerminate_(self,v):
   """The process that draws the page has ended, for example because memory ran out: the page comes back by itself, but not in an endless loop."""
-  t=time.monotonic();pageends[:]=[x for x in pageends if x>t-60]+[t];keeptyped();dev.unsaved=dev.edited=0
+  t=time.monotonic();pageends[:]=[x for x in pageends if x>t-60]+[t];keeptyped();dev.unsaved=dev.edited=0;dev.shut()   # the new page knows none of the old terminals
   v.loadHTMLString_baseURL_(shown[0] if len(pageends)<3 else '<meta name="color-scheme" content="light dark"><body style="font:15px system-ui;padding:60px"><h2>The window cannot be shown at the moment</h2><p>Your chats are saved. Close other programs that use much memory, then quit DENBOX AI and open it again.',None)
  def userContentController_didReceiveScriptMessage_(self,c,msg):
   if not msg.frameInfo().isMainFrame():return
@@ -1523,7 +1529,8 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    traceback.print_exc();db.rollback()
    if isinstance(x,dict) and x.get('action')=='ask':
     if '_stored' not in x:
-     return send({'notice':'Could not send. '+(store.FULL+' Your message is still in the box.' if store.diskfull(e) else store.DAMAGED if store.damaged(e) else 'Check your attachments and try again.'),'keep':x.get('q',''),'skill':x.get('skill'),'retryEdit':x.get('replace'),'retryRoom':x.get('room')})
+     back=not x.get('made') and (not x.get('replace') or x.get('edit'))   # words the person typed go back into the box; "Regenerate" and buttons typed none
+     return send({'notice':'Could not send. '+(store.FULL+' Your message is still in the box.'*bool(back) if store.diskfull(e) else store.DAMAGED if store.damaged(e) else 'Check your attachments and try again.'),**({'keep':x.get('q',''),'skill':x.get('skill'),'retryEdit':x.get('replace'),'retryRoom':x.get('room')} if back else {})})
     if not job:
      db.execute('update turns set response=? where id=? and response is null',('The model could not start. Try regenerating this answer.',x['_stored']))
      db.commit();history()
@@ -1610,7 +1617,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     if talk:talk['live'].done()
    elif op=='interrupt':
     if voice and voice.poll() is None:voice.terminate()
-   elif op=='voices':send({'talk':{'voices':speech['voices']()}})
+   elif op=='voices':threading.Thread(target=lambda:AppHelper.callAfter(send,{'talk':{'voices':speech['voices'](True)}}),daemon=True).start()   # not on this thread: the window would stand still
    elif op=='sample' and not talk:
     if voice and voice.poll() is None:voice.terminate()
     saying('This is how answers will sound.')
@@ -1744,10 +1751,17 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if f.suffix=='.json':
     try:json.loads(body)
     except ValueError as e:return send({'notice':'Not saved. The JSON has a mistake: '+str(e)})
-   i=store.insert('My edited version of '+x['name'],kind='edit',typed=False);name='Harbor-%d%s'%(i,f.suffix)
-   with open(pathlib.Path('artifacts')/name,'x',encoding='utf-8',newline='') as out:out.write(body)
-   fence='`'*max(3,1+max([len(m) for m in __import__('re').findall('`+',body)] or [0]))
-   db.execute('update turns set response=?,files=? where id=?',('Saved as a new version. '+x['name']+' is unchanged.\n\n'+fence+'\n'+body[:2500]+('\n…' if len(body)>2500 else '')+'\n'+fence,json.dumps([name]),i));db.commit();send({'savedEdit':name});history()
+   fence='`'*max(3,1+max([len(m) for m in __import__('re').findall('`+',body)] or [0]));part=pathlib.Path('artifacts')/('.saving-'+uuid.uuid4().hex);i=None
+   try:   # the text first: if the disk does not take it, no message is made that would wait for an answer for ever
+    with open(part,'x',encoding='utf-8',newline='') as out:out.write(body)
+    i=store.insert('My edited version of '+x['name'],kind='edit',typed=False);name='Harbor-%d%s'%(i,f.suffix);os.replace(part,part.with_name(name));part=part.with_name(name)
+    db.execute('update turns set response=?,files=? where id=?',('Saved as a new version. '+x['name']+' is unchanged.\n\n'+fence+'\n'+body[:2500]+('\n…' if len(body)>2500 else '')+'\n'+fence,json.dumps([name]),i));db.commit()
+   except (OSError,sqlite3.Error):
+    traceback.print_exc();part.unlink(missing_ok=True)
+    try:db.rollback();db.execute('delete from turns where id=?',(i,));db.commit()
+    except sqlite3.Error:traceback.print_exc()
+    history();return send({'notice':'Not saved. Check the free space of this Mac, then save again. '+x['name']+' is unchanged.'})
+   send({'savedEdit':name});history()
   elif action=='web':
    if job or measuring:return send({'notice':'The model is busy. Try again when it has finished.'})
    if caseenv().get('HARBOR_CASE'):return send({'notice':'Web pages are not read inside a legal case, to keep the case private. Use a normal chat.'})
@@ -1771,7 +1785,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     if held:return send(outgoing.elsewhere(*db.execute('select title,trashed from rooms where id=?',(held[0],)).fetchone()))
     panel=A.NSSavePanel.savePanel();panel.setNameFieldStringValue_(store.filename(n))
     if panel.runModal()==A.NSModalResponseOK:
-     try:shutil.copyfile(f,panel.URL().path())
+     try:store.save_copy(f,panel.URL().path())
      except OSError:return send({'notice':'Could not save the file. Check free space and choose a writable folder.'})
    elif action=='show':A.NSWorkspace.sharedWorkspace().selectFile_inFileViewerRootedAtPath_(str(f.absolute()),'')
    elif f.suffix=='.zip':
@@ -1909,7 +1923,9 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     last=[] if kept else [a for a, in db.execute('select question from turns where room=? and active=1 and slot<? order by slot desc limit 6',(store.current,original[2] if original[2] is not None else 1<<62))]
     mode=cast.pick(store.prefs,who,q,last)
     return cast.prompt(who,store.prefs,q,mode,last)+('\nFor this chat also: '+instructions if instructions else ''),dict(mode=mode,mood=cast.feel(q,last))
-   grant=given(model) if away and not asks else None
+   itself=not (chosen or reused or useknow) and outgoing.here(q)   # a sum, a web search: the app's own, not the model's
+   if itself:asks=False
+   grant=given(model) if away and not asks and not itself else None
    if asks:
     # Nothing is stored or started before the owner has seen the text and said yes to it.
     earlier,kept=store.past_away(original[2]);told=dict(instructions=guide()[0],notes=store.notes(),style=STYLES.get(x.get('style'),''),skill=skill)
@@ -2018,7 +2034,7 @@ menu=A.NSMenu.new()
 def command(menu,name,script,key,shift=False):
  item=menu.addItemWithTitle_action_keyEquivalent_(name,'menuCommand:',key);item.setTarget_(delegate);item.setRepresentedObject_(script)
  if shift:item.setKeyEquivalentModifierMask_(A.NSEventModifierFlagCommand|A.NSEventModifierFlagShift)
-for title,items in [('DENBOX AI',[('Quit DENBOX AI','terminate:','q')]),('File',[]),('Chat',[]),('View',[]),('Edit',[('Undo','undo:','z'),('Redo','redo:','Z'),('Copy','copy:','c'),('Cut','cut:','x'),('Paste','paste:','v'),('Select All','selectAll:','a')]),('Help',[])]:
+for title,items in [('DENBOX AI',[('Hide DENBOX AI','hide:','h'),('Hide Others','hideOtherApplications:','h'),('Show All','unhideAllApplications:',''),('Quit DENBOX AI','terminate:','q')]),('File',[]),('Chat',[]),('View',[]),('Edit',[('Undo','undo:','z'),('Redo','redo:','Z'),('Copy','copy:','c'),('Cut','cut:','x'),('Paste','paste:','v'),('Select All','selectAll:','a')]),('Window',[('Minimize','performMiniaturize:','m'),('Zoom','performZoom:','')]),('Help',[])]:
  sub=A.NSMenu.alloc().initWithTitle_(title)
  if title=='DENBOX AI':command(sub,'Settings…','settings()',',')
  if title=='File':
@@ -2028,9 +2044,13 @@ for title,items in [('DENBOX AI',[('Quit DENBOX AI','terminate:','q')]),('File',
  if title=='View':
   for name,script,key in [('Larger','zoomStep(1)','+'),('Smaller','zoomStep(-1)','-'),('Usual Size','zoomStep(0)','0')]:command(sub,name,script,key)
  if title=='Help':command(sub,'DENBOX AI Help','helpOpen()','?')
- for n,s,k in items:sub.addItemWithTitle_action_keyEquivalent_(n,s,k)
+ for n,s,k in items:
+  if s in('hide:','terminate:'):sub.addItem_(A.NSMenuItem.separatorItem())
+  entry=sub.addItemWithTitle_action_keyEquivalent_(n,s,k)
+  if s=='hideOtherApplications:':entry.setKeyEquivalentModifierMask_(A.NSEventModifierFlagCommand|A.NSEventModifierFlagOption)
+ if title=='Window':app.setWindowsMenu_(sub)
  item=A.NSMenuItem.new();menu.addItem_(item);item.setSubmenu_(sub)
-app.setMainMenu_(menu);onscreen();AppHelper.callLater(20,tick);sweep();heartbeat();threading.Thread(target=watchdog,daemon=True).start();window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)
+app.setMainMenu_(menu);threading.Thread(target=speech['voices'],daemon=True).start();onscreen();AppHelper.callLater(20,tick);sweep();heartbeat();threading.Thread(target=watchdog,daemon=True).start();window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)
 def ended_by_signal(number,frame=None):
  """A terminate signal (kill, a forced log-out, an updater) ends the app the way Quit does: text typed a moment ago
  is saved, temporary chats are removed and the ending counts as clean. No question is asked, because nobody may be

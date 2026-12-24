@@ -24,7 +24,7 @@ def warning(case):
     return (('⚠️ **Originals that can no longer be checked.** What is cited from them rests only on the text stored earlier. '
             'Import the same file again to put it back.\n\n' +
             '\n'.join(f'- {label} ({name}): its original is {what}' for label, name, what in gone.values()) + '\n\n') if gone else '') + (
-            '⚠️ **Scans that could not be read completely.** Something may be missing in what is said about them. Look at the pages themselves.\n\n' +
+            '⚠️ **Files that could not be read completely.** Something may be missing in what is said about them. Look at the files themselves.\n\n' +
             '\n'.join('- ' + line for line in part) + '\n\n' if part else '')
 
 

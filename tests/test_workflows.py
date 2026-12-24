@@ -138,10 +138,13 @@ w = yaml(check); on, steps = w['on'], w['jobs']['check']['steps']; paths = on['p
 assert set(on) == {'push', 'pull_request', 'workflow_dispatch'} and paths == on['pull_request']['paths'] and set(on['pull_request']) == {'paths'} and list(w['jobs']) == ['check']
 run = next(s for s in steps if 'check.command' in s.get('run', '')); assert 'if' not in run and not [x for x in (w['jobs']['check'], *steps) if 'continue-on-error' in x] and 'if' not in w['jobs']['check']
 assert [s['if'] for s in steps if 'if' in s] == ['failure()'] and steps[-1]['if'] == 'failure()'
-assert not starts(paths, ['README.md', 'docs/INSTALL.md', 'shared/records/README.md', '.engineering/DEXTER.md'])
+assert not starts(paths, ['shared/records/README.md', '.engineering/DEXTER.md'])
 for f in ('studio.py', 'check.command', 'tests/test_store.py', 'shared/visual/states.json', 'vendor/llama.license', 'package/runtime-requirements.txt', '.github/workflows/check.yml', 'q4run'): assert starts(paths, ['README.md', f]) and starts(paths, [f]), f
 read = {f for t in [*ROOT.glob('*.py'), *ROOT.glob('tests/*.py'), *ROOT.glob('shared/**/*.py')] for f in re.findall(r'''(?:/ ?|\()['"]([\w./-]+\.md)['"]''', t.read_text('utf-8')) if (ROOT / f).is_file() and f != 'README.md'}
 assert read >= {'docs/DEPENDENCIES.md', 'docs/MODEL_COMPATIBILITY.md', 'docs/PERFLIMITER.md', 'THIRD_PARTY_NOTICES.md'} and all(starts(paths, [f]) for f in read), sorted(f for f in read if not starts(paths, [f]))
+# and the documents that the help quotes (test_help.py) or that test_characters.py reads
+read = set(re.findall(r'"file": "([^"]+\.md)"', (ROOT / 'help.json').read_text('utf-8'))) | {'README.md', 'docs/RELEASE-0.17.0.md', 'docs/RELEASE-0.17.1.md'}
+assert len(read) > 5 and all(starts(paths, [f]) for f in read), sorted(f for f in read if not starts(paths, [f]))
 
 # ---- release.yml: the engine in the finished image answers with a real, pinned model before anything is handed to the job that publishes
 jobs = yaml(release)['jobs']; steps = jobs['build']['steps']; at = lambda word: next(i for i, s in enumerate(steps) if word in s.get('run', '') + s.get('uses', ''))
@@ -173,6 +176,19 @@ with tempfile.TemporaryDirectory() as t:
         r = subprocess.run(['/bin/bash', '-e', 'step.sh'], cwd=t, env=dict(PATH=os.environ['PATH'], RUNNER_TEMP=str(t / 'temp')), capture_output=True, text=True); return r, len((t / 'count').read_text()), [l for l in r.stdout.split('\n') if l.startswith('::error')]
     r, n, note = pictures('raise SystemExit(75)'); assert r.returncode == 75 and n == 3 and r.stdout.count('\npause 20') == 2 and 'PASS good one' in r.stdout and 'done' not in r.stdout.split('\n') and len(note) == 1 and 'failed' not in note[0] and 'macOS refused to read pictures (exit 75)::NOT CHECKED' in note[0] and '1 of the tests (eye.py)' in note[0], (r, n)
     r, n, note = pictures('raise SystemExit(75 if n == 0 else 0)'); assert r.returncode == 0 and n == 2 and not note and 'done' in r.stdout, (r, n)
+    # ---- a built.html that bundle.py would not make from the page files now stops the run at once
+    first = re.search(r"(?ms)^\"\$P\" -I - <<'PY'\n(.*?)^PY$", real)[1]; g = t / 'stale'; (g / 'tests').mkdir(parents=True); (g / 'studio.py').write_text('x = 1\n'); (g / 'release.py').write_text('x = 1\n')
+    (g / 'bundle.py').write_text("def build(): return 'the page of now'\n")
+    for text, stops in (('the page of now', False), ('the page of before', True)):
+        (g / 'built.html').write_text(text); r = subprocess.run([sys.executable, '-I', '-c', first], cwd=g, capture_output=True, text=True); assert bool(r.returncode) == stops and ('run bundle.py first' in r.stderr) == stops, (text, r)
+    # ---- a test that ran only in part is named, and is no pass unless the computer is said to be unable to do that part
+    c = real.index('PARTLY=()\n'); d = real.index('\n}\n', c) + 3; said = re.findall(r'(?m)^(?:\(\( ! \$#PARTLY.*|if \(\( \$#PARTLY.*)\n', real)
+    assert len(said) == 2 and all(re.search(r'(?m)^part tests/%s\.py$' % n, real) for n in ('test_video', 'test_control', 'test_targets'))
+    (t / 'check.command').write_text('#!/bin/zsh\nset -eu\nP="%s"\n%spart half.py\n"$P" -I good.py\n%secho done\n' % (sys.executable, real[c:d], ''.join(said)))
+    for text, unable, code in (('PASS half (PARTIAL: nothing was pressed)', '', 75), ('SKIPPED the part with a real file', '', 75), ('PASS half (PARTIAL: nothing was pressed)', '1', 0), ('PASS all of it', '', 0)):
+        (t / 'half.py').write_text('print(%r)' % text); r = subprocess.run(['/bin/zsh', '-f', str(t / 'check.command')], cwd=t, capture_output=True, text=True, env=dict(PATH='/usr/bin:/bin', HOME=str(t), DENBOX_PARTIAL_OK=unable))
+        assert r.returncode == code and 'PASS good one' in r.stdout and ('NOT CHECKED in full: half.py' in r.stdout) == ('PASS all' not in text), (text, unable, r.returncode, r.stdout)
+    (t / 'half.py').write_text('raise SystemExit(3)'); r = subprocess.run(['/bin/zsh', '-f', str(t / 'check.command')], cwd=t, capture_output=True, text=True, env=dict(PATH='/usr/bin:/bin', HOME=str(t))); assert r.returncode == 3 and 'PASS good one' not in r.stdout, r
     for code in (1, 'a wrong reading'): r, n, note = pictures('raise SystemExit(75 if n == 0 else %r)' % code); assert r.returncode == 1 and n == 2 and 'failed at eye.py (exit 1)' in note[0] and 'good one' not in r.stdout, (r, n)
     # every test that has macOS read pictures says so by this way, and is run by it
     others = {f.name: f.read_text('utf-8') for f in (ROOT / 'tests').glob('test_*.py') if f.name not in ('test_workflows.py', 'test_refused.py')}   # the second has made-up refusals only

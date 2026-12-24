@@ -40,13 +40,33 @@ ROW, WRONG = 3, 6   # a task outside the project ends after so many steps that c
 
 
 def secret(path):
-    return any(fnmatch.fnmatch(part.lower(), s) for part in P(path).parts for s in SECRET) and not path.endswith(('.example', '.sample', '.template'))
+    """Whether the agent's file tools leave this path alone. A Git folder's settings can hold an address with a password in it."""
+    name = '/' + P(path).as_posix().lower()
+    if any(fnmatch.fnmatch(part.lower(), s) for part in P(path).parts for s in SECRET) and not path.endswith(('.example', '.sample', '.template')):
+        return True
+    return bool(re.search(r'/\.git/(.*/)?config$', name)) or any(re.search(r, name) for r in NAMES) and not re.search(r'/\.env(\.[^/]*)?\.(example|sample|template)$', name)
 
 
 # Names that a sandbox rule closes, in capitals and small letters alike: macOS 27 compares them so by itself, but nothing promises it for every macOS and disk.
 either = lambda *rules: ' '.join('(regex #"%s")' % re.sub('[a-z]', lambda c: '[%s%s]' % (c[0], c[0].upper()), r) for r in rules)
 GIT = either(r'/\.git($|/(hooks|config|commondir|modules|worktrees|(info|objects|objects/info)$))', '/(info/attributes|objects/info/alternates)$')
-PRIVATE = either(r'/(\.env(\.(local|production|development|staging|test))*|\.netrc|\.npmrc|\.pypirc|id_rsa|id_ed25519|id_ecdsa)$', r'\.(pem|p12|pfx)$')
+# The list of names that look like a secret, word for word as in extend.py. Here it also closes them to the agent's own file tools.
+DATA = r'(json|ya?ml|toml|ini|env|txt|xml|properties|cfg|conf|csv|plist|enc|gpg|db|sqlite3?)'
+NAMES = (
+    r'/\.env(\.[^/]*)?$',                                 # .env and every .env.something (.env.prod, .env.production.local)
+    r'/(\.netrc|\.npmrc|\.pypirc|\.git-credentials|known_hosts)$',
+    r'/id_(rsa|dsa|ecdsa|ed25519)([-_.][^/]*)?$',         # a private ssh key (and its .pub beside it)
+    r'/(credentials?|secrets?)$',                         # a file called just credentials or secrets
+    r'/(credentials?|secrets?)([-_.][^/]*)?\.' + DATA + '$',   # credentials.json, secrets.prod.yml, secrets-prod.env
+    r'/service[-_]?account[^/]*\.json$',                  # serviceAccountKey.json and the like
+    r'\.(pem|key|keystore|jks|p12|pfx|mobileprovision)$',
+    r'\.keychain[^/]*$',
+)
+PRIVATE = either(*NAMES)
+# Files made to be shared, such as .env.example, and the public lists of certificates that programs need for https.
+SAMPLES = either(r'/\.env(\.[^/]*)?\.(example|sample|template)$')
+PUBLIC = r'(literal "/private/etc/ssl/cert.pem") (regex #"^(/opt/homebrew|/usr/local)/etc/(openssl(@[0-9.]+)?|ca-certificates)/cert\.pem$") (regex #"/certifi/cacert\.pem$")'
+CLOSED = '(require-all (require-not (vnode-type DIRECTORY)) (require-any %s) (require-not (require-any %s)))'   # extend.py's SECRET
 
 
 # A disk image must not become a folder of the project or a disk of this Mac: what it holds was never written under these rules. The same text as in extend.py.
@@ -75,6 +95,33 @@ def keepout(app, own):
             '(deny file-write-unlink file-clone %s)' % ' '.join('(literal %s)' % q(p) for p in app.parents if p != p.parent)]   # nor carried away with a folder around it
 
 
+def own_mask():
+    """The owner's umask, for what is made in their projects (devspace.py has the same). The app itself runs with 077."""
+    try:
+        return int(os.environ.get('DENBOX_UMASK', '022'), 8) & 0o777
+    except ValueError:
+        return 0o022
+
+
+# Apple's mktemp takes the Mac's shared temporary folder unless it is told another one, and a command may not write there.
+MKTEMP = '''#!/bin/sh
+prefix= named=
+for a in "$@"; do
+  case "$prefix:$a" in 1:*) prefix= ;; :-*t) prefix=1 ;; :-*) ;; *) named=1 ;; esac
+done
+[ -n "$named" ] && exec /usr/bin/mktemp "$@"
+exec /usr/bin/mktemp -p "$TMPDIR" "$@"
+'''
+
+
+def tools():
+    """Folders in the home folder where programs like cargo, pip --user, pyenv and nvm put their commands. The sandbox lets a command read them."""
+    home = P.home()
+    number = lambda p: [int(x) for x in re.findall(r'\d+', p.parent.name)]
+    found = [home / d for d in ('.cargo/bin', '.local/bin', '.pyenv/shims', '.rbenv/shims')] + sorted(home.glob('.nvm/versions/node/*/bin'), key=number)[-1:]
+    return [str(d) for d in found if d.is_dir()]
+
+
 def profile(root, temp):
     q = lambda p: json.dumps(str(p), ensure_ascii=False)
     home = P.home().resolve()   # the real folder: where it is a link to another disk, closing only the link would leave that disk open
@@ -86,14 +133,14 @@ def profile(root, temp):
         '(deny device-camera device-microphone)', *NODISK, *OTHERS,
         '(deny user-preference-read user-preference-write)', '(allow user-preference-read (preference-domain "kCFPreferencesAnyApplication"))',   # what other apps keep in their settings, like their files below. Language and region stay readable, as for every app
         '(deny signal)', '(allow signal (target same-sandbox))',
-        '(deny file-write*)', f'(allow file-write* (subpath {q(root)}) (subpath {q(temp)}) (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))',
+        '(deny file-write*)', f'(allow file-write* (subpath {q(root)}) (subpath {q(temp)}) (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper") (literal "/dev/stdout") (literal "/dev/stderr") (regex #"^/dev/fd/[0-9]+$"))',   # the last three lead back to what is already open
         '(deny file-write* ' + GIT + ')',   # also not by renaming the folder: DENBOX runs Git outside this sandbox
-        '(deny file-write-unlink file-link ' + PRIVATE + ')',   # nor read under another name
+        '(deny file-write-unlink file-link ' + CLOSED % (PRIVATE, SAMPLES) + ')',   # nor read under another name
         f'(deny file-read* (subpath {q(home)}))', f'(allow file-read-metadata (subpath {q(home)}))',
         *(f'(allow file-read* (subpath {q(home / d)}))' for d in ('.cargo', '.rustup', '.nvm', '.pyenv', '.rbenv', '.local/bin', '.local/share/uv')),
         f'(allow file-read* (subpath {q(base)}))',  # DENBOX's own Python runtime, read-only
         f'(allow file-read* (subpath {q(root)}) (subpath {q(temp)}))',
-        '(deny file-read-data ' + PRIVATE + ')',
+        '(deny file-read-data ' + CLOSED % (PRIVATE, SAMPLES + ' ' + PUBLIC) + ')',
         *keepout(P('.').resolve(), [root, temp, base])])
 
 
@@ -160,14 +207,17 @@ def sandboxed(command, root, stop, seconds=180):
         temp = P(temp).resolve()
         rules = temp / 'rules.sb'
         rules.write_text(profile(root, temp))
-        env = dict(PATH='/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin', HOME=str(P.home()), TMPDIR=str(temp), TMPPREFIX=str(temp / 'zsh'), LANG='en_US.UTF-8', TERM='dumb', CI='1', PYTHONDONTWRITEBYTECODE='1', GIT_CONFIG_GLOBAL='/dev/null', GIT_TERMINAL_PROMPT='0',
+        (temp / 'bin').mkdir()
+        (temp / 'bin' / 'mktemp').write_text(MKTEMP)
+        (temp / 'bin' / 'mktemp').chmod(0o755)
+        env = dict(PATH=':'.join([str(temp / 'bin'), *tools(), '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin']), HOME=str(P.home()), TMPDIR=str(temp), TMPPREFIX=str(temp / 'zsh'), LANG='en_US.UTF-8', TERM='dumb', CI='1', PYTHONDONTWRITEBYTECODE='1', GIT_CONFIG_GLOBAL='/dev/null', GIT_TERMINAL_PROMPT='0',
                    xcrun_db=str(temp / 'xcrun_db'))   # where Apple's tools note their places: the one every program of this account shares stays as it is
-        return _watched(['/usr/bin/sandbox-exec', '-f', str(rules), '/bin/zsh', '-fc', command], root, env, temp, stop, seconds)
+        return _watched(['/usr/bin/sandbox-exec', '-f', str(rules), '/bin/zsh', '-fc', command], root, env, temp, stop, seconds, umask=own_mask())
 
 
-def _watched(argv, root, env, temp, stop, seconds):
+def _watched(argv, root, env, temp, stop, seconds, umask=-1):
     with open(temp / 'output', 'w+b') as out:
-        p = subprocess.Popen(argv, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+        p = subprocess.Popen(argv, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True, umask=umask)
         end, note = time.time() + seconds, ''
         while p.poll() is None:
             if stop.is_set() or time.time() > end or os.fstat(out.fileno()).st_size > 20_000_000:
@@ -1098,14 +1148,18 @@ class Agent:
         if name == 'create_file':
             if os.path.lexists(target):
                 raise self.Problem('That file already exists. Use edit_file.')
-            before, after, hash, ends = '', args.get('content', ''), None, 'lf'
+            if 'content' not in args:
+                raise self.Problem('Give the text of the new file as “content”. Nothing was written.')
+            before, after, hash, ends = '', args['content'], None, 'lf'
             after += '' if after.endswith('\n') or not after else '\n'
         else:
             v = self.text(root, path)
             if v['readonly']:
                 raise self.Problem('That file is read-only.')
             before, hash, ends = v['text'], v['hash'], v['ends']
-            old, new = args.get('old', ''), args.get('new', '')
+            if 'new' not in args:
+                raise self.Problem('Give the text to put there as “new”; an empty one removes the old text. Nothing was changed.')
+            old, new = args.get('old', ''), args['new']
             count = before.count(old) if old else 0
             if count != 1:
                 raise self.Problem('The old text was not found exactly. Read the file again.' if not count else 'The old text appears %d times. Include more surrounding lines.' % count)
@@ -1123,7 +1177,10 @@ class Agent:
             if not ok:
                 return 'The owner declined this edit.' + (' They said: ' + note if note else ''), 'declined', 'You declined this edit.' + (' ' + note if note else '')
         self.checkpoint(run, path, target)
+        made = [d for d in target.parents if not d.exists()]
         target.parent.mkdir(parents=True, exist_ok=True)
+        for d in made:
+            d.chmod(0o777 & ~own_mask())
         v = dev.write(root, path, after, hash, ends)
         if 'conflict' in v:
             raise self.Problem('The file changed on disk in the meantime. Nothing was written. Read it again.')

@@ -68,8 +68,16 @@ with tempfile.TemporaryDirectory(prefix='downloads-') as base:
     # pause while the files are being checked: nothing is installed
     w = World(FILES); r = w.start('Q4_0', on_event=lambda v, d: v['state'] == 'VERIFYING' and d.pause('paused')).go(); assert r.state == 'PAUSED'; no_trace(w, r); assert w.go('Q4_0', COMMIT).state == 'INSTALLED' and w.hub.asked(Q4) == [None]
     # cut connection, also in the second part of a split model
-    w = World(FILES); w.hub.plan[Q4] = [('cut', MIB), ('chunked-cut', 1000), ('error', 503)]; r = w.go('Q4_0'); assert r.state == 'INSTALLED' and w.hub.asked(Q4) == [None] + ['bytes=%d-' % MIB] * 3   # a chunk that did not arrive whole is asked for again
+    w = World(FILES); w.hub.plan[Q4] = [('cut', MIB), ('chunked-cut', 1000), ('error', 503)]; r = w.go('Q4_0'); assert r.state == 'INSTALLED' and w.hub.asked(Q4) == [None, 'bytes=%d-' % MIB] + ['bytes=%d-' % (MIB + 1000)] * 2   # what arrived of a cut chunk is kept, and the checksum covers it
     two = 'F16/Tiny-F16-00002-of-00002.gguf'; w = World(FILES); w.hub.plan[two] = [('cut', 40)]; r = w.go('F16'); assert r.state == 'INSTALLED' and w.hub.asked(two) == [None, 'bytes=40-']
+    w = World(FILES); gone = []   # "the network is down" comes as a plain error of the system: that is the connection, not the disk
+    def down(url, token=None, timeout=20, headers=None, get=w.m._get):
+        r = get(url, token, timeout, headers)
+        if Q4 in url and not gone:
+            def fail(*a): raise OSError(errno.ENETDOWN, 'Network is down')
+            gone.append(1); r.read = r.read1 = fail
+        return r
+    w.m._get = down; r = w.go('Q4_0'); assert r.state == 'INSTALLED' and gone, r.message
     print('ok   pause, continue, cancel, quitting and a cut connection: what arrived is kept, and nothing half is installed')
 
     # ---- the original revision only

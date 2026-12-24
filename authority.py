@@ -139,9 +139,13 @@ def register_search(query, limit=5):
 def handle(db, cid, question):
     """Deterministic online-research commands. Returns markdown, or None if the request is something else."""
     q = question.strip()
-    switch = re.search(r'\b(enable|allow|turn on|disable|turn off|stop)\b.{0,30}\bonline\b.{0,20}\bresearch\b', q, re.I)
-    if switch:
-        enabled = switch.group(1).lower() in ('enable', 'allow', 'turn on')
+    # On only when the whole message is that command: a question about it, or "do not enable", must not let anything out.
+    # Off is read generously: it can only keep things on this Mac.
+    what = r'(?:the\s+)?online\s+(?:legal\s+)?research(?:\s+(?:for|in)\s+this\s+case)?'
+    on = re.fullmatch(rf'(?:please[,\s]+)?(?:(?:enable|allow|turn\s+on|switch\s+on)\s+{what}|(?:turn|switch)\s+{what}\s+on)(?:[,\s]+please)?\s*[.!]?', q, re.I)
+    off = not on and re.search(r'\b(?:disable|turn off|switch off|stop)\b.{0,30}\bonline\b.{0,20}\bresearch\b|\b(?:turn|switch)\b.{0,10}\bonline\b.{0,20}\bresearch\b.{0,20}\boff\b', q, re.I)
+    if on or off:
+        enabled = bool(on)
         set_online(db, cid, enabled)
         return ('Online legal research is now **on** for this case. DENBOX AI will contact ecfr.gov and federalregister.gov only when you ask '
                 'for a regulation or an authority search, sends only the citation or the search words you type, and refuses a search in which '

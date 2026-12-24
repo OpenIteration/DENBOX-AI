@@ -25,8 +25,9 @@ Chats, files, settings and downloaded models are kept in ~/Library/Application S
 Removing the app does not remove them. Models can be deleted in Preferences, Models.
 
 OPTIONAL PERMISSIONS
-Computer use and live voice use small helper apps inside DENBOX AI. macOS asks for your permission
-(Accessibility, Microphone and, if you like, Screen Recording) only when you turn those features on.
+Computer use uses a small helper app inside DENBOX AI. macOS asks for your permission
+(Accessibility and, if you like, Screen Recording) only when you turn that feature on. Live voice,
+with its own helper and the Microphone permission, works only where the speech engine is installed.
 After updating from 0.16 or earlier, macOS asks again for Accessibility and Screen Recording,
 because the app-control helper is new. If a switch is on but nothing happens, remove the old entry
 with the minus button and allow it again.

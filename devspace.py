@@ -25,6 +25,14 @@ CALLS = re.compile(r'http\.(?!(.*\.)?(postbuffer|version|lowspeedlimit|lowspeedt
 RUNS = re.compile(r'(filter|hook|lfs\.customtransfer|lfs\.extension)\..*|.*(command|cmd|program|helper|hook|askpass|driver)', re.S)
 
 
+def own_mask():
+    """The owner's umask, for what is made in their projects. The app itself runs with 077 (launcher.zsh)."""
+    try:
+        return int(os.environ.get('DENBOX_UMASK', '022'), 8) & 0o777
+    except ValueError:
+        return 0o022
+
+
 class Problem(Exception):
     """A refusal or failure worded for the owner."""
 
@@ -56,9 +64,9 @@ class Terminal:
         env.update({'GIT_CONFIG_COUNT': str(n + 1), 'GIT_CONFIG_KEY_%d' % n: 'safe.bareRepository', 'GIT_CONFIG_VALUE_%d' % n: 'explicit'})
         # A tiny first program takes ownership of the terminal and then becomes the shell.
         # Doing that between fork and exec in this threaded app would not be safe.
-        start = 'import fcntl,os,sys,termios;fcntl.ioctl(0,termios.TIOCSCTTY,0);os.execv(sys.argv[1],["-"+os.path.basename(sys.argv[1])])'
+        start = 'import fcntl,os,sys,termios;fcntl.ioctl(0,termios.TIOCSCTTY,0);os.umask(int(sys.argv[2]));os.execv(sys.argv[1],["-"+os.path.basename(sys.argv[1])])'
         try:
-            self.proc = subprocess.Popen([sys.executable, '-I', '-c', start, shell], cwd=cwd, env=env, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
+            self.proc = subprocess.Popen([sys.executable, '-I', '-c', start, shell, str(own_mask())], cwd=cwd, env=env, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
         except BaseException:
             os.close(self.master)
             raise
@@ -341,9 +349,7 @@ class Dev:
                 shutil.copystat(p, temp)
                 os.utime(temp)
             else:
-                mask = os.umask(0)
-                os.umask(mask)
-                temp.chmod(0o666 & ~mask)
+                temp.chmod(0o666 & ~own_mask())
             os.replace(temp, p)
         except OSError as e:
             raise Problem('Could not save: ' + (e.strerror or 'disk error') + '. The file on disk is unchanged.')
@@ -368,6 +374,7 @@ class Dev:
         p = self.place(root, rel, follow=False, change=True)
         try:
             p.mkdir() if directory else p.open('x').close()
+            p.chmod((0o777 if directory else 0o666) & ~own_mask())
         except FileExistsError:
             raise Problem('Something with that name is already there.')
         except OSError as e:
@@ -454,7 +461,8 @@ class Dev:
     LONG, QUIET, LAST = 1800, 180, 43200   # seconds: for a step that changes something, for a push or pull in which nothing moves any more, and for one in all. Films and slow Macs need minutes; a step that is stopped halfway helps nobody
     MUCH, TAIL = 50_000_000, 65536   # bytes: what the other side may say in all (hours of progress are less), and how much of the end is read
     CALM = [a for s in ('safe.bareRepository=explicit', 'core.quotepath=false', 'core.fsmonitor=false', 'core.hooksPath=/dev/null', 'submodule.recurse=false', 'fetch.recurseSubmodules=false',
-                        'push.recurseSubmodules=no', 'diff.ignoreSubmodules=dirty', 'log.showSignature=false', 'commit.verbose=false') for a in ('-c', s)]
+                        'push.recurseSubmodules=no', 'diff.ignoreSubmodules=dirty', 'log.showSignature=false', 'commit.verbose=false',
+                        'diff.submodule=short') for a in ('-c', s)]   # the last one: a diff never goes into a project inside this one, by that project's own settings
 
     def ready(self):
         """Whether this Mac has Git. Without Apple's command line tools the program of that name only makes macOS ask for them, each time. Looking here asks nothing."""
@@ -584,7 +592,7 @@ class Dev:
         env = {**os.environ, 'GIT_ALLOW_PROTOCOL': 'https:ssh', 'GIT_TERMINAL_PROMPT': '0', 'GIT_EDITOR': 'true', 'GIT_OPTIONAL_LOCKS': '0' if args[0] in ('status', 'diff', 'log', 'for-each-ref') else '1', 'LC_ALL': 'en_US.UTF-8'}
         given, moves = None if text is None else text.encode(), '--progress' in args
         with tempfile.TemporaryFile() as err:   # not a pipe: a step that tells how far it is must not break when DENBOX AI is closed meanwhile
-            p = subprocess.Popen([self.PROGRAM, '-C', str(root), *(self.CALM if calm else self.CALM[:4]), *args], stdin=subprocess.DEVNULL if text is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, env=env, start_new_session=True)
+            p = subprocess.Popen([self.PROGRAM, '-C', str(root), *(self.CALM if calm else self.CALM[:4]), *args], stdin=subprocess.DEVNULL if text is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, env=env, start_new_session=True, umask=own_mask())
             began = last = time.monotonic()
             heard = 0
             try:

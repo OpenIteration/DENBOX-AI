@@ -144,6 +144,12 @@ def refused(error, token=None):
 http = lambda code: urllib.error.HTTPError('https://huggingface.co', code, 'no', {}, io.BytesIO())
 strange = ssl.SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate')
 for error in (urllib.error.URLError(strange), strange): e = refused(error); assert 'really huggingface.co' in str(e) and 'another network' in str(e) and 'internet connection' not in str(e) and e.retry, str(e)   # another certificate: a company network, a sign-in page, a wrong date
+for number in (50, 65):   # the network is down, no route to the host: urllib does not wrap them when they come with the answer
+    def no(req, timeout=None, number=number): raise OSError(number, 'made up')
+    G['_opener'] = types.SimpleNamespace(open=no)
+    try: M['_get']('https://huggingface.co/a/b'); raise SystemExit('fetched')
+    except M['HubError'] as e: assert 'internet connection' in str(e) and e.retry, str(e)
+    finally: G['_opener'] = opener
 assert 'internet connection' in str(refused(urllib.error.URLError(OSError(51, 'Network is unreachable')))) and 'internet connection' in str(refused(ssl.SSLError(1, 'UNEXPECTED_EOF')))
 assert 'no longer on Hugging Face, or it is not public' in str(refused(http(401))) and 'access token' in str(refused(http(401), 'hf_made_up')) and refused(http(401)).status == 401
 # A file that anybody may have written, with lists inside each other a hundred thousand times: refused like any other that cannot be read

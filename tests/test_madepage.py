@@ -16,7 +16,7 @@ def state(here=room, *more, answer='Here it is'):
 asked = []
 def app(page, x):
     if x['action'] == 'preview': asked.append(x['name']); page.say(dict(name=x['name'], url=url(x['name']) if x['name'] in code else 'data:text/plain;base64,aGk='))
-notes = []; space = dict(A=AppKit, W=WebKit, objc=objc, artifact=artifact, os=os, time=time, pageends=[], shown=[(HERE / 'built.html').read_text()], dev=type('Dev', (), dict(unsaved=0, edited=0)), keeptyped=lambda: None, reopen=lambda n: notes.append('reopen'), AppHelper=type('H', (), dict(callLater=staticmethod(lambda s, f: later.append((time.monotonic() + s / 10, f)))))); later = []
+notes = []; space = dict(A=AppKit, W=WebKit, objc=objc, artifact=artifact, os=os, time=time, pageends=[], shown=[(HERE / 'built.html').read_text()], dev=type('Dev', (), dict(unsaved=0, edited=0, shut=staticmethod(lambda: None))), keeptyped=lambda: None, reopen=lambda n: notes.append('reopen'), AppHelper=type('H', (), dict(callLater=staticmethod(lambda s, f: later.append((time.monotonic() + s / 10, f)))))); later = []
 found = [n for n in ast.parse(SRC).body if isinstance(n, ast.FunctionDef) and n.name in ('madecheck',) or isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') == 'made']
 for n in found: exec(ast.get_source_segment(SRC, n), space)
 parts = [ast.get_source_segment(SRC, f) for n in ast.parse(SRC).body if isinstance(n, ast.ClassDef) and n.name == 'Controller' for f in n.body if isinstance(f, ast.FunctionDef) and f.name.startswith('webView')]

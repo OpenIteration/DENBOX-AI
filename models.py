@@ -108,7 +108,7 @@ def _get(url, token=None, timeout=20, headers=None):
         try: wait = float(e.headers.get('Retry-After'))
         except (TypeError, ValueError, AttributeError): wait = None
         raise HubError(msg, retry=e.code == 429 or e.code >= 500, status=e.code, wait=wait if wait is not None and 0 <= wait < 1e6 else None)
-    except (urllib.error.URLError, TimeoutError, ConnectionError, ssl.SSLError) as e:
+    except OSError as e:   # also "the network is down" and "no route to the host", which arrive as plain errors of the system
         if isinstance(getattr(e, 'reason', e), ssl.SSLCertVerificationError): raise HubError(UNSAFE, retry=True)   # a company network, a sign-in page, a security program, a wrong date: it may pass
         raise HubError('No connection to Hugging Face. Check your internet connection and try again.', retry=True)
 
@@ -956,7 +956,8 @@ class Download:
                     with open(target, 'r+b' if start else 'wb') as out:
                         out.seek(start); out.truncate()
                         while not self.stop.is_set():
-                            chunk = r.read(1 << 20)
+                            try: chunk = r.read1(1 << 20)   # what has arrived: on a slow line a full megabyte takes long, with nothing shown and no Pause
+                            except OSError as e: raise ConnectionError(e) from e   # the network failed, not the disk
                             if not chunk: break
                             if out.tell() + len(chunk) > f['size']: raise HubError(CHANGED)   # more than this file has
                             out.write(chunk); self.done += len(chunk); self._progress()

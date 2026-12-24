@@ -64,7 +64,8 @@ def render(i,tools,d):
     with zipfile.ZipFile(f,'w') as z:z.writestr('Report.md','# '+title+'\n\n'+'\n\n'.join(parts))
     with zipfile.ZipFile(f) as z:assert z.testzip() is None
    elif ext=='html' and d.get('page'):
-    f.write_text('''<meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">'''+d['page'])
+    import runpy
+    f.write_text(runpy.run_path('textfile.py')['with_policy'](d['page'],'''<meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">'''))
    elif ext=='html':
     f.write_text('<!doctype html><meta charset=utf-8><style>body{font:18px/1.6 system-ui;max-width:750px;margin:auto;padding:6%;color:#185047}details{padding:14px;border-bottom:1px solid #ccc}</style><h1>'+escape(title)+'</h1>'+''.join(f'<details open><summary>Section {j+1}</summary>{escape(x)}</details>' for j,x in enumerate(parts)))
     assert '<details' in f.read_text()

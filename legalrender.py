@@ -195,6 +195,7 @@ def document_blocks(docs):
     rows = [[d['label'], d['filename'], d['category'], str(d['pages']), d['sha256'][:16] + '…'] for d in docs]
     gone = [f"{d['label']} ({d['filename']}): its original is {s}" for d in docs if (s := cs.state(d))]
     part = [f"{d['label']} ({d['filename']}): page {', '.join(map(str, g))}" for d in docs if (g := cs.gaps(d['note']))]
+    part += [f"{d['label']} ({d['filename']}): {u}" for d in docs if (u := cs.unseen(d['note']))]
     read = from_pictures(docs)
     return [('h', 'Documents reviewed'),
             ('table', ['ID', 'File', 'Category (suggested)', 'Pages', 'SHA-256'], rows, [.08, .37, .25, .08, .22]),
@@ -203,7 +204,7 @@ def document_blocks(docs):
             ('note', 'These originals can no longer be checked, so statements that cite them rest only on the text stored '
                      'earlier: ' + '; '.join(gone) + '.')] if gone else []) + ([
             ('note', read)] if read else []) + ([
-            ('note', 'These scans could not be read completely, so something may be missing in what this report says about them: ' +
+            ('note', 'These files could not be read completely, so something may be missing in what this report says about them: ' +
                      '; '.join(part) + '.')] if part else [])
 
 

@@ -11,7 +11,7 @@ files take its place. The plan of that exchange is written down first, so a star
 Opening the restored history afterwards runs the normal upgrade, so older backups work.
 The parts of its databases are compared with the app's own (own.py), and everything that a person switches on is off afterwards.
 All paths are relative to the app's data folder (the working directory)."""
-import contextlib, datetime, hashlib, json, os, pathlib, re, runpy, shutil, sqlite3, stat, struct, time, types, zipfile, zlib
+import contextlib, datetime, errno, hashlib, json, os, pathlib, re, runpy, shutil, sqlite3, stat, struct, time, types, zipfile, zlib
 own = types.SimpleNamespace(**runpy.run_path(str(pathlib.Path(__file__).with_name('own.py'))))
 
 FORMAT = 1
@@ -71,7 +71,7 @@ def _settle(folder):
                 own.quiet(c, DATABASES.index(name), strict=True)
             finally:
                 c.close()
-        except sqlite3.Error as e:
+        except (sqlite3.Error, UnicodeDecodeError) as e:
             raise BackupError('%s in this backup cannot be read (%s). Nothing was changed.' % ('The chat database' if name == 'history.db' else 'A database', str(e)[:80]))
 
 
@@ -81,7 +81,7 @@ def _open(path):
     c = sqlite3.connect(path if os.path.lexists(path) else ':memory:'); c.text_factory = lambda b: b.decode('utf-8', 'replace')
     try:
         try: c.execute('select count(*) from sqlite_master').fetchone()
-        except sqlite3.DatabaseError: yield None
+        except (sqlite3.DatabaseError, UnicodeDecodeError): yield None
         else: yield c
     finally: c.close()
 
@@ -543,6 +543,13 @@ def _plan():
     return plan
 
 
+def _passing(e):
+    """Whether it was the disk or the system that could not do it just now, so that the backup itself is not to blame."""
+    if isinstance(e, BackupError): e = e.__context__
+    if isinstance(e, OSError): return e.errno in (errno.ENOSPC, errno.EDQUOT, errno.EIO, errno.EMFILE, errno.ENFILE)
+    return isinstance(e, sqlite3.Error) and any(x in str(e) for x in ('database or disk is full', 'unable to open', 'disk I/O error'))
+
+
 def apply_pending():
     """Runs at start-up, before any database is opened. Moves the data in use aside and puts the staged backup in its
     place. Every step can be repeated: ended at any point, the next start goes on where this one stopped.
@@ -567,10 +574,13 @@ def apply_pending():
         if not half:
             _settle(PENDING)
             with _open(PENDING / 'history.db') as c, _open('history.db') as mine: own.apart(c, mine)
-    except (BackupError, OSError, sqlite3.Error) as e:
+    except (BackupError, OSError, sqlite3.Error, UnicodeDecodeError) as e:
         if half: return dict(error='The backup could not be put in place (%s). Nothing is lost: your data from before is in the folder Backups. Quit DENBOX AI and open it again: the restore then goes on.' % (getattr(e, 'strerror', None) or e))
+        if _passing(e):
+            why = getattr(e.__context__ if isinstance(e, BackupError) else e, 'strerror', None) or e.__context__ or e
+            return dict(error='The backup could not be put in place now (%s). Nothing was changed, and it is still waiting. Free some space on this Mac, quit DENBOX AI and open it again.' % why)
         discard()
-        return dict(error=str(e) if isinstance(e, BackupError) else 'The backup could not be put in place (%s). Nothing was changed.' % (e.strerror or e))
+        return dict(error=str(e) if isinstance(e, BackupError) else 'The backup could not be put in place (%s). Nothing was changed.' % (getattr(e, 'strerror', None) or e))
     plan = dict(kept='', move=[], place=[])
     try:
         plan = _plan()

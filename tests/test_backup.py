@@ -125,6 +125,25 @@ with tempfile.TemporaryDirectory() as t:
     shutil.rmtree('Backups')
     print('ok  a failed swap is undone; the backup stays waiting')
 
+    # A full or failing disk while the staged backup is looked at: it keeps waiting, and is not blamed. A database that cannot be read is said, not a crash.
+    g = B['apply_pending'].__globals__; settle, apart = g['_settle'], g['own'].apart
+    def full_disk(folder):
+        try: raise sqlite3.OperationalError('database or disk is full')
+        except sqlite3.Error as e: raise B['BackupError']('A database in this backup cannot be read (%s). Nothing was changed.' % e)
+    def failing(*a): raise sqlite3.OperationalError('disk I/O error')
+    def not_text(*a): b'\xff'.decode()
+    for where, how, fake in (('_settle', settle, full_disk), ('apart', apart, failing)):
+        g.__setitem__(where, fake) if where == '_settle' else setattr(g['own'], where, fake)
+        try: r = B['apply_pending']()
+        finally: g['_settle'], g['own'].apart = settle, apart
+        assert 'still waiting' in r['error'] and B['pending']() is not None and fingerprint() == before, r
+    g['own'].apart = not_text
+    try: r = B['apply_pending']()
+    finally: g['own'].apart = apart
+    assert r['error'] and fingerprint() == before, r
+    B['stage'](good); B['confirm']()
+    print('ok  a full disk does not throw the waiting backup away')
+
     # 5. The real restore: change the data, then apply the confirmed backup at "start-up".
     db.execute("insert into rooms(title) values('made after the backup')"); db.commit(); db.close()
     pathlib.Path('artifacts/sub/note.md').write_text('changed after the backup')

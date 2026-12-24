@@ -6,6 +6,8 @@ here = pathlib.Path.cwd()
 R = runpy.run_path(str(here / 'redact.py'))['redact']
 HOME = '/Users/somebody'
 
+import time
+_at = time.monotonic(); M = runpy.run_path('redact.py')['secrets']; M('a_' * 20000); M('ab-' * 12000); assert time.monotonic() - _at < 2, 'a long line of joined words is looked through in a moment'
 SECRETS = [  # (text, the part that must disappear)
     ('loaded with hf_' + 'A1b2C3d4E5f6G7h8I9j0K1l2', 'hf_A1b2'),
     ('key sk-' + 'proj-ABCDEFGHIJKLMNOPQRSTUV', 'sk-proj-ABC'),
@@ -26,6 +28,17 @@ SECRETS = [  # (text, the part that must disappear)
     ('wallet private_key=' + '0x4c0883a69102937d6231471b5dbb6204fe512961708279f5a6e5a8b1c3d4e5f6', '4c0883a6'),
     ('seed_phrase: ' + 'abandon ability able', 'abandon'),
     ('mail owner.person+x@example.invalid now', 'owner.person'),
+    ('DB_PASSWORD=' + 'hunter2hunter', 'hunter2'),
+    ('AWS_SECRET_ACCESS_KEY=' + 'abcd/EFGH+ijkl', 'abcd/EFGH'),
+    ('aws_secret_access_key = ' + 'mnopQRSTuvwx', 'mnopQRST'),
+    ('OPENAI_API_KEY=' + '9f8e7d6c5b4a', '9f8e7d'),
+    ('POSTGRES_PASSWORD: ' + 'swordfish99', 'swordfish'),
+    ('PGPASSWORD=' + 'swordfish99', 'swordfish'),
+    ('{"db_password": "' + 'p4ssw0rd-x"}', 'p4ssw0rd'),
+    ('{"refresh_token": "' + 'rt-1234567890"}', 'rt-12345'),
+    ('GITHUB_TOKEN=' + 'zzzz1111yyyy', 'zzzz1111'),
+    ('dbPassword: "' + 'Str0ng!Pass"', 'Str0ng'),
+    ('password = "' + 'correct horse battery"', 'horse battery'),
     ('file ' + HOME + '/Documents/private case.pdf', 'somebody'),
     ('other /Users/someoneelse/Library/x', 'someoneelse'),
     ('temp /private/var/folders/sb/xq9AbCd0000gn/T/HarborDev.1', 'xq9AbCd'),
@@ -37,6 +50,7 @@ KEEP = [  # useful facts that must survive unchanged
     'https://huggingface.co/mlx-community/Qwen3-8B-4bit/resolve/abc/config.json',
     'DENBOX AI 0.15.0 on macOS 26.2 (arm64), 64 GB',
     'tokenizer.json, model-00001-of-00007.safetensors, task-key: none',
+    'eos_token: </s> and pad_token = <pad>, max_tokens=4096',
     '/Users/Shared/models and ~/Library/Application Support/DENBOX AI',
 ]
 

@@ -10,8 +10,8 @@ with tempfile.TemporaryDirectory() as t:
     def bundle(name):
         c = t / (name + '.app') / 'Contents'; (c / 'Resources/denbox').mkdir(parents=True); (c / 'Resources/runtime/bin').mkdir(parents=True); shutil.copy(HERE / 'package/launcher.zsh', c / 'Resources/launcher.zsh')
         run = c / 'Resources/runtime/bin/python3'; run.write_text('#!/bin/sh\nexec "%s" "$@"\n' % sys.executable); run.chmod(0o755); (c / 'Resources/denbox/release.py').write_text(PROGRAM); (c / 'Resources/denbox/coordinator.py').write_text('WHO=%r\n' % name); return c
-    def start(c):
-        p = subprocess.Popen(['/bin/zsh', '-f', str(c / 'Resources/launcher.zsh')], stdout=-1, stderr=-1, text=True, env=dict(PATH='/usr/bin:/bin', HOME=str(t / 'home'), ZDOTDIR=str(t / 'home'), DENBOX_HOME=str(data), DENBOX_RUNTIME=str(t / 'none'), DENBOX_HEADLESS='1')); started.append(p); return p
+    def start(c, ahead=''):
+        p = subprocess.Popen(['/bin/zsh', '-f', str(c / 'Resources/launcher.zsh')], stdout=-1, stderr=-1, text=True, env=dict(PATH=ahead + '/usr/bin:/bin', HOME=str(t / 'home'), ZDOTDIR=str(t / 'home'), DENBOX_HOME=str(data), DENBOX_RUNTIME=str(t / 'none'), DENBOX_HEADLESS='1')); started.append(p); return p
     links = lambda: {f.name: os.readlink(f) for f in data.iterdir() if f.is_symlink()}
     def log(text, wait=8):
         end = time.monotonic() + wait
@@ -26,6 +26,13 @@ with tempfile.TemporaryDirectory() as t:
         three = start(new); time.sleep(.6); (data / 'quit').touch(); one.wait(5); (data / 'quit').unlink(); check('a copy that is opened while the other is just quitting waits for it and starts', log('running New') and three.poll() is None, three.poll()); check('and the folder points to it', '/New.app/' in links()['denbox-runtime'], links())
         three.send_signal(signal.SIGKILL); three.wait(); four = start(old); time.sleep(1.5); check('a copy that was ended by force does not stand in the way', four.poll() is None and '/Old.app/' in links()['denbox-runtime'], (four.poll(), links()))
         four.kill(); four.wait(); (data / 'instance').unlink(); five = start(new); time.sleep(1.5); check('nor does a missing lock', five.poll() is None, five.poll())
+        five.kill(); five.wait(); (data / 'app.log').write_text('')
+        (t / 'full').mkdir(); (t / 'full/ln').write_text('#!/bin/sh\nexit 1\n'); (t / 'full/ln').chmod(0o755)   # stands in for a full disk: no link can be made or replaced
+        six = start(new, str(t / 'full') + ':'); check('a start whose links are right already needs no new one', log('running New') and six.poll() is None, (six.poll(), (data / 'app.log').read_text()))
+        six.kill(); six.wait(); seven = start(old, str(t / 'full') + ':')
+        try: out, err = seven.communicate(timeout=20)
+        except subprocess.TimeoutExpired: seven.kill(); out, err = seven.communicate()
+        check('where a link cannot be made, it says so', seven.returncode == 3 and 'could not prepare its data folder' in err, (seven.returncode, err))
     finally:
         for p in started:
             if p.poll() is None: p.kill(); p.wait()

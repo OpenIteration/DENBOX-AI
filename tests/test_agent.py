@@ -9,6 +9,10 @@ assert not {'edit_file', 'create_file', 'run_command'} & {t['function']['name'] 
 assert 'run_command' not in {t['function']['name'] for t in W['MODES']['Edit'][0]}
 for s in ('.env', 'a/.env.local', 'id_rsa', 'k/server.pem', '.ENV', 'secrets.yml'): assert M['secret'](s), s
 for s in ('.env.example', 'environment.py', 'keyboard.js', 'src/a.py'): assert not M['secret'](s), s
+# one list of names for the agent and for connected programs; a Git folder's settings can hold an address with a password
+MORE = ('.git-credentials', '.git/config', 'sub/.git/config', 'service-account-7.json', 'serviceAccountKey.json', 'secrets-prod.env', 'secrets_prod.yml', 'credentials-prod.json', 'release.keystore', 'android/app.jks', 'known_hosts')
+for s in MORE: assert M['secret'](s), s
+E = runpy.run_path('extend.py'); assert all(M[n] == E[n] for n in ('DATA', 'PRIVATE', 'SAMPLES', 'PUBLIC')) and M['CLOSED'] == E['SECRET']
 FAKE = '''import json,sys
 job=json.loads(sys.stdin.readline());out=[]
 for c in json.load(open("script.json")):
@@ -101,8 +105,22 @@ with tempfile.TemporaryDirectory() as t:
     assert r[0] == 'Exit code 0.\nhi\n42' and 'code 3' in r[1] and 'code 3' in r[2] and 'declined' in r[3] and not (root / 'no').exists() and len(asked) == 3 + len(esc), r[:4]
     for c, x in zip(esc, r[4:]): assert not x.startswith('Exit code 0.'), (c, x)
     assert (t / 'outside.txt').read_text() == 'outside' and not (home / 'denbox-escape').exists() and not (t / 'escaped').exists() and 'hunter2' not in json.dumps(r)
+    # what is made in the project has the owner's usual rights; mktemp and /dev/stderr work; a change that lacks its new text is refused, not made empty
+    os.environ['DENBOX_UMASK'] = '022'; mask = os.umask(0o077); was = (root / 'src/a.py').read_text()
+    try: r, _, _ = play('Agent', [['run_command', dict(command='f=$(mktemp) && d=$(mktemp -d) && g=$(mktemp -t abc) && echo out >/dev/stderr && echo made >made-by-command')], ['create_file', dict(path='deep/er/made.py', content='x')], ['edit_file', dict(path='src/a.py', old=was.split(chr(10))[0])], ['create_file', dict(path='empty.txt')]], [(True,)])
+    finally: os.umask(mask)
+    assert r[0] == 'Exit code 0.\nout' and r[1].startswith('Written') and r[2].startswith('Refused') and r[3].startswith('Refused') and (root / 'src/a.py').read_text() == was and not (root / 'empty.txt').exists(), r
+    assert [oct(os.stat(root / p).st_mode & 0o777) for p in ('made-by-command', 'deep', 'deep/er', 'deep/er/made.py')] == ['0o644', '0o755', '0o755', '0o644']; os.remove(root / 'made-by-command'); shutil.rmtree(root / 'deep')
     r, _, _ = play('Agent', [['run_command', dict(command='(sleep 71 &) ; echo started')], ['run_command', dict(command='yes | head -c 300000')]], [(True,), (True,)]); assert 'left out' in r[1] and len(r[1]) < 17000
     time.sleep(.3); assert subprocess.run(['pgrep', '-f', '^sleep 71$'], capture_output=True).returncode, 'background command survived'
+
+    # a command cannot read them either; public certificates and a folder that only has such a name stay open
+    (root / 'keys/secrets').mkdir(parents=True); held = [n for n in MORE if '.git' not in n.split('/')[0] and '/.git/' not in n]
+    for n in held: (root / n).parent.mkdir(exist_ok=True); (root / n).write_text('hunter3')
+    (root / 'keys/secrets/readme.txt').write_text('open'); r, _, _ = play('Agent', [['run_command', dict(command='cat "%s"' % n)] for n in held] + [['run_command', dict(command='cat keys/secrets/readme.txt')]], [(True,)] * (len(held) + 1))
+    assert 'hunter3' not in json.dumps(r) and r[-1] == 'Exit code 0.\nopen', r
+    for n in held: (root / n).unlink()
+    shutil.rmtree(root / 'keys'); shutil.rmtree(root / 'android', ignore_errors=True)
 
     # a disk image does not become a folder of the project, nor a disk of this Mac
     image, volume = root / 'i.dmg', 'DENBOX-test-%d' % os.getpid(); (t / 'image/.git').mkdir(parents=True); (t / 'image/.git/config').write_text('made up'); (root / 'sub').mkdir(); subprocess.run(['/usr/bin/hdiutil', 'create', '-quiet', '-srcfolder', str(t / 'image'), '-volname', volume, '-format', 'UDRO', str(image)], check=True)

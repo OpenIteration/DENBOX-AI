@@ -29,8 +29,9 @@ def main():
  grant=json.loads(sys.stdin.readline() or 'null')   # only for a cloud model or another program: where to, with which key, and what the owner said yes to
  told=dict(instructions=os.environ.get('HARBOR_INSTRUCTIONS',''),notes=json.loads(os.environ.get('HARBOR_MEMORY') or '[]'),style=os.environ.get('HARBOR_STYLE',''),skill=os.environ.get('HARBOR_SKILL',''))
  signal.alarm(480)
- if int(subprocess.check_output(['sysctl','-n','kern.memorystatus_vm_pressure_level']))>1:raise ValueError('macOS reports that memory is short now. Close other apps and try again.')
  from backends import chosen,loading,own;entry=chosen();engine=entry['runtime']
+ # Only a model that is loaded here needs memory here: a short Mac still asks the cloud or another program.
+ if own(engine) and int(subprocess.check_output(['sysctl','-n','kern.memorystatus_vm_pressure_level']))>1:raise ValueError('macOS reports that memory is short now. Close other apps and try again.')
  if not own(engine):
   mark=outgoing.mark(entry,q,past,attached_text,**told);check=lambda:outgoing.gate(entry,grant,i,mark);check()
   import cloud,servers;cloud.allow(grant,mark,check) if engine=='cloud' else servers.allow(grant,check)
@@ -78,8 +79,7 @@ def main():
  from resolve import explicit,revises
  import re
  prior=next(((n,b) for _,b,fs in reversed(past) for n in json.loads(fs) if re.fullmatch(r'Harbor-\d+\.mp4',n)),None)
- if revises(q):
-  if not prior:emit(answer='No recent video was found in this conversation.');return
+ if prior and revises(q):   # with no earlier video this is an ordinary message: "write a longer intro for my clip"
   n,b=prior
   operation='mute' if re.search(r'mute|remove the audio',q,re.I) else 'slow' if 'slow down' in q.lower() else 'extend'
   summary={'extend':'Added a short continuation using the final frame.','mute':'Removed the audio track.','slow':'Reduced playback to half speed.'}[operation]
@@ -123,10 +123,10 @@ def main():
   emit(status='Building HTML')
   import re
   page=generate('Return only a complete standalone HTML document, inline CSS and vanilla JS. Implement the requested functionality. No external resources, links, forms, storage, network, or navigation. Use readable text and responsive layout. No markdown.',3900)
-  from textfile import page_only
+  from textfile import page_only,reaches_out
   page=page_only(page)   # the model sometimes adds a code fence and "How to play" notes around the page
   if ended['cut']:raise ValueError('The page was too long to write in one go. Ask for a simpler version, or for one part first.')
-  if not re.search('<html|<!doctype',page,re.I) or '</html>' not in page.lower() or re.search(r'<(?:iframe|form|object|embed|base|link|meta[^>]+http-equiv)|window\.open|location\s*=|fetch\(|https?://',page,re.I):raise ValueError('The offline app did not pass validation.')
+  if not re.search('<html|<!doctype',page,re.I) or '</html>' not in page.lower() or reaches_out(page):raise ValueError('The offline app did not pass validation.')
   if len(tools)==1:
    emit(plan=[tools,dict(title='Interactive HTML',paragraphs=['Open the workspace to try the interactive page.'],page=page)]);return
  else:page=None

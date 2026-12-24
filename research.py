@@ -1,5 +1,11 @@
-import re,subprocess,json,html,urllib.parse
+import re,subprocess,json,html,urllib.parse,runpy
 UNFIT=r'@|://|/Users/|\d{8}|password|secret|token|api.key|private.key'   # words that are never searched for
+DAY=r'\b(?:(?:19|20)\d\d[-.](?:0?[1-9]|1[0-2])[-.](?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:19|20)\d\d)\b'   # a day, written in full
+def unfit(term):
+ """Whether these words hold an address, a password, a key or a long number."""
+ # a card, phone or other long number written with spaces or dashes; a day or a run of nothing but years is no such number
+ long=any(len(''.join(n))>=8 and not all(re.fullmatch(r'(?:1[6-9]|20)\d\d',x) for x in n) for n in (re.findall(r'\d+',run) for run in re.findall(r'\d+(?:[ .()+-]{1,3}\d+)*',re.sub(DAY,' x ',term))))
+ return bool(long or re.search(UNFIT,term,re.I) or runpy.run_path('redact.py')['secrets'](term))
 def get(url):
  data=subprocess.check_output(['/usr/bin/curl','-q','-fsS','--max-filesize','1500000','--max-time','10','-A','HarborLocal/1.0 (interactive reference search)',url],stderr=subprocess.DEVNULL)
  return json.loads(data)
@@ -15,7 +21,7 @@ def search(q,case=False):
  if not match:return None
  if case:return 'Web search is not used inside a legal case, to keep the case private, and nothing was sent. Use a normal chat, or say “enable online research” to look up regulations.'
  term=match.group(1)
- if re.search(UNFIT,term,re.I):return 'Please enter a short public topic only.'
+ if unfit(term):return 'Please enter a short public topic only.'
  results=[]
  for ask in (wikipedia,crossref) if 'wikipedia' not in q.lower() else (wikipedia,):
   try:

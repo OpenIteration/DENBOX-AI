@@ -43,7 +43,9 @@ Every way data can leave the app, with its question and its refusal: [DATA_PATHS
 | Threat | Control |
 |---|---|
 | An allowed command or connected program prepares something that DENBOX itself then runs outside the sandbox | The sandbox refuses changes to what Git runs (settings, hooks, a moved or second Git folder, the files `info/attributes` and `objects/info/alternates`, also when a folder above them is exchanged or the name is written in capitals); DENBOX's own Git ignores a repository that lies as plain files inside a folder (`safe.bareRepository=explicit`) (0.16.2) |
-| A command reads a private file under another name | Files named like `.env`, keys and certificates can be neither read, renamed nor linked in the sandbox. A folder can be renamed, the names in it stay refused |
+| A command reads a private file under another name | Files named like `.env`, keys, certificates, credentials and secrets files can be neither read, renamed nor linked in the sandbox. A folder can be renamed, the names in it stay refused |
+| A connected program that may use the internet reaches a server on this Mac | Addresses of this Mac are refused, but not every way of writing such an address is recognised. Connect only programs you trust with the internet |
+| A connected program takes a picture of the screen | Not stopped by the sandbox. macOS asks for Screen Recording; if DENBOX AI already has it, a program it started may have it too. Connect only programs you trust |
 | Text leaves in an address on a site that is already allowed | Asked about, unless the address is in the task or on a page read in it. A page can still offer addresses of its own, and the agent may follow those |
 | What the owner reads is not what is sent | Commands with invisible or direction-changing characters are refused; in inputs and file changes they are written out |
 | Something in the window takes the place of the app's page and gets its rights | Only the page the app started with is loaded in the window; frames cannot call the app |

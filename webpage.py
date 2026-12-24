@@ -74,24 +74,37 @@ def request(url, host, ip):
 
 
 class Text(HTMLParser):
-    SKIP = {'script', 'style', 'noscript', 'template', 'svg', 'nav', 'footer', 'iframe', 'form', 'button', 'select', 'head'}
+    SKIP = {'script', 'style', 'noscript', 'template', 'svg', 'nav', 'footer', 'iframe', 'button', 'select', 'textarea', 'title'}   # not <head> and not <form>: many pages never close the one, or sit wholly inside the other
     BLOCK = {'p', 'div', 'section', 'article', 'li', 'tr', 'br', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'blockquote', 'td', 'th', 'dt', 'dd', 'figcaption', 'header', 'main', 'table', 'ul', 'ol'}
     VOID = {'br', 'img', 'input', 'meta', 'link', 'hr', 'source', 'wbr', 'area', 'col', 'embed', 'track', 'base'}
+    # Elements whose closing tag may be left out: what ends each one (the next tags), what holds more of the same inside it, and whose end closes it too.
+    OPTIONAL = {'p': ({'address', 'article', 'aside', 'blockquote', 'details', 'div', 'dl', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'main', 'menu', 'nav', 'ol', 'p', 'pre', 'section', 'table', 'ul'}, set(),
+                      {'address', 'article', 'aside', 'blockquote', 'body', 'div', 'figure', 'footer', 'form', 'header', 'html', 'li', 'main', 'nav', 'ol', 'section', 'table', 'td', 'ul'}),
+                'li': ({'li'}, {'ul', 'ol', 'menu'}, {'ul', 'ol', 'menu', 'body', 'html'}),
+                'dt': ({'dt', 'dd'}, {'dl'}, {'dl', 'body', 'html'}), 'dd': ({'dt', 'dd'}, {'dl'}, {'dl', 'body', 'html'}),
+                'tr': ({'tr', 'tbody', 'tfoot'}, {'table'}, {'table', 'thead', 'tbody', 'tfoot', 'body', 'html'}),
+                'td': ({'td', 'th', 'tr', 'tbody', 'tfoot'}, {'table'}, {'tr', 'table', 'thead', 'tbody', 'tfoot', 'body', 'html'}),
+                'th': ({'td', 'th', 'tr', 'tbody', 'tfoot'}, {'table'}, {'tr', 'table', 'thead', 'tbody', 'tfoot', 'body', 'html'})}
 
     def __init__(self):
         super().__init__()
-        self.out, self.title, self.skip, self.depth, self.in_title = [], '', None, 0, False
+        self.out, self.title, self.skip, self.inside, self.in_title = [], '', None, {}, False
 
     def handle_starttag(self, tag, attrs):
+        if self.skip:
+            closers, holders, _ = self.OPTIONAL.get(self.skip, ((), (), ()))
+            if tag in closers and not any(self.inside.get(h) for h in holders):
+                self.skip = None   # the hidden element ended here without saying so
+            else:
+                if tag not in self.VOID:
+                    self.inside[tag] = self.inside.get(tag, 0) + 1
+                return
         if tag == 'title' and not self.title:
             self.in_title = True
-        if self.skip:
-            self.depth += tag == self.skip
-            return
         a = {k: v or '' for k, v in attrs}
         hidden = 'hidden' in a or a.get('aria-hidden') == 'true' or re.search(r'display\s*:\s*none|visibility\s*:\s*hidden', a.get('style', ''), re.I)
         if tag not in self.VOID and tag != 'body' and (tag in self.SKIP or hidden):
-            self.skip, self.depth = tag, 1
+            self.skip, self.inside = tag, {}
         elif tag in self.BLOCK:
             self.out.append('\n- ' if tag == 'li' else '\n')
 
@@ -99,10 +112,10 @@ class Text(HTMLParser):
         if tag == 'title':
             self.in_title = False
         if self.skip:
-            if tag == self.skip:
-                self.depth -= 1
-                if not self.depth:
-                    self.skip = None
+            if self.inside.get(tag):
+                self.inside[tag] -= 1
+            elif tag == self.skip or tag in self.OPTIONAL.get(self.skip, ((), (), ()))[2]:
+                self.skip = None
         elif tag in self.BLOCK:
             self.out.append('\n')
 

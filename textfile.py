@@ -36,6 +36,20 @@ def clean(raw, ext):
     return text.rstrip('\n') + '\n'
 
 
+def reaches_out(page):
+    """Whether a made page holds something that would leave it: a frame, a form, an address on the web, a jump elsewhere. The names that
+    say what an SVG or MathML element is are addresses in looks only, and a variable named allocation is not the address bar."""
+    return bool(re.search(r'<(?:iframe|form|object|embed|base|link)(?![\w-])|<meta[^>]+http-equiv|window\.open\s*\(|\blocation(?:\.href)?\s*=(?!=)|\bfetch\s*\('
+                          r'|https?://(?!www\.w3\.org/(?:2000/svg|1999/xlink|1999/xhtml|1998/Math/MathML|XML/1998/namespace|2000/xmlns/)(?![\w./-]))', page, re.I))
+
+
+def with_policy(page, meta):
+    """The made page with `meta` at its start, behind a doctype of its own: anything before a doctype makes a browser ignore it."""
+    # A comment ends at its first "-->": allowed to run on over later ones, a page with a few dozen comments would take for ever to look through.
+    start = re.match(r'(?:\s|<!--[^-]*(?:-(?!->)[^-]*)*-->)*<!doctype[^>]*>', page, re.I)
+    return '<!doctype html>' + meta + (page[start.end():] if start else page)
+
+
 def page_only(text):
     """The HTML document alone: from <!doctype or <html to the last </html>. Text a model writes before or after the page
     (a code fence, "How to play" notes) would otherwise show on the page. Unchanged when there is no complete page."""

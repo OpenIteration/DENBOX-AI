@@ -208,6 +208,20 @@ def _(d):
     d.yes(view); assert 'Something else' not in json.dumps(Service.seen)
 
 
+@case('a sum and a web search are answered by the app itself: no yes is asked for, and nothing goes to the model')
+def _(d):
+    assert d.ask('calculate 6*7') is None and d.last() == '42' and not Service.seen, (d.last(), len(Service.seen))
+    assert d.ask('search the web for ann@example.com') is None and 'short public topic' in d.last() and not Service.seen, d.last()
+    assert d.ask('What is 6*7, and why?') is not None
+    O = d.g['outgoing']; assert O.here('Search the web for tides') and O.here('compute: (2+3)*4') and not O.here('Please search the web for tides') and not O.here('calculate my taxes')
+    for name, mark in (('coordinator.py', r'(?:calculate|evaluate|run python|compute)[: ]+([0-9+*%/.() -]{1,250})'), ('research.py', r'(?:search (?:the )?web for|search online for|research online|web search:|search wikipedia for)\s+([^\n]{2,180})')):
+        assert mark in (here / name).read_text() and mark in (here / 'outgoing.py').read_text(), name   # one rule, or a question could slip past the yes
+
+@case('a Mac that is short of memory still gets a cloud answer: nothing is loaded here')
+def _(d):
+    P('resources.py').write_text((here / 'resources.py').read_text() + "\ndef admit(label,amount):raise RuntimeError('macOS reports that memory is short now.')\n"); script(d.d / 'bin/sysctl', '#!/bin/sh\necho 4\n')
+    v = d.ask('What is a tide?'); assert v is not None; d.yes(v); assert len(Service.seen) == 1 and 'memory' not in d.last(), (d.last(), len(Service.seen))
+
 # ---------- agreed before
 folded = lambda view: '\n'.join(p['text'] for p in view['parts'] if p.get('known')); fresh = lambda view: '\n'.join(p['text'] for p in view['parts'] if not p.get('known'))
 @case('what was agreed to before, for this model in this chat, is named as such, and everything else is new')

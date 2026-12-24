@@ -97,7 +97,13 @@ FEEL = (
 DANGER = re.compile(r"\b(kill(?:ing|ed)? myself|suicid\w*|end(?:ing)? (?:my life|it all)|(?:want to|wanna) die|self.?harm\w*|(?:hurt|harm|cut|burn)(?:t?ing)? myself|being abused|overdos\w+"
                     r"|(?:don['’]?t|do not|no longer) (?:want to|wanna) (?:live|exist|be alive|wake up|be here any\s?more)|wish i (?:was|were) (?:dead|never born)|better off (?:dead|without me)|disappear forever"
                     r"|(?:can['’]?t|cannot) go on(?: living| like this| any\s?more)?(?=\s*(?:[.,;!?]|$))|(?:no reason to|not worth) liv(?:e|ing)|(?:took|take|taken|taking|swallow(?:ed|ing)?) (?:too many|all (?:of )?(?:my|the)) (?:\w+ )?(?:pills?|tablets?|meds|medication|medicine)"
-                    r"|jump(?:ing)? (?:off|from) (?:a|the) (?:bridge|roof|building|balcony|cliff)|(?:husband|wife|partner|boyfriend|girlfriend|father|mother|dad|mum|mom|brother|he|she) (?:beats?|hits?|hurts?|chokes?|strangles?|abuses?|rapes?|raped) me)\b", re.I)
+                    r"|jump(?:ing)? (?:off|from) (?:a|the) (?:bridge|roof|building|balcony|cliff)|(?:husband|wife|partner|boyfriend|girlfriend|father|mother|dad|mum|mom|brother|he|she) (?:beats?|hits?|hurts?|chokes?|strangles?|abuses?|rapes?|raped) me"
+                    r"|(?:husband|wife|partner|boyfriend|girlfriend|father|mother|dad|mum|mom|brother|he|she) keeps? (?:beating|hitting|hurting|choking|strangling|abusing|raping) me(?!\s+(?:at|in|to|up)\b)"
+                    r"|(?:hang|shoot|drown|poison|stab)(?:ing)? myself(?!\s+(?:in (?:the )?(?:foot|work|books|music|coffee|tea)|out\b|on (?:video|camera)))"
+                    r"|(?:take|taking) my(?: own)? life(?!\s+(?:back|to|in|into|seriously|insurance|savings|story|jacket)\b)|(?:slit|slitting) my (?:wrists?|throat)"
+                    r"|(?:wanna|want to|wanting to|gonna|going to|about to|i['’]?ll|might|should) kms"
+                    r"|jump(?:ing)? in front of (?:a |the )?(?:moving )?(?:train|bus|car|truck|lorry|subway|traffic)"
+                    r"|(?:took|take|taken|taking|swallow(?:ed|ing)?) (?:a |an |the )?(?:(?:whole|entire|full) )?(?:bottle|packet|pack|box|handful) of (?:\w+ )?(?:pills?|tablets?|meds|medication|medicine))\b", re.I)
 SERIOUS = 'If somebody may be in danger or speaks of hurting themselves, in any language and also earlier in this chat: no character and no jokes. Be warm and direct, and encourage contacting local emergency services or a crisis line now and a trusted person nearby.'
 
 
@@ -220,9 +226,12 @@ def failed(answer):
     return str(answer or '').startswith(('Could not', 'Worker failed', 'Render failed', 'Stopped or interrupted', 'The reasoning budget'))
 
 
-def outcome(question, answer, files=False):
-    """The mood after an answer: an error is shown as an error, a made file as done, anything else as the message felt."""
-    return 'error' if failed(answer) else 'done' if files else feel(question)
+def outcome(question, answer, files=False, before=()):
+    """The mood after an answer: an error is shown as an error, a made file as done, anything else as the message felt. Where
+    this or an earlier message suggests danger he stays concerned. An answer the owner stopped is no error."""
+    if failed(answer) and answer != 'Stopped or interrupted.':
+        return 'error'
+    return 'done' if files and not danger(question, before) else feel(question, before)
 
 
 def prompt(who, prefs, text, mode=None, before=()):

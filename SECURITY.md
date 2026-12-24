@@ -77,7 +77,7 @@ These problems are in 0.16.0. Please update. The version in development does not
 - Language models run on your Mac. Cloud models are off until you choose one, and you see the exact text and agree before each answer. Older messages from 0.16.0 and 0.16.1 stay on this Mac, unless 0.16.1 asked a cloud model.
 - Code shipped inside a model folder is never run: a model that asks for it is refused when it is added and before every load. Model downloads are checked against their published checksums; for the models DENBOX AI may choose by itself, revision and checksums are inside the app.
 - A command of the agent runs only after your yes, in a sandbox: it can change files in the project, but not Git's settings there, and has no network and
-  no access to files with passwords and keys. DENBOX runs Git for the Code page outside of this sandbox.
+  no access to files whose names show that they hold passwords or keys (the [known issues](docs/KNOWN_ISSUES.md) say which it cannot know). DENBOX runs Git for the Code page outside of this sandbox.
 - A page made in a chat has no network and cannot call the app. The window never shows another page than its own.
 - A restored backup switches nothing on. Even so, restore only backups that you made yourself: the app cannot see who made one.
 - Tokens are kept in the macOS Keychain. Diagnostic reports remove tokens, keys, e-mail addresses and private paths.

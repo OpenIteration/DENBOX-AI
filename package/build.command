@@ -91,7 +91,9 @@ xattr -cr "$A"
 # Public distribution needs the owner's Apple Developer ID and notarization. Without them this is a development build.
 if [[ -n "${DENBOX_SIGN_ID:-}" ]]; then
   # Helpers first, keeping their own identifiers and entitlements (the microphone helper needs audio input).
-  for h in browser control microphone; do codesign --force --options runtime --timestamp --preserve-metadata=identifier,entitlements --sign "$DENBOX_SIGN_ID" "$R/$h/DENBOX ${(C)h}.app"; done
+  for h in browser control; do codesign --force --options runtime --timestamp --preserve-metadata=identifier,entitlements --sign "$DENBOX_SIGN_ID" "$R/$h/DENBOX ${(C)h}.app"; done
+  # With the hardened runtime a program gets the microphone only if it is signed as one that records.
+  codesign --force --options runtime --timestamp --preserve-metadata=identifier --entitlements package/microphone.entitlements --sign "$DENBOX_SIGN_ID" "$R/microphone/DENBOX Microphone.app"
   # Every native library and program in the runtime, inside out, hardened. Library validation stays on: every
   # library is signed by the same team. No exception entitlements are needed (tested: docs/SIGNING.md).
   machos | while IFS= read -r f; do codesign --force --options runtime --timestamp --entitlements package/runtime.entitlements --sign "$DENBOX_SIGN_ID" "$f" || { echo "Could not sign $f"; exit 1 }; done

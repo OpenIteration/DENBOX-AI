@@ -183,12 +183,18 @@ def gaps(note):
     return _pages(re.findall(r'Parts of (?:pages? (\d+(?:, \d+)*)|this picture) could not be read', note or '') + [str(n) for n in later(note)])
 
 
+def unseen(note):
+    """What of a document was never read at all, in the words of the note caseingest.py wrote, or ''."""
+    return '; '.join(re.findall(r'\d+ page\(s\) that are pictures were not read[^;]*|only the first [\d,]+ (?:of \d+ )?(?:pages were indexed|rows were read)', note or ''))
+
+
 def partly(db, cid):
-    """One line for each document of the case with pages that could not be read completely."""
+    """One line for each document of the case with pages that could not be read completely, or were not read."""
     out, pages = [], lambda g: f"page{'s' * (len(g) > 1)} {', '.join(map(str, g))}"
     for d in documents(db, cid):
         name, wait = f"{d['label']} ({d['filename']}): ", later(d['note'])
         if g := [n for n in gaps(d['note']) if n not in wait]: out.append(name + 'parts of ' + pages(g))
+        if not_read := unseen(d['note']): out.append(name + not_read)
         if wait: out.append(name + 'macOS could not read ' + ('it' if d['filename'].lower().endswith(PICTURES) else pages(wait)) + ' when the file was added. Import the same file again to read it')
     return out
 

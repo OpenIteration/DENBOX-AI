@@ -1,11 +1,14 @@
 """A made-up MCP server for tests. `mode` picks an honest or a hostile one. Also serves HTTP with --http PORT.
-What it is told (messages, and over HTTP the headers) goes to the file named by TOLD, or to `told` in the folder it may write to."""
+What it is told (messages, and over HTTP the headers) goes to the file named by TOLD, or to `told` in the folder it may write to.
+Over HTTP it runs in no sandbox and HOME is the person's own, so without TOLD it then writes nothing."""
 import base64, json, os, pathlib, signal, socket, sys, threading, time
 args = sys.argv[1:]; mode = os.environ.get('MODE') or (args[0] if args else 'good'); NEW = '2026-07-28'; META = 'io.modelcontextprotocol/protocolVersion'
 modern = mode.startswith('modern'); key = os.environ.get('API_KEY', '')
 def told(**v):
+    to = os.environ.get('TOLD') or '--http' not in args and os.path.join(os.environ.get('HOME', '/nowhere'), 'told')
+    if not to: return
     try:
-        with open(os.environ.get('TOLD') or os.path.join(os.environ.get('HOME', '/nowhere'), 'told'), 'a') as f: f.write(json.dumps(v) + '\n')
+        with open(to, 'a') as f: f.write(json.dumps(v) + '\n')
     except OSError: pass
 def tools():
     t = [dict(name='stock', description='How many of a product are in the shop.', inputSchema=dict(type='object', properties=dict(product=dict(type='string'), shelf=dict(type='integer')), required=['product'])),

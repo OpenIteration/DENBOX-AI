@@ -197,8 +197,9 @@ def models():
 def search():
     s = load('research.py', subprocess=Never('subprocess'))['search']; assert s('What is a tide? Search the web for it.') is None and s('Tell me about tides') is None
     says('legal case', s, 'search the web for tides', True)
-    for t in ('ann@example.com', 'https://example.com', '12345678', 'my password', 'api key abc'): says('public topic', s, 'search the web for ' + t)
+    for t in ('ann@example.com', 'https://example.com', '12345678', 'my password', 'api key abc', '4111 1111 1111 1111', '123-45-6789', '+1 415 555 0132', 'hf_' + 'A1b2C3d4E5f6G7h8I9j0K1l2', 'ghp_' + 'abcdefghijklmnopqrstuvwxyz0123', 'passwd: Tr0ub4dor&3', 'PIN is 4821'): says('public topic', s, 'search the web for ' + t)
     assert not tried; s('search the web for tides'); assert all(a[0][1] == '-q' and a[0][-1].startswith(('https://en.wikipedia.org/', 'https://api.crossref.org/')) for _, a in tried) and len(tried) == 2; tried.clear()
+    for t in ('news of 2026-12-24', 'ferry times 24.12.2026', 'wars 1914 1918 1939 1945'): s('search the web for ' + t); assert len(tried) == 2, t; tried.clear()   # a day is no long number
 
 
 @way('D5')
@@ -243,6 +244,10 @@ def control():
     c = g['Control'](Glass(apps=dict(apps=apps)), threading.Event(), no); says('Choose an app', c.act, 'press', dict(number='1'))
     for n in ('Terminal', 'DENBOX AI', 'Safari'): says('', c.act, 'use_app', dict(app=n)); assert not c.app, n
     says('declined', c.act, 'use_app', dict(app='Garden Notes')); assert not c.app
+    for name, bundle in (('Emacs', 'org.gnu.Emacs'), ('MacVim', 'org.vim.MacVim'), ('IDLE', 'org.python.IDLE'), ('TextMate', 'com.macromates.TextMate'), ('Nova', 'com.panic.Nova'), ('KeeWeb', 'net.antelle.keeweb'), ('SafeInCloud', 'com.safeincloud.mac'),
+                         ('gpt4all', 'gpt4all'), ('AnythingLLM', 'com.anythingllm'), ('OpenUncensored', 'com.openuncensored.desktop'), ('oMLX', 'app.omlx'), ('RustDesk', 'com.carriez.rustdesk'), ('iPhone Mirroring', 'com.apple.ScreenContinuity'), ('System Information', 'com.apple.SystemProfiler')):
+        assert g['refusal'](bundle, name), name
+    assert not any(g['refusal'](b, n) for n, b in (('Garden Notes', 'org.example.garden'), ('Notes', 'com.apple.Notes'), ('TextEdit', 'com.apple.TextEdit'), ('Preview', 'com.apple.Preview'), ('Calendar', 'com.apple.iCal')))
 
 
 @way('D10')

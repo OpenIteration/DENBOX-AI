@@ -90,12 +90,19 @@ def plain(text):
     return not SPECIAL.search(text)
 
 
-def voices():
+_heard = []   # the list as it was last read
+
+
+def voices(again=False):
+    """The voices of this Mac. `say` takes a while to list them, so the list is read once and kept; again: read anew."""
+    if _heard and not again:
+        return list(_heard)
     found = []
     for line in subprocess.run(['/usr/bin/say', '-v', '?'], capture_output=True, text=True).stdout.splitlines():
         m = re.match(r'(.+?)\s+([a-z]{2,3}[_-]\w+)\s+#', line)
         if m:
             found.append([m.group(1), m.group(2).replace('-', '_')])
+    _heard[:] = found
     return found
 
 

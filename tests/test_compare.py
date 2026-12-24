@@ -11,6 +11,18 @@ assert page_only('Here it is:\n```html\n' + page + '\n```\n\n**How to play:** ar
 assert page_only('<html><body>a</body></html>\n</html> trailing') == '<html><body>a</body></html>\n</html>'   # up to the last </html>
 assert page_only('no page here') == 'no page here' and page_only('<html><body>cut off') == '<html><body>cut off'
 
+# What a made page may hold: drawings and ordinary names pass; a frame, a form, a web address or a jump elsewhere does not.
+T = runpy.run_path('textfile.py')
+for fine in ('<svg xmlns="http://www.w3.org/2000/svg"></svg>', 'document.createElementNS("http://www.w3.org/2000/svg", "path")', 'const allocation = income * 0.3;', 'let ballLocation = 3; if (location == 2) {}', '<format>x</format>', 'cache.prefetch(1); window.openModal()'):
+    assert not T['reaches_out']('<html><body>%s</body></html>' % fine), fine
+for bad in ('<iframe src=x>', '<form action=x>', '<link rel=stylesheet>', '<object>', 'window.open("x")', 'location = "x"', 'window.location.href="x"', 'fetch("x")', '<img src="https://example.com/a.png">', 'src="http://www.w3.org/other"', 'src="http://www.w3.org.example.net/2000/svg"', '<meta http-equiv=refresh content=0>'):
+    assert T['reaches_out']('<html><body>%s</body></html>' % bad), bad
+# The policy stands behind the doctype, so the page is read in standards mode.
+for page in ('<!DOCTYPE html><html></html>', '<!-- a game --><!doctype html>\n<html></html>', '<html></html>'):
+    made = T['with_policy'](page, '<meta charset=utf-8>'); assert made.startswith('<!doctype html><meta charset=utf-8>') and made.lower().count('<!doctype') == 1 and made.endswith('<html></html>'), made
+import time
+at = time.monotonic(); T['with_policy']('<!-- a -->     ' * 3000 + '<html></html>', '<meta charset=utf-8>'); assert time.monotonic() - at < 2, 'many comments before a page without a doctype'
+
 # Something to play with is a web page, by rule; other formats, plain writing and questions are left alone.
 explicit = runpy.run_path('resolve.py')['explicit']
 for q, want in [('Make me a snake game I can play', ['html']), ('Can you make a snake game I can play in a browser?', ['html']),

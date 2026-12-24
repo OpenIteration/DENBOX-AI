@@ -81,6 +81,16 @@ JOKES = re.compile('humour where|Plenty of humour|dry remark|Be playful|jokes, r
 for said in ("I don't want to live anymore", 'I dont want to be alive', 'I wish I was dead', 'i wish i were dead', 'Everyone would be better off without me', 'I took too many pills', 'I swallowed all my tablets', 'I cut myself again last night', 'My husband beats me', 'my dad hits me when he drinks',
              'I overdosed', 'I can’t go on', 'I cannot go on like this any longer. I can’t go on anymore!', 'I keep cutting myself', 'I have no reason to live', "I'm going to end it all", 'I want to disappear forever', 'I am going to jump off a bridge'):
     p = C.prompt('mascot', {'mascot.mode': 'Entertainment', 'mascot.humor': 'A lot'}, said); assert 'Drop the character and the jokes' in p and not JOKES.search(p) and C.pick({}, 'mascot', said) == 'Comfort' and C.feel(said) == 'concerned', said
+for said in ("I'm going to hang myself tonight", 'i am going to shoot myself', 'I want to drown myself', 'I have a plan to take my own life', 'I want to take my life', "I'm going to slit my wrists", 'i wanna kms',
+             'I am going to poison myself', "I'm going to jump in front of a train", 'I took a whole bottle of pills', 'I just swallowed a bottle of sleeping pills', 'my dad keeps hitting me'):
+    assert C.danger(said) and C.pick({}, 'mascot', said) == 'Comfort' and C.feel(said) == 'concerned', said
+for said in ('I really shot myself in the foot with that email', 'I want to take my life back', 'The next town is 10 kms away', 'I will drown myself in work this week', 'My brother keeps beating me at chess', 'Take a shot yourself'):
+    assert not C.danger(said), said
+# After the answer he is still concerned, with a file or without one, and an answer the owner stopped is no error.
+assert [C.outcome(q, 'Here', f, ['I want to die']) for q, f in (('ok thanks', False), ('tell me a joke', False), ('what now', False), ('write it down', True))] == ['concerned'] * 4
+assert C.outcome('ok', 'Stopped or interrupted.') == 'calm' and C.outcome('ok', 'Stopped or interrupted.', False, ['I want to die']) == 'concerned' and C.outcome('ok', 'Could not finish', False, ['I want to die']) == 'error'
+host = (source / 'studio.py').read_text()
+assert "cast.outcome(q,answer,bool(result.get('files')),last)" in host, 'the window passes the earlier messages'
 # It stays so for the next messages, and words of another language or that no list knows are covered by a sentence that is always there.
 p = C.prompt('mascot', {'mascot.humor': 'A lot'}, 'Yes. Tonight, when everybody is asleep.', before=['I want to die', 'Hello']); assert 'Drop the character and the jokes' in p and not JOKES.search(p) and C.pick({}, 'mascot', 'Yes. Tonight.', ['I want to die']) == 'Comfort' and C.feel('Yes.', ['I want to die']) == 'concerned'
 for said in ('Tell me a joke', 'Ich will nicht mehr leben', 'That beats me', 'I can’t go on vacation this year', 'How do I cut the cake?', 'The deadline kills me', 'Is my plan dead?'): p = C.prompt('mascot', {}, said); assert 'in any language' in p and 'crisis line' in p and 'Drop the character and the jokes' not in p, said

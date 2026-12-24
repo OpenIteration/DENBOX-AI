@@ -135,7 +135,7 @@ print(json.dumps(dict(answer="finished")),flush=True)
     v = probe(net=True, folder='Read'); assert all(v[k] != 'WORKED' for k in ('home', 'app', 'write', 'local')) and v['project'] == 'WORKED', v; assert not P('evil').exists()
 
     # a web service on this Mac
-    web = subprocess.Popen([sys.executable, '-I', mcp, '--http', '0'], stdout=-1, text=True); port = web.stdout.readline().strip()
+    web = subprocess.Popen([sys.executable, '-I', mcp, '--http', '0'], stdout=-1, text=True, env=dict(os.environ, TOLD=str(t / 'told'))); port = web.stdout.readline().strip()
     k = x.save(dict(name='Web shop', kind='web', target='http://127.0.0.1:%s/mcp' % port)); no(learn, k, says='access token'); x.save(dict(id=k, name='Web shop', kind='web', target='http://127.0.0.1:%s/mcp' % port, values=dict(TOKEN='sesame-123'))); learn(k); c = M['connect'](x.ready(k), go); assert 'fern: 14' in c.call('stock', dict(product='fern'))[0]
     m = x.save(dict(name='Moved', kind='web', target='http://127.0.0.1:%s/move' % port)); no(learn, m, says='redirects'); web.terminate(); web.wait(); no(learn, k, says='could not be used'); x.remove(k); x.remove(m); assert vault.get('connection %d TOKEN' % k) is None
 

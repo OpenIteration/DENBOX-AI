@@ -25,6 +25,14 @@ NEVER = [(re.compile(p, re.I), why) for p, why in (
     (r'wallet|ledger|trezor|metamask|electrum|exodus|coinbase|binance|kraken|bitcoin|monero|stocks|robinhood|tradingview|quicken|moneydance|banktivity', 'Finance apps are only for you.'))]
 
 
+# Named later. The helper keeps the list above, and test_caller.py compares the two; every app goes past refusal() here before the helper is asked for it.
+MORE = [(re.compile(p, re.I), why) for p, why in (
+    (r'^org\.gnu\.emacs|emacs|macvim|\bvim\b|^org\.python\.idle|^idle$|textmate|^com\.panic\.nova|^nova$', NEVER[3][1]),
+    (r'keeweb|safeincloud', NEVER[4][1]),
+    (r'gpt4all|anythingllm|openuncensored|\bomlx\b', NEVER[1][1]),
+    (r'rustdesk|screencontinuity|iphone mirroring|systemprofiler|system information', NEVER[5][1]))]
+
+
 class Window(SHARED['Window']):
     """The helper, reached over a private socket so that macOS treats it as its own program."""
     def __init__(self, tell, launch=None):
@@ -109,7 +117,7 @@ class Pipe:
 
 def refusal(bundle, name, path=''):
     """Why this app is off limits, or nothing."""
-    for rule, why in NEVER:
+    for rule, why in NEVER + MORE:
         if rule.search(bundle) or rule.search(name):
             return why
     with contextlib.suppress(OSError, ValueError, plistlib.InvalidFileException):   # what the app says about itself

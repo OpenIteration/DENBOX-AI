@@ -48,6 +48,11 @@ class _Body(io.BytesIO):
         self._seen(len(data))
         return data
 
+    def read1(self, n=-1):                                             # models.py takes what has arrived
+        data = super().read1(n)
+        self._seen(len(data))
+        return data
+
     def readinto(self, b):                                             # how Python 3.9 takes the body
         n = super().readinto(b)
         self._seen(n)

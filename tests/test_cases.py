@@ -43,6 +43,11 @@ with tempfile.TemporaryDirectory() as folder:
     auth = runpy.run_path('authority.py')
     assert auth['handle'](db, cid, 'How are you?') is None
     assert 'is **off**' in auth['handle'](db, cid, 'Show 8 CFR 208.13') and 'Nothing was sent' in auth['handle'](db, cid, 'Find regulations on corroboration')
+    for q in ('do not enable online research', 'Please do not enable online research.', 'Never turn on online research for this case.', 'Does the officer allow applicants to do online research?', 'I will not allow any online research here', 'Did the officials allow her online research?', 'Why did the police not allow him to do online research?'):
+        said = auth['handle'](db, cid, q); assert not auth['online'](db, cid) and 'now **on**' not in str(said), (q, said)
+    for q in ('enable online research', 'Please turn on online legal research.', 'turn online research on'):
+        assert 'now **on**' in auth['handle'](db, cid, q), q
+        assert 'now **off**' in auth['handle'](db, cid, 'please turn online research off') and not auth['online'](db, cid)
     assert 'now **on**' in auth['handle'](db, cid, 'Enable online research')
     blocked = auth['handle'](db, cid, 'Find regulations about Kestrel and the Harrow office')
     assert 'Nothing was sent' in blocked and 'kestrel' in blocked and 'harrow' in blocked, blocked

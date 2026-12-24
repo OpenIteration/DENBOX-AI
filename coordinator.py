@@ -78,7 +78,7 @@ online=None if attached or found else runpy.run_path('research.py')['search'](qu
 if online is not None:
  print(json.dumps(dict(answer=online)),flush=True)
  sys.exit(0)
-if not os.environ.get('HARBOR_CASE') and (no:=runpy.run_path('registry.py')['unable'](question,past)):   # said now, not after a model was loaded for it
+if not os.environ.get('HARBOR_CASE') and not attached and (no:=runpy.run_path('registry.py')['unable'](question,past)):   # said now, not after a model was loaded for it; a message with files is about them
  print(json.dumps(dict(answer=no)),flush=True);sys.exit(0)
 resources=runpy.run_path('resources.py')
 if os.environ.get('HARBOR_CASE'):
@@ -105,7 +105,8 @@ if not E('HARBOR_CONTEXT') and (chosen.get('runtime')=='llama' or chosen.get('ru
    if held(n)[1]<=free:least=n
    else:most=n
   ask=held(least)
-try:resources['admit'](*ask)
+try:
+ if engines['own'](chosen.get('runtime')):resources['admit'](*ask)   # nothing is loaded here for a cloud model or another program
 except RuntimeError as e:
  print(json.dumps(dict(answer=str(e))),flush=True);sys.exit(0)
 plan=None;last={}

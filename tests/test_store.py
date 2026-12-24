@@ -20,3 +20,13 @@ assert not [k for k in keys if k not in S['PREFS']],[k for k in keys if k not in
 with tempfile.TemporaryDirectory() as d:
  os.chdir(d);s=S['Store']();[s.manage(dict(action='pref',key=k,value='16384')) for k in keys];s.db.close();s=S['Store']();assert {k:s.prefs.get(k) for k in keys}==dict.fromkeys(keys,'16384');s.db.close();os.chdir('/')
 print('PASS every preference of the page is kept')
+with tempfile.TemporaryDirectory() as d:
+ import shutil;t=pathlib.Path(d);(t/'a').write_text('new copy');(t/'b').write_text('what was there');real=shutil.copyfile
+ def full(a,b):pathlib.Path(b).write_text('half');raise OSError(28,'No space left on device')
+ shutil.copyfile=full
+ try:S['Store'].save_copy(t/'a',t/'b');raise AssertionError('taken')
+ except OSError:pass
+ finally:shutil.copyfile=real
+ assert (t/'b').read_text()=='what was there' and sorted(p.name for p in t.iterdir())==['a','b']
+ S['Store'].save_copy(t/'a',t/'b');assert (t/'b').read_text()=='new copy' and sorted(p.name for p in t.iterdir())==['a','b']
+print('PASS a copy that cannot be finished leaves the file that was there')
