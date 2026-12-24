@@ -4,11 +4,13 @@
 
 This is a preview for people who like to try things. Apple has not checked this app, and macOS will probably say so. Please read "Install" first.
 
+**Download:** [download page](https://openiteration.github.io/DENBOX-AI-Website/downloads/) or [releases on GitHub](https://github.com/OpenIteration/DENBOX-AI/releases). **[How to install](https://github.com/OpenIteration/DENBOX-AI/blob/v0.17.1/docs/RELEASE-0.17.1.md#install)**
+
 ## What was corrected
 
 - Connected programs and the commands you allow the agent are kept better apart from your other programs and from DENBOX AI's own data, with your chats.
   A few system tools no longer work inside them; the full list of changes names them.
-  If you connected a program, or allowed the agent a command, that you do not fully trust while a connection had a password, change that password.
+  If you connected a program, or allowed the agent a command, that you do not fully trust: if another connection had a password while such a program ran, change that password.
 - A file from a chat of a damaged history is exported only after you allow that chat, like the other exports.
 - After DENBOX AI was closed during a task, a step that a pause had held back is explained in words for you.
 - After a restore, a task no longer says that no file was changed when the backup did not hold its list of files.
@@ -36,7 +38,9 @@ You need a Mac with Apple silicon (M1 or later), macOS 14 or later, about 1.1 GB
 This app has **no Developer ID signature** and is **not notarized by Apple**: Apple has not checked it. Do not go around the warning unless you
 trust the source and have compared the checksum.
 
-1. Download the disk image and `SHA256SUMS.txt` from this page. In Terminal, `shasum -a 256 <file>` must show the same number as that file.
+1. Download the disk image (the file that ends in `.dmg`) and `SHA256SUMS.txt` from the [releases page](https://github.com/OpenIteration/DENBOX-AI/releases). Then check the file. Open Terminal (press Command-Space, type `Terminal`, press Return).
+   Type `shasum -a 256 ` with a space at the end, drag the disk image from Finder into the Terminal window (this stands for `<file>` in `shasum -a 256 <file>`), and press Return.
+   The long number that appears must be the same as the one beside the name of the image in `SHA256SUMS.txt`. If it is not, do not open the image.
 2. Quit DENBOX AI if it is running. Open the image and drag DENBOX AI to Applications. If you have an older one there, replace it.
 3. Open DENBOX AI. **macOS will probably refuse**, because it cannot check who made the app or whether it is free of malicious software. That is expected for
    an app that is not notarized. Close that message, and do not turn off any protection of your Mac.
@@ -49,6 +53,8 @@ trust the source and have compared the checksum.
 - Replacing the app does not touch your data. A backup beforehand is still wise.
 - From 0.17.0: DENBOX Control, the helper for tasks in Mac apps, is the same as before.
 - From 0.16: read also "If you update" in the notes of 0.17.0: https://github.com/OpenIteration/DENBOX-AI/blob/v0.17.1/docs/RELEASE-0.17.0.md
+- From 0.16, also for what was corrected in 0.17.0: after the update, remove connections you do not know, and look through the settings of apps that behave differently than before.
+  From 0.16.0 to 0.16.3 there can be more to look through. Who is affected and what to do, version by version: https://github.com/OpenIteration/DENBOX-AI/blob/v0.17.1/SECURITY.md
 - If you may want to go back, keep a copy of the app you have now before you replace it.
 
 ## Remove it

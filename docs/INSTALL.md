@@ -1,18 +1,20 @@
 # Install, update, go back, and fix problems
 
-For the development images (`DENBOX-AI-<version>-macOS-arm64.dmg`). They are **not signed with an Apple Developer ID and not notarized**.
+For the developer previews, from the [releases page](https://github.com/OpenIteration/DENBOX-AI/releases) or the [download page](https://openiteration.github.io/DENBOX-AI-Website/downloads/). They are **not signed with an Apple Developer ID and not notarized**.
 
 ## What you need
-An Apple silicon Mac (M1 or later) with macOS 14 or later, about 1.1 GB for the app, and 1 to 25 GB more for a model. Only an M4 Max with 48 GB on macOS 27 has been tested.
+An Apple silicon Mac (M1 or later) with macOS 14 or later, about 1.1 GB for the app, and room for a model. The three recommended models are 1.0, 3.1 and 4.6 GB, and DENBOX keeps 6 GB free after a download: about 9 GB for the larger of the two that can come by themselves. A model that you choose yourself can be much larger. Only an M4 Max with 48 GB on macOS 27 has been tested.
 
 ## Check the file
-The `.sha256` file beside the image holds its checksum. In the folder with both files:
+**A download from the releases page.** Take the disk image, `DENBOX-AI-v<version>-macOS-arm64-Developer-Preview.dmg`, and `SHA256SUMS.txt`. Open Terminal (press Command-Space, type `Terminal`, press Return). Type `shasum -a 256 ` with a space at the end, drag the image from Finder into the Terminal window, and press Return. The long number must be the same as the one beside the name of the image in `SHA256SUMS.txt`. If it is not, do not open the image.
+
+**An image that you built yourself** (`package/build.command`) is named `DENBOX-AI-<version>-macOS-arm64.dmg`, and a `.sha256` file beside it holds its checksum. In the folder with both files:
 
 ```bash
 shasum -a 256 -c DENBOX-AI-0.17.1-macOS-arm64.dmg.sha256
 ```
 
-It must say `OK`. If not, do not open the image. For a download from a release page, compare the number of `shasum -a 256 <file>` with the one in `SHA256SUMS.txt` there.
+It must say `OK`.
 
 ## Install
 1. Open the image and drag DENBOX AI to Applications.
@@ -21,6 +23,7 @@ It must say `OK`. If not, do not open the image. For a download from a release p
 
 ## Update
 Quit the app and drag the new one over the old one. Chats, files, settings and models stay in `~/Library/Application Support/DENBOX AI`. Copy that folder first if you want to be able to go back for certain.
+Coming from 0.17.0 or 0.16, there may be things to look through or a password to change after the update: [SECURITY.md](../SECURITY.md) says who is affected and what to do.
 After an update that contains a new app-control helper, macOS asks again for Accessibility and Screen Recording. If a switch is already on but does nothing, remove the old entry with the minus button and allow it again.
 
 ## Go back

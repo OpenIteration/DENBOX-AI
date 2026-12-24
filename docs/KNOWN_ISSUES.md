@@ -2,8 +2,8 @@
 
 **Status: previews only.** 0.16.0 to 0.17.1 are published as developer previews, neither signed nor notarized. Not ready for a stable release.
 
-Blockers (need the owner): see RELEASE_BLOCKERS.md (signing and notarization, other Macs, cloud token, payment
-links, oMLX permission for Qwen4, licence acceptance, hosting). The app carries its own runtime
+Blockers (need the owner; the older record is RELEASE_BLOCKERS.md): signing and notarization, other Macs, cloud token, payment
+links, oMLX permission for Qwen4, licence acceptance, hosting. The app carries its own runtime
 and downloads a model from Hugging Face when you send the first message or press the button.
 
 Limitations:
@@ -175,7 +175,6 @@ Limitations:
 - A file whose name has more than 160 characters is refused with a wrong reason. Give it a shorter name.
 
 ## 2026-12-23 · Diagnostics and model folders: what 0.17.1 still gets wrong
-- MLX models of the kind "mistral" and a few rarer kinds are refused as not supported, although the built-in engine could load them.
 - If you take longer than 60 seconds in the window that asks for a model folder or for the place of the compatibility report, your choice is lost. Press the button again.
 - Diagnostics can say "HEALTHY" or "RECOVERED" for the AI engine while every answer ends with "Could not finish". The answer in the chat is right.
 - For a model from your own folder Diagnostics says "sizes match" even when its files are gone, because there is nothing to compare them with.
