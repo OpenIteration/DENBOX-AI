@@ -63,6 +63,8 @@ vision tests/test_documents.py
 "$P" -I tests/test_variants.py
 "$P" -I tests/test_downloads.py
 "$P" -I tests/test_chats.py
+"$P" -I tests/test_chatfiles.py
+"$P" -I tests/test_chatpage.py
 "$P" -I tests/test_donate.py
 "$P" -I tests/test_backup.py
 "$P" -I tests/test_backup_whole.py

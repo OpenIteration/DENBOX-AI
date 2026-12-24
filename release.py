@@ -1137,8 +1137,10 @@ def converse(p,i,payload):
  """One spoken turn with the model that is already loaded."""
  result=None;partial='';code=None
  try:
+  lastline[0]=time.monotonic()   # one engine serves every spoken turn, so each turn starts the count anew
   p.stdin.write(json.dumps(payload)+'\n');p.stdin.flush()
   for line in p.stdout:
+   lastline[0]=time.monotonic()
    try:v=json.loads(line)
    except ValueError:continue
    if not isinstance(v,dict):continue   # a warning of a library, as in probe()
@@ -1296,12 +1298,13 @@ def heartbeat():
  beat[0]=time.monotonic();AppHelper.callLater(1,heartbeat)
 def watchdog():
  """Notices a frozen window or a model worker that has stopped talking, and records it. Checks every 2 s, cheaply."""
- stalled=quiet=False
+ stalled=quiet=False;worker=None;began=0
  while not quitting.is_set():
   time.sleep(2);gap=time.monotonic()-beat[0]
   if gap>6 and not stalled:stalled=True;health.record('ui_stall','the window did not respond for %d s'%gap)
   elif gap<2 and stalled:stalled=False;health.record('ui_recovered','the window responds again')
-  silent=time.monotonic()-lastline[0]
+  if job is not worker:worker=job;began=time.monotonic()
+  silent=time.monotonic()-max(lastline[0],began)
   if job and job.poll() is None and silent>300 and not quiet:
    quiet=True;health.record('worker_silent','no output for %d s'%silent);AppHelper.callAfter(send,{'notice':'The model has not reported progress for 5 minutes. You can stop it with the Stop button.'})
   elif silent<300:quiet=False
@@ -1754,6 +1757,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    f=artifact(x['name']);body=str(x['text'])
    if not idle() or db.execute('select 1 from turns where room=? and response is null',(store.current,)).fetchone():return send({'notice':'Wait for the answer in this chat, then save again.'})
    if not f or f.suffix not in ('.txt','.md','.csv','.json','.tex','.html') or len(body)>1000000:return send({'notice':'This file cannot be saved here.'})
+   if not any(x['name'] in store.records(r[0]) for r in db.execute('select files from turns where room=?',(store.current,))):return send({'notice':'Not saved. “%s” belongs to another chat. Copy your changes, open the file in its own chat and save them there.'%x['name']})
    if f.suffix=='.json':
     try:json.loads(body)
     except ValueError as e:return send({'notice':'Not saved. The JSON has a mistake: '+str(e)})
@@ -1775,7 +1779,8 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    try:url=pages_['address'](x['url'])[0]
    except pages_['Refused'] as e:return send({'notice':str(e)})
    i=store.insert('Read web page '+url,kind='import',typed=False);history();launch('webpage.py',i,[i,url],dict(os.environ))
-  elif action=='trashFile' and idle():
+  elif action=='trashFile':
+   if not idle():return send({'notice':'Wait until the answer is finished, then move the file to the Trash.'})
    f=artifact(x['name'])
    if f:
     try:trash(f)
@@ -1784,7 +1789,9 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
   elif action in ('show','preview','export'):
    n=x['name']
    f=artifact(n)
-   if not f:return
+   if not f:
+    gone='This file is no longer here. It may have been moved to the macOS Trash.'
+    return send({'name':n,'url':'data:text/plain;base64,'+base64.b64encode(gone.encode()).decode()} if action=='preview' else {'notice':gone})
    if action=='export':
     held=store.held([r for r,v in db.execute('select room,files from turns') if n in store.records(v)])
     if store.current in held:return send(outgoing.hold(store.current))
@@ -1811,7 +1818,8 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if action=='stage':
     panel=A.NSOpenPanel.openPanel();panel.setAllowsMultipleSelection_(True);panel.setAllowedFileTypes_(sorted(e[1:] for e in attachments.ALLOWED))
     if panel.runModal()!=A.NSModalResponseOK:return
-    picked=[pathlib.Path(u.path()) for u in panel.URLs()][:attachments.MAX_FILES-len(store.staged())]
+    picked=[pathlib.Path(u.path()) for u in panel.URLs()];over=len(picked)-max(0,attachments.MAX_FILES-len(store.staged()))
+    if over>0:picked=picked[:-over];send({'notice':'A message can have up to 10 attachments, so %d of the chosen files %s not attached.'%(over,'was' if over==1 else 'were')})
     tokens=['p%d-%s'%(n,uuid.uuid4().hex[:8]) for n in range(len(picked))]
     send({'preparing':[[t,f.name,room] for t,f in zip(tokens,picked)]})
     paths=[(f,f.name,False) for f in picked]
@@ -1853,6 +1861,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    cool();i=store.insert("Read "+display,kind="import",typed=False);db.commit();history()
    job=subprocess.Popen([sys.executable,'-I','importfile.py'],env=caseenv(routes.env(route)),stdin=-1,stdout=-1,text=True,start_new_session=True)
    threading.Thread(target=run,args=(job,i,[i,str(f),display,'temp' if action=='drop' else 'keep']),daemon=True).start()
+  elif action in ('import','drop'):send({'notice':'The file was not added. Wait until the answer is finished, then add it again.'})
   elif action=='unwait':   # "Edit" and "Take back" at a question that waits for a model
    w=store.unwait() if x.get('room')==store.current else None
    if w is None:return send({'notice':'That question is being answered already.'})
@@ -2015,6 +2024,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if action=='promptSave' and 'request' in x:result['promptResult']=x['request']
    if action=='draft':typed.pop(x['id'],None)
    if result:send(result)
+  elif action=='restore':send({'notice':'Wait until the answer is finished, then restore the chat.'})
  def trayCommand_(self,item):
   window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)
   if item.representedObject():self.menuCommand_(item)

@@ -46,6 +46,7 @@ def no_room(path, *a, **k):
     open(path, 'x').close(); raise OSError(28, 'No space left on device')
 env = dict(db=S.db, store=S, artifact=lambda n: pathlib.Path('artifacts') / n, idle=lambda: True, send=told.append, history=lambda: None, os=os, json=json, pathlib=pathlib, sqlite3=sqlite3, traceback=traceback, uuid=uuid)
 exec(compile(save, 'studio.py', 'exec'), env); was = count()
+S.current = 1   # the chat that shows Harbor-1.txt; the pages above have opened others since
 for name, broken in (('the file', dict(open=no_room)), ('the history', dict(db=Full()))):
     env.update(broken); told.clear()
     try: env['save'](dict(name='Harbor-1.txt', text='New text'))
@@ -53,6 +54,7 @@ for name, broken in (('the file', dict(open=no_room)), ('the history', dict(db=F
     env.pop('open', None); env['db'] = S.db
     check('a full disk under ' + name + ': said, and nothing is left behind', count() == was and 'Not saved' in str(told), (count(), was, told))
 told.clear(); env['save'](dict(name='Harbor-1.txt', text='New text')); check('with room it is saved as before', any('savedEdit' in v for v in told) and count()[0] == was[0] + 1 and len(count()[1]) == 2 and pathlib.Path('artifacts', told[-1]['savedEdit']).read_text() == 'New text', (told, count()))
+S.current = 9; told.clear(); was = count(); env['save'](dict(name='Harbor-1.txt', text='Words of chat 1')); check('a file of another chat is not saved into the open one', count() == was and 'another chat' in str(told) and S.db.execute('select count(*) from turns where room=9').fetchone()[0] == 1, (count(), told))
 os.chdir(HERE); D.cleanup()
 
 # ---- a send that fails puts back only words that were typed: after "Regenerate" the next send must not replace the old message
