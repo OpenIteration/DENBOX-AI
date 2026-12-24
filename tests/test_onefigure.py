@@ -4,6 +4,9 @@ import ast, json, os, pathlib, re, runpy, shutil, subprocess, sys, tempfile, typ
 here = pathlib.Path.cwd(); GB = 2**30; start = tempfile.TemporaryDirectory(); base = pathlib.Path(start.name).resolve(); os.chdir(base)
 for k in [k for k in os.environ if k.startswith('HARBOR_')]: del os.environ[k]
 for f in ('coordinator.py', 'backends.py', 'models.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py', 'outgoing.py', 'redact.py', 'research.py', 'registry.py', 'resolve.py', 'characters.py', 'budget.py'): shutil.copy(here / f, base)
+# The memory of the Mac is made up too, for this process and for coordinator.py: the result must not depend on the Mac that runs this test
+total = lambda gb: (base / 'total').write_text(str(gb * GB)); own = "os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE')"; engine = (base / 'llamacpp.py').read_text(); assert engine.count(own) == 1; total(64)
+(base / 'llamacpp.py').write_text(engine.replace(own, 'int(open(%r).read())' % str(base / 'total')))
 layers = dict(model_type='qwen3', num_hidden_layers=28, num_key_value_heads=8, head_dim=128, torch_dtype='bfloat16'); eyes = dict(patch_size=16, spatial_merge_size=2, hidden_size=1024, num_heads=16)
 gguf = dict(runtime='llama', kind='text', file='g.gguf', size=639446688, kv=114688, context=40960); mlx = dict(runtime='bundled', kind='text', size=2 * GB)
 MADE = dict(mlx=(mlx, layers), brief=(mlx, dict(layers, max_position_embeddings=10000)), sees=(dict(mlx, kind='vision'), dict(layers, vision_config=eyes)), strange=(mlx, dict(model_type='new')),
@@ -37,13 +40,13 @@ def app_env(name, wish):
     prefs.clear(); prefs.update(depth='Auto', **({'memory.tokens': wish} if wish else {})); (base / 'active-model.json').write_text(json.dumps(M._record(name, rows[name]))); app['lengthseen'][:] = [None, []]
     return {**power, 'HARBOR_DEPTH': 'Auto', **app['limited'](M.active())}
 FULL = 'word ' * 40000; seen = 0
-for think in ('8192', '16384'):
-    power['HARBOR_THINK'] = think
-    for name in MADE:
+for think, memory in (('8192', 64), ('16384', 64), ('8192', 8)):
+    power['HARBOR_THINK'] = think; total(memory)
+    for name in MADE if memory == 64 else ('gguf', 'little', 'ggufsees'):
         for pictures in ((0, 1, 3) if 'sees' in name else (0,)):
             app_env(name, ''); view = app['budgetview'](None, pictures); entry = M._record(name, rows[name])
             assert view['known'] == (name != 'strange') and app['budgetview'](name, pictures)['steps'] == view['steps'], name   # chosen for the app or for this message: the same
-            assert (len(view['steps']) > 1) == (name != 'strange'), (name, view['steps'])
+            assert (len(view['steps']) > 1) == (name != 'strange' and (memory, name) != (8, 'ggufsees')), (name, view['steps'])   # on a Mac with 8 GB a GGUF model with a picture part gets one length, the shortest
             for n, step in enumerate(view['steps']):
                 wish = str(step['tokens']) if step['tokens'] else ''; env = app_env(name, wish); button = app['budgetview'](None, pictures); assert button['at'] == n and button['steps'][n] == step, (name, n)
                 who, gb, told = check(name, FULL, pictures, **env); seen += 1
@@ -54,7 +57,7 @@ for think in ('8192', '16384'):
                 assert M.ENGINE['need'](entry, t, pictures) == (who, gb), (name, step); os.environ.pop('HARBOR_CONTEXT', None)
                 # A short conversation: an MLX model takes memory as it goes, so the check may ask for less, never for more. A GGUF engine reserves the length at once
                 less = check(name, 'Why is the sea salt?', pictures, **env)[1]; assert less == gb if rows[name]['runtime'] == 'llama' or name == 'strange' else less <= gb, (name, step, less)
-assert seen > 60, seen
+total(64); assert seen > 66, seen
 # The words are the same to the last digit: the refusal, and the button (budget.js writes one decimal, as the check does)
 power['HARBOR_THINK'] = '8192'; js = (here / 'budget.js').read_text(); assert "memNeeds=n=>n.toFixed(1)+' GB'" in js and not re.search(r'mem(GB|Num)\((s|low|x)\.gb', js)
 for name, wish in (('mlx', '16384'), ('gguf', '8192'), ('sees', '')):

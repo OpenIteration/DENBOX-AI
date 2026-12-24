@@ -100,6 +100,7 @@ try:
     for f in here.glob('*.py'): (data / f.name).symlink_to(f)
     (data / 'q4run').symlink_to(here / 'q4run')
     (data / 'denbox-runtime/llama').mkdir(parents=True); (data / 'denbox-runtime/bin').mkdir(); (data / 'denbox-runtime/bin/python3').symlink_to(sys.executable)
+    (data / 'bin').mkdir(); (data / 'bin/sysctl').write_text('#!/bin/sh\necho 1\n'); (data / 'bin/sysctl').chmod(0o755); os.environ['PATH'] = str(data / 'bin') + ':/usr/bin:/bin:/usr/sbin:/sbin'   # worker4.py asks whether memory is short: here never, whatever this Mac says
     (data / 'fake.py').write_text(FAKE); server = data / 'denbox-runtime/llama/llama-server'
     server.write_text('#!/bin/sh\nexec "%s" -I "%s" "$@"\n' % (sys.executable, data / 'fake.py')); server.chmod(0o755)
     (data / 'mlx').mkdir(); (data / 'mlx/__init__.py').write_text(''); (data / 'mlx/core.py').write_text('class random:\n seed = staticmethod(lambda n: None)\ndef clear_cache(): pass\n')
