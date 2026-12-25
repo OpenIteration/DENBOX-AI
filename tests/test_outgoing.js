@@ -8,7 +8,8 @@ const fill=t=>{q.value=t},setEditing=(id,t)=>{edit=id;if(id)q.value=t},pickSkill
 const modalStart=t=>{modal=E('dialog');modal.open=true;el(modal,'h2',t)}
 const command=(n,l,f)=>{let a=el(modal,'button',l);a.onclick=()=>{if(a.disabled)return;modal.close();f();modal.on.close?.()};return a}
 const all=(n,r=modal)=>[...(r.name===n?[r]:[]),...r.children.flatMap(c=>all(n,c))],button=t=>all('button').find(b=>b.textContent===t)
-const ask=(o={},secrets=[],text='')=>{posts=[];q=E('q');q.value=text;current=1;submitting=true;staged=[{id:'f'}];skill='';edit=0
+let saved=0   // the made-up box counts when it is asked to save its text again, as the page's own does
+const ask=(o={},secrets=[],text='')=>{posts=[];saved=0;q=E('q');q.oninput=()=>saved++;q.value=text;current=1;submitting=true;staged=[{id:'f'}];skill='';edit=0
  cloudQuestion({cloudAsk:{mark:'m1',model:'made-up/model',provider:'Hugging Face',parts:[{title:'Your message',text:'<b>hello</b>'},{title:'Earlier messages',text:'You: before'}],left:['Pictures are not sent.'],secrets},keep:'hello',retryRoom:1,...o})}
 // The common form of the questions, simplified: tests/test_questions.py asks the real one, in a real page.
 const askedFacts=(p,facts)=>facts.forEach(f=>el(p,'span',f.join(': '))),askedText=(p,t)=>el(p,'pre',t),askedGate=(p,boxes,change)=>change(true)
@@ -22,7 +23,7 @@ ask({},[{id:'a',kind:'password',where:'your message',hint:'8 characters'},{id:'b
 let [a,b]=all('input'),go_=button('Send to the cloud');is('each secret is named and undecided',[all('label').map(l=>l.children[1].textContent),a.checked||b.checked||false,go_.disabled],[['Send the password in your message (8 characters)','Send the GitHub token in your files (40 characters)'],false,true])
 a.checked=true;a.onchange();go_.onclick();is('one of two is not enough',[go_.disabled,posts],[true,[]]);b.checked=true;b.onchange();go_.onclick();is('both decided',posts,[{action:'cloudYes',mark:'m1',secrets:['a','b']}])
 ask({retryEdit:7});is('an edit stays an edit',[edit,q.value],[7,'hello']);ask({skill:'Pirate'});is('the skill is kept',skill,'Pirate')
-ask({},[],'newer words');button('Send to the cloud').onclick();is('words typed meanwhile are not lost',q.value,'newer words')
+ask({},[],'newer words');button('Send to the cloud').onclick();is('words typed meanwhile are not lost, and are saved again',[q.value,saved],['newer words',1])
 ask({keep:undefined},[],'a draft');button('Send to the cloud').onclick();is('trying again leaves the box alone',[q.value,staged.length],['a draft',1])
 ask({cloudAsk:{mark:'m2',model:'llama3.2:latest',program:'Ollama',provider:'Ollama at 192.0.2.7:11434, which is not this Mac',parts:[{title:'Your message',text:'hello'}],left:['The connection is not encrypted.'],secrets:[]}});said=JSON.stringify(modal)
 is('another computer is named, and not called the cloud',['Send this to another computer?','Model: llama3.2:latest','Program: Ollama at 192.0.2.7:11434, which is not this Mac','not encrypted'].map(t=>said.includes(t)).concat(/cloud/i.test(modal.children.map(c=>c.textContent).join())),[true,true,true,true,false])

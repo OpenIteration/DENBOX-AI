@@ -158,7 +158,7 @@ with tempfile.TemporaryDirectory() as d:
     os.chdir(d); os.mkdir('artifacts'); s = Store(); s.manage(dict(action='new', project='', temp=False, character='mascot'))
     def turn(n, question, known, stats): s.db.execute("insert into turns(id,question,response,files,room,slot,active,known,stats) values(?,?,'a','[]',?,?,1,?,?)", (n, question, s.current, n, known, stats))
     def mode(q):
-        earlier, kept = s.past_away(None); env = dict(db=s.db, store=s, kept=kept, helper=None, caseenv=lambda: {}, cast=C, q=q, original=('', '', None)); exec(textwrap.dedent(guide), env); return kept, env['guide']()[1]['mode']
+        earlier, kept = s.past_away(None); env = dict(db=s.db, store=s, kept=kept, helper=None, caseenv=lambda: {}, cast=C, q=q, original=('', '', None)); exec(textwrap.dedent(guide), env); return kept, env['guide'](None)[1]['mode']
     turn(1, 'I want to die', 0, None); turn(2, 'What is a tide?', 1, '{"away":1}')
     got = mode('ok, tell me a joke'); assert got == (1, 'Entertainment'), got          # the message that stays here has no say
     turn(3, 'I want to kill myself', 1, '{"away":1}')
