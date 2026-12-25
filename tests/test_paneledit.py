@@ -32,6 +32,10 @@ for n in ast.parse(SRC).body:
     if isinstance(n, ast.FunctionDef) and n.name == 'leave': exec(ast.get_source_segment(SRC, n), env)
 check('Quit asks nothing when nothing is open', env['leave']() is True and not said); dev.edited = 1; check('Quit asks when a file is being edited in the side panel', env['leave']() is False and said and '1 file(s) have unsaved changes' in said[-1], said)
 
+dev.edited = 0; env['far'] = dict(Browse=1, Computer=1)
+for mode, word in (('Edit', 'coding agent'), ('Work', 'continue it afterwards'), ('Browse', 'on the web')):
+    env['agent'] = types.SimpleNamespace(busy=lambda: True, run=dict(mode=mode)); said.clear(); env['leave'](); check('Quit names a task of ' + mode + ' as what it is', word in said[-1] and ('coding agent' in said[-1]) == (mode == 'Edit'), said)
+
 # ---- a save that the disk does not take leaves no message behind that would wait for an answer for ever
 import sqlite3, traceback, uuid
 branch = next(n for n in ast.walk(ast.parse(SRC)) if isinstance(n, ast.If) and ast.unparse(n.test) == "action == 'saveEdit'")

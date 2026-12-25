@@ -36,6 +36,9 @@ restored=backup.apply_pending()   # a restore the owner confirmed, put in place 
 backup.folders()
 halfbackup=backup.unfinished()
 quieted=backup.settle_earlier()
+for d in ('artifacts','hf-local'):   # a removal or a restore above may have taken them away
+ try:os.makedirs(d,0o700,exist_ok=True)
+ except OSError:traceback.print_exc()
 attachments=__import__("types").SimpleNamespace(**runpy.run_path("attachments.py"))
 store,set_aside=runpy.run_path('store.py')['opened']()
 if removed and hadmodels and 'models' in removed.get('moved',()):store.setting('auto.off','2')   # the models were deleted on purpose: no message brings one back by itself, see refrain()
@@ -789,6 +792,7 @@ def modelhub(x):
   except (hub.HubError,hub.SERVER['ServerError'],bench.BenchError) as e:
    gone=getattr(e,'retry',False) and (str(e) if str(e)==hub.UNSAFE or getattr(e,'status',None) else True)   # busy or broken is an answer: there is a connection
    if x.get('auto'):return ended(lost=gone,error='' if gone else str(e))
+   if x.get('goon') and getattr(e,'status',None)==429:return AppHelper.callAfter(lost,str(x['key']),max(x['goon'],min(getattr(e,'wait',None) or 60,3600)),str(e))   # too many requests: later, and not sooner than it says
    if gone and (x.get('goon') or x.get('row')):   # no connection: it goes on when there is one, also after a press
     if not x.get('goon'):fail(e)
     return AppHelper.callAfter(lost,str(x['key']),x.get('goon') or 5,gone)
@@ -1273,7 +1277,7 @@ def leave():
  if not leaving:keepanswers(False)
  if leaving or not files and not busy and not agent.busy() and not lost and not unsaved and not half:return True
  alert=A.NSAlert.alloc().init();alert.setMessageText_('Quit DENBOX AI?')
- alert.setInformativeText_(' '.join((['The message you typed could not be saved and will be lost. '+lost] if lost else [])+(['An answer could not be saved yet and will be lost.'] if unsaved else [])+(['A backup is still being written. If you quit now, you will not have it.'] if half else [])+([f'{files} file(s) have unsaved changes that will be lost.'] if files else [])+([f'{busy} terminal(s) are running a command that will be stopped.'] if busy else [])+(['The coding agent is still working and will be stopped.'] if agent.busy() else [])))
+ alert.setInformativeText_(' '.join((['The message you typed could not be saved and will be lost. '+lost] if lost else [])+(['An answer could not be saved yet and will be lost.'] if unsaved else [])+(['A backup is still being written. If you quit now, you will not have it.'] if half else [])+([f'{files} file(s) have unsaved changes that will be lost.'] if files else [])+([f'{busy} terminal(s) are running a command that will be stopped.'] if busy else [])+([('The task that DENBOX does alone will be stopped. You can continue it afterwards.' if (agent.run or {}).get('mode')=='Work' else 'The task in Mac apps or on the web will be stopped.' if (agent.run or {}).get('mode') in far else 'The coding agent is still working and will be stopped.')] if agent.busy() else [])))
  alert.addButtonWithTitle_('Cancel');alert.addButtonWithTitle_('Quit Anyway')
  leaving=alert.runModal()==A.NSAlertSecondButtonReturn
  return leaving
@@ -1797,7 +1801,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     history();return send({'notice':'Not saved. Check the free space of this Mac, then save again. '+x['name']+' is unchanged.'})
    send({'savedEdit':name});history()
   elif action=='web':
-   if job or measuring:return send({'notice':'The model is busy. Try again when it has finished.'})
+   if job or measuring or agent.busy():return send({'notice':'The model is busy. Try again when it has finished.'})
    if caseenv().get('HARBOR_CASE'):return send({'notice':'Web pages are not read inside a legal case, to keep the case private. Use a normal chat.'})
    pages_=runpy.run_path('webpage.py')
    try:url=pages_['address'](x['url'])[0]
@@ -1851,10 +1855,15 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     name=pathlib.Path(str(x.get('name') or 'pasted.png')).name[:160]
     data=str(x.get('data',''))
     if len(data)>28000000:return send({'prepareFailed':tokens,'error':'Dropped and pasted files can be up to 20 MB. Use Attach for larger files.'})
-    attachments.DRAFTS.mkdir(mode=0o700,exist_ok=True)
     try:raw=base64.b64decode(data,validate=True)
     except ValueError:return send({'prepareFailed':tokens,'error':'This file could not be read.'})
-    with tempfile.NamedTemporaryFile(dir=attachments.DRAFTS,prefix='in-',suffix=pathlib.Path(name).suffix.lower()[:12],delete=False) as tmp:tmp.write(raw)
+    tmp=None
+    try:
+     attachments.DRAFTS.mkdir(mode=0o700,exist_ok=True)
+     with tempfile.NamedTemporaryFile(dir=attachments.DRAFTS,prefix='in-',suffix=pathlib.Path(name).suffix.lower()[:12],delete=False) as tmp:tmp.write(raw)
+    except OSError as e:
+     if tmp:pathlib.Path(tmp.name).unlink(missing_ok=True)
+     return send({'prepareFailed':tokens,'error':store.FULL if store.diskfull(e) else 'This file could not be prepared. Try again.'})
     paths=[(tmp.name,name,True)]
    threading.Thread(target=staging,args=(paths,room,tokens),daemon=True).start()
   elif action=='unstage':

@@ -116,6 +116,16 @@ with tempfile.TemporaryDirectory() as t:
     assert not B['REMOVE'].exists() and B['apply_removal'](stubborn) is None
     ok('a failed move is reported, the rest still moves, and it is not retried at every start')
 
+    # the first start after a removal: the folders for files are there again before anything needs them
+    import ast, traceback, types
+    for f in ('studio.py', 'release.py'):
+        body = ast.parse(pathlib.Path(here, f).read_text()).body; at = {getattr(n.targets[0], 'id', ''): k for k, n in enumerate(body) if isinstance(n, ast.Assign)}
+        last = next(k for k, n in enumerate(body) if isinstance(n, ast.Assign) and 'opened' in ast.unparse(n) and 'store' in ast.unparse(n.targets[0]))
+        first = next(k for k, n in enumerate(body) if isinstance(n, ast.Assign) and 'apply_removal' in ast.unparse(n)); pathlib.Path('artifacts').mkdir(exist_ok=True); pathlib.Path('hf-local').mkdir(exist_ok=True)
+        B['schedule_removal'](['chats']); space = dict(os=os, traceback=traceback, runpy=runpy, backup=types.SimpleNamespace(**B), startup_trash=mover(bin_)); part = [n for n in body[first - (0 if 'hadmodels' not in at or at['hadmodels'] == first else 1):last] if 'attachments' not in ast.unparse(n)]
+        exec(compile(ast.Module(part, []), f, 'exec'), space); assert space['removed'] and all(os.path.isdir(d) for d in ('artifacts', 'hf-local')), (f, space['removed'])
+    ok('after a removal the folders for files are made again before the chats are opened')
+
     # nothing outside the data folder was ever touched
     assert sorted(os.listdir(pathlib.Path(t, 'engines'))) == ['Qwen4', 'models']
     ok('nothing outside the data folder was touched')

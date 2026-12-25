@@ -28,7 +28,19 @@ S.db.execute("insert into rooms(id,title,project,updated,trashed) values(77,'Old
 do(action='restore', ids=[77]); check('a restore while an answer is written: it is said', 'restore the chat' in told() and S.db.execute('select trashed from rooms where id=77').fetchone()[0], b.sent)
 for action in ('import', 'drop'):
     do(action=action, name='a.txt', data=base64.b64encode(b'x').decode()); check(action + ' while an answer is written: it is said that the file was not added', 'was not added' in told() and turns() == n, b.sent)
-g['job'] = None
+g['job'] = None; g['measuring'] = None; held = g.get('agent'); g['agent'] = ns(busy=lambda: True, run={}); n = turns()
+do(action='web', url='https://example.com/'); check('Read a web page while a task runs: it is said, and nothing is started', 'busy' in told() and turns() == n, b.sent)
+g['agent'] = held
+
+# ---- a pasted file and a full disk
+class Full:
+    name = 'drafts/in-made-up.png'
+    def __enter__(self): pathlib.Path(self.name).write_bytes(b''); return self
+    def __exit__(self, *a): return False
+    def write(self, raw): raise OSError(28, 'No space left on device')
+real = g['tempfile']; g['tempfile'] = ns(NamedTemporaryFile=lambda **k: Full())
+do(action='stageData', name='pic.png', data=base64.b64encode(b'x').decode(), tokens=['t1']); g['tempfile'] = real
+check('a pasted file on a full disk: its card is told, and no half file stays', any(v.get('prepareFailed') == ['t1'] and 'full' in v['error'] for v in b.sent) and not pathlib.Path(Full.name).exists(), b.sent)
 
 # ---- Attach with more files than a message takes
 picked = [ns(path=lambda k=k: '/made-up/f%d.txt' % k) for k in range(12)]

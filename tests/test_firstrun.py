@@ -321,6 +321,11 @@ def config_fails(times, error):   # the one small file that is read before a dow
             raise a.hub.HubError('Hugging Face answered %d.' % error, retry=error == 429 or error >= 500, status=error)
         a.hub._get = get
     return set
+with folder() as t:   # a download that was begun and goes on by itself: too many requests is no reason to give up, and it is not asked again sooner than the site says
+    a = half(t); real = a.hub._get
+    def limited(url, *b, **k): raise a.hub.HubError('Hugging Face is limiting requests.', retry=True, status=429, wait=90)
+    a.hub._get = limited; a.later.clear(); a.g['goon'](); assert a.do('list')['first']['state'] != 'FAILED' and a.later and a.later[-1][:2] == (90, a.g['goon']), (a.do('list')['first'], a.later)
+    a.hub._get = real; a.g['goon'](); assert a.hub.active()['key'] == KEY
 for error in (429, 503, 'cut'):   # once: it is asked again, and nothing is said against the model
     with folder() as t: a = fresh(t, 48); a.why = ''; config_fails(1, error)(a); a.go(); assert a.hub.active() and a.hub.active()['repo'] == VL and not a.g['auto']['skip'], (error, a.auto(), a.g['auto'])
     with folder() as t: a = half(t); config_fails(1, error)(a); a.g['goon'](); assert a.hub.active()['key'] == KEY, error
