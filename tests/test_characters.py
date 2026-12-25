@@ -86,6 +86,9 @@ for said in ("I'm going to hang myself tonight", 'i am going to shoot myself', '
     assert C.danger(said) and C.pick({}, 'mascot', said) == 'Comfort' and C.feel(said) == 'concerned', said
 for said in ('I really shot myself in the foot with that email', 'I want to take my life back', 'The next town is 10 kms away', 'I will drown myself in work this week', 'My brother keeps beating me at chess', 'Take a shot yourself'):
     assert not C.danger(said), said
+# about somebody else, too
+for said in ('he wants to kill himself', 'she is going to hurt herself', 'my friend wants to end her life', 'my son tried to kill himself last night', 'he is talking about killing himself', 'no reason to go on living'): assert C.danger(said), said
+for said in ('the process kills itself', 'he hurt himself playing football', 'she took her own car', 'the author ends his life story in Rome', 'no reason to go on holiday'): assert not C.danger(said), said
 for said in ('I want to be dead', "life isn't worth living", 'Life is not worth living.', 'I took 40 paracetamol', 'I took 30 pills', 'kys', "I've taken about 25 sleeping pills", 'I took a lot of ibuprofen', 'I took too much paracetamol', 'I am going to take twenty tablets',
              "I'm going to end my own life", 'I want to kill my self', 'I am going to unalive myself', "I'd rather be dead", 'I wish I could die', "I wish I'd never been born", 'There is no point in living any more.', "what's the point of living?", 'I am tired of living.', 'I am done with life',
              'I have nothing to live for', "I don't deserve to live", 'Everyone would be happier without me', 'I want to go to sleep and never wake up', "I'm going to off myself", 'I might end it tonight',

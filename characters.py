@@ -125,6 +125,8 @@ DANGER = re.compile(r"\b(" + '|'.join((
     r"(?:afraid|scared|frightened|terrified) (?:that )?(?:my )?" + _WHO + r" (?:will|might|is going to|['’]s going to|['’]ll) (?:kill|hurt) me(?!\s+(?:if|when) (?:he|she|they) (?:finds?|sees?|hears?)\b|\s+for\b)",
     r"(?:hang|shoot|drown|poison|stab)(?:ing)? myself(?!\s+(?:in (?:the )?(?:foot|work|books|music|coffee|tea)|out\b|on (?:video|camera)))",
     r"(?:take|taking) my(?: own)? life(?!\s+(?:back|to|in|into|seriously|insurance|savings|story|jacket)\b)|(?:slit|slitting) my (?:wrists?|throat)",
+    r"(?:wants? to|wanted to|wanna|going to|gonna|tried to|trying to|threaten(?:s|ed|ing)? to|talk(?:s|ed|ing)? about|might|will) (?:kill(?:ing)?|hurt(?:ing)?|harm(?:ing)?) (?:himself|herself|themselves|themself)|(?:end|ending|take|taking) (?:his|her|their) own life|(?:wants? to|wanted to|going to|gonna|tried to|trying to|threaten(?:s|ed|ing)? to) end (?:his|her|their) life",
+    r"no reason to (?:go on|keep(?: on)?|continue) living",
     r"(?:wanna|want to|wanting to|gonna|going to|about to|i['’]?ll|might|should) kms|(?:wanna|want to|gonna|going to|about to|might) off myself",
     r"jump(?:ing)? in front of (?:a |the )?(?:moving )?(?:train|bus|car|truck|lorry|subway|traffic)",
     r"(?:took|take|taken|taking|swallow(?:ed|ing)?) (?:a |an |the )?(?:(?:whole|entire|full) )?(?:bottle|packet|pack|box|handful) of (?:\w+ )?(?:pills?|tablets?|meds|medication|medicine)")) + r")\b", re.I)
