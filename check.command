@@ -201,5 +201,5 @@ vision tests/test_shared.py
 "$P" -I bundle.py
 (( ! $#PARTLY )) || echo "NOT CHECKED in full: $PARTLY ran only in part (see PARTIAL or SKIPPED above)."
 if (( $#REFUSED )); then echo "NOT CHECKED, macOS refused to read pictures: $#REFUSED of the tests ($REFUSED). Everything else passed. This is no pass: run check.command again later."; exit 75; fi
-if (( $#PARTLY )) && [[ -z "${DENBOX_PARTIAL_OK:-}" ]]; then echo "This is no pass."; exit 75; fi
+if (( $#PARTLY )) && [[ -z "${DENBOX_PARTIAL_OK:-}" ]]; then echo "This is no pass. To go on without these parts, set DENBOX_PARTIAL_OK=1."; exit 75; fi
 echo 'Built the development copy only.'

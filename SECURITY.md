@@ -23,6 +23,8 @@ These problems are in 0.17.1 and earlier. Please update.
 - **Legal cases.** Affected: you wrote about online research in a case. It could be switched on although you did not give that command. Look whether it is on for your cases.
 - **Names in legal cases.** Affected: you used online research in a case, and a name in its papers also stands in a mail or web address there.
   The name could go out with a search, to the public law websites that DENBOX AI asks. What was sent cannot be called back; the update leaves such names out.
+- **Chats with a legal-case or Knowledge document.** Affected: you attached such a document to an ordinary chat, then deleted that message, removed the document from the case or from Knowledge, or exported and imported the chat, and asked a cloud model, Ollama or LM Studio in that chat afterwards.
+  Later answers that repeat the document could be given to it. Chats where this was done before the update are not marked: start a new chat before you ask such a model about these things.
 
 ## Corrected in 0.17.1
 

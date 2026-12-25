@@ -35,7 +35,7 @@ The full description, with the measurements: https://github.com/OpenIteration/DE
 - The Code page works only with the files of the open project, Undo leaves a file alone that was changed between two of the agent’s edits, and Find and Replace are exact also with letters such as the Turkish İ.
 - Browse mode reads more of a page, downloads in the agent’s browser replace a file only when complete, and app control leaves more apps, and what shows or copies a password or key, to you.
 - A model download goes on as long as it makes progress, and more local servers and plugins connect as expected.
-- Tasks keep the files their programs make exactly, take web addresses written with https://, http:// or www. or as a site with a path, and say what they left out.
+- Tasks keep the files their programs make (in a table, a cell that starts like a formula gets an apostrophe in front, and the task says so), take web addresses written with https://, http:// or www. or as a site with a path, and say what they left out.
 
 The full list: https://github.com/OpenIteration/DENBOX-AI/blob/v0.18.0/docs/CHANGELOG.md
 

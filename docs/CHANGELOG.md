@@ -6,7 +6,7 @@
 **New**
 
 - **"DENBOX does it alone"**, in the menu of the agent. It searches and reads the web, reads and writes files in the folder of the task, calculates, runs small programs where macOS allows it, and shows the result with its sources. One card says beforehand what it may do. It asks before anything else that matters. It can be paused, stopped, added to and taken up again. A web search service of your own can be entered in Preferences → Privacy.
-- A task keeps the files its programs make, such as an Excel, Word, PDF, ZIP or picture file, exactly as they were made, after asking you, and names what it could not keep. It takes a web address that starts with https://, http:// or www., or a site with a path such as example.org/page, also in a later message. It says when a search in your files, a long output or the card before writing a file leaves something out. A program that fails counts as a failed step, and one that takes too much memory is stopped. “1200 + 19%” is 1428. A start that fails leaves the earlier task, its files and notes as they were.
+- A task keeps the files its programs make, such as an Excel, Word, PDF, ZIP or picture file, as they were made, after asking you, and names what it could not keep. In a table, a cell that starts like a formula gets an apostrophe in front, and the task says so. It takes a web address that starts with https://, http:// or www., or a site with a path such as example.org/page, also in a later message. It says when a search in your files, a long output or the card before writing a file leaves something out. A program that fails counts as a failed step, and one that takes too much memory is stopped. “1200 + 19%” is 1428. A start that fails leaves the earlier task, its files and notes as they were.
 
 **Privacy and safety**
 
@@ -26,14 +26,14 @@
 **Files, pages and answers**
 
 - Documents are read whole: fields filled into PDF forms, scans that carry a stamp, empty cells in tables, speaker notes, footnotes and headers. Knowledge and legal cases name what was not read, and find Chinese and Japanese words.
-- Untidy web pages are read whole, and pages built from web components are seen as a person sees them.
+- Untidy web pages are read whole, and pages built from open web components are seen as a person sees them.
 - Transparent pictures are laid on white, photos of 48 megapixels are taken, and the preview of a large spreadsheet is limited and shows totals.
 - A file is made only when a file is what you asked for. Formulas are drawn as written. Made web pages keep their drawings.
 - In a cloud chat, a sum or a web search is answered by the app, without asking to send anything. A long recording is kept whole, and a part that is left out is said.
-- “Save that as a PDF or Word file” writes the earlier answer itself, and a number of slides, words or pages that you name for the new file sets how much is written. A spreadsheet does not count a total row twice. A PDF is made only when its letters can be shown; otherwise Word is offered. A game or quiz becomes a web page only when that is what you asked for.
-- Word forms keep the values of their tables and the state of boxes and lists. What of an Office file was not read is said, also in a chat. Grey pictures with 16 bits keep their picture.
+- “Save that as a PDF or Word file” writes the earlier answer itself, with its code as it is, also after a save that failed. A number of slides, words or pages that you name for the new file sets how much is written: up to 40 slides, or about 3,000 words (7 pages), in one go. A spreadsheet does not count a total row twice. A PDF is made only when its letters can be shown; otherwise Word is offered. Signs such as emoji are written as words in it. A game or quiz becomes a web page only when that is what you asked for.
+- Word forms keep the values of their tables and the state of boxes and lists. What of an Office file was not read is said when it is added or read; in a chat the AI model is told. Grey pictures with 16 bits keep their picture.
 - Screen recordings show the screen at the time that is printed, and every sound track is transcribed.
-- An answer from Knowledge that writes the word “Sources” stays whole, documents with one name are told apart, and short words such as Q3, HR and EU are searched.
+- An answer from Knowledge that writes the word “Sources” stays whole, documents with one name are told apart, and short words such as Q3, HR and EU are searched. Korean words are found with their particles, and Hindi words whole.
 - In legal cases, Chinese and Japanese questions find the passages. A draft declaration or memorandum marks a statement that may be only the end of a sentence, and names what it leaves out.
 
 **Your work**
@@ -60,8 +60,8 @@
 
 **Browse mode and app control**
 
-- More of a page is read: tick boxes and radio buttons that a page draws itself, drop-down lists, panels that scroll by themselves and parts that fade in. Links with the same name that lead to different places are separate steps, and a page inside a one-page site keeps its address. Closing the browser window ends the task.
-- In the agent’s browser, a download takes the place of an older file only when it is complete, the window says how it ended, and closing or quitting during a download asks first. Files that a secure page makes itself can be saved.
+- More of a page is read: tick boxes and radio buttons that a page draws itself, drop-down lists, panels that scroll by themselves and parts that fade in. When a long page was not read whole, the agent is told. Links with the same name that lead to different places are separate steps, and a page inside a one-page site keeps its address. Closing the browser window ends the task.
+- In the agent’s browser, a download takes the place of an older file only when it is complete, the window says how it ended, and closing or quitting during a download asks first. Files that a secure page makes itself can be saved. When a site answers with an error instead of the file, nothing is saved, and the window says so.
 - In app control, the Apple menu stays unavailable, what shows or copies a password or key is left to you, and more AI apps, terminals, editors, password apps and remote-control apps are never used. When an app is not found, the answer says that a closed app is found by its English name.
 
 **Models and connections**

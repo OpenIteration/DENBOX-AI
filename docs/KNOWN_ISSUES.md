@@ -58,7 +58,7 @@ Limitations:
 - The same check asks about some plain pages, for example an article on how to cancel an order.
 - Two buttons with the same name, such as “Cancel” beside two bookings, look the same in a question. Press Pause and look at the page before you allow one. A question about a form shows up to 300 characters of each field and up to 60 fields, and does not say when there is more.
 - When a button of a page leads to another website, such as a payment service, the agent cannot go on there. Do that step yourself in the browser window, with Pause.
-- Some web pages cannot be read whole: those built from parts that the page fills in itself, those with a damaged emoji in their text, and those that take longer than 25 seconds. Check in the browser window what the agent says about them.
+- Some web pages cannot be read whole: those with parts that the page closes to scripts (closed web components), those written from right to left or from top to bottom that are wider than the window, and those that take longer than 25 seconds. On a long page whose parts appear only when they are scrolled to, one reading can leave some out; the agent is told and can read on. A file that a frame inside a page sends as an attachment is not saved. Check in the browser window what the agent says about them.
 - In tasks in Mac apps, a paragraph or name of more than 200 characters is read only up to there, and the agent does not say so. What it says about a long text in a window can be wrong. Text that you can type into is read up to 4,000 characters.
 - The stop key ⌃⌥⌘. works where an English or German keyboard has the full stop. On French, Belgian, Turkish Q and Dvorak keyboards that key has another sign. Use the Stop button in the blue bar or in the chat there.
 - DENBOX knows the common password apps, terminals, browsers, finance and AI apps, not every one. Allow the agent only apps that you would show it yourself. It never reads a password field, and in any app it does not press what is named as showing or copying a password or key, whether by number, by place, by menu or with a key. A button that has no name, in the app or in the picture, cannot be told apart.
@@ -105,7 +105,7 @@ Limitations:
 - Fixed 2026-12-15 on claude/sup-01: an attached recording could not be transcribed when the engine ran under oMLX (decoder not found).
 - A video is not watched as a film: the model gets still pictures (12, 36 or 108, chosen where the picture changes and spread over the rest) and a transcript with times (15 minutes, 1 hour or 3 hours). What was covered is stated under each answer. Very short events on which nothing much changes can still be missed.
 - Fixed 2026-12-15 on claude/sup-01: the copied `Files: [...]` line no longer shows while an answer is written or after Stop.
-- Fixed 2026-12-15 on claude/sup-01: a long document was cut at 18,000 characters (PDF: 40 pages) without the model being told. The limits remain; the model is now told what it was and was not given, and says so.
+- Fixed 2026-12-15 on claude/sup-01: a long document was cut at 18,000 characters (PDF: 40 pages) without the model being told. The limits remain; the model is now told what it was and was not given, and is told to say so.
 - Fixed 2026-12-15 on claude/sup-01: over long silence the speech engine wrote sentences nobody said. Silence longer than one second is removed before transcription. Not tried: music, loud background noise, several speakers.
 - Limits that remain: 18,000 characters per document, 40,000 for all attachments of a message, the sound and picture limits chosen in Preferences, Performance. Files near 4 GB were not tried.
 - A new customer cannot have videos or recordings read: the app ships no decoder (ffmpeg) and no speech engine. It says so. On the owner's Mac both exist.
@@ -141,7 +141,7 @@ Limitations:
 ## 2026-12-23 · documents (card M51)
 - Documents that you added to Knowledge or to a legal case before this version are not read again, and adding the same file again changes nothing. To have them read as this version reads them, remove them and add them again (in Knowledge, or with “Documents” in a case). Saved case analyses are not made again by themselves.
 - Presentations and spreadsheets added to Knowledge or a case before this version keep their old numbering until they are removed and added again.
-- Pictures inside Office files (and so any text in them), comments, charts and SmartArt are not read; DENBOX says so when such a file is attached or added. A formula that was saved without a result is shown as the formula.
+- Pictures inside Office files (and so any text in them), comments, charts and SmartArt are not read; DENBOX says so when such a file is added to Knowledge or a case or read with “Read file or transcribe”. For a file attached to a message only the AI model is told. A formula that was saved without a result is shown as the formula.
 - **Text from scans and pictures can be wrong or incomplete without a word about it.** DENBOX compares the picture with what Apple's recognition gave, reads places again and says when parts could not be read. It cannot notice everything:
   - One missing letter or digit at the end of a line, such as "Berth 10" for "Berth 107", if other letters of the line touch each other. In made-up tables in 15 typefaces, with the margins macOS 15 leaves, 491 of 1690 such cases were not noticed; of two or three missing characters 193 of 3926.
   - A wrong letter or digit that the recognition is sure of. On macOS 15 it read 4 of 54 cells of a made-up page in light grey print so ("robe 102" for "rope 102"), and "1.284.50" for "1,284.50"; on macOS 27 none of these.
@@ -172,6 +172,13 @@ Limitations:
 - A file that was read with "Read file or transcribe" before version 0.18.0 is not recognised as a legal-case or Knowledge document. Start a new chat before you ask a cloud model or another program about such things.
 - After a document is removed from Knowledge, single words of it can stay in the search file of DENBOX on this Mac. Nothing in the app shows them.
 - A file whose name has more than 160 characters is refused with a wrong reason. Give it a shorter name.
+- At most 40 slides, or about 3,000 words (7 pages), are written in one go. Ask for longer files in parts. Some ways of naming a length are not understood, such as “it should have 12 slides”; “with 12 slides” is.
+- A PDF writes a sign that its letters do not have, such as an emoji, as a word in brackets.
+- In Knowledge, a Thai question is matched only in part. In a legal case, Korean words of two syllables and Chinese or Japanese words that the end of a line cuts in two are not found by the search.
+- If you go back to an older version, add Chinese or Japanese documents there and then install 0.18.0 again, remove those documents and add them again. Otherwise their words are not found.
+- A chat in which a legal-case or Knowledge file was attached and then deleted before version 0.18.0 is not marked. Start a new chat before you ask a cloud model or another program about such things.
+- A file that a program of a task makes is not kept, and not named, when its name starts with a dot.
+- App control refuses Thunderbird and a few other harmless apps, because their names look like those of a browser or a terminal. Do such a step yourself.
 
 ## 2026-12-23 · Diagnostics and model folders: what 0.18.0 still gets wrong
 - If you take longer than 60 seconds in the window that asks for a model folder or for the place of the compatibility report, your choice is lost. Press the button again.

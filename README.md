@@ -31,6 +31,8 @@ package/runtime.command          # builds the bundled Python runtime (once)
 package/build.command 0.18.0     # makes dist/DENBOX AI.app and a disk image
 ```
 
+Some tests run only in part on a Mac without the video decoder, without Accessibility permission for the helper, or with a locked screen. The check names them and stops, and so does the build. When you have read what was not checked, set `DENBOX_PARTIAL_OK=1` for both commands to go on.
+
 `./check.command` also runs on GitHub Actions for every push and pull request ([.github/workflows/check.yml](.github/workflows/check.yml)). `./stage.command <suite>` runs window tests against a disposable data folder. `.engineering/tests/regression.py` runs the full regression set. Tests use made-up data only.
 
 ## Privacy
