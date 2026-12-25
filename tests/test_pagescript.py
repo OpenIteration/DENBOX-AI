@@ -130,6 +130,20 @@ for how, speed in (('at once', ''), ('slowly', 'transition: opacity .6s;')):
     turn(lambda: p.js(LEFT, None) == '[0,null,"0"]', 'it has faded out', 5); check('and the page is left as it was (%s)' % how, True)
     n = p.number(text, 'Choose'); got = p.click(n) if n else {}; check('and its button can be pressed (%s)' % how, got.get('ok') and p.js('document.title', None) == 'chosen', got)
 
+# ---- the same in a panel that scrolls by itself, in a web component and far down a long page; and what stays see-through is not looked for each time
+FADES = '<script>new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) e.target.style.opacity = 1 })).observe((document.querySelector("x-s")?.shadowRoot || document).getElementById("s"))</script>'
+PART = '<section id="s" style="opacity:0"><p>PRICE 42 EUR</p></section>'
+for how, body in (('a panel', '<main style="height:100vh;overflow:auto"><p>Top</p><div style="height:1500px"></div>%s<div style="height:900px"></div></main>' % PART),
+                  ('a low panel', '<main style="height:300px;overflow:auto"><div style="height:400px"></div>%s</main><p>Below</p>' % PART),
+                  ('a web component', '<x-s></x-s><script>customElements.define("x-s",class extends HTMLElement{connectedCallback(){this.attachShadow({mode:"open"}).innerHTML=%s}})</script>' % json.dumps('<div style="height:1500px"></div>' + PART).replace('</', '<\\/')),
+                  ('a long page', '<div style="height:19000px"></div>%s<div style="height:4000px"></div>' % PART)):
+    p = Page(body + FADES); text = p.read(); check('a part that fades in is read in ' + how, 'PRICE 42 EUR' in text, text)
+    check('and all is back where it was in ' + how, p.js('scrollY + (document.querySelector("main")?.scrollTop || 0)', None) == 0)
+p = Page('<div style="height:24000px"></div><p style="opacity:0">Kept see-through</p>'); p.read(); began = time.monotonic(); got = p.ask('read'); took = time.monotonic() - began
+check('a part that stays see-through is not looked for again', took < .5 and 'Kept' not in got['text'] and not got['short'], took)
+p = Page('<div style="height:1500px"></div>'.join('<p style="opacity:0">Kept %d</p>' % n for n in range(300))); began = time.monotonic(); got = p.ask('read'); took = time.monotonic() - began
+check('one reading ends in good time and says that it left something out', took < 9 and got['short'], took)
+
 # ---- a drop-down that the page makes itself
 p = Page('<span id="n">Country</span><div role="combobox" tabindex="0" aria-labelledby="n" id="c">Choose a country</div><button>Next</button>'
          '<script>document.getElementById("c").addEventListener("mousedown", () => document.title = "open")</script>'); text = p.read(); n = p.number(text, 'Country')
@@ -141,7 +155,7 @@ CUT = 'x' * 159 + '\U0001F600'
 p = Page('<a href="https://made-up.example/a">%s</a><input aria-label="Note" value="%s"><textarea aria-label="Long">%s</textarea>' % (CUT, 'y' * 199 + '\U0001F600', 'z' * 3999 + '\U0001F600'))
 text = p.read(); lone = [hex(ord(c)) for c in text if '\ud800' <= c <= '\udfff']
 check('a cut emoji leaves no half behind', not lone and 'x' * 159 in text, lone)
-ok = p.js(SCRIPT.replace("if (op === 'read') { await reveal(); return laidOut(read) }", "if (op === 'read') return JSON.stringify(laidOut(read)).search(/\\\\ud[89a-f]/i)"), op='read', ref=0, value='', expect='', secrets='')
+ok = p.js(SCRIPT.replace("if (op === 'read') { let short = await reveal(); return { ...laidOut(read), short } }", "if (op === 'read') return JSON.stringify(laidOut(read)).search(/\\\\ud[89a-f]/i)"), op='read', ref=0, value='', expect='', secrets='')
 check('nowhere in what is read', ok == -1, ok)
 
 check('the built browser carries the same script', (HERE / 'browser/DENBOX Browser.app/Contents/Resources/page.js').read_text() == SCRIPT)

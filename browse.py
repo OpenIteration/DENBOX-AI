@@ -362,6 +362,8 @@ class Browse:
         self.given = parts[part - 1]
         if v.get('gate'):
             lines.append('This page has a CAPTCHA. Only the owner may solve it, in the browser window. Finish and tell them if it is in the way.')
+        if v.get('short'):
+            lines.append('This page shows many of its parts only once they are scrolled to, and not all of them were read yet. Use read_page again for more.')
         if v.get('frames'):
             lines.append('Embedded frames that cannot be read: ' + ', '.join(v['frames'][:8]))
         head = 'Page: %s\nAddress: %s\nPart %d of %d' % (tidy(v.get('title')) or host, v.get('url', '')[:500], part, len(parts))

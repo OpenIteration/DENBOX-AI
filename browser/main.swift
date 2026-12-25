@@ -26,7 +26,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     let world = WKContentWorld.world(name: "denbox")
     let script = try! String(contentsOf: Bundle.main.url(forResource: "page", withExtension: "js")!, encoding: .utf8)
     var allowed: [String] = [], working = false, touched = Date.distantPast, blocked = "", notes: [String] = [], failed = "", ready = false, waiting: [[String: Any]] = []
-    var saving: [ObjectIdentifier: Saving] = [:]
+    var saving: [ObjectIdentifier: Saving] = [:], settled: Set<ObjectIdentifier> = []   // settled: downloads that were ended here, with a word about why
     var watches: [NSKeyValueObservation] = [], committed: URL?
     // hand: the window is the person's, because no task runs or it is paused. way: a page is on its way that the agent (1) or the person (2) began.
     var hand = false, way = 0, begun = 0, resend = false, words = "", told = 0
@@ -124,7 +124,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
     func webView(_ v: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let u = a.request.url else { return decisionHandler(.cancel) }
-        if let f = a.targetFrame, !f.isMainFrame { return decisionHandler(["https", "about", "data", "blob"].contains(u.scheme ?? "") || plain(u) ? .allow : .cancel) }
+        // A download from a frame follows the same rules as one from the page itself.
+        if let f = a.targetFrame, !f.isMainFrame, !a.shouldPerformDownload { return decisionHandler(["https", "about", "data", "blob"].contains(u.scheme ?? "") || plain(u) ? .allow : .cancel) }
         if u.absoluteString == "about:blank" { return decisionHandler(.allow) }
         // A file that the page puts together itself. Where it goes is the owner's choice, as with every download.
         let source: WKFrameInfo? = a.sourceFrame, from = source?.securityOrigin.protocol
@@ -183,12 +184,14 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
 
     // ---- downloads: always the owner's choice, never opened, marked as coming from the internet
-    func webView(_ v: WKWebView, navigationAction a: WKNavigationAction, didBecome d: WKDownload) { d.delegate = self; way = 0 }
-    func webView(_ v: WKWebView, navigationResponse r: WKNavigationResponse, didBecome d: WKDownload) { d.delegate = self; way = 0 }
+    func webView(_ v: WKWebView, navigationAction a: WKNavigationAction, didBecome d: WKDownload) { d.delegate = self; settled.remove(ObjectIdentifier(d)); way = 0 }
+    func webView(_ v: WKWebView, navigationResponse r: WKNavigationResponse, didBecome d: WKDownload) { d.delegate = self; settled.remove(ObjectIdentifier(d)); way = 0 }
     func download(_ d: WKDownload, decideDestinationUsing r: URLResponse, suggestedFilename name: String, completionHandler: @escaping (URL?) -> Void) {
+        func end() { settled.insert(ObjectIdentifier(d)); completionHandler(nil) }
+        if let why = refusedBySite(r) { notes.append(why); show(why); return end() }
         func use(_ u: URL?) {
-            guard let u else { notes.append("The owner did not save the file \(quoted(name))."); return completionHandler(nil) }
-            guard let s = try? Saving(u) else { notes.append("The file \(quoted(name)) could not be saved there."); show("The file could not be saved there."); return completionHandler(nil) }
+            guard let u else { notes.append("The owner did not save the file \(quoted(name))."); return end() }
+            guard let s = try? Saving(u) else { notes.append("The file \(quoted(name)) could not be saved there."); show("The file could not be saved there."); return end() }
             saving[ObjectIdentifier(d)] = s; completionHandler(s.part)
         }
         if let test { return use(URL(fileURLWithPath: test).appendingPathComponent(name)) }
@@ -205,6 +208,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         show("Saved the file \(quoted(u.lastPathComponent)).")
     }
     func download(_ d: WKDownload, didFailWithError e: Error, resumeData: Data?) {
+        if settled.remove(ObjectIdentifier(d)) != nil { return }
         saving.removeValue(forKey: ObjectIdentifier(d))?.drop(); notes.append("A download did not finish."); show("A download did not finish. No file was changed.")
     }
 

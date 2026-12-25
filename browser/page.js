@@ -153,27 +153,43 @@ function read() {
 }
 const found = r => { let e = S.refs.get(r)?.deref(); return e?.isConnected && shown(e) ? e : null }
 // Many pages let a part fade in only once it has been scrolled to, and some let it fade out again when it is left. If something waits like that outside what is
-// seen, the page is gone through once and then put back where it was. What faded in while it was on the screen on the way is read, also if it has faded out
-// again since. What a page keeps see-through there stays unread.
+// seen, also in a panel that scrolls by itself or in a web component, each such part is gone to once and then all is put back where it was. What faded in while it
+// was on the screen on the way is read, also if it has faded out again since. What a page keeps see-through there stays unread, and is not gone to again.
+const LONGEST = 6000   // milliseconds for this in one reading: in a window that nobody sees, every pause can take much longer. The next reading goes on from there
 async function reveal() {
-  const all = document.scrollingElement, pause = t => new Promise(r => setTimeout(r, t))
-  const waits = e => { if (getComputedStyle(e).opacity !== '0' || !sized(e)) return false; let r = e.getBoundingClientRect(); return r.top >= innerHeight || r.bottom <= 0 }
-  S.faded = []
-  if (!document.body || !all || !innerHeight || all.scrollHeight <= innerHeight) return
-  let waiting = [...document.body.querySelectorAll('*')].filter(waits), seen = new Set()
-  if (!waiting.length) return
+  const began = performance.now(), pause = t => new Promise(r => setTimeout(r, t)), up = e => e.assignedSlot || e.parentElement || e.getRootNode().host
+  S.faded = []; S.kept ||= new WeakSet()
+  if (!document.body || !document.scrollingElement || !innerHeight) return false
+  const above = e => { let out = []; for (let p = up(e); p; p = up(p)) out.push(p); return out }
+  // Whether a part stands above or below what is seen, of the page or of a panel around it.
+  const away = e => {
+    let r = e.getBoundingClientRect(); if (r.top >= innerHeight || r.bottom <= 0) return true
+    return above(e).some(p => { if (p === document.scrollingElement || p === document.body || p.scrollHeight <= p.clientHeight || !/auto|scroll/.test(getComputedStyle(p).overflowY)) return false; let q = p.getBoundingClientRect(); return r.top >= q.bottom || r.bottom <= q.top })
+  }
+  const onScreen = e => { let r = e.getBoundingClientRect(); return r.right > 0 && r.left < innerWidth && !away(e) }
+  let waiting = [], seen = new Set(), met = new Set(), was = new Map(), short = false
+  const find = root => { for (let e of root.querySelectorAll('*')) { if (getComputedStyle(e).opacity === '0' && !S.kept.has(e) && sized(e) && away(e)) waiting.push(e); if (e.shadowRoot) find(e.shadowRoot) } }
+  find(document.body)
+  if (!waiting.length) return false
   // How see-through a part is, or is about to be: a part that is fading counts as what it fades to.
   const ends = e => { let a = e.getAnimations().find(a => a.transitionProperty === 'opacity'); return a ? String(a.effect.getKeyframes().at(-1).opacity) : getComputedStyle(e).opacity }
-  const onScreen = e => { let r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth }
-  let x = scrollX, y = scrollY, step = innerHeight * .8
-  for (let n = 1; n <= 30 && (n - 1) * step < all.scrollHeight; n++) {
-    scrollTo({ left: x, top: n * step, behavior: 'instant' }); await pause(80)
-    for (let e of waiting) if (!seen.has(e) && onScreen(e) && ends(e) !== '0') seen.add(e)
+  const look = () => { for (let e of waiting) if (!seen.has(e) && onScreen(e)) { met.add(e); if (ends(e) !== '0') seen.add(e) } }
+  for (let e of waiting) for (let p of [document.scrollingElement, ...above(e)]) if (!was.has(p)) was.set(p, [p.scrollLeft, p.scrollTop])
+  for (let e of waiting) {
+    if (met.has(e)) continue
+    if (performance.now() - began > LONGEST) { short = true; break }
+    e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+    if (!onScreen(e)) { met.add(e); continue }   // it is parked where nobody can scroll to
+    await pause(80); look()
   }
-  scrollTo({ left: x, top: y, behavior: 'instant' }); await pause(300)
+  await pause(80); look()
+  for (let [p, [x, y]] of was) if (p.scrollLeft !== x || p.scrollTop !== y) p.scrollTo({ left: x, top: y, behavior: 'instant' })
+  await pause(300)
+  for (let e of met) if (!seen.has(e) && ends(e) === '0') S.kept.add(e)
   S.faded = [...seen].filter(e => ends(e) === '0').map(e => new WeakRef(e))
+  return short
 }
-if (op === 'read') { await reveal(); return laidOut(read) }
+if (op === 'read') { let short = await reveal(); return { ...laidOut(read), short } }
 let e = laidOut(() => found(ref)); if (!e) return { gone: true }
 if (op === 'describe') return laidOut(() => ({ ...describe(e), at: location.href, near: near(e) }))
 // What the owner agreed to must still be what is there: the same page, the same control with the same name and content, in the same place.

@@ -18,6 +18,12 @@ struct Saving {
     func drop() { try? FileManager.default.removeItem(at: part.deletingLastPathComponent()) }
 }
 
+/// What a site sent instead of the file, or nil when it sent the file: an error page is not saved under the name of the file.
+func refusedBySite(_ r: URLResponse) -> String? {
+    guard let status = (r as? HTTPURLResponse)?.statusCode, status != 0, !(200...299).contains(status) else { return nil }
+    return "The site answered with an error (\(status)) instead of the file. Nothing was saved."
+}
+
 /// A file that a page puts together itself (blob: or data:) and offers for download. It comes from that page, so it is as trusted as the page: https only.
 func madeByPage(_ scheme: String?, download: Bool, from: String?) -> Bool {
     download && ["blob", "data"].contains(scheme ?? "") && from == "https"
