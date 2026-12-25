@@ -94,10 +94,12 @@ with tempfile.TemporaryDirectory() as t:
     (root / 'min.js').unlink()
 
     # Agent mode writes with a checkpoint; undo restores, spares later edits and bins new files
+    marks = lambda: subprocess.run(['/usr/bin/xattr', '-p', 'com.apple.metadata:_kMDItemUserTags', str(root / 'src/a.py')], capture_output=True, text=True).stdout.strip()
+    subprocess.run(['/usr/bin/xattr', '-w', 'com.apple.metadata:_kMDItemUserTags', 'tags', str(root / 'src/a.py')], check=True)
     r, asked, run = play('Agent', [['edit_file', dict(path='src/a.py', old='x = 1', new='x = 5')], ['edit_file', dict(path='src/a.py', old='y = 3', new='y = 6')], ['create_file', dict(path='new/b.py', content='b')], ['edit_file', dict(path='win.txt', old='two', new='TWO')]])
     assert not asked and (root / 'src/a.py').read_text() == 'x = 5\ny = 6\n' and (root / 'new/b.py').read_text() == 'b\n' and (root / 'win.txt').read_bytes() == b'one\r\nTWO\r\n'
     (root / 'win.txt').write_bytes(b'mine\r\n'); u = agent.undo(run['id']); assert u['kept'] == ['win.txt'] and (root / 'src/a.py').read_text() == 'x = 1\ny = 3\n' and not (root / 'new/b.py').exists() and (t / 'binned/b.py').exists() and (root / 'win.txt').read_bytes() == b'mine\r\n'
-    assert agent.undo(run['id'])['done'] == []
+    assert agent.undo(run['id'])['done'] == [] and marks() == 'tags', marks()
 
     # what the owner wrote between two edits of the same file stays: Undo leaves that file as it is and names it
     class Writes(list):   # the owner types while the agent asks about its command, between the two edits

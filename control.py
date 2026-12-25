@@ -7,7 +7,7 @@
 - Private fields are filled in only by the owner. Nothing works while the screen is locked.
 - macOS itself must allow DENBOX Control under Accessibility, and under Screen Recording for pictures. Only the owner can do that.
 """
-import base64, collections, contextlib, json, os, pathlib, plistlib, re, runpy, socket, subprocess, tempfile, threading, time
+import base64, collections, contextlib, json, os, pathlib, plistlib, re, runpy, socket, subprocess, tempfile, threading, time, unicodedata
 
 P = pathlib.Path
 APP = 'control/DENBOX Control.app'
@@ -26,6 +26,8 @@ NEVER = [(re.compile(p, re.I), why) for p, why in (
 
 
 # Named later. The helper keeps the list above, and test_caller.py compares the two; every app goes past refusal() here before the helper is asked for it.
+# How macOS calls the Services menu in its languages (Services.loctable in AppKit). A choice there hands things to other apps.
+SERVICES = {unicodedata.normalize('NFC', w).casefold() for w in ('Dienste|Dịch vụ|Layanan|Palvelut|Perkhidmatan|Serveis|Services|Servicii|Servicios|Servisler|Servizi|Serviços|Služby|Storitve|Szolgáltatások|Tjenester|Tjänster|Usluge|Usługi|Voorzieningen|Υπηρεσίες|Служби|Службы|שירותים|خدمات|सेवाएँ|บริการ|サービス|服务|服務|서비스').split('|')}
 MORE = [(re.compile(p, re.I), why) for p, why in (
     (r'^org\.gnu\.emacs|emacs|macvim|\bvim\b|^org\.python\.idle|^idle$|textmate|^com\.panic\.nova|^nova$', NEVER[3][1]),
     (r'keeweb|safeincloud', NEVER[4][1]),
@@ -406,7 +408,7 @@ class Control(SHARED['Browse']):
         app, called = ('App', here), here and tidy(here)
         steps = [s.strip() for s in re.split(r'\s*[>›→]\s*', args.get('menu', '')) if s.strip()]
         # The helper finds a menu also when dots or an ellipsis stand around its name, so the name is compared without them.
-        if name in ('read_menu', 'choose_menu') and steps and (steps[0].strip(' …. ').lower() in ('apple', '') or re.search(r'\bservices\b', ' '.join(steps), re.I)):
+        if name in ('read_menu', 'choose_menu') and steps and (steps[0].strip(' …. ').lower() in ('apple', '') or re.search(r'\bservices\b', ' '.join(steps), re.I) or any(unicodedata.normalize('NFC', re.sub(r'[\u200e\u200f]', '', s)).strip(' …. ').casefold() in SERVICES for s in steps)):
             raise Trouble('That menu is not available.')
         if name == 'read_menu':
             v = self.on('menu', path=steps)
@@ -415,7 +417,7 @@ class Control(SHARED['Browse']):
             v = self.on('menu', path=steps)
             if not v['found'] or len(steps) < 2 or v['items']:
                 raise Trouble('Give the full path to one menu item. Available there: ' + ', '.join(v['items'])[:1500])
-            if hides(steps[-1]):
+            if any(map(hides, steps)) or hides(' '.join(steps)):   # “Password > Show” is about a password too
                 raise Trouble(OWNERS)
             path = ' › '.join(steps)
             self.seen = self.on('read').get('text', '')

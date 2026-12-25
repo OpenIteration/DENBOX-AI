@@ -104,8 +104,14 @@ for first in ('Apple', 'apple', 'Apple.', '.Apple', 'Apple…', 'Apple .', '…a
         refused(lambda: c.act(name, dict(menu=menu)), 'not available')
     assert not helper.asked and not says, (first, helper.asked)
 helper, says, c = control(); assert 'Restart' in c.act('read_menu', dict(menu='File'))[0]; c.act('choose_menu', dict(menu='File > New')); assert helper.did == ['choose'] and len(says) == 1
+for word in ('Services', 'Dienste', 'Servicios', 'Servizi', 'サービス', 'dienste…'):   # the Services menu in the language of the Mac
+    helper, says, c = control()
+    for name in ('read_menu', 'choose_menu'): refused(lambda: c.act(name, dict(menu='Finder > %s > New Terminal at Folder' % word)), 'not available')
+    assert not helper.asked and not says, word
 
 OWNER = 'only the owner presses it'
+for menu in ('Item > Password > Show', 'Edit > Password > Copy', 'Item > Copy > Password'):
+    helper, says, c = control(); refused(lambda: c.act('choose_menu', dict(menu=menu)), OWNER); assert not helper.did and not says, menu
 for label in ('Copy password', 'Show password', 'Copy API key'):
     helper, says, c = control(); helper.under = label; refused(lambda: c.act('press_place', dict(across='50', down='50')), OWNER)
     helper.under, helper.words = '', label; c.spots = '[7 spot "%s"] at 50%% across, 50%% down' % label; refused(lambda: c.act('press', dict(number='7')), OWNER)

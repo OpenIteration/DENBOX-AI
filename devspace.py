@@ -180,6 +180,8 @@ class Terminal:
 
 
 class Dev:
+    keep_marks = staticmethod(keep_marks)
+
     def __init__(self, db, emit, trash):
         self.db, self.emit, self.trash = db, emit, trash
         db.execute('create table if not exists folders(path text primary key,opened real default 0,trusted int default 0,state text default "{}")')
@@ -548,6 +550,8 @@ class Dev:
                 return
         except OSError:
             pass
+        if not self.call(root, 'config', '--get', 'core.worktree', ok=(0, 1)).strip():
+            return   # an empty folder named .git, which Git passes over: the project is the one around it
         raise Problem('The Git settings of this folder say that the files of the project are somewhere else (core.worktree). DENBOX AI works only with the files of the project itself. Take that setting out, or use Git in the terminal here.')
 
     def git(self, root, *args, text=None, ok=(0,)):

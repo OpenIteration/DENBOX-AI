@@ -457,7 +457,7 @@ class Browse:
                 self.consent(('page', host), 'Open this address on %s' % host, content=url, always='Allow any address on this site for the rest of this task', title='Open this address?', facts=[('Site', host)], sent=url, note='The agent put this address together itself. The site can read everything in it.', yes='Open it')
             self.reach(url, host)
             self.been.add(url)
-            self.gate.permit('open', 'Open ' + tidy(url.split('?')[0]), host, 'open', url=url)
+            self.gate.permit('open', 'Open ' + tidy(url.split('?')[0]), host, 'open', same=url, url=url)
             v = self.effect('open', self.opened, url=url)
             if v.get('url', '') in ('', 'about:blank'):
                 if v.get('blocked'):   # the window is still empty, so this is all there is to tell, and where it led

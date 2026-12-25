@@ -38,6 +38,11 @@ page, says, b = visit(); page.href, page.label = SITE + '/x', 'Delete my account
 page, says, b = visit(answer=(True, True, '')); page.label = 'Details'; page.extra = dict(kind='button', submit=False, fields=[]); assert tries(b, 'click', dict(number='1')) and tries(b, 'click', dict(number='1')) and len(says) == 1
 page.extra = dict(kind='button', submit=True, to=SITE + '/basket?do=order', fields=[])
 for n in (2, 3): assert tries(b, 'click', dict(number='1')) and len(says) == n and ['Goes to', SITE + '/basket?do=order'] in says[-1]['facts'] and not says[-1]['always'], 'a form was sent without a question'
+# addresses that differ only behind the question mark are different steps, also from the same page; the same one is not opened for ever
+page, says, b = visit('Look at ' + ' '.join('%s/item?id=%d' % (SITE, n) for n in range(1, 5)) + ' and %s/tea.' % SITE)
+def back(): page.did.clear(); page.url = SITE + '/tea'; b.act('read_page', {})
+for n in range(1, 5): back(); assert tries(b, 'open_page', dict(address='%s/item?id=%d' % (SITE, n))), n
+back(); assert tries(b, 'open_page', dict(address=SITE + '/item?id=1')); back(); assert not tries(b, 'open_page', dict(address=SITE + '/item?id=1'))
 # A host name is looked up only after every question about the address was answered with yes: the look-up itself tells the name's own server.
 looked = []; seen = lambda h: looked.append(h) or '1.1.1.1'; far = 'https://the-code-is-4711.example.com/'
 def watched(answer, public=seen):

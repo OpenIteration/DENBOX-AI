@@ -37,6 +37,7 @@ with tempfile.TemporaryDirectory() as temp:
     assert (other / 'notes.txt').read_text() == 'kept as it is\n'
     git(project, 'config', '--unset', 'core.worktree')
     (project / 'inside').mkdir(); dev.open(str(project / 'inside')); dev.trust(); assert dev.status(dev.root)['prefix'] == 'inside/'
+    (project / 'inside/left/.git').mkdir(parents=True); dev.open(str(project / 'inside/left')); dev.trust(); assert dev.status(dev.root)['prefix'] == 'inside/left/'   # an empty .git folder is none
     git(project, 'worktree', 'add', '-q', str(temp / 'linked'), 'tidy'); dev.open(str(temp / 'linked')); dev.trust(); assert dev.status(dev.root)['branch'] == 'tidy'
     print('ok   Git changes only the files of the project that is open')
 
