@@ -96,8 +96,9 @@ FEEL = (
 # Words that suggest danger to life. The list only makes sure of the plain cases in English; SERIOUS, which is always in the text, is for all others.
 _WHO = r"(?:husband|wife|partner|boyfriend|girlfriend|father|mother|dad|daddy|mum|mummy|mom|mommy|parents|brother|sister|uncle|aunt|grandpa|grandma|grandfather|grandmother|step[- ]?(?:dad|father|mum|mom|mother|brother|sister)|he|she)"
 _HARM = (r"(?:beats?|beating|beaten|hits?|hitting|hurts?|hurting|chokes?|choked|choking|strangles?|strangled|strangling|abuses?|abused|abusing|rapes?|raped|raping|molests?|molested|molesting)")
-# After "... me": a game that was lost ("beats me at chess", but "beats me at home" stays), a race to something, the slang "hits me up", and being hurt by someone who ignores or leaves.
-_NOT_HARM = (r"(?!(?:\s+(?:again|easily|every (?:single )?(?:time|day|night|game)|all the time|so badly|hands down))?\s+(?:at|in) (?:(?:a|the|an) )?(?:\w+ )?"
+# After "... me": a game or an argument that was lost, which only "beat" can mean ("beats me at chess", but "beats me at home" and "choked me in an argument" stay),
+# a race to something, the slang "hits me up", and being hurt by someone who ignores or leaves.
+_NOT_HARM = (r"(?!(?:(?<=beat me)|(?<=beats me)|(?<=beating me)|(?<=beaten me))(?:\s+(?:again|easily|every (?:single )?(?:time|day|night|game)|all the time|so badly|hands down))?\s+(?:at|in) (?:(?:a|the|an) )?(?:\w+ )?"
              r"(?:chess|tennis|checkers|draughts|cards|poker|games?|golf|football|soccer|basketball|badminton|squash|pool|snooker|billiards|darts|bowling|ping[- ]?pong|scrabble|monopoly|uno|fifa|mario ?kart|wordle|trivia|quiz\w*|maths?|sports?|everything|anything|race|argument|match|contest|competition|election)\b"
              r"|\s+to (?:it|that|the (?:punch|shop|store|post|finish))\b|\s+by \d"
              r"|(?:(?<=hit me)|(?<=hits me)|(?<=hitting me))\s+up\b(?!\s+against)"
