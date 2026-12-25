@@ -11,6 +11,8 @@ def check(tools,d):
  if any(k in tools for k in ('xlsx','csv')) and not (tools==['csv'] and isinstance(d.get('text'),str)) and not isinstance(d.get('rows'),list):raise ValueError('Missing rows')
 if __name__=='__main__':print(json.dumps(registry,indent=2))
 
+# a label that says its row is a total of others. A spreadsheet adds its own sum (render.py), which would count such a row twice
+TOTAL=r'(?i)^\W*(?:(?:grand|sub)[\s-]*)?(?:total|sum)\b|^\W*(?:gesamt(?:summe|betrag|kosten)?|summe|insgesamt|zwischensumme)\b'
 def numeric_rows(rows):
  import math,re
  if not isinstance(rows,list) or not rows or len(rows)>202:raise ValueError('Expected one to 200 items')
@@ -26,7 +28,7 @@ def numeric_rows(rows):
    if not re.fullmatch(r'[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?',value):raise ValueError('Expected decimal number')
    num=float(value.replace(',',''))
   if type(num) not in (int,float) or abs(num)>1e100 or not math.isfinite(num):raise ValueError('Invalid value')
-  if j==len(rows)-1 and result and label.lower().strip() in ('total','grand total') and math.isclose(num,sum(x[1] for x in result)):continue
+  if j==len(rows)-1 and result and re.search(TOTAL,label) and math.isclose(num,sum(x[1] for x in result),rel_tol=.05,abs_tol=.01):continue   # also one that the model added up a little wrong
   result.append([label,num])
  if not 1<=len(result)<=200:raise ValueError('Invalid row count')
  return result

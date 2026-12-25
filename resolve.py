@@ -67,10 +67,36 @@ def explicit(q):
  if any(re.search(r'\b(?:write|create|make|give|show|generate|need|want)\s+'+_FILLER+r'(?:(?:a|an|some|the)\s+)?(?:(?!(?:for|of|to|from|about|with|and|that|this|my)\b)[\w+#-]+\s+){0,3}(?:functions?|scripts?|quer(?:y|ies)|code|commands?|snippets?|regex)\b',s,re.I) for s in asked):return []
  found=list(dict.fromkeys(k for s in asked for k in _asked(s)))
  # Something to play with is a web page, decided here rather than guessed by the model each time: "make me a snake game
- # I can play" went to a page on one run and to code in the chat on the next (15 Dec 2026). Not "write" (a review of a
- # game) and not a "game plan".
- if not found and any(re.search(r'\b(make|build|create|code|program|design)\b',s,re.I) and re.search(r'\b(games?(?!\s+plans?)|quiz(?:zes)?|puzzles?|simulators?|simulations?)\b',s,re.I) for s in asked):return ['html']
+ # I can play" went to a page on one run and to code in the chat on the next (15 Dec 2026). Only when the game or quiz is the
+ # thing to be made: a list of board games, a plan for a quiz night and a "game plan" are left to the model.
+ if not found and any(_plays(s) for s in asked):return ['html']
  return found
+def _plays(s):
+ """True when a sentence asks to make a game, quiz, puzzle or simulation: that word is the last one of the thing named after the verb."""
+ for m in re.finditer(r'\b(?:make|build|create|code|program|design)\s+'+_FILLER+r'(?:(?:'+_ARTICLE+r'|the|my|our|this)\s+)?(?:(?:new|own)\s+)*',s,re.I):
+  words=_phrase(s[m.end():]).split()
+  while words and words[-1] in _AFTER_PICTURE:words.pop()
+  if re.search(r'(?:^|[\s-])(?:games?|quiz(?:zes)?|puzzles?|simulators?|simulations?)(?: (?:app|page))?$',' '.join(words)):return True
+ return False
+
+# "save that as a PDF": the whole message asks for nothing but the last answer as a file, so that answer is taken as it stands
+_SAVE_VERB=r'(?:save|export|put|turn|convert|make|give me|send me|write|download)'
+_EARLIER=r'(?:it|this|that|(?:this|that|the|your)(?:\s+(?:last|previous|above|whole|same))?\s+(?:answer|reply|response|text|letter|e-?mail|message|summary|list|poem|story|report|draft|recipe|plan))'
+_SAVE=re.compile(r'^\W*(?:(?:ok(?:ay)?|thanks|great|good|perfect|now|and|also|so)\W+)*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?'
+ r'(?:'+_SAVE_VERB+r'\s+(?:me\s+)?'+_EARLIER+r'(?:\s+(?:again|also|now))?\s+(?:(?:as|in|into|to)\s+)?|(?:'+_SAVE_VERB+r'\s+)?(?:(?:the\s+)?same\s+)?(?:as|into|in|to)\s+)'
+ r'(?:an?\s+)?(pdf|docx|word)(?:\s+(?:file|document|doc|version|format))?(?:\s+(?:too|as well|please|for me|now|instead))*\W*$',re.I)
+def saves_earlier(q):
+ """'pdf' or 'docx' when the words ask only for the answer before as such a file, else ''."""
+ m=_SAVE.match(q.strip())
+ return '' if not m else 'pdf' if m[1].lower()=='pdf' else 'docx'
+
+_COUNTS=dict(one=1,two=2,three=3,four=4,five=5,six=6,seven=7,eight=8,nine=9,ten=10,eleven=11,twelve=12,fifteen=15,twenty=20,thirty=30)
+def length(q):
+ """(slides, words) that a request names, 0 where it names none. A page counts as 400 words."""
+ def count(unit):
+  m=re.search(r'(?<![\w.,])(\d{1,3}(?:[,.]\d{3})+|\d{1,6}|'+'|'.join(_COUNTS)+r')[\s-]*(?:(?:content|short|brief)\s+)?'+unit+r'\b',q,re.I)
+  return 0 if not m else _COUNTS.get(m[1].lower()) or int(re.sub(r'\D','',m[1]) or 0)
+ return count(r'slides?'),count(r'words?') or 400*count(r'pages?')
 
 def names_a_file(q):
  """True when the words of a request point at a file: 'save it as a text file', 'export my notes', 'a .md document'.

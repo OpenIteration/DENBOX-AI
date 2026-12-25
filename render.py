@@ -1,8 +1,23 @@
 from pathlib import Path
 import html,json,subprocess,re,math,struct,wave,tempfile
 from html import escape
+def pdf_font(text):
+ """(font, how lines are broken) of a PDF that shows this text. A PDF that would come out blank, as boxes or with letters in the wrong order is not made."""
+ import unicodedata
+ from reportlab.pdfbase import pdfmetrics
+ from reportlab.pdfbase.ttfonts import TTFont
+ offer='Ask for a Word document instead.'
+ # writing from right to left, and Indic and related writing whose signs change places or join: reportlab sets letter after letter
+ if re.search('[\u0590-\u08ff\u0900-\u0dff\u0f00-\u109f\u1780-\u17ff\ufb1d-\ufdff\ufe70-\ufefc]',text):raise RuntimeError('A PDF made here would show this writing wrongly, so none was made. '+offer)
+ letters={ord(c) for c in set(text) if unicodedata.category(c)[0] in 'LN'}
+ for name,path in (('Harbor','/System/Library/Fonts/Supplemental/Arial.ttf'),('HarborWide','/System/Library/Fonts/Supplemental/Arial Unicode.ttf')):
+  if name=='HarborWide' and not Path(path).is_file():break
+  pdfmetrics.registerFont(TTFont(name,path))
+  if letters<=set(pdfmetrics.getFont(name).face.charToGlyph):return name,'CJK' if re.search('[\u0e00-\u0eff\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0003ffff]',text) else None
+ raise RuntimeError('A PDF made here would show some of these letters as blanks or boxes, so none was made. '+offer)
 def render(i,tools,d):
- title=d['title'][:160];parts=d['paragraphs'][:16]
+ import runpy
+ title=d['title'][:160];parts=d['paragraphs'] if d.get('whole') else d['paragraphs'][:60]   # whole: the owner's earlier answer, every line of it
  files=[]
  with tempfile.TemporaryDirectory(dir='artifacts',prefix='making-') as folder:
   for ext in tools:
@@ -23,19 +38,19 @@ def render(i,tools,d):
    elif ext=='pdf':
     from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer
     from reportlab.lib.styles import getSampleStyleSheet
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
-    pdfmetrics.registerFont(TTFont('Harbor','/System/Library/Fonts/Supplemental/Arial.ttf'))
-    s=getSampleStyleSheet();b=s['BodyText'];b.fontName='Harbor';b.fontSize=12;b.leading=19;s['Title'].fontName='Harbor'
+    font,wrap=pdf_font(title+'\n'+'\n'.join(parts))
+    s=getSampleStyleSheet();b=s['BodyText'];b.fontName=font;b.fontSize=12;b.leading=19;s['Title'].fontName=font;b.wordWrap=s['Title'].wordWrap=wrap
     def page(c,doc):
      c.setFillColorRGB(.07,.32,.28);c.rect(72,785,450,4,fill=1,stroke=0);c.drawString(72,40,str(doc.page))
-    SimpleDocTemplate(str(f),title=title).build([Paragraph(escape(title),s['Title']),Spacer(1,18)]+[Paragraph(escape(x),b) for x in parts],onFirstPage=page,onLaterPages=page)
+    def lines(x):return '<br/>'.join('\u00a0'*(len(l)-len(l.lstrip(' ')))+escape(l.lstrip(' ')) for l in x.split('\n'))
+    SimpleDocTemplate(str(f),title=title or 'Document').build(([Paragraph(escape(title),s['Title']),Spacer(1,18)] if title else [])+[Paragraph(lines(x),b) for x in parts],onFirstPage=page,onLaterPages=page)
     assert f.read_bytes().rstrip().endswith(b'%%EOF')
    elif ext=='docx':
     from docx import Document
-    a=Document();a.add_heading(title,0)
+    a=Document()
+    if title:a.add_heading(title,0)
     for x in parts:a.add_paragraph(x)
-    a.save(f);assert Document(f).paragraphs[0].text==title
+    a.save(f);assert Document(f).paragraphs[0].text==(title or parts[0])
    elif ext=='xlsx':
     from openpyxl import Workbook,load_workbook
     from openpyxl.styles import Font,PatternFill
@@ -45,8 +60,11 @@ def render(i,tools,d):
      assert isinstance(num,(int,float)) and math.isfinite(num)
      s.append([str(label),num]);s.cell(s.max_row,1).data_type='s'
     assert s.max_row>1
-    s.append(['Total',f'=SUM(B2:B{s.max_row})']);s.column_dimensions['A'].width=36;s.column_dimensions['B'].width=18
-    a.save(f);assert load_workbook(f).active.cell(s.max_row,2).data_type=='f'
+    # no sum over rows of which one already calls itself a total or a sum: it would be counted twice
+    total=not any(re.search(runpy.run_path('registry.py')['TOTAL'],str(label)) for label,_ in d['rows'][:200])
+    if total:s.append(['Total',f'=SUM(B2:B{s.max_row})'])
+    s.column_dimensions['A'].width=36;s.column_dimensions['B'].width=18
+    a.save(f);assert not total or load_workbook(f).active.cell(s.max_row,2).data_type=='f'
    elif ext=='pptx':
     from pptx import Presentation
     from pptx.util import Pt
@@ -64,13 +82,11 @@ def render(i,tools,d):
     with zipfile.ZipFile(f,'w') as z:z.writestr('Report.md','# '+title+'\n\n'+'\n\n'.join(parts))
     with zipfile.ZipFile(f) as z:assert z.testzip() is None
    elif ext=='html' and d.get('page'):
-    import runpy
     f.write_text(runpy.run_path('textfile.py')['with_policy'](d['page'],'''<meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">'''))
    elif ext=='html':
     f.write_text('<!doctype html><meta charset=utf-8><style>body{font:18px/1.6 system-ui;max-width:750px;margin:auto;padding:6%;color:#185047}details{padding:14px;border-bottom:1px solid #ccc}</style><h1>'+escape(title)+'</h1>'+''.join(f'<details open><summary>Section {j+1}</summary>{escape(x)}</details>' for j,x in enumerate(parts)))
     assert '<details' in f.read_text()
    else:
-    import runpy
     runpy.run_path('media.py')['make'](f,ext,d)
    assert f.stat().st_size>0
    files.append(f)

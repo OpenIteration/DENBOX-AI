@@ -59,18 +59,26 @@ def request(url, host, ip):
     with tempfile.TemporaryDirectory() as t:
         head, body = Path(t, 'h'), Path(t, 'b')
         pin = f'{host}:443:' + (f'[{ip}]' if ':' in ip else ip)
-        p = subprocess.run(['/usr/bin/curl', '-q', '-sS', '--noproxy', '*', '--proto', '=https', '--resolve', pin, '--compressed', '--max-filesize', '4000000',
-                            '--max-time', '25', '-A', 'Mozilla/5.0 (compatible; personal reader)', '-D', head, '-o', body, '-w', '%{http_code}', '--', url], capture_output=True, text=True)
+        p = subprocess.Popen(['/usr/bin/curl', '-q', '-sS', '--noproxy', '*', '--proto', '=https', '--resolve', pin, '--compressed', '--max-filesize', '4000000',
+                              '--max-time', '25', '-A', 'Mozilla/5.0 (compatible; personal reader)', '-D', head, '-o', body, '-w', '%{http_code}', '--', url], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        # --max-filesize counts what is sent. A compressed page grows when it is unpacked, so what is written is watched as well
+        big = lambda: body.exists() and body.stat().st_size > 8000000
+        while p.poll() is None:
+            if big():
+                p.kill()
+                break
+            time.sleep(.02)
+        status = p.communicate()[0]
+        if big():
+            raise Refused('That page is too large to read.')
         if p.returncode:
             raise Refused({63: 'That page is too large to read.', 60: 'The site has no valid security certificate, so it was not opened.', 28: 'The site took too long to answer.'}.get(p.returncode, 'The site could not be reached.'))
         raw = body.read_bytes() if body.exists() else b''
-        if len(raw) > 8000000:
-            raise Refused('That page is too large to read.')
         headers = {}
         for line in head.read_text('latin-1').splitlines():
             k, _, v = line.partition(':')
             headers[k.strip().lower()] = v.strip()
-        return int(p.stdout), headers, raw
+        return int(status), headers, raw
 
 
 class Text(HTMLParser):

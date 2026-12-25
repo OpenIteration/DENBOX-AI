@@ -26,7 +26,7 @@ def steps_of(st):
     out = []
     for s in st['steps']:
         came = s['tries'][-1]['came'] if s['tries'] else ''
-        state = {'working': 'working', 'done': 'done', 'waiting': 'skipped'}.get(s['state'], 'declined' if 'declined' in came else 'failed')
+        state = {'working': 'working', 'done': 'done', 'waiting': 'skipped'}.get(s['state'], 'declined' if 'declined' in came and s['do'] != 'run_python' else 'failed')
         out.append(dict(n=len(out) + 1, name=NAMES[s['do']], target=target(s), body=s.get('body', ''), said='', state=state, detail=came.replace('The owner', 'You').replace('the owner', 'you')))
     return out
 
@@ -119,37 +119,48 @@ class Works:
             if not state: raise Problem('This task was already continued further down, or its notes are gone. Start it again.')
         web, db = self.web(), agent.db   # a search service that cannot be used is said before anything begins
         run = db.execute("insert into agent_runs(folder,task,mode,state,started) values(?,?,?,'running',?)", (MODE, task, MODE, time.time())).lastrowid
+        home, new, ours, moved, brought = self.folder(run), False, False, False, []
         try:
-            home = self.folder(run)
+            new = not os.path.lexists(home.parent)
             home.parent.mkdir(parents=True, exist_ok=True)
-            if state: os.replace(self.folder(resume), home)
-            else: home.mkdir()
-            home = home.resolve()
-            for c in cards: self.bring(c, home)
-        except OSError:
+            if state: os.replace(self.folder(resume), home); moved = True
+            else: home.mkdir(); ours = True
+            for c in cards: self.bring(c, home.resolve(), brought)
+            agent.stopping.clear(); agent.holding.clear()
+            this = dict(id=run, root=None, task=task, mode=MODE, steps=[], saved=[], allowed=set(), status='Starting', stream='', waiting=None, refused=[], tools={}, skills=[], open={})
+            maker = self.model or (lambda **k: WORK['Model'](env=agent.env, **k))
+            model = maker(stop=agent.stopping, tell=lambda text: self.tell(this, text), born=agent.born)
+            gate = WORK['GATE']['Gate'](agent.stopping, agent.journal, run, agent.holding, *((self.limits or {}).get(k, WORK[k.upper()]) for k in ('actions', 'seconds')), engine='DENBOX')   # the class that work.py knows, so that it knows its refusals too
+            w = WORK['Work'](task, home.resolve(), lambda **shown: self.ask(this, w, shown), model, web, gate=gate, stop=agent.stopping, hold=agent.holding, state=WORK['taken_up'](state) if state else None, tell=lambda **v: self.tell(this, v['doing'], w), sandbox=self.sandbox())
+            if state and task != state['task'] and task not in state['said'][-1:]: w.adds(task)
+            w.save()   # from here on it can be taken up again
+            db.commit()
+        except Exception as e:
+            # nothing has begun: what was made here goes again, and the notes and files of the earlier task go back to where they were
+            try:
+                for p in brought: p.unlink(missing_ok=True)
+                if moved: os.replace(home, self.folder(resume))
+                elif ours: shutil.rmtree(home, ignore_errors=True)
+                if new: home.parent.rmdir()
+            except OSError: pass
             db.rollback()
-            raise Problem('The files for this task could not be prepared. Check the free space on this Mac.')
-        db.commit()
-        agent.stopping.clear(); agent.holding.clear()
-        this = dict(id=run, root=None, task=task, mode=MODE, steps=[], saved=[], allowed=set(), status='Starting', stream='', waiting=None, refused=[], tools={}, skills=[], open={})
-        maker = self.model or (lambda **k: WORK['Model'](env=agent.env, **k))
-        model = maker(stop=agent.stopping, tell=lambda text: self.tell(this, text), born=agent.born)
-        gate = WORK['GATE']['Gate'](agent.stopping, agent.journal, run, agent.holding, *((self.limits or {}).get(k, WORK[k.upper()]) for k in ('actions', 'seconds')), engine='DENBOX')   # the class that work.py knows, so that it knows its refusals too
-        w = WORK['Work'](task, home, lambda **shown: self.ask(this, w, shown), model, web, gate=gate, stop=agent.stopping, hold=agent.holding, state=WORK['taken_up'](state) if state else None, tell=lambda **v: self.tell(this, v['doing'], w), sandbox=self.sandbox())
-        if state and task != state['task'] and task not in state['said'][-1:]: w.adds(task)
-        w.save()   # from here on it can be taken up again
+            if isinstance(e, OSError): raise Problem('The files for this task could not be prepared. Check the free space on this Mac.')
+            raise
         this['hand'] = types.SimpleNamespace(gate=gate, where=lambda: '', done=lambda: None, task=task)
         agent.run, agent.proc, self.work = this, None, w
         agent.last = None
         threading.Thread(target=self.go, args=(this, w, [c['id'] for c in cards]), daemon=True).start()
         return agent.view()
 
-    def bring(self, card, home):
-        """A copy of an attached file, under its own name, in the folder of the task."""
-        name = WORK['line'](P(card['name']).name.lstrip('.'), 90) or 'file'
+    def bring(self, card, home, brought):
+        """A copy of an attached file, under its own name, in the folder of the task. A long name is shortened before its ending, which says what the file is."""
+        full = P(card['name']).name.lstrip('.')
+        kind = P(full).suffix if len(P(full).suffix) <= 10 else ''
+        name = WORK['line'](full[:len(full) - len(kind)], 90 - len(kind)) + WORK['line'](kind) or 'file'
         stem, dot, end = name.rpartition('.')
         n, to = 1, home / name
         while os.path.lexists(to): n += 1; to = home / ('%s (%d)%s%s' % (stem or end, n, dot if stem else '', end if stem else ''))
+        brought.append(to)   # noted before: a copy that breaks off leaves a part of the file
         shutil.copyfile(self.drafts / P(card['file']).name, to, follow_symlinks=False)
 
     # ---- the search service that the owner may add: one at a time. Its key lies in the Keychain and nowhere else
@@ -252,7 +263,7 @@ class Works:
         for f in (st or {}).get('files', []):
             p = self.folder(run) / f['name']
             if p.is_file() and not p.is_symlink():
-                text = p.read_bytes()[:3000].decode('utf-8', 'replace')
+                text = 'This is not a text file, so it is not shown here. It can be opened from the Finder.' if f.get('binary') else p.read_bytes()[:3000].decode('utf-8', 'replace')
                 out.append(dict(name=f['name'], size=p.stat().st_size, text=text))
         return out
 

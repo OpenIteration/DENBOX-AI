@@ -514,4 +514,108 @@ for g in (G, R['WORK']['GATE']):
     l = g['Leave'].__new__(g['Leave']); l.foreign = False; l.addresses, l.labels, l.private = {'https://a.example/plain': 'page', 'https://a.example/delete': 'page'}, {'https://a.example/plain': 'Tea'}, []
     assert l.doubt('https://a.example/plain') == 'This address may do more than show a page. The common rule.' and not l.doubt('https://a.example/delete') and ('https://a.example/plain', 'Tea') in seen
 opens = R['Works'].opens; assert not opens('https://a.example/plain') and opens('https://a.example/delete')
+for g in (G, R['WORK']['GATE']): g['Leave'].doubt.__globals__['acting'] = W['GATE']['acting'] = runpy.run_path('gate.py')['acting']
+
+# ---------- files that a program makes are kept byte for byte, or the task says that they were not
+def made(files, code=0, out='done'):
+    "A made-up sandbox: the program leaves these files behind."
+    def run(program, room, stop, seconds):
+        for n, data in files.items():
+            (room / n).parent.mkdir(exist_ok=True); (room / n).write_bytes(data)
+        return code, out
+    return run
+import io, zipfile
+packed = io.BytesIO()
+with zipfile.ZipFile(packed, 'w') as z: z.writestr('a.txt', 'x' * 500)
+FILES = {'costs.xlsx': b'PK\x03\x04\x14\x00\xff\xfe\x80\x81' * 40, 'r.pdf': b'%PDF-1.4\nplain letters only, 19 x 99999\n%%EOF\n', 'p.png': b'\x89PNG\r\n\x1a\n\x00\x00', 'all.zip': packed.getvalue(), 'data.bin': bytes(range(256)),
+         'note.txt': '\ufeffone\r\ntwo ä\r\n'.encode(), 'latin.csv': 'Name;Preis\nKäse;3\n'.encode('latin-1')}
+run_ = [('run_python', dict(code='1'))]
+r = play('bytes', run_, 'The files are there.', task='Make the files.', sandbox=made(FILES), yes=lambda q: True)
+for n in FILES:
+    if n != 'latin.csv': assert (r['folder'] / n).read_bytes() == FILES[n], n
+got = r['heard'][1][0][-1]['content']; assert not (r['folder'] / 'latin.csv').exists() and '“latin.csv” was not kept: a table has to be UTF-8' in got and any('latin.csv' in x for x in r['remarks']), got
+assert sorted(P(f).name for f in r['files']) == sorted(set(FILES) - {'latin.csv'}) and '“costs.xlsx” is not a text file' in r['answer'] and 'figures' not in got, (r['files'], got)
+cards = {q['sent'].split('\n')[0]: q['sent'] for q in r['qs'] if q['kind'] != 'start'}; assert 'Not a text file: 400 bytes' in cards['costs.xlsx'] and 'Not a text file' in cards['r.pdf'] and '\ufffd' not in ''.join(cards.values()), cards
+r = play('bytes-no', run_, 'x', task='Make the files.', sandbox=made({'costs.xlsx': FILES['costs.xlsx']})); got = r['heard'][1][0][-1]['content']; assert not r['files'] and not (r['folder'] / 'costs.xlsx').exists() and '“costs.xlsx” was not kept' in got and any('not kept' in x for x in r['remarks']), got
+r = play('as text', [('write_file', dict(name='letter.docx', text='Dear Sir'))], 'x', task='Write a letter.', yes=lambda q: True); assert not r['files'] and not (r['folder'] / 'letter.docx').exists() and r['steps'][0]['state'] == 'open' and 'plain text only' in r['heard'][1][0][-1]['content']
+# what is too large or lies in a subfolder is named as not kept, a program that failed is no done step, and a long output keeps both ends
+r = play('behind', run_, 'x', task='Count them.', sandbox=made({'big.csv': b'1\n' * 2100000, 'out/summary.csv': b'a,1\n'})); got = r['heard'][1][0][-1]['content']; assert not r['files'] and 'over 4 MB and was not kept' in got and 'subfolder was not kept' in got and len(r['remarks']) == 2, got
+r = play('untouched', run_, 'x', task='Count them.', put={'big.csv': '1\n' * 2100000}, sandbox=made({})); assert not r['remarks'], r['remarks']   # a large file that was there and was not touched is no loss
+r = play('failed', run_, 'It did not work.', task='Count them.', sandbox=made({}, code=1, out='boom')); assert r['steps'][0]['state'] == 'open' and R['steps_of'](dict(steps=[dict(do='run_python', what='', state='open', tries=[dict(came='declined')])]))[0]['state'] == 'failed'
+r = play('long output', run_, 'x', task='Count them.', sandbox=made({}, out='\n'.join('invoice %03d is 12 euros' % n for n in range(1, 301)))); got = r['heard'][1][0][-1]['content']; assert got.startswith('invoice 001 ') and got.endswith('invoice 300 is 12 euros') and 'characters left out here' in got and len(got) < 3200 and all(l.startswith('invoice') and l.endswith('euros') or l.startswith('[') for l in got.split('\n')), got
+mark_ = '\n[25000 characters left out]\n'; long_ = 'a\n' * 3000 + mark_ + 'c\n' * 3000; got = W['ends'](long_); head_, note_, tail_ = got.partition('\n['); tail_ = tail_.split(']\n', 1)[1]
+assert int(note_ and got.split('\n[')[1].split(' ')[0].replace(',', '')) == len(long_) - len(head_) - len(tail_) - len(mark_) + 25000, got[:80]   # what was left out before is counted too
+
+# ---------- searching the files says what it left out
+find = lambda w: [('search_files', dict(words=w))]
+r = play('many lines', find('Mueller'), 'x', task='Find it.', put={'log.txt': 'paid Mueller\n' * 100}); got = r['heard'][1][0][-1]['content']; assert got.count('log.txt: paid Mueller') == 40 and 'first 40 of 100 matching lines' in got, got
+r = play('short words', find('Q3'), find('合同'), 'x', task='Find it.', put={'log.txt': 'Q3 went well\n合同 signed\n'}); assert 'log.txt: Q3 went well' in r['heard'][1][0][-1]['content'] and 'log.txt: 合同 signed' in r['heard'][2][0][-1]['content']
+r = play('unread', find('termination'), 'x', task='Find it.', put={'locked.pdf': 'no pdf at all', 'long.txt': 'word\n' * 900000 + 'termination'}); got = r['heard'][1][0][-1]['content']
+assert got.startswith('Nothing found in what could be searched') and 'long.txt: Only the first 4 MB were read.' in got and 'locked.pdf' in got.split('Not searched')[1] and len(r['remarks']) == 2, got
+
+# ---------- addresses that the owner writes, however they are written, also later
+A_ = W['addresses_in']
+for text, want in (('see www.example.com/menu.', 'https://www.example.com/menu'), ('see example.com/menu, please', 'https://example.com/menu'), ('Https://example.com/menu', 'Https://example.com/menu'), ('(https://example.com/a)', 'https://example.com/a'),
+                   ('https://en.wikipedia.org/wiki/Mercury_(planet).', 'https://en.wikipedia.org/wiki/Mercury_(planet)'), ("https://en.wikipedia.org/wiki/O'Brien_(surname)", "https://en.wikipedia.org/wiki/O'Brien_(surname)"), ('„https://example.com/“ und “https://example.com/”', 'https://example.com/')):
+    assert A_(text)[0] == want, (text, A_(text))
+assert not A_('Put it into notes.md, mail ann@example.com/x and use and/or e.g. a.b, http://a.example/x'), A_('http://a.example/x')
+r = play('written', read('https://quill.example/tea'), 'It costs €27.00.', task='What does the tea at quill.example/tea cost?'); assert r['got'] == [('quill.example', '/tea')], (r['got'], r['heard'][-1][0][-1]['content'])
+r = play('later', 'Which page is it?', task='What does the tea cost?'); assert not r['got']
+r = play('later', read('https://quill.example/tea'), 'It costs €27.00.', task='What does the tea cost?', resume=True, more='It is on https://quill.example/tea'); assert r['got'] == [('quill.example', '/tea')] and r['said'] == 'It costs €27.00.', r['got']
+r = play('later', read('https://quill.example/tea'), 'It costs €27.00.', task='What does the tea cost?', resume=True); assert r['got'] == [('quill.example', '/tea')], r['got']   # and it stays accepted
+r = play('unwritten', read('https://quill.example/tea'), 'x', task='What does the tea cost?'); assert not r['got']   # an address that nobody wrote and no search found stays closed
+W_ = W['Work']('What does the tea cost?', t / 'added', lambda **q: (True, False, ''), Script('x'), Town(TEA).web()); W_.new.put('see www.quill.example/tea'); W_.hears(); assert W_.leave.addresses.get('https://www.quill.example/tea') == 'owner', W_.leave.addresses
+
+# ---------- long numbers written with spaces or dashes are not searched for
+def doorway(said, yes=lambda q: True, n=[0]):
+    n[0] += 1; (t / ('e%d' % n[0])).mkdir(); asked.clear()
+    return Leave(Gate(threading.Event()), lambda **q: (asked.append(q), (yes(q), False, ''))[1], said, t / ('e%d' % n[0]), secrets)
+town = Town(TEA); web = town.web(); d = doorway('Find 4539 1488 0343 6467 for Contoso'); d.start(['search'])
+for s in ('4539 1488 0343 6467', '4539-1488-0343-6467', '+49 170 123 45 67', '(030) 1234-5678', 'DE89 3704 0044 0532 0130 00', '078-05-1120', '078 05 1120'): no(d.search, web, s, says='long number')
+d.holds('your files'); no(d.search, web, '4539 1488 0343 6467 Contoso', says='long number'); assert not town.got
+for s in ('news of 2026-12-24', 'wars 1914 1918 1939 1945'): d = doorway(s); d.start(['search']); d.search(web, s)
+town.close()
+
+# ---------- percentages as on a calculator, and commas inside a function
+for text, want in (('1200 + 19%', '1428'), ('200 - 15%', '170'), ('100 + 50 + 10%', '165'), ('1200 * 19%', '228'), ('1200 * 1.19', '1428'), ('480 * (1 - 15%) * 1.19', '485.52'), ('19% + 7%', '0.26'), ('100% - 19%', '0.81'), ('1 + 19%', '1.19'), ('1,200 + 19%', '1428'), ('round(2.345, 2)', '2.35'), ('max(100, 250)', '250'), ('round(1200 * 1.19)', '1428')):
+    assert W['reckon'](text, [])[0] == want, (text, W['reckon'](text, [])[0])
+for text in ('round(1,200 * 1.19)', 'min(1,500, 2,000)', 'up(1,200 / 300)', 'sum(100,200,300)', '2026-01-01 + 10%'): no(W['reckon'], text, [])
+
+# ---------- the question before a file is written shows all of it, or says that it does not
+d = doorway('Tell me about otters', yes=lambda q: q['kind'] == 'start'); d.start(['write']); page_ = '<style>' + 'a' * 700 + '</style><script>go()</script>'
+no(d.write, 'report.html', page_.encode(), says='declined'); assert asked[-1]['sent'] == 'report.html\n' + page_
+no(d.write, 'long.html', b'x' * 60001, says='too long to be shown'); no(d.write, 'long.txt', b'x' * 60001, says='declined'); assert asked[-1]['sent'].endswith('[Only the first 60,000 of 60,001 characters are shown.]')
+
+# ---------- a limit that passes while the model answers does not throw the answer away
+def slow(m): time.sleep(1.3); return 'Otters live in rivers.'
+r = play('slow', slow, task='Say where otters live.', limits=dict(seconds=1)); assert r['said'] == 'Otters live in rivers.' and r['state'] == 'done', (r['state'], r['open'], r['said'])
+r = play('one step', [('write_file', dict(name='a.txt', text='hi'))], 'It is written.', task='Write a greeting to a.txt.', limits=dict(actions=1)); assert r['said'] == 'It is written.' and r['files'] and any('limit of this task' in o for o in r['open']) and r['heard'][-1][1] == [], (r['state'], r['open'], r['said'])
+def late(m): time.sleep(1.3); return [('write_file', dict(name='late.txt', text='hi'))]
+r = play('late call', late, 'Nothing was written.', task='Write late.txt.', limits=dict(seconds=1)); assert not r['files'] and r['said'] == 'Nothing was written.' and r['state'] == 'partly', (r['state'], r['said'], r['open'])
+
+# ---------- a start that fails leaves the earlier task as it was, and attached files keep their ending
+import shutil, sqlite3, types
+class Trouble(Exception): pass
+was = os.getcwd(); os.makedirs(t / 'rooms'); os.chdir(t / 'rooms')
+try:
+    db = sqlite3.connect(':memory:'); db.execute('create table agent_runs(id integer primary key,folder,task,mode,state,started,answer,steps,noted)')
+    db.execute("insert into agent_runs(folder,task,mode,state,started) values('Work','a','Work','done',0)"); db.commit()
+    agent = types.SimpleNamespace(far={}, db=db, Problem=Trouble, busy=lambda: False, env=None, born=None, journal=None, stopping=threading.Event(), holding=R['WORK']['GATE']['Hold'](),
+                                  one=lambda run: dict(mode='Work') if db.execute('select 1 from agent_runs where id=?', (run,)).fetchone() else None)
+    cards = [dict(id=1, name='n.txt', kind='text', file='n.txt')]; (t / 'rooms/drafts').mkdir(); (t / 'rooms/drafts/n.txt').write_text('new')
+    works = R['Works'](agent, dict(noted=types.SimpleNamespace(), fit=types.SimpleNamespace()), staged=lambda: cards, web=lambda: Town(TEA).web(), sandbox=lambda: None, drafts=t / 'rooms/drafts')
+    kept_ = works.folder(1); kept_.mkdir(parents=True); (kept_ / 'result.txt').write_text('old'); R['WORK']['Work']('a', kept_, None, Script('x'), Town(TEA).web(), keep=kept_ / '.denbox-task.json').save()
+    whole, save = shutil.copyfile, R['WORK']['Work'].save
+    def full(*a, **k): P(a[1]).write_text('half'); raise OSError(28, 'No space left on device')
+    for broken in ('copy', 'save'):
+        if broken == 'copy': shutil.copyfile = full
+        else: shutil.copyfile = whole; cards = []; R['WORK']['Work'].save = lambda self: full(None, self.keep.with_name('part'))
+        for resume in (1, 1, None):
+            try: works.start('go on', resume=resume); raise AssertionError('started')
+            except Trouble as e: assert 'free space' in str(e), str(e)
+        assert sorted(os.listdir('checkpoints')) == ['1'] and (kept_ / 'result.txt').read_text() == 'old' and works.state(1) and db.execute('select count(*) from agent_runs').fetchone()[0] == 1, (broken, os.listdir('checkpoints'), os.listdir(kept_))
+    shutil.copyfile, R['WORK']['Work'].save = whole, save
+    for name, ends_ in (('Lease agreement between the two parties, ' * 3 + 'signed copy (2).docx', '.docx'), ('x' * 150 + '.pdf', '.pdf'), ('notes.txt', '.txt')):
+        got = []; works.bring(dict(name=name, file='n.txt'), t / 'rooms', got); assert got[0].suffix == ends_ and len(got[0].name) <= 91 and got[0].read_text() == 'new', got
+finally: os.chdir(was)
 print('PASS a task by itself: the door, addresses that act, private text, files, figures, the loop, trouble, stop and going on')

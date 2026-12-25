@@ -84,6 +84,22 @@ def main():
   operation='mute' if re.search(r'mute|remove the audio',q,re.I) else 'slow' if 'slow down' in q.lower() else 'extend'
   summary={'extend':'Added a short continuation using the final frame.','mute':'Removed the audio track.','slow':'Reduced playback to half speed.'}[operation]
   emit(plan=[['mp4'],dict(title='Video revision',paragraphs=[summary+' Original: '+n],_video=n,_operation=operation,motion=b[:450]+' Continue the shot smoothly. '+q[:400])]);return
+ from resolve import saves_earlier,length
+ kind=saves_earlier(q)
+ if kind and past and not attached_text and not images:
+  # "Save that as a PDF": the file holds the answer itself, every line of it. No model rewrites it.
+  from textfile import bare,document
+  said=outgoing.UNFINISHED.sub('',past[-1][1] or '');names=json.loads(past[-1][2] or '[]');title,paragraphs='',[]
+  # Below a spreadsheet or a picture stands only a part of what it holds, so those are left to the model. A text file is shown cut short: its own words are read from the file.
+  if all(n.endswith(('.pdf','.docx','.pptx','.txt','.md')) for n in names) and not said.startswith(('Could not finish','Render failed')):
+   plain=next((n for n in names if n.endswith(('.txt','.md'))),None)
+   try:
+    if plain:
+     with open('artifacts/'+os.path.basename(plain),encoding='utf-8') as f:said=f.read()
+    title,paragraphs=document(said if plain else bare(said))
+   except (OSError,UnicodeDecodeError):pass
+  if paragraphs:
+   emit(plan=[[kind],dict(title=title,paragraphs=paragraphs,whole=True)]);return
  tools=explicit(q)
  import re
  from registry import formats,numeric_rows
@@ -146,9 +162,19 @@ def main():
   while fence in text:fence+='`'
   emit(plan=[tools,dict(title=ext.upper()+' file',paragraphs=[fence+'\n'+text[:3000].rstrip()+('\n…' if len(text)>3000 else '')+'\n'+fence],text=text)]);return
  emit(status='Planning · '+', '.join(tools))
- instruction='Write actual content for requested outputs. Return only valid JSON with keys title (short string), paragraphs (array of 2-5 brief plain text paragraphs (under 50 words each), one per slide), visual (one detailed image prompt or precise edit instruction describing ONLY scene, style and composition. Exclude all file types, nonvisual instructions, captions and interface graphics unless text explicitly requested), motion (short cinematic description of movement and sound for video), narration (short script), rows (array of [label,number] pairs for spreadsheet or CSV only, no header, no totals, no currency symbols), edit (boolean true if modifying previous image), notes (MIDI integer array for music or pitched effects only). Honor user revisions. No markdown.'
+ # A length that is asked for sets how much is written and how much room the model gets for it.
+ slides,words=length(q);how='paragraphs (array of 2-5 brief plain text paragraphs (under 50 words each), one per slide)';room_for=2000
+ if not {'pptx','pdf','docx','tex','zip','txt','md','html'}&set(tools):slides=words=0
+ if 'pptx' not in tools:slides=0
+ if slides>40:raise ValueError('At most 40 slides can be made in one go. Ask for fewer, or make them in parts.')
+ if not slides and words>3000:raise ValueError('At most about 3,000 words (7 pages) can be made in one go. Ask for less, or for one part first.')
+ if slides:how='paragraphs (array of exactly %d brief plain text paragraphs (under 50 words each), one per slide)'%slides;room_for=max(2000,120*slides+800)
+ elif words:n=max(1,min(40,round(words/90)));how='paragraphs (array of %d plain text paragraphs of about %d words each, about %d words together)'%(n,words//n,words);room_for=max(2000,2*words+800)
+ room_for+=room_for==3072   # 3072 is the answer in the chat (generate)
+ instruction='Write actual content for requested outputs. Return only valid JSON with keys title (short string), %s, visual (one detailed image prompt or precise edit instruction describing ONLY scene, style and composition. Exclude all file types, nonvisual instructions, captions and interface graphics unless text explicitly requested), motion (short cinematic description of movement and sound for video), narration (short script), rows (array of [label,number] pairs for spreadsheet or CSV only, no header, no totals, no currency symbols), edit (boolean true if modifying previous image), notes (MIDI integer array for music or pitched effects only). Honor user revisions. No markdown.'%how
  for attempt in range(2):
-  spec=generate(instruction+' The requested formats are '+','.join(tools)+'. Output a single JSON object starting with { and ending with }. No other text.',2000)
+  spec=generate(instruction+' The requested formats are '+','.join(tools)+'. Output a single JSON object starting with { and ending with }. No other text.',room_for)
+  if ended['cut'] and room_for>2000:raise ValueError('That is too long to write in one go. Ask for fewer slides or words, or for one part first.')
   try:
    data=json.loads(spec[spec.index('{'):spec.rindex('}')+1])
    if not isinstance(data.get('title'),str) or not data.get('paragraphs'):raise ValueError()
@@ -159,7 +185,7 @@ def main():
    emit(status='Correcting file plan')
    instruction+=' Previous format failed. Return plain JSON with title, paragraphs and rows. Each row must be a pair of string and number.'
  if not isinstance(data['title'],str) or not data['title'].strip() or not isinstance(data['paragraphs'],list) or not data['paragraphs'] or not all(isinstance(s,str) for s in data['paragraphs']):raise ValueError('Invalid plan')
- data.pop('text',None)
+ data.pop('text',None);data.pop('whole',None)
  if page:data["page"]=page
  for private in list(data):
   if private.startswith('_'):del data[private]

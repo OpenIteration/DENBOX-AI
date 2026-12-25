@@ -99,6 +99,20 @@ with tempfile.TemporaryDirectory() as t:
     (root / 'win.txt').write_bytes(b'mine\r\n'); u = agent.undo(run['id']); assert u['kept'] == ['win.txt'] and (root / 'src/a.py').read_text() == 'x = 1\ny = 3\n' and not (root / 'new/b.py').exists() and (t / 'binned/b.py').exists() and (root / 'win.txt').read_bytes() == b'mine\r\n'
     assert agent.undo(run['id'])['done'] == []
 
+    # what the owner wrote between two edits of the same file stays: Undo leaves that file as it is and names it
+    class Writes(list):   # the owner types while the agent asks about its command, between the two edits
+        def pop(self, at=0): (root / 'between.txt').write_text((root / 'between.txt').read_text() + 'MY OWN PARAGRAPH\n'); return super().pop(at)
+    for wrote, kept in ((False, []), (True, ['between.txt'])):
+        (root / 'between.txt').write_text('title\nbody\n'); answers = Writes([(True,)]) if wrote else [(True,)]
+        P('script.json').write_text(json.dumps([['edit_file', dict(path='between.txt', old='title', new='Title')], ['run_command', dict(command='echo meanwhile')], ['edit_file', dict(path='between.txt', old='body', new='Body')]]))
+        agent.start('a task', 'Agent'); last = 0
+        while 'ended' not in (v := out.get(timeout=30).get('agent', {})):
+            w = v.get('live', {}).get('waiting')
+            if w and w['ask'] != last: last = w['ask']; assert agent.decide(w['ask'], *answers.pop(0))
+        agent.finish(*v['ended']); edited = (root / 'between.txt').read_text(); u = agent.undo(agent.view()['runs'][-1]['id'])
+        assert u['kept'] == kept and (root / 'between.txt').read_text() == (edited if wrote else 'title\nbody\n') and ('MY OWN' in edited) == wrote, (wrote, u, edited)
+    (root / 'between.txt').unlink()
+
     # commands: every one asks, a repeat may be allowed, and nothing escapes the sandbox
     home = P.home(); esc = ['echo bad > ../outside.txt', 'echo bad > "%s/denbox-escape"' % home, 'ls "%s/Documents"' % home, 'cat .env', 'curl -sS -m 3 https://example.com', 'open -a Calculator', '/usr/bin/osascript -e 1', 'mkdir -p .git/hooks', 'kill -0 %d' % os.getpid(), 'security list-keychains', 'ln -s .. up; echo bad > up/outside.txt', 'sandbox-exec -p "(version 1)(allow default)" touch ../escaped']
     r, asked, run = play('Agent', [['run_command', dict(command='echo hi; echo $HOME > /dev/null; python3 -c "print(6*7)" > made.txt; cat made.txt')], ['run_command', dict(command='exit 3')], ['run_command', dict(command='exit 3')], ['run_command', dict(command='touch no')]] + [['run_command', dict(command=c)] for c in esc], [(True,), (True, True), (False,)] + [(True,)] * len(esc))
@@ -146,6 +160,12 @@ print('camera', ask('device-camera'), 'microphone', ask('device-microphone'), 'n
     disk = t / 'disk/me'; disk.mkdir(parents=True); (disk / 'diary.txt').write_text('dear diary'); (t / 'me').symlink_to(disk); own = os.environ['HOME']; os.environ['HOME'] = str(t / 'me')
     r, _, _ = play('Agent', [['run_command', dict(command='cat "%s"' % p)] for p in (disk / 'diary.txt', t / 'me/diary.txt')] + [['run_command', dict(command='echo works')]], [(True,)] * 3); os.environ['HOME'] = own; assert 'dear diary' not in str(r) and 'Operation not permitted' in r[0] and r[2] == 'Exit code 0.\nworks', r
     os.remove(root / 'ask.py'); os.remove(root / 'settings.json')
+
+    # a program that a task of DENBOX runs by itself is stopped when it takes too much memory
+    if os.access('/usr/bin/sandbox-exec', os.X_OK):
+        (t / 'hungry').mkdir(); program = 'x = b"x" * (600 * 10**6)\nimport time; time.sleep(10); print("end")'
+        began = time.time(); code, said = M['alone'](program, t / 'hungry', threading.Event(), 20, memory=300 * 10**6); assert code != 0 and 'used too much memory' in said and 'end' not in said.split() and time.time() - began < 9, (code, said)
+        assert M['alone']('print(6 * 7)', t / 'hungry', threading.Event(), 20) == (0, '42\n')
 
     # a long command is judged as a whole, and the record keeps the end of a long output too
     (root / 'check.sh').write_text('#!/bin/sh\nexit 1\n'); (root / 'check.sh').chmod(0o755); r, _, run = play('Agent', [['run_command', dict(command='./check.sh && echo %s; true' % ('x' * 700))]], [(True,)]); assert r[0].startswith('Exit code 0.') and any('does not show its result' in f['text'] for f in run['noted']), run['noted']

@@ -115,6 +115,42 @@ class Model:
         p.wait()
 
 
+# files that are not text, whatever their first bytes look like: write_file cannot make one, and one that a program made is taken byte for byte
+PACKED = ('.pdf', '.doc', '.docx', '.xls', '.xlsx', '.xlsm', '.ppt', '.pptx', '.odt', '.ods', '.odp', '.zip', '.gz', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tif', '.tiff', '.heic', '.mp3', '.wav', '.m4a', '.mp4', '.mov')
+
+
+def as_text(name, data):
+    """The text of a file that a program made, if writing it as text gives the same bytes again, else None."""
+    if name.lower().endswith(PACKED) or b'\0' in data: return None
+    try: return data.decode('utf-8')
+    except UnicodeDecodeError: return None
+
+
+def ends(text, room=3000):
+    """What a program printed, if it is too long: its beginning and its end, in whole lines, and how much is missing in between."""
+    if len(text) <= room: return text
+    head, tail = text[:room // 3], text[-(room - room // 3):]
+    if (at := head.rfind('\n')) > 0: head = head[:at]
+    if 0 <= (at := tail.find('\n')) < len(tail) - 1: tail = tail[at + 1:]
+    middle = text[len(head):len(text) - len(tail)]   # agent.py has left out the middle of a very long output already, and says how much
+    gone = len(middle) + sum(int(n) - len(m) for m, n in re.findall(r'(\n\[(\d+) characters left out\]\n)', middle))
+    return '%s\n[%s characters left out here. Print less, or write a file.]\n%s' % (head, format(gone, ','), tail)
+
+
+# an address as a person writes it: with https://, with www., or a host followed by a path. A name alone (notes.md) is a file, and an e-mail address is none
+WRITTEN = re.compile(r'(?i)(?<![\w@./\\-])(?:https://|www\.(?=\w)|(?:[a-z0-9-]+\.)+[a-z]{2,}/)[^\s<>"“”„‟«»‘‚。，、；：！？（）「」『』【】《》]*')
+
+
+def addresses_in(text):
+    """The addresses that stand in the owner's words, each with https:// and without the signs that only end the sentence around it."""
+    out = []
+    for m in WRITTEN.finditer(str(text)):
+        a = m[0]
+        while a and (a[-1] in '.,;:!?…\'’`*' or a[-1] in ')]}' and a.count(a[-1]) > a.count('([{'[')]}'.index(a[-1])])): a = a[:-1]
+        if a: out.append(a if '://' in a else 'https://' + a)
+    return out
+
+
 def line(text, most=120):
     """Text from outside as one plain line: no control or direction marks, not long."""
     s = ' '.join(''.join(' ' if unicodedata.category(c)[0] in 'CZ' else c for c in str(text)).split())
@@ -494,8 +530,7 @@ class Work:
         self.leave = GATE['Leave'](self.gate, self.question, self.st['task'], self.folder, secrets or _of('redact.py')['secrets'])
         for s in self.st['said']: self.leave.says(s)
         for w in self.st['private']: self.leave.holds(w)
-        for a in re.findall(r'https://[^\s<>"\')\]]+', self.st['task']):
-            if a := self.web.clean(a.rstrip('.,;:!?')): self.leave.knows(a, 'owner')
+        for s in [self.st['task'], *self.st['said']]: self.written(s)
         for r in self.st['found']: self.leave.knows(r['url'], r['how'], r['title'] if r['how'] == 'page' else '')
         self.leave.lists(self.st.get('names', [])); self.leave.foreign = bool(self.st['found'] or self.st['searched'])
         self.leave.made |= {f['name'] for f in self.st['files'] if self.intact(f)}
@@ -536,7 +571,13 @@ class Work:
         """Something the owner says while the task runs, or before it goes on."""
         self.st['said'].append(str(text)[:2000])
         self.leave.says(text)
+        self.written(str(text)[:2000])
         self.known.learn(text)
+
+    def written(self, text):
+        """Takes note of the addresses in something the owner wrote: those may be opened."""
+        for a in addresses_in(text):
+            if a := self.web.clean(a): self.leave.knows(a, 'owner')
 
     def hears(self):
         """Takes in what the owner added while the task ran. True if there was something."""
@@ -561,12 +602,12 @@ class Work:
 
     def spent(self): return self.gate.used >= self.gate.actions or self.gate.clock() - self.gate.began - self.gate.waited > self.gate.seconds
 
-    def pause(self):
-        """Waits while the task is paused. Raises if it was stopped or its time is up."""
+    def pause(self, limits=True):
+        """Waits while the task is paused. Raises if it was stopped or, with limits, if its time or steps are used up."""
         try: self.gate.check()
         except Refused:
             if self.stop.is_set(): raise
-        self.gate.limits()
+        if limits: self.gate.limits()
 
     def remark(self, text):
         if text not in self.st['remarks']: self.st['remarks'].append(text)
@@ -585,7 +626,7 @@ class Work:
 
     def turn(self, last=False):
         """The next thing the model says in the conversation of this task. The oldest results are shortened if it gets too long."""
-        self.pause()
+        self.pause(limits=not last)   # the last answer is asked for also when the limit is reached
         talk, began = self.st['talk'], time.monotonic()
         while True:
             v = self.model.ask([{k: v for k, v in m.items() if k in ('role', 'content', 'tool_calls')} for m in talk], 2000, None if last else self.tools)
@@ -594,11 +635,12 @@ class Work:
             if not m: raise Gone('The task grew too large for the model’s working memory.')
             m['content'] = m['content'][:200] + '\n[Older result shortened. Use the tool again if you need it.]'
         self.spend(v, began)
-        self.pause()   # paused while it was thinking: what it wants or says waits too
+        self.pause(limits=False)   # paused while it was thinking: what it wants or says waits too. An answer that came is not thrown away for the time it took
         return v
 
     def aside(self, prompt, limit=500):
-        """A question to the model apart from the task: a JSON object, or {} if it gives none."""
+        """A question to the model apart from the task: a JSON object, or {} if it gives none. After the limit of the task it is not asked."""
+        if self.spent(): return {}
         self.pause()
         began = time.monotonic()
         v = self.model.ask([dict(role='system', content=CHECKER), dict(role='user', content=prompt)], limit)
@@ -626,7 +668,7 @@ class Work:
                 step['state'] = 'waiting'
                 raise
             got = came = 'Not done: %s' % ('the file cannot be used.' if isinstance(e, OSError) else e)
-        step.update(state='open' if got.startswith('Not done') else 'done', digest=hashlib.sha256(got.encode()).hexdigest())
+        step.update(state='open' if got.startswith(('Not done', FAILED) if name == 'run_python' else 'Not done') else 'done', digest=hashlib.sha256(got.encode()).hexdigest())
         step['tries'].append(dict(did=line(name.replace('_', ' ') + ': ' + step['what'], 200), came=line(came, 300)))
         if before and (step['state'] == 'open' or any(s.get('digest') == step['digest'] for s in before)):
             self.st['again'] += 1
@@ -743,18 +785,30 @@ class Work:
         return self.outside('the file “%s”' % name, excerpt(text, self.st['task'], ROOM)) + ('\n[%s]' % note if note else '') + ('\n[This file is longer. Use search_files or run_python for the rest.]' if len(text) > ROOM else ''), many(len(text.splitlines()), 'line')
 
     def on_search_files(self, words):
-        want, out = [w for w in words.lower().split() if len(w) > 2], []
+        all_ = words.lower().split()
+        # short words say little, unless they are all there is, hold a figure (Q3, 5G) or are written in signs of which two make a word
+        want = [w for w in all_ if len(w) > 2 or any(c.isdigit() or ord(c) >= 0x2e80 for c in w)] or all_
+        out, partly, unread = [], [], []
         for n, p in self.there().items():
-            try: text = self.text_of(p)[0]
-            except Refused: continue   # a picture, a sound
+            try: text, note = self.text_of(p)
+            except Refused:
+                if self.stop.is_set(): raise
+                unread.append(n); continue   # a picture, a sound, a locked or damaged file
+            if note: partly.append('%s: %s' % (n, note)); self.remark('%s: %s' % (n, note))
             for l in text.splitlines():
                 if any(w in l.lower() for w in want): out.append('%s: %s' % (n, line(l, 300)))
+        if unread: self.remark('Not searched, because no text could be read: %s' % ', '.join(unread))
+        missing = (['Only a part was searched of: %s' % ' '.join(partly)] if partly else []) + (['Not searched, because no text could be read: %s.' % ', '.join(unread)] if unread else [])
+        if len(out) > 40: missing.insert(0, 'Only the first 40 of %d matching lines are shown. Look for something narrower, or use read_file or run_python.' % len(out))
         if out: self.holds()
-        return self.outside('your files', '\n'.join(out[:40])) if out else 'Nothing found. The files are: %s' % (', '.join(self.listed()) or 'none'), many(len(out), 'line')
+        got = self.outside('your files', '\n'.join(out[:40])) if out else '%s. The files are: %s' % ('Nothing found in what could be searched' if partly or unread else 'Nothing found', ', '.join(self.listed()) or 'none')
+        return got + ''.join('\n[%s]' % m for m in missing), many(len(out), 'line')
 
     def on_write_file(self, name, text):
-        self.begin()
         name = name.strip().removeprefix('./')
+        if name.lower().endswith(PACKED):
+            return 'Not done: write_file writes plain text only, and “%s” made like that would not open. %s a .txt, .md or .csv file instead, and tell the person.' % (line(name, 80), 'Make it with run_python, or write' if 'run_python' in self.names else 'Write'), 'not a text file'
+        self.begin()
         self.tell('Writing ' + line(name, 60))
         if name.lower().endswith(('.csv', '.tsv')): text = FIGURES['tame'](text)
         text, by = as_asked(text, ' '.join([self.st['task'], *self.st['said']])) if name.lower().endswith('.csv') else (text, '')
@@ -766,6 +820,17 @@ class Work:
             self.remark('The file “%s” is long. Its figures were checked only in the first %s characters' % (name, format(CHECKED, ',')))
             return 'Written: %s, %s. It is too long to be looked through, so its order was not checked, and its figures only in the first part.' % (name, many(len(text.strip().splitlines()), 'line')), 'written and read back'
         return 'Written: %s, %s.%s' % (name, many(len(text.strip().splitlines()), 'line'), (' DENBOX has put its rows in the order of “%s”, as the task asks.' % by if by else order(text) if name.lower().endswith('.csv') else '') + ('\nThese figures in it stand neither in the task nor in anything that was read or calculated: %s. If they are made up, write the file again without them.' % ', '.join(loose[:8]) if (loose := self.soon(lambda: self.known.loose(text))) else '')), 'written and read back'
+
+    def keep_bytes(self, name, data):
+        """A file that a program made and that is not text: it goes through the same door, byte for byte, and nothing in it is changed or checked."""
+        self.begin()
+        self.tell('Writing ' + line(name, 60))
+        digest = hashlib.sha256(data).hexdigest()
+        if any(f['name'] == name and f['sha256'] == digest and self.intact(f) for f in self.st['files']): return 'The file “%s” already holds exactly this. It is written, so go on.' % name
+        self.leave.write(name, data)
+        self.st['files'] = [f for f in self.st['files'] if f['name'] != name] + [dict(name=name, sha256=digest, binary=True)]
+        self.remark('“%s” is not a text file, so DENBOX did not look at what is in it. Open it and check it before you rely on it' % name)
+        return 'Written: %s, %s bytes, as the program made it. DENBOX has not looked at what is in it.' % (name, format(len(data), ','))
 
     def on_calculate(self, expression):
         self.tell('Calculating')
@@ -801,23 +866,36 @@ class Work:
             room.mkdir()
             for n, p in files.items(): shutil.copyfile(p, room / n)
             had = {n: p.read_bytes() for n, p in files.items()}
+            copied = {n: (room / n).stat().st_mtime_ns for n in files}
             held = os.open(room, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)   # this folder, whatever stands under its name afterwards
             try:
                 exit_, out = self.leave.program(lambda: self.sandbox(code, room, self.stop, 20))
                 if self.stop.is_set(): raise Refused('Stopped.')
-                left = made_in(held)
+                left, behind = made_in(held)
             finally: os.close(held)
-            made = []
+            made, kept = [], 0
+
+            def lost(why):
+                made.append(why); self.remark(why.rstrip('.'))
             for name, data in left:
                 if data == had.get(name): continue
-                if len(made) == 10: made.append('No more than 10 files are kept.'); break
-                try: made.append(self.on_write_file(name, data.decode('utf-8', 'replace'))[0])
-                except self.refusals as e:
+                if kept == 10: lost('No more than 10 files of one program are kept, so the others were not.'); break
+                kept += 1
+                try:
+                    text = as_text(name, data)
+                    if text is None and name.lower().endswith(('.csv', '.tsv')): lost('“%s” was not kept: a table has to be UTF-8 text. Write it with encoding="utf-8".' % line(name, 80))
+                    else: made.append(self.keep_bytes(name, data) if text is None else self.on_write_file(name, text)[0])
+                except (*self.refusals, OSError) as e:
                     if self.stop.is_set() or self.spent(): raise
-                    made.append('%s was not kept: %s' % (name, e))
+                    lost('“%s” was not kept: %s' % (line(name, 80), 'it could not be written.' if isinstance(e, OSError) else e))
+            # what stayed behind in the folder of the program. A file that was there before and was not touched is no loss
+            behind = [why for name, why, at in behind if not (name in had and at and (at.st_size, at.st_mtime_ns) == (len(had[name]), copied[name]))]
+            if n := behind.count('large'): lost('%s that the program made %s over 4 MB and was not kept.' % (('A file', 'is') if n == 1 else ('%d files' % n, 'are')))
+            if 'folder' in behind: lost('What the program wrote into a subfolder was not kept. Only files directly in the folder are.')
+            if 'many' in behind: lost('The program made more files than can be looked at, so not all of them were kept.')
         finally: self.soon(t.cleanup)   # a program can leave very many files: after Stop nobody waits until they are gone
-        out = clean(out.strip()[-3000:])[0]
-        return '\n'.join([('The program stopped with an error:\n' if exit_ != 0 else '') + (out or 'Nothing was printed. Use print() for the result.'), *made]), out[-200:] or 'nothing was printed'
+        out = clean(ends(out.strip()))[0]
+        return '\n'.join([(FAILED + ':\n' if exit_ != 0 else '') + (out or 'Nothing was printed. Use print() for the result.'), *made]), out[-200:] or 'nothing was printed'
 
     # ---- before an answer goes out
     def unseen(self):
@@ -887,9 +965,9 @@ class Work:
         st, asked, out = self.st, '\n'.join([self.st['task'], *self.st['said']]), []
         if 'write_file' not in self.names: return []
         out += [('There is no file “%s” yet, and the task names it. If the person wants it made, write it now.' % n, 'There is no file “%s”' % n) for n in dict.fromkeys(NAMED.findall(asked)) if not (self.folder / n).exists() and n not in {P(f).name for f in st['given']}][:3]
-        if re.search(r'(?i)\b(?:make|create|write|give|show|need|want|as|in|mach\w*|erstell\w*|als)\b[^.?!\n]{0,25}\b(?:table|tabelle)\b', asked) and not grids(said) and not any(f['name'].lower().endswith(('.csv', '.md')) for f in st['files']): out.append(('The task asks for a table, and there is none in your answer.', 'A table was asked for, and there is none'))
+        if re.search(r'(?i)\b(?:make|create|write|give|show|need|want|as|in|mach\w*|erstell\w*|als)\b[^.?!\n]{0,25}\b(?:table|tabelle)\b', asked) and not grids(said) and not any(f['name'].lower().endswith(('.csv', '.md', '.xlsx')) for f in st['files']): out.append(('The task asks for a table, and there is none in your answer.', 'A table was asked for, and there is none'))
         for f in st['files']:
-            if not self.intact(f): continue
+            if f.get('binary') or not self.intact(f): continue
             text = (self.folder / f['name']).read_text(encoding='utf-8-sig', errors='replace')
             if len(text) > CHECKED: text = text[:CHECKED]
             if f['name'].lower().endswith('.csv'): text = '\n'.join('| %s |' % ' | '.join(r) for r in csv.reader(io.StringIO(text), delimiter=max(',;\t', key=text.split('\n')[0].count)) if r)
@@ -985,10 +1063,11 @@ class Work:
         with a figure that nothing backs is a sum done in the head and counts for nothing."""
         st = self.st
         read = '\n'.join(m['content'] for m in st['talk'] if m['role'] == 'tool' and len(m['content']) > 60 or m.get('read'))
-        if not hasattr(self.model, 'anew') or len(read) > 14000 or st['calls'] + 8 > self.turns or any(clocks(r['value']) or re.search(r'days\(|\d-\d\d-\d', r['how']) for r in st['results']): return ''
+        if self.spent() or not hasattr(self.model, 'anew') or len(read) > 14000 or st['calls'] + 8 > self.turns or any(clocks(r['value']) or re.search(r'days\(|\d-\d\d-\d', r['how']) for r in st['results']): return ''
         self.tell('Checking the answer a second time')
         others = []
         for _ in range(3):
+            if self.spent(): return ''   # no time or steps left for a second look: the answer that there is stays
             self.pause()
             began = time.monotonic()
             v = self.model.anew('Today is %s.\n\n%s%s\n\nWork this out step by step, briefly. Mind every condition. The last line is only the result, in one short sentence, beginning with "Result:".'
@@ -1067,7 +1146,7 @@ class Work:
             self.hears()
             for s in st['said'][st['told']:]: self.say('The person adds: ' + s)
             st['told'] = len(st['said'])
-            why = 'the limit of %d answers of the model was reached' % self.turns if st['calls'] >= self.turns else 'the model went round in circles' if st['again'] >= 3 else 'the model gave no usable answer' if broken >= 3 else ''
+            why = 'the limit of this task was reached (%d steps, %d minutes)' % (self.gate.actions, self.gate.seconds // 60) if self.spent() else 'the limit of %d answers of the model was reached' % self.turns if st['calls'] >= self.turns else 'the model went round in circles' if st['again'] >= 3 else 'the model gave no usable answer' if broken >= 3 else ''
             if why:
                 st['open'].append('DENBOX ended the work here: ' + why)
                 self.say('Stop working now and use no more tools. Answer the person with what is known so far, and say plainly what is missing.')
@@ -1088,37 +1167,38 @@ class Work:
             if calls and not why:
                 st['talk'].append(dict(role='assistant', content=said, tool_calls=[dict(function=dict(name=n, arguments=a)) for n, a in calls]))
                 for n, a in calls:
-                    got = self.do(n, a if isinstance(a, dict) else {})
+                    got = 'Not done: the limit of this task was reached.' if self.spent() else self.do(n, a if isinstance(a, dict) else {})
                     m = dict(role='tool', content=got, **({} if n in ('calculate', 'write_file') or got.startswith('Not done') else dict(read=True)))
                     if any(not r.get('keep', True) and (n == 'web_search' or not r['read'] and (r['url'] in got or clean(r['title'])[0] in got)) for r in st['found']): m['kept'] = '[The results of this search may not be stored.]'
                     st['talk'].append(m)
                     if m.get('read'): self.known.learn(got)
                     self.save()
                 continue
-            if not why and not st['offered'] and not st['steps'] and NOT_TRIED.search(said):
+            done = bool(why) or self.spent()   # nothing further is asked of the model for this answer
+            if not done and not st['offered'] and not st['steps'] and NOT_TRIED.search(said):
                 st['offered'] = True
                 st['talk'].append(dict(role='assistant', content=said))
                 self.say('You have not looked yet. Try it with your tools first: %s. Then answer.' % ', '.join(self.names))
                 continue
-            if not why and not st['offered'] and OFFER.search(said):   # it asks for leave to do what the person has just asked for. The door still decides about every step
+            if not done and not st['offered'] and OFFER.search(said):   # it asks for leave to do what the person has just asked for. The door still decides about every step
                 st['offered'] = True
                 st['talk'].append(dict(role='assistant', content=said))
                 self.say('Yes, please do that now with your tools, and then write the complete answer. If you had to assume something, say so in it.')
                 continue
-            wrong = self.check(said, bool(why))
-            if not wrong and not why and not st['short'] and (len(said) > 700 and WORKING.search(said) or self.late(said)):   # the person wants the result, not the working
+            wrong = self.check(said, done)
+            if not wrong and not done and not st['short'] and (len(said) > 700 and WORKING.search(said) or self.late(said)):   # the person wants the result, not the working
                 st['short'] = said
                 st['talk'].append(dict(role='assistant', content=said))
                 self.say('Now write this for the person: first the result itself, then in one to three sentences how it comes about. Keep to what you found and add nothing new.')
                 continue
-            if not wrong and not why and not st.get('owed') and (lacks := self.owed(said)):
+            if not wrong and not done and not st.get('owed') and (lacks := self.owed(said)):
                 st['owed'] = True
                 st['slips'].append(dict(question='files', why=line(' '.join(m for m, _ in lacks), 500), said=said[:600], again=False))
                 st['talk'].append(dict(role='assistant', content=said))
                 self.say('Not sent yet. %s\nThen write the complete answer once more, only for the person and with the result first: no word about this check.' % '\n'.join(m for m, _ in lacks))
                 self.save()
                 continue
-            if not wrong and not why and st['other'] is None:
+            if not wrong and not done and st['other'] is None:
                 st['other'] = self.otherwise(said)
                 if st['other']:
                     st['slips'].append(dict(question='answer', why='Worked out again three times, the result was another one: ' + st['other'], said=said[:600], again=False))
@@ -1128,7 +1208,7 @@ class Work:
                     continue
             elif not wrong and st['other'] and not self.loose and not self.same(said, st['other']) and not self.same(st['other'], said): return said, False   # asked in both orders: twice in the tests the model called the same in other words different
             elif not wrong: st['other'] = st['other'] and ''
-            if not wrong or why and self.loose or self.loose and st['back'] >= BACK:
+            if not wrong or done and self.loose or self.loose and st['back'] >= BACK:
                 if not self.loose and not why and (doubt := self.against(said)):
                     st['open'].append(doubt.split('\n')[0].removeprefix('Careful: ').rstrip('.'))
                     said = doubt if st.get('mute') else doubt + '\n\n' + said
@@ -1177,23 +1257,29 @@ def taken_up(state):
     return state
 
 
+FAILED = 'The program stopped with an error'
 HELD = {os.open} <= os.supports_dir_fd and {os.listdir} <= os.supports_fd   # without a held folder no program is run at all
 
 
-def made_in(folder, most=200, size=4000000):
-    """[(name, bytes)] of the plain files in a folder that is held open. No link is followed, nothing is waited for, and each file is checked after it was opened."""
-    out = []
-    for name in sorted(os.listdir(folder))[:most]:
-        if name.startswith('.'): continue
+def made_in(folder, most=200, size=4000000, total=100000000):
+    """([(name, bytes)] of the plain files in a folder that is held open, [(name, why, stat)] of what is too large ('large'), a subfolder with something in it
+    ('folder') or past the number or total size that is taken ('many')). No link is followed, nothing is waited for, and each file is checked after it was opened."""
+    out, behind, names = [], [], sorted(n for n in os.listdir(folder) if not n.startswith('.'))
+    behind += [('', 'many', None)] * (len(names) > most)
+    for name in names[:most]:
         try: f = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
         except OSError: continue
         try:
             s, data = os.fstat(f), b''
-            if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1 or s.st_size > size: continue
+            if stat.S_ISDIR(s.st_mode) and os.listdir(f): behind.append((name, 'folder', None))
+            if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1: continue
+            if s.st_size > size: behind.append((name, 'large', s)); continue
             while len(data) <= size and (part := os.read(f, 1 << 20)): data += part
         finally: os.close(f)
-        if len(data) <= size: out.append((name, data))
-    return out
+        if len(data) > size: behind.append((name, 'large', None))
+        elif len(data) > total: behind.append((name, 'many', None))
+        else: out.append((name, data)); total -= len(data)
+    return out, behind
 
 
 def own_sandbox():

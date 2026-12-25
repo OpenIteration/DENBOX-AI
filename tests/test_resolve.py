@@ -44,7 +44,22 @@ for want, asks in [
 ]:
     check(want, *asks)
 
+# A game or quiz makes a page only when it is the thing to be made; writing that only mentions one is left to the model.
+check([], 'Make me a list of board games for two players', 'Create a grocery list for game night', 'Make a study plan for a quiz', 'Write an email asking for a refund for the puzzle I ordered',
+      'Create a workshop agenda with a simulation exercise', 'Make a budget for my puzzle shop', 'Design a training plan with a few games', 'Make a game plan', 'Create 10 quiz questions', 'Make a game night invitation')
+check(['html'], 'Make a snake game', 'Make me a tic-tac-toe game please', 'Code a quiz', 'Create a game of snake', 'Build a flight simulator', 'Make me my own memory game now', 'Build a quiz app', 'Make me a fun little puzzle game for kids')
+
 assert not wrong, '\n'.join('%r: expected %s, got %s' % w for w in wrong)
+
+# "Save that as a PDF" asks for the answer before as a file, and nothing else does.
+words = runpy.run_path('resolve.py')
+for kind, asks in (('pdf', ('Save it as a PDF', 'Save that as a PDF please.', 'Can you make this a PDF?', 'Export the last answer to PDF', 'Turn that into a PDF', 'Now as a PDF too', 'Save as PDF')),
+                   ('docx', ('Save that as a Word file', 'Put this into a Word document', 'Give me that as a docx', 'Great, now save your answer as a Word document', 'Convert it to Word')),
+                   ('', ('Make a PDF', 'Save it as a text file', 'Write a PDF about bees', 'Make a PDF of my garden plan for May', 'Save this as a PDF: The meeting is on Monday.', 'How do I save this as a PDF?', 'Make it shorter and save it as a PDF', 'Save it'))):
+    for q in asks: assert words['saves_earlier'](q) == kind, (q, words['saves_earlier'](q))
+# A length that is named counts.
+for q, want in (('Make 12 slides about bees', (12, 0)), ('A ten-slide presentation', (10, 0)), ('Make a presentation with 20 content slides', (20, 0)), ('Write a 1,500 word report as a PDF', (0, 1500)), ('A three page Word document', (0, 1200)), ('Make a PDF about my 2 cats', (0, 0))):
+    assert words['length'](q) == want, (q, words['length'](q))
 
 # What a copy without the two engines says before any model is loaded.
 registry = runpy.run_path('registry.py'); unable = registry['unable']; unable.__globals__['missing'] = {'png', 'mp4'}
@@ -80,6 +95,24 @@ with tempfile.TemporaryDirectory() as t:
     # "longer ... clip" in a chat that never had a video is an ordinary request
     got, _ = answer('worker4.py', 'Write a longer intro for my podcast clip')
     assert got == 'ANSWERED', got
+    # the answer before goes into the file word for word, however long it is, and no model rewrites it
+    said = '# Bees\n\n' + '\n\n'.join('Paragraph %d says **this** and keeps every word of it.' % n for n in range(1, 25)) + '\n\n- one\n- two'
+    for q, kind in (('Save it as a PDF', 'pdf'), ('Save that as a Word file', 'docx'), ('Turn that into a PDF', 'pdf')):
+        got, out = answer('worker4.py', q, past=[['Tell me about bees', said, '[]']])
+        assert got[0] == [kind] and got[1]['title'] == 'Bees' and got[1]['whole'] and len(got[1]['paragraphs']) == 25 and got[1]['paragraphs'][23] == 'Paragraph 24 says this and keeps every word of it.' and got[1]['paragraphs'][24] == '- one\n- two', got
+    # a text file is shown cut short below its answer, so its words come from the file; a spreadsheet's answer does not hold its rows, so it is not taken for the whole
+    (d / 'artifacts').mkdir(); (d / 'artifacts/Harbor-1.txt').write_text('The first line.\n\n' + 'and more. ' * 500 + '\n\nThe last line.\n')
+    got, _ = answer('worker4.py', 'Save it as a PDF', past=[['Make a text file', 'TXT file\n\n```\nThe first line.\n…\n```', '["Harbor-1.txt"]']])
+    assert got[1]['paragraphs'][-1] == 'The last line.' and len(got[1]['paragraphs']) == 3, got
+    got, _ = answer('worker4.py', 'Save it as a PDF', past=[['Make a spreadsheet', 'Costs\n\nThe costs.', '["Harbor-1.xlsx"]']])
+    assert 'Could not validate' in got, got   # it went to the model (whose stand-in writes no plan here)
+    # a length that is asked for reaches the model, with the room to write it
+    (d / 'qwen.py').write_text('import json, types\ndef load4(): return type("M", (), {"close": lambda s: None})(), None\ndef predict(m, t, asked, limit, *a):\n    open("asked.log", "a").write(json.dumps([asked[0]["content"], limit]) + "\\n"); yield types.SimpleNamespace(text=json.dumps(dict(title="T", paragraphs=["p"])), count=1, cut=False, generation_tps=1.0, prompt_tokens=1)\npredict_images = predict\n')
+    for q, words_, limit in (('Make a presentation with 30 slides about bees', 'array of exactly 30 brief', 4400), ('Write a 2000 word report about bees as a PDF', 'about 2000 words together', 4800), ('Make a PDF about bees', 'array of 2-5 brief', 2000)):
+        (d / 'asked.log').unlink(missing_ok=True); got, _ = answer('worker4.py', q); system, given = json.loads((d / 'asked.log').read_text().splitlines()[-1])
+        assert got[0] in (['pptx'], ['pdf']) and words_ in system and given == limit, (q, given, system[:200])
+    got, _ = answer('worker4.py', 'Make 90 slides about bees as a PowerPoint presentation')
+    assert 'At most 40 slides' in got, got
     got, _ = answer('worker4.py', 'Make the video longer', past=[['Make a video', 'A sea.', '["Harbor-1.mp4"]']])
     assert got[0] == ['mp4'] and got[1]['_video'] == 'Harbor-1.mp4', got   # an earlier video is still revised
 print('PASS only the thing being made counts as a file request')

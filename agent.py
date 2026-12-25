@@ -185,8 +185,10 @@ exec(compile(sys.argv.pop(1), '<string>', 'exec'), {'__name__': '__main__', '__b
 NONE = 'The macOS sandbox is not available, so the command was not run.'
 
 
-def alone(code, root, stop, seconds=20):
-    """Runs a Python program that nobody has looked at under alone_rules. Returns (exit code or None, output)."""
+def alone(code, root, stop, seconds=20, memory=None):
+    """Runs a Python program that nobody has looked at under alone_rules. Returns (exit code or None, output). It is stopped above `memory` bytes:
+    without that, one program that runs away would push the whole Mac into swapping (macOS does not keep a limit set with setrlimit)."""
+    if memory is None: memory = max(2 ** 30, min(4 * 2 ** 30, os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') // 4))   # a quarter of this Mac, 1 to 4 GB
     if not os.access('/usr/bin/sandbox-exec', os.X_OK): return None, NONE
     made = tempfile.TemporaryDirectory(prefix='denbox-run-', ignore_cleanup_errors=True)
     try:
@@ -195,7 +197,7 @@ def alone(code, root, stop, seconds=20):
         env = dict(HOME=str(root), TMPDIR=str(own), LANG='en_US.UTF-8', PYTHONDONTWRITEBYTECODE='1')
         inner = pathlib.Path(sys.base_prefix).resolve() / 'Resources/Python.app/Contents/MacOS/Python'   # a framework build (python.org) starts this from a second program, which the rules refuse
         # the app starts Python through a link in its data folder, and the rules let only the real file run
-        return _watched(['/usr/bin/sandbox-exec', '-f', str(temp / 'rules.sb'), str(inner) if inner.is_file() else os.path.realpath(sys.executable), '-I', '-c', ALONE % (os.uname().release, os.uname().machine), code], root, env, temp, stop, seconds)
+        return _watched(['/usr/bin/sandbox-exec', '-f', str(temp / 'rules.sb'), str(inner) if inner.is_file() else os.path.realpath(sys.executable), '-I', '-c', ALONE % (os.uname().release, os.uname().machine), code], root, env, temp, stop, seconds, memory=memory)
     finally:   # a program can leave very many files: after Stop nobody waits until they are gone
         t = threading.Thread(target=made.cleanup, daemon=True); t.start()
         while t.is_alive() and not stop.is_set(): t.join(.05)
@@ -216,13 +218,17 @@ def sandboxed(command, root, stop, seconds=180):
         return _watched(['/usr/bin/sandbox-exec', '-f', str(rules), '/bin/zsh', '-fc', command], root, env, temp, stop, seconds, umask=own_mask())
 
 
-def _watched(argv, root, env, temp, stop, seconds, umask=-1):
+def _watched(argv, root, env, temp, stop, seconds, umask=-1, memory=0):
     with open(temp / 'output', 'w+b') as out:
         p = subprocess.Popen(argv, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True, umask=umask)
         end, note = time.time() + seconds, ''
+        footprint = runpy.run_path(str(HERE / 'llamacpp.py'))['footprint'] if memory else None   # the most that a process has held, as macOS counts it
         while p.poll() is None:
             if stop.is_set() or time.time() > end or os.fstat(out.fileno()).st_size > 20_000_000:
                 note = '\n[Stopped by the owner]' if stop.is_set() else '\n[Stopped: it took too long or printed too much]'
+                break
+            if memory and footprint(p.pid) > memory:
+                note = '\n[Stopped: it used too much memory]'
                 break
             time.sleep(.05)
         try:
@@ -746,7 +752,7 @@ class Agent:
             try:
                 p = self.dev.place(self.dev.root, x['path'], change=True)
                 now = hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None
-                if now != x['after']:
+                if now != x['after'] or x.get('outside'):
                     kept.append(x['path'])
                     continue
                 if x['existed']:
@@ -1160,6 +1166,9 @@ class Agent:
             if v['readonly']:
                 raise self.Problem('That file is read-only.')
             before, hash, ends = v['text'], v['hash'], v['ends']
+            # edited again, but no longer as this task left it: somebody or something else wrote in between, and Undo must not take that away
+            for x in run['saved']:
+                if x['path'] == path and hash != x['after']: x['outside'] = True
             if 'new' not in args:
                 raise self.Problem('Give the text to put there as “new”; an empty one removes the old text. Nothing was changed.')
             old, new = args.get('old', ''), args['new']

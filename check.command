@@ -102,6 +102,7 @@ vision tests/test_assistants.py
 "$P" -I tests/test_name.py
 "$P" -I tests/test_compare.py
 "$P" -I tests/test_resolve.py
+"$P" -I tests/test_savedfiles.py
 "$P" -I tests/test_devspace.py
 "$P" -I tests/test_agent.py
 "$P" -I tests/test_textagent.py

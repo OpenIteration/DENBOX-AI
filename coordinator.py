@@ -133,7 +133,7 @@ if plan and p.returncode==0:
    print(json.dumps(dict(status=said,making='video' if video else 'picture')),flush=True)
   files=runpy.run_path('render.py')['render'](i,tools,data)
   resources['sample']('after rendering')
-  answer=data['title']+'\n\n'+'\n\n'.join(data['paragraphs'])
+  answer='\n\n'.join(([data['title']] if data['title'] else [])+data['paragraphs'])
   answer=(know['finished'](answer,found) if found else answer)+covered
   if 'mp4' in tools and not data.get('_video'):answer+='\n\nVideo format: LTX 2.3 · 49 frames at 24 fps.'
   if 'music' in tools:answer+='\n\nAudio format: synthesized instrumental melody.'

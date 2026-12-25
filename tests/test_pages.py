@@ -1,5 +1,5 @@
 """Web page reader, schedule times and file comparison. No network and no model."""
-import datetime, pathlib, runpy, sqlite3, tempfile, time, os
+import datetime, pathlib, runpy, sqlite3, sys, tempfile, time, types, os
 W = runpy.run_path('webpage.py'); Refused = W['Refused']
 def no(f, *a, says='', **k):
     try: f(*a, **k)
@@ -34,6 +34,18 @@ no(W['read'], 'https://example.com', site(r=[(302, {'location': 'http://example.
 for code in (401, 403, 429): no(W['read'], 'https://example.com', site(r=[(code, {}, b'')]), ok, says='refused')
 no(W['read'], 'https://example.com', site(r=[(200, {'content-type': 'application/zip'}, b'PK')]), ok, says='file'); no(W['read'], 'https://example.com', site(r=[(200, {'content-type': 'text/html'}, b'<div id=app></div>')]), ok, says='readable')
 assert len(W['read']('https://example.com', site(r=[(200, {'content-type': 'text/plain'}, b'word ' * 9000)]), ok)) < 17000
+
+# a small page that unpacks into a huge one is stopped while it is unpacked, not after it was read into memory
+request = W['request']; real, written = request.__globals__['subprocess'], []
+def unpacks(argv, **k):   # stands for curl: it writes and writes into the file it was given for the page
+    body = argv[argv.index('-o') + 1]; pathlib.Path(argv[argv.index('-D') + 1]).write_text('HTTP/1.1 200 OK')
+    p = real.Popen([sys.executable, '-I', '-c', 'import sys, time\nwith open(sys.argv[1], "wb") as f:\n    for n in range(int(sys.argv[2])): f.write(b"x" * 10**6); f.flush(); time.sleep(.01)\nprint("200", end="")', str(body), str(pages)], **k)
+    written.append(p)
+    return p
+request.__globals__['subprocess'] = types.SimpleNamespace(Popen=unpacks, PIPE=real.PIPE, DEVNULL=real.DEVNULL)
+pages = 2; assert request('https://example.com/', 'example.com', '93.184.216.34')[::2] == (200, b'x' * 2 * 10**6)
+pages = 2000; began = time.monotonic(); no(request, 'https://example.com/', 'example.com', '93.184.216.34', says='too large'); assert written[-1].returncode and time.monotonic() - began < 10, (written[-1].returncode, time.monotonic() - began)
+request.__globals__['subprocess'] = real
 
 S = runpy.run_path('schedule.py'); f = S['following']; at = lambda *a: datetime.datetime(*a).timestamp(); show = lambda t: datetime.datetime.fromtimestamp(t)
 s = at(2026, 12, 14, 9, 0)  # a Monday

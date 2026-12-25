@@ -65,6 +65,9 @@ def clock(x):
     return Decimal(h) + Decimal(int(m[2])) / 60
 
 
+PERCENT = 'per_cent'   # how solve() notes a figure with a % sign, so that it can tell “a + 19%” from “a + 0.19”
+
+
 def solve(text, given=()):
     """One formula: (figure or date, [figures in it that nobody gave]). Known: + - * / ( ), round, up, down (to whole ones, or to the second figure), min, max,
     sum, average, days(from, to), hours("8:30", "17:15") and a date + or - days. Nothing else runs."""
@@ -73,6 +76,13 @@ def solve(text, given=()):
     def after(a, n):
         try: return a + datetime.timedelta(days=int(n))
         except (OverflowError, ValueError): raise Unfit('That day cannot be calculated.')
+
+    def share(x):
+        """Whether this part of the formula is a percentage, or percentages added up."""
+        if isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id == PERCENT: return True
+        if isinstance(x, ast.UnaryOp): return share(x.operand)
+        if isinstance(x, ast.BinOp): return share(x.left) and (isinstance(x.op, (ast.Mult, ast.Div)) or share(x.right))
+        return False
 
     def go(x, depth=0):
         if depth > 30: raise Unfit('The formula is too deep.')
@@ -86,6 +96,9 @@ def solve(text, given=()):
             return -n if isinstance(x.op, ast.USub) else n
         if isinstance(x, ast.BinOp) and isinstance(x.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):
             a, b = (day(v) if isinstance(v, str) else v for v in (go(x.left, depth + 1), go(x.right, depth + 1)))
+            if isinstance(x.op, (ast.Add, ast.Sub)) and share(x.right) and not share(x.left):   # “1200 + 19%” is 19 per cent more than 1200, as on a pocket calculator
+                if isinstance(a, datetime.date): raise Unfit('A day has no percentage.')
+                b = figure(a) * figure(b)
             if isinstance(a, datetime.date) and isinstance(x.op, (ast.Add, ast.Sub)):
                 if isinstance(b, Decimal): return after(a, b if isinstance(x.op, ast.Add) else -b)
                 if isinstance(x.op, ast.Sub): return Decimal((a - b).days)
@@ -93,6 +106,7 @@ def solve(text, given=()):
             if isinstance(x.op, ast.Div) and not b: raise Unfit('That would divide by zero.')
             return a + b if isinstance(x.op, ast.Add) else a - b if isinstance(x.op, ast.Sub) else a * b if isinstance(x.op, ast.Mult) else a / b
         if isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and not x.keywords and x.args:
+            if x.func.id == PERCENT: return figure(go(x.args[0], depth)) / 100
             f, vs = x.func.id.lower(), [go(a, depth + 1) for a in x.args]
             if f == 'days' and len(vs) == 2: return Decimal((day(vs[1]) - day(vs[0])).days)
             if f == 'hours' and len(vs) == 2: return (clock(vs[1]) - clock(vs[0]) + 24) % 24   # over midnight too
@@ -110,8 +124,10 @@ def solve(text, given=()):
         if not isinstance(n, Decimal): raise Unfit('Dates and times are used with days(from, to), hours(from, to) and a date + days.')
         return n
     text = str(text).strip().replace('×', '*').replace('÷', '/').replace('−', '-')
-    text = re.sub(r'(?<=\d),(?=\d{3}(?!\d))', '', text) if '(' not in text else text
-    text = re.sub(r'[$€£¥]\s*(?=\d)|(?<=\d)\s*[$€£¥]', '', re.sub(r'(\d+(?:\.\d+)?)\s*%', r'(\1/100)', text))
+    if '(' not in text: text = re.sub(r'(?<=\d),(?=\d{3}(?!\d))', '', text)
+    elif re.search(r'[a-z]\(', text, re.I) and re.search(r'(?<![\d.])\d{1,3}(?:,\d{3})+(?!\d)', re.sub(r'"[^"]*"|\'[^\']*\'', '""', text)):   # in round(…) and min(…) a comma parts two figures
+        raise Unfit('Write figures without a comma for thousands (1200, not 1,200), and put a space after a comma that parts two figures.')
+    text = re.sub(r'[$€£¥]\s*(?=\d)|(?<=\d)\s*[$€£¥]', '', re.sub(r'(\d+(?:\.\d+)?)\s*%', PERCENT + r'(\1)', text))
     if len(text) > 400: raise Unfit('The formula is too long.')
     parts = re.split(r'("[^"]*")', text)   # what stands in quotes stays; a day outside them is put into quotes
     for i in range(0, len(parts), 2): parts[i] = re.sub(r'\b\d{1,2}\.? [A-Za-zäÄ]{3,9}\.? \d{4}\b|\b[A-Z][a-z]{2,8} \d{1,2}, \d{4}\b|\b\d{4}-\d{2}-\d{2}\b', lambda m: '"%s"' % m[0] if [len(d) for d in dates(m[0])] == [10] else m[0], parts[i])

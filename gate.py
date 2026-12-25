@@ -319,6 +319,7 @@ ENDS = ' .,;:!?\'"()/-–—‘’“”„…'       # around a word
 BASIC = ENDS + '&%+'                   # signs that say nothing by themselves
 SIGNS = set(' +=$€£¥°')                  # of the symbols, those that people search for
 KINDS = ('.txt', '.md', '.csv', '.tsv', '.json')   # files that only show something when they are opened
+SHOWN = 60000   # characters of a file that the question before writing it shows
 KEYS = r'@|://|/Users/|\d{8}|password|passcode|secret|token|api.key|private.key'   # the same words that are refused in research.py
 
 
@@ -495,7 +496,9 @@ class Leave:
         if 'search' not in self.covered: raise Refused('Searching the web was not allowed for this task.')
         if not 2 <= len(text) <= 180 or TURNS.search(text): raise Refused('A search has 2 to 180 characters.')
         if odd := strange(text): raise Refused('Nothing was searched for: a search has letters, figures and usual signs only, not %s.' % ', '.join(dict.fromkeys('U+%04X' % ord(c) for c in odd[:5])))
-        if re.search(KEYS, text, re.I) or SAFE.search(LABELS['words'](text)) or self.secrets(text): raise Refused('Nothing was searched for: the words look like an address, a long number or a password.')
+        long_number = runpy.run_path(str(P(__file__).with_name('research.py')))['long_number']   # one rule with the search in a chat
+        looks = 'Nothing was searched for: the words look like an address, a long number or a password.'
+        if re.search(KEYS, text, re.I) or long_number(text) or SAFE.search(LABELS['words'](text)) or self.secrets(text): raise Refused(looks)
         if self.searches >= SEARCHES: raise Refused('This task has used up its %d searches. Go on with what was found.' % SEARCHES)
         why, self.sent = '', text
         named = self.like(text)
@@ -504,6 +507,7 @@ class Leave:
             mine, more = self.plain(text)
             if more: why = 'This task holds text from %s. These words did not come from you: %s.' % (secret, ', '.join(more))
             elif len(mine) < 2: raise Refused('A search has 2 to 180 characters.')
+            elif long_number(mine): raise Refused(looks)   # the owner's words, put in the owner's order, are what goes out
             else: self.sent = text = mine
 
         def send():
@@ -545,6 +549,15 @@ class Leave:
         if os.path.lexists(path) and name not in self.made: raise Refused('There is already a file “%s”. It belongs to the owner and was not changed. Use another name.' % name)
         why = ' '.join(x for x, y in (('You did not ask for a file with this name.', not self.wanted(name)), ('A file of this kind can do more than show something when it is opened.', not name.lower().endswith(KINDS))) if y)
 
+        shown = name
+        if why:   # the card shows the whole file, or says plainly that it does not
+            try: text = None if b'\0' in data else data.decode('utf-8')
+            except UnicodeDecodeError: text = None
+            if text is None or name.lower().endswith(('.pdf', '.docx', '.xlsx', '.pptx', '.zip')): shown += '\n[Not a text file: %s bytes. What is in it cannot be shown here.]' % format(len(data), ',')
+            elif len(text) <= SHOWN: shown += '\n' + text
+            elif name.lower().endswith(KINDS): shown += '\n%s\n[Only the first %s of %s characters are shown.]' % (text[:SHOWN], format(SHOWN, ','), format(len(text), ','))
+            else: raise Refused('“%s” is too long to be shown in full (%s characters at most), and a file of this kind is written only after all of it could be seen. Make it shorter.' % (name, format(SHOWN, ',')))
+
         def send():
             if self.folder.is_symlink(): raise Refused('The folder of the task was replaced, so nothing was written.')
             if name in self.made and path.is_file() and not path.is_symlink():
@@ -555,7 +568,7 @@ class Leave:
             with os.fdopen(f, 'wb') as out: out.write(data)
             if new != path: os.replace(new, path)
             return path
-        self._do('write', 'Write a file', 'the folder of this task', send, lambda v: ('verified', 'The file is there.') if path.is_file() and path.read_bytes() == data else ('failed', 'The file is not as it was written.'), why, name + ('\n' + data[:600].decode('utf-8', 'replace') if why else ''), before=name + hashlib.sha256(data).hexdigest())
+        self._do('write', 'Write a file', 'the folder of this task', send, lambda v: ('verified', 'The file is there.') if path.is_file() and path.read_bytes() == data else ('failed', 'The file is not as it was written.'), why, shown, before=name + hashlib.sha256(data).hexdigest())
         self.made.add(name)
         return path
 

@@ -9,6 +9,31 @@ def bare(answer):
     return made.group(2) if made else answer
 
 
+def document(answer):
+    """(title, paragraphs) of a document that holds an answer of the chat word for word. The marks of Markdown for headings, bold and code are taken away;
+    a title is only what the answer itself has as a heading at its start."""
+    title, blocks, now, code = '', [], [], False
+    for line in re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]', '', answer.replace('\r\n', '\n')).split('\n'):
+        if re.match(r'\s*```', line):
+            code = not code
+            continue
+        if not code:
+            head = re.fullmatch(r'\s{0,3}#{1,6}\s+(.+?)[\s#]*', line) or re.fullmatch(r'\s*\*\*([^*]+)\*\*\s*', line)
+            line = head.group(1) if head else line
+            line = re.sub(r'`([^`\n]+)`', r'\1', re.sub(r'\*\*(?=\S)(.+?)(?<=\S)\*\*', r'\1', line))
+            if head and not title and not blocks and not now and len(line) <= 160:
+                title = line
+                continue
+        if line.strip():
+            now.append(line.rstrip())
+        elif now:
+            blocks.append('\n'.join(now))
+            now = []
+    if now:
+        blocks.append('\n'.join(now))
+    return title, blocks
+
+
 def clean(raw, ext):
     text = raw.strip('\n')
     fenced = re.fullmatch(r'\s*(`{3,})[^\n`]*\n(.*?)\n?\1\s*', text, re.S)

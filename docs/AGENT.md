@@ -53,7 +53,7 @@ Never done: overwriting or deleting a file of the person, signing in, forms, any
 connected tools have a question of their own in the door each time; no tool for them exists yet, and a kind that the door does not know is refused.
 
 **Programs of the model** (`run_python`, Mac only so far; checked on macOS 27 only, and where a macOS does not know a rule the program does not start) run after the yes on the card, under rules of their own (`alone_rules` in `agent.py`), not those of the agent for commands. Everything is closed first: no network, no second process, no service of macOS, no other place on
-any disk, not even whether it exists. Open are a folder that is thrown away, with copies of the files of the task, the Python of the app and what macOS needs to start it. What they make comes back only as a new file through the same door; what they change or delete in the copy is not taken over.
+any disk, not even whether it exists. Open are a folder that is thrown away, with copies of the files of the task, the Python of the app and what macOS needs to start it. What they make comes back only as a new file through the same door; what they change or delete in the copy is not taken over. A text file comes back as text. Every other file (Excel, Word, PDF, ZIP, a picture) is kept byte for byte: it is asked about, DENBOX does not look into it, and the result says so. What is over 4 MB or lies in a subfolder is not kept, and the result says that too. A program that takes more than a quarter of the memory of the Mac (at least 1 GB, at most 4 GB) is stopped.
 
 A yes is only the value True that the question itself returns. Text cannot give one. Legal cases and temporary chats do not start such tasks.
 
