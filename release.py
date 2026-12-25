@@ -905,7 +905,7 @@ def casedocs(op,a):
   cid=cs.case_id(cdb,name)
   if op=='casekind':cs.set_kind(cdb,cid,int(a['doc']),a.get('kind'))
   if op=='caseremove':
-   label=cs.remove_document(cdb,cid,int(a['doc']),trash)   # the message that added it holds its whole text
+   store.keep_all_files_local();label=cs.remove_document(cdb,cid,int(a['doc']),trash)   # the message that added it holds its whole text
    store.remove_turns([i for i,r in db.execute("select t.id,t.response from turns t join rooms r on r.id=t.room where r.project like 'Case: %' and t.response like '%Local extract · %'").fetchall() if cs.added(r,name,label)]);db.commit();send(store.packet())
   return dict(docs=[dict(id=d['id'],label=d['label'],name=d['filename'],kind=d['category'],fixed=d['category']==cs.RETRIEVED,pages=d['pages'],added=d['added'],note=d['note']) for d in cs.documents(cdb,cid)],kinds=cs.KINDS)
  except ValueError as e:raise Problem(str(e))
@@ -931,7 +931,7 @@ def knowledge(x):
   if op=='stop':knowstop();return knowview()
   if op=='remove':
    kdb=know.connect()
-   try:know.remove(kdb,int(a['doc']),trash)
+   try:store.keep_all_files_local();know.remove(kdb,int(a['doc']),trash)
    finally:kdb.close()
    return knowview()
   if op=='open':

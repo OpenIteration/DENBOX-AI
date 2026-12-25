@@ -392,6 +392,30 @@ def _(d):
     stays(d, says='Knowledge')
 
 
+@case('a picture that was used in a chat that stays here is known again when it is attached elsewhere')
+def _(d):
+    import io
+    from PIL import Image
+    for n, (kind, local) in enumerate((('JPEG', 'case'), ('PNG', 'knowledge'), ('JPEG', 'voice'))):
+        out = io.BytesIO(); Image.new('RGB', (40 + n, 30), (200, 30, 30)).save(out, kind); name = 'scan%d.%s' % (n, kind.lower())
+        d.store.manage(dict(action='new')); card = d.attach(name, out.getvalue()); assert d.g['outgoing'].held(d.store.db, [card]) == ('', '')
+        d.store.submit('Read it', None, [card], [], P('drafts')); d.store.keep_local(local)
+        d.store.manage(dict(action='new')); again = d.attach(name, out.getvalue()); mark, why = d.g['outgoing'].held(d.store.db, [again]); assert mark == local and 'stays on this Mac' in why, (kind, mark, why)
+
+
+@case('a chat with a file of Knowledge or a case stays here after that document is removed there')
+def _(d):
+    P('knowledge').mkdir(exist_ok=True); k = sqlite3.connect('knowledge/knowledge.db'); k.execute('create table if not exists docs(sha256 text)'); cs = runpy.run_path('casestore.py')
+    mark = lambda room: d.store.db.execute('select local from rooms where id=?', (room,)).fetchone()[0]; rooms = []
+    for text in ('PLAN-K', 'PLAN-C', 'PLAN-O'):
+        d.choose(dict(runtime='bundled', key='x', path='nowhere', kind='text')); d.store.manage(dict(action='new')); d.ask('What is in it?', files=[d.attach('plan.txt', text)['id']]); rooms.append(d.store.current)
+    k.execute('insert into docs(sha256) values(?)', (hashlib.sha256(b'PLAN-K').hexdigest(),)); k.commit()
+    db = cs['connect'](); P('evidence.txt').write_text('PLAN-C'); cs['add_document'](db, cs['case_id'](db, 'Alder'), 'evidence.txt', 'evidence.txt', [['PLAN-C']]); db.close()
+    assert [mark(r) for r in rooms] == ['', '', '']; d.store.keep_all_files_local(); k.execute('delete from docs'); k.commit(); k.close(); assert [mark(r) for r in rooms] == ['knowledge', 'case', ''], [mark(r) for r in rooms]
+    for f in ('studio.py', 'release.py'):
+        code = P(here / f).read_text(); assert all('store.keep_all_files_local();' + step in code for step in ('label=cs.remove_document(', 'know.remove('))
+
+
 @case('a chat that had a Knowledge document in it stays here, also after the message with the file is deleted, and after export and import')
 def _(d):
     P('knowledge').mkdir(exist_ok=True); k = sqlite3.connect('knowledge/knowledge.db'); k.execute('create table if not exists docs(sha256 text)')
