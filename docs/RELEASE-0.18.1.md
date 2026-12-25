@@ -15,7 +15,7 @@ Please know this before you rely on it:
 - **It does not reliably notice false information on pages.** Compare each source with what the answer says.
 - Without a web search service that you set up in Preferences → Privacy, it searches only Wikipedia and Crossref, and reads pages whose address you write into the task.
 - The small programs it can run were tried on macOS 27 only. Where macOS does not know one of the rules they run under, such a program does not start.
-- What you say no to stays asked about: the words of a declined search, the link and the file, and what stands in the reason you write, also after the task was stopped or taken up again. A synonym or a translation of a declined word is not always recognised, so read each question.
+- What you say no to stays asked about: the words of a declined search, the link and the file, and what you write under a question, also after the task was stopped or taken up again. A synonym or a translation of a declined word is not always recognised, so read each question.
 - Of a long file, the AI model gets only parts, about 8,000 characters chosen by the words of your task. The result says so. Of long web pages, too, it gets parts.
 - The files of a task are not in a backup, and leave the chat when a backup is restored. Copy what you want to keep.
 - It does not use your Mac apps, does not sign in, send or buy, and does not overwrite or delete your files.
@@ -79,7 +79,7 @@ trust the source and have compared the checksum.
 ## If you update
 
 - Replacing the app does not touch your data. A backup beforehand is still wise.
-- Documents that you added to Knowledge or to a legal case before this version are not read again, and adding the same file again changes nothing. To have them read as this version reads them, remove them and add them again (in Knowledge, or with “Documents” in a case). Saved case analyses are not made again by themselves.
+- Documents that you added to Knowledge or to a legal case before this version are not read again, and adding the same file again changes nothing. To have them read as this version reads them, remove them and add them again (in Knowledge, or with “Documents” in a case). Removing a document from a case also deletes the saved results of that case, and the document gets a new number when it is added again (D4 instead of D1). Saved case analyses are not made again by themselves. More: https://github.com/OpenIteration/DENBOX-AI/blob/v0.18.1/docs/KNOWN_ISSUES.md
 - A chat in which you read a legal-case or Knowledge document with "Read file or transcribe" before this version is not marked. Start a new chat before you ask a cloud model or another program about such things.
 - From 0.16: read also "If you update" in the notes of 0.17.0: https://github.com/OpenIteration/DENBOX-AI/blob/v0.18.1/docs/RELEASE-0.17.0.md
 - Who is affected by the faults of earlier versions, and what to do, version by version: https://github.com/OpenIteration/DENBOX-AI/blob/v0.18.1/SECURITY.md
