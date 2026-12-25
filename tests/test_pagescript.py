@@ -118,6 +118,18 @@ p = Page('<h1>Plans</h1><p>Welcome</p><div style="height:1500px"></div><section 
 check('a part that fades in on scroll is read', 'PRICE 42 EUR' in text and p.number(text, 'Order here'), text)
 check('and the page is where it was', p.js('scrollY', None) == 0, p.js('scrollY', None))
 
+# ---- also a part that fades out again once it is left, at once or slowly, as often as the page is read; its link and button can be used
+for how, speed in (('at once', ''), ('slowly', 'transition: opacity .6s;')):
+    p = Page('<h1>Plans</h1><p>Welcome</p><div style="height:1500px"></div><section class="r" id="s"><p>PRICE 42 EUR</p><a href="https://made-up.example/more">Order here</a><button onclick="document.title=\'chosen\'">Choose</button></section>'
+             '<div style="height:1500px"></div><p class="never">Kept see-through</p><div style="height:900px"></div>'
+             '<script>const o = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle("show", e.isIntersecting))); o.observe(document.getElementById("s"))</script>', '.r{opacity:0;%s} .r.show{opacity:1} .never{opacity:0}' % speed)
+    first, text = p.read(), p.read()
+    check('a part that fades out again when left is read (%s)' % how, all('PRICE 42 EUR' in t and p.number(t, 'Order here') and p.number(t, 'Choose') for t in (first, text)), (first, text))
+    check('what stays see-through stays out (%s)' % how, 'Kept see-through' not in text, text)
+    LEFT = 'JSON.stringify([scrollY, document.getElementById("s").getAttribute("style"), getComputedStyle(document.getElementById("s")).opacity])'
+    turn(lambda: p.js(LEFT, None) == '[0,null,"0"]', 'it has faded out', 5); check('and the page is left as it was (%s)' % how, True)
+    n = p.number(text, 'Choose'); got = p.click(n) if n else {}; check('and its button can be pressed (%s)' % how, got.get('ok') and p.js('document.title', None) == 'chosen', got)
+
 # ---- a drop-down that the page makes itself
 p = Page('<span id="n">Country</span><div role="combobox" tabindex="0" aria-labelledby="n" id="c">Choose a country</div><button>Next</button>'
          '<script>document.getElementById("c").addEventListener("mousedown", () => document.title = "open")</script>'); text = p.read(); n = p.number(text, 'Country')

@@ -52,13 +52,19 @@ const holds = e => shown(e) || !sized(e) && drawn(e) && placed(e, true)
 const inside = n => n.localName === 'slot' && n.assignedNodes().length ? n.assignedNodes() : (n.shadowRoot || n).childNodes
 const said = e => !e.shadowRoot && e.localName !== 'slot' && !e.querySelector?.('slot') ? e.innerText : [...inside(e)].map(c => c.nodeType === 3 ? c.data : c.nodeType !== 1 || ['script', 'style', 'template'].includes(c.localName) || getComputedStyle(c).display !== 'contents' && !drawn(c) ? '' : said(c) ?? c.textContent).join(' ')
 // What the browser skips because it is far away (content-visibility: auto) has no innerText: a label would not name its field as private, and a text box would seem
-// empty. While the page is looked at, all of it is laid out; then every such part is set back as it was.
+// empty. While the page is looked at, all of it is laid out; then every such part is set back as it was. The same holds for what faded in when it was scrolled to
+// and has faded out again (reveal): it is looked at as it was seen there.
 function laidOut(look) {
   let was = []
   const find = root => { for (let e of root.querySelectorAll('*')) { if (e.style && getComputedStyle(e).contentVisibility === 'auto') was.push([e, e.hasAttribute('style'), e.style.getPropertyValue('content-visibility'), e.style.getPropertyPriority('content-visibility')]); if (e.shadowRoot) find(e.shadowRoot) } }
   find(document)
   for (let [e] of was) e.style.setProperty('content-visibility', 'visible', 'important')
-  try { return look() } finally { for (let [e, had, value, how] of was) { if (value) e.style.setProperty('content-visibility', value, how); else e.style.removeProperty('content-visibility'); if (!had) e.removeAttribute('style') } }
+  let faded = (S.faded || []).map(w => w.deref()).filter(e => e?.isConnected).map(e => [e, e.getAttribute('style'), e.style.cssText])
+  for (let [e] of faded) { e.style.setProperty('transition', 'none', 'important'); e.style.setProperty('opacity', '1', 'important') }
+  try { return look() } finally {
+    for (let [e, had, style] of faded) { e.style.setProperty('opacity', '0', 'important'); getComputedStyle(e).opacity; e.style.cssText = style; if (had === null && e.getAttribute('style') !== null) e.removeAttribute('style') }   // back at once: nothing fades on the screen
+    for (let [e, had, value, how] of was) { if (value) e.style.setProperty('content-visibility', value, how); else e.style.removeProperty('content-visibility'); if (!had) e.removeAttribute('style') }
+  }
 }
 // Whether b is a, or stands within a: also through the slots and shadow roots of web components.
 const within = (a, b) => { for (; b; b = b.assignedSlot || b.parentNode || b.host) if (b === a) return true; return false }
@@ -146,15 +152,26 @@ function read() {
   return { text: out.join('').replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{2,}/g, '\n').replace(/\u2028/g, '\n').trim().toWellFormed(), frames: [...frames], gate: gate || !!document.querySelector('.g-recaptcha,.h-captcha,.cf-turnstile') }
 }
 const found = r => { let e = S.refs.get(r)?.deref(); return e?.isConnected && shown(e) ? e : null }
-// Many pages let a part fade in only once it has been scrolled to. If something waits like that outside what is seen, the page is gone through once and then
-// put back where it was. What a page keeps see-through there stays unread.
+// Many pages let a part fade in only once it has been scrolled to, and some let it fade out again when it is left. If something waits like that outside what is
+// seen, the page is gone through once and then put back where it was. What faded in while it was on the screen on the way is read, also if it has faded out
+// again since. What a page keeps see-through there stays unread.
 async function reveal() {
   const all = document.scrollingElement, pause = t => new Promise(r => setTimeout(r, t))
   const waits = e => { if (getComputedStyle(e).opacity !== '0' || !sized(e)) return false; let r = e.getBoundingClientRect(); return r.top >= innerHeight || r.bottom <= 0 }
-  if (!document.body || !all || !innerHeight || all.scrollHeight <= innerHeight || ![...document.body.querySelectorAll('*')].some(waits)) return
+  S.faded = []
+  if (!document.body || !all || !innerHeight || all.scrollHeight <= innerHeight) return
+  let waiting = [...document.body.querySelectorAll('*')].filter(waits), seen = new Set()
+  if (!waiting.length) return
+  // How see-through a part is, or is about to be: a part that is fading counts as what it fades to.
+  const ends = e => { let a = e.getAnimations().find(a => a.transitionProperty === 'opacity'); return a ? String(a.effect.getKeyframes().at(-1).opacity) : getComputedStyle(e).opacity }
+  const onScreen = e => { let r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth }
   let x = scrollX, y = scrollY, step = innerHeight * .8
-  for (let n = 1; n <= 30 && (n - 1) * step < all.scrollHeight; n++) { scrollTo({ left: x, top: n * step, behavior: 'instant' }); await pause(80) }
+  for (let n = 1; n <= 30 && (n - 1) * step < all.scrollHeight; n++) {
+    scrollTo({ left: x, top: n * step, behavior: 'instant' }); await pause(80)
+    for (let e of waiting) if (!seen.has(e) && onScreen(e) && ends(e) !== '0') seen.add(e)
+  }
   scrollTo({ left: x, top: y, behavior: 'instant' }); await pause(300)
+  S.faded = [...seen].filter(e => ends(e) === '0').map(e => new WeakRef(e))
 }
 if (op === 'read') { await reveal(); return laidOut(read) }
 let e = laidOut(() => found(ref)); if (!e) return { gone: true }
