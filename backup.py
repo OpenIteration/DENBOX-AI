@@ -69,6 +69,7 @@ def _settle(folder):
                                           'If they are only in this file, keep it, and report the names in brackets on the project page, so that a later version can read it; until then, the files of your chats are in its folder “artifacts”. '
                                           'If it is not your own, do not use it.' % _names(r[2] for r in odd))
                 own.quiet(c, DATABASES.index(name), strict=True)
+                if name == 'history.db': own.textual(c)
             finally:
                 c.close()
         except (sqlite3.Error, UnicodeDecodeError) as e:
@@ -232,6 +233,13 @@ def _counts(db_path):
         raise BackupError('The chat database in this backup cannot be read (%s). Nothing was changed.' % str(e)[:80])
 
 
+def _undo_cut_write(path):
+    """A write that was cut short by Stop or a forced quit leaves its journal behind, and a database that is opened for reading only cannot undo it. One read with the
+    usual rights does. A database that another part of the app holds is left to it."""
+    if not os.path.lexists(path + '-journal'): return
+    with contextlib.suppress(sqlite3.OperationalError), contextlib.closing(sqlite3.connect(path)) as c: c.execute('select count(*) from sqlite_master').fetchone()
+
+
 def _copy_db(src, dst, live=None):
     """A consistent copy of a database that may be in use."""
     s = live or sqlite3.connect(pathlib.Path(src).resolve().as_uri() + '?mode=ro', uri=True)
@@ -304,7 +312,9 @@ def make(dest, version, history=None, progress=None, since=None):
             if not any(n == name for n, _ in items): continue
             copy = work / name.replace('/', '__')
             if which:
-                try: _copy_db(name, copy); new = _own(copy, which); _whole(copy)
+                try:
+                    if which == 1: _undo_cut_write(name)
+                    _copy_db(name, copy); new = _own(copy, which); _whole(copy)
                 except (BackupError, sqlite3.Error, UnicodeDecodeError) as e:
                     if not isinstance(e, BackupError) and not _hurt(e): raise
                     items = [i for i in items if i[0] != name]; without.append(name.split('/')[0]); continue

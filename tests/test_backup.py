@@ -1,6 +1,6 @@
 """Backup and restore on synthetic data in a temporary folder: a round trip through the real chat store, every damaged
 or unsafe backup refused with nothing changed, an unconfirmed restore never applied, a failed swap put back."""
-import hashlib, json, os, pathlib, runpy, shutil, sqlite3, stat, tempfile, zipfile
+import hashlib, json, os, pathlib, runpy, shutil, sqlite3, stat, subprocess, sys, tempfile, zipfile
 
 here = pathlib.Path.cwd()
 B = runpy.run_path(str(here / 'backup.py'))
@@ -222,5 +222,14 @@ with tempfile.TemporaryDirectory() as t:
     n = have(); assert (n['c5'], n['c8']) == (5, 8) and min(n['c6'], n['c7'], n['c%d' % 2 ** 62], json.loads(one('select links from plugin_versions'))[0]['id']) > 10 ** 9 and max(n.values()) < 2 ** 53, n
     [pathlib.Path('history.db' + e).unlink(missing_ok=True) for e in ('-wal', '-shm', '-journal')]; pathlib.Path('history.db').write_text('no history' * 999); B['stage']('d.zip'); B['confirm'](); assert not B['apply_pending']().get('error') and min(have().values()) > 10 ** 9   # nobody can say what the numbers stood for
     print('ok  a restored connection keeps its number only if it is the same one')
+    # A write of a legal case that was cut short (Stop, forced quit) leaves a journal that a reader cannot undo. The backup is made all the same.
+    cut = pathlib.Path(t) / 'cut'; cut.mkdir(); [(cut / f.name).symlink_to(f) for f in here.glob('*.py')]; os.chdir(cut); m('store.py')['opened']()[0].db.close(); m('casestore.py')['connect']().close()
+    subprocess.run([sys.executable, '-I', '-c', "import os,sqlite3\nc=sqlite3.connect('cases/cases.db',isolation_level=None); c.execute('pragma cache_size=10'); c.execute('begin')\n"
+                    "for n in range(600): c.execute('insert into audit(detail) values(?)', ('x'*4000,))\nos._exit(0)"], check=True)
+    assert pathlib.Path('cases/cases.db-journal').stat().st_size > 512
+    try: sqlite3.connect('file:cases/cases.db?mode=ro', uri=True).execute('select count(*) from audit'); raise SystemExit('this journal asks for nothing')
+    except sqlite3.OperationalError as e: assert 'readonly' in str(e), e
+    s = B['make']('cut.zip', 'x'); assert not s['without'] and 'cases/cases.db' in {f['name'] for f in s['files']}, s
+    print('ok  a write that was cut short does not stand in the way of a backup')
     os.chdir(here)
 print('backup: all checks passed')

@@ -310,6 +310,17 @@ with tempfile.TemporaryDirectory() as made:
     with data() as t:
         old(FIRST); s = load('store.py').Store()
         check('the first version of the history opens: both messages are there, an unfinished one says so', lambda: [r[2] for r in s.rows()][0] == 'first' and 'Interrupted' in s.rows()[1][2] and P('history.before-v2.db').is_file()); s.db.close()
+        kept = P('history.before-v2.db').read_bytes(); P('history.db').unlink(); load('store.py').Store().db.close()
+        check('a new history that starts later leaves the copy from before the first upgrade as it was', lambda: P('history.before-v2.db').read_bytes() == kept)
+    with data() as t:
+        load('store.py').Store().db.close()
+        check('a new history makes no copy of an earlier one', lambda: not P('history.before-v2.db').exists())
+    with data() as t:
+        s = load('store.py').Store(); i = s.insert('a task', kind='agent'); s.db.execute("update turns set response=cast('done' as blob),question=cast('a task' as blob),stats=? where id=?", (json.dumps(dict(run=[1])), i))
+        s.db.execute("update rooms set title=cast('Garden' as blob),project=cast('Beds' as blob)"); s.db.execute("insert or replace into settings values('theme',cast('Dark' as blob))"); s.db.commit(); s.db.close()
+        B.make(t / 'bytes.zip', 'x'); B.stage(t / 'bytes.zip'); B.confirm(); r = B.apply_pending(); s = load('store.py').Store()
+        check('values of a restored history are text again, and a task number that is no number names no task', lambda: not r.get('error') and s.runs() == {} and json.dumps(s.packet()) and s.prefs['theme'] == 'Dark' and [x[1:3] for x in s.rows()] == [('a task', 'done')] or (r, s.rows()))
+        s.db.close()
     with data() as t:
         old(BEFORE); B.make(t / 'v16.zip', '0.16.0'); s = load('store.py').Store()
         check('a history from before the characters opens: chats, branch, project and settings are kept', lambda: s.current == 2 and s.packet()['parent'] == 1 and s.prefs['theme'] == 'Harbor' and s.character() == '' and [r[2] for r in s.rows()] == ['first']); s.db.close()

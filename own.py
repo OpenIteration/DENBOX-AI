@@ -264,6 +264,15 @@ def quiet(db, which=0, strict=False, mended=False):
     db.commit()
 
 
+def textual(db):
+    """A value in a text column of the history that is not text becomes text: the app reads these as text and hands them to the window."""
+    for table, in db.execute("select name from sqlite_master where type='table'").fetchall():
+        if ('table', table) not in PARTS[0]: continue
+        for column in [c[1] for c in db.execute('pragma table_info(%s)' % table) if c[2].lower() == 'text']:
+            db.execute("update {0} set {1}=cast({1} as text) where typeof({1})='blob'".format(table, column))
+    db.commit()
+
+
 def clean(db, which=0, copy=False):
     """Puts a database in use in order: only the app's own triggers, views and indexes stay, tables with switches are as the app makes them, and if something had
     to be done, the switches are off. Tables that the app does not know stay; it does not use them. True if something was done.

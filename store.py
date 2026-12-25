@@ -159,8 +159,10 @@ class Store:
         have = lambda table: [c[1] for c in db.execute(f'pragma table_info({table})')]
         unmarked, first = 'local' not in have('rooms'), 'room' not in have('turns')
         if first:
-            with sqlite3.connect('history.before-v2.db') as backup:
-                db.backup(backup)
+            # The copy from before the first upgrade: only of a history that has messages, and never written over an earlier one
+            if db.execute('select 1 from turns limit 1').fetchone() and not os.path.lexists('history.before-v2.db'):
+                with sqlite3.connect('history.before-v2.db') as backup:
+                    db.backup(backup)
             db.execute('alter table turns add column room integer default 1')
         db.execute("create table if not exists rooms(id integer primary key,title text,project text default '',pin integer default 0,archive integer default 0,instructions text default '')")
         for table, columns in (('turns', (('slot', 'integer'), ('active', 'integer default 1'), ('kind', "text default ''"), ('stats', "text default ''"), ('attached', "text default '[]'"), ('extract', "text default ''"), ('partial', 'text'), ('pick', "text default ''"),
@@ -300,7 +302,8 @@ class Store:
 
     def runs(self):
         """The agent tasks that messages refer to: {task: message}."""
-        return {json.loads(s).get('run'): i for i, s in self.db.execute("select id,stats from turns where kind='agent'") if shaped(s, dict)}
+        found = ((json.loads(s).get('run'), i) for i, s in self.db.execute("select id,stats from turns where kind='agent'") if shaped(s, dict))
+        return {run: i for run, i in found if type(run) is int}   # a task has a number; anything else there names none
 
     def feedback(self, room=None):
         """The owner's own marks on answers in a chat: [answer version, 1 for helpful or -1 for unhelpful]. They stay in this
