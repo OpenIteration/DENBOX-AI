@@ -138,6 +138,7 @@ part tests/test_video.py
 "$P" -I tests/test_gitpage.py
 "$P" -I tests/test_hostpage.py
 "$P" -I tests/test_paneledit.py
+"$P" -I tests/test_agentpage.py
 "$P" -I tests/test_keepplace.py
 "$P" -I tests/test_keyboard.py
 "$P" -I tests/test_answers.py

@@ -91,6 +91,23 @@ with tempfile.TemporaryDirectory() as t:
             return next(l['left'] for l in r if l['id'] == i) == ['has space', 'huge'] or r
         check('tools that cannot be used are named', leftout)
 
+        # ---- a call that went out and was not answered is told apart from one that never left
+        def lost():
+            url, told = serve('drops'); c = M['connect'](x.ready(web(url + '/mcp')), go)
+            try: stock(c); return 'no trouble'
+            except Trouble as e: a = e.sent
+            finally: c.way.close()
+            c = M['connect'](x.ready(program('die')), go)
+            try: stock(c); return 'no trouble'
+            except Trouble as e: b = e.sent
+            finally: c.way.close()
+            url, told = serve('good'); c = M['connect'](x.ready(web(url + '/mcp')), go); servers[-1].kill(); servers[-1].wait()
+            try: stock(c); return 'no trouble'
+            except Trouble as e: d = e.sent
+            finally: c.way.close()
+            return (a, b, d) == (True, True, False) or (a, b, d)
+        check('no answer after the request went out: the doubt is known; no connection at all: nothing was sent', lost)
+
         # ---- a cancelled call really ends
         def told_(mode):
             i = program(mode); says, took = cancel(i); m = said(own(i)); call = next(q['id'] for q in m if q.get('method') == 'tools/call')

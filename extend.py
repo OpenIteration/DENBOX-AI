@@ -21,7 +21,14 @@ secrets = runpy.run_path(str(P(__file__).resolve().with_name('redact.py')))['sec
 
 
 class Trouble(Exception):
-    """Something the owner can read."""
+    """Something the owner can read. sent: the request had gone out and no answer to it came, so nobody here knows whether it was done."""
+    sent = False
+
+
+def unsure(says, sent=True):
+    e = Trouble(says)
+    e.sent = sent
+    return e
 
 
 class Refusal(Trouble):
@@ -295,12 +302,14 @@ class Program:
                 self.news.notify_all()
 
     def ask(self, m, seconds, stop):
+        sent = not self.ended
         self.out.put(m)
         if 'id' not in m:
             return None
         try:
             return self.wait(m, seconds, stop)
-        except Trouble:                                   # stopped, too slow or too much: the program is told before it is ended
+        except Trouble as e:                              # stopped, too slow or too much: the program is told before it is ended
+            e.sent = sent
             if m['method'] != 'initialize':
                 self.out.put(cancelled(m))
             raise
@@ -463,7 +472,7 @@ class Site:
                 c.close()
 
     def ask(self, m, seconds, stop):
-        c, done, late, wire = self.open(seconds), threading.Event(), threading.Event(), []
+        c, done, late, wire, sent = self.open(seconds), threading.Event(), threading.Event(), [], False
         def watch():
             end = time.time() + seconds
             while not done.wait(.2):
@@ -478,7 +487,9 @@ class Site:
             wire.append(c.sock)                           # kept here: http.client forgets it when the server will close
             if stop.is_set():
                 raise OSError
-            c.request('POST', self.path, json.dumps(m).encode(), self.head(m))
+            body, head = json.dumps(m).encode(), self.head(m)
+            sent = True
+            c.request('POST', self.path, body, head)
             r = c.getresponse()
             if r.status in (401, 403):
                 raise Trouble('The site refused access (%d). Check the access token%s. Signing in through a browser is not supported.' % (r.status, '' if not self.token else ': it may have expired or been withdrawn' if r.status == 401 else ': it may not allow this'))
@@ -493,7 +504,7 @@ class Site:
                     if isinstance(v, dict) and isinstance(v.get('error'), dict) and isinstance(v['error'].get('code'), int):
                         return v
             if r.status not in (200, 202):
-                raise Trouble('The site answered with error %d.' % r.status)
+                raise unsure('The site answered with error %d.' % r.status, r.status >= 500)
             session = r.getheader('Mcp-Session-Id')
             if session and not self.modern and re.fullmatch(r'[\x21-\x7e]{1,500}', session):
                 self.session = session
@@ -504,7 +515,7 @@ class Site:
                 while line := r.readline(BIG):
                     seen += len(line)
                     if seen > BIG:
-                        raise Trouble('The answer was too large.')
+                        raise unsure('The answer was too large.')
                     line = line.decode('utf-8', 'replace').rstrip('\r\n')
                     if line.startswith('data:'):
                         data.append(line[5:].lstrip())
@@ -519,11 +530,11 @@ class Site:
                 raise ValueError('it closed the connection without an answer')
             raw = r.read(BIG + 1)
             if len(raw) > BIG:
-                raise Trouble('The answer was too large.')
+                raise unsure('The answer was too large.')
             v = json.loads(raw)
             return next((x for x in v if x.get('id') == m['id']), {}) if isinstance(v, list) else v
         except (OSError, http.client.HTTPException, ValueError, AttributeError) as e:
-            raise Trouble('Stopped.' if stop.is_set() else 'The site did not answer in time.' if late.is_set() else 'The site could not be used: %s.' % (self.cover(str(e))[:200] or type(e).__name__))
+            raise unsure('Stopped.' if stop.is_set() else 'The site did not answer in time.' if late.is_set() else 'The site could not be used: %s.' % (self.cover(str(e))[:200] or type(e).__name__), sent)
         finally:
             done.set()
             c.close()                                     # for a server of 2026-07-28 or later this is the message to stop
@@ -588,7 +599,7 @@ class Client:
         if not isinstance(m, dict) or 'error' in m or not isinstance(m.get('result'), dict):
             e = m.get('error') if isinstance(m, dict) else None
             r = Refusal('It answered with an error: ' + self.cover(str(e.get('message', '') if isinstance(e, dict) else 'no result'))[:400])
-            r.error = e
+            r.error, r.sent = e, not e
             raise r
         kind = m['result'].get('resultType', 'complete')
         if self.modern and kind != 'complete':

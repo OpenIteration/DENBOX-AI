@@ -307,6 +307,19 @@ call(lambda: None, about='Orders tea.'); assert shown[0]['about'] == 'Orders tea
 for target in (['/usr/bin/true', '--api-key', 'abcd1234'], ['/usr/bin/true', '--token=abcd1234'], ['/usr/bin/true', 'hf_' + 'MadeUp0123456789abcdefgh']):   # every program on the Mac can read a command line
     try: x.save(dict(name='Keys', kind='program', target=target)); raise AssertionError(target)
     except E['Trouble'] as e: assert 'holds a key or password' in str(e), e
+# the line is lost after the request went out: it may have been done, so that is what is said, and the next call is asked about although all were allowed
+class Lost:
+    found = {}; way = type('W', (), dict(close=lambda s: None))(); tools = lambda s: [dict(name='order', hash='h1')]
+    def call(self, *a): started.append(a); raise E['unsure']('The site did not answer in time.')
+agent.module = {**E, 'connect': lambda *a: Lost()}; db.execute('update links set isOn=1,net=0,folder="No",scope="",plugin="",tools=? where id=?', (json.dumps([TOOL]), link)); db.commit(); shown.clear(); started.clear()
+agent.question = lambda run, step, kind, **k: (shown.append(k), (True, True, ''))[1]; r = dict(allowed=set(), refused=[], open={}, root=T, status='', steps=[]); t = dict(link=link, tool='order', label='Shop', where='true', about='', schema=TOOL['schema'], hash='h1', net=0, folder='No')
+for n in (1, 2):
+    step = dict(name='order', target='order', said='', detail=''); said, step['state'], _ = agent.outside(r, step, t, dict(what='tea')); r['steps'].append(step)
+    assert 'not known whether it was done' in said and 'failed' not in said and step['receipt']['state'] == 'unknown' and len(started) == n, (said, step)
+assert [k['again'] for k in shown] == [False, True], shown
+words = ' / '.join(f['text'] for f in A['noted']('Edit', 'done', r['steps'], [])); assert '2 calls to connected tools were sent without an answer' in words and 'failed' not in words, words
+print('ok   a call that was sent and not answered is not called failed, and a repeat asks first')
+agent.module = {**E, 'connect': start}
 print('ok   a connection that was changed during the question is not used, and a password in its command is refused')
 
 # ---- a file that was changed during the question is not overwritten

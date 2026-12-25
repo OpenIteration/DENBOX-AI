@@ -278,7 +278,7 @@ function commandKeys(filter){
 }
 function change(id,key,value){post('update',{id,key,value})}
 function trash(ids){if(ids.includes(current)&&fileEdited())return keepEdit(()=>trash(ids));let names=ids.length===1?'Chat':ids.length+' chats';post('trash',{ids});message(names+' moved to Trash','Undo',()=>post('restore',{ids}))}
-function purge(ids){confirmBox(ids?'Delete permanently?':'Empty Trash?',(ids?.length===1?'This chat':'These chats')+', all answer versions and the files made only there will be erased from this Mac. This cannot be undone. Evidence stored in a legal case is not affected. Older copies can still hold '+(ids?.length===1?'it':'them')+': backups that you made, and what an earlier restore set aside on this Mac. You can remove the latter in Preferences, Privacy, “Remove data from this Mac…”.',ids?'Delete permanently':'Empty Trash',()=>post(ids?'purge':'emptyTrash',{ids:ids||[]}))}
+function purge(ids){confirmBox(ids?'Delete permanently?':'Empty Trash?',(ids?.length===1?'This chat':'These chats')+', all answer versions and the files made only there will be erased from your chat history. This cannot be undone. Evidence stored in a legal case is not affected. Older copies can still hold '+(ids?.length===1?'it':'them')+'. Backups you made stay as they are, and so does what an earlier restore set aside on this Mac. Preferences, Privacy, “Remove data from this Mac…” moves the latter to the Trash.',ids?'Delete permanently':'Empty Trash',()=>post(ids?'purge':'emptyTrash',{ids:ids||[]}))}
 function projectMenu(r){let names=[...new Set(all.map(a=>a[2]).filter(Boolean))];modalStart('Move to project');for(let n of names)command(n===r[2]?'check':'folder',n,()=>change(r[0],'project',n)).setAttribute('aria-pressed',n===r[2]);if(r[2])command('folder-minus','No project',()=>change(r[0],'project',''));command('folder-plus','New project…',()=>setTimeout(()=>form('Project name','',v=>v&&change(r[0],'project',v))));icons()}
 function options(id,e){
  let r=all.find(a=>a[0]===id);if(!r)return;e=e||window.event
@@ -584,7 +584,7 @@ if(v.setAside)return noticeKeep('aside','Your chat history file was damaged and 
  if(!v.rows)return
  votes=new Map(v.votes||[])
  let changed=current!==v.current||JSON.stringify(rows)!==JSON.stringify(v.rows)||JSON.stringify(waits)!==JSON.stringify(v.waits||null)
- let moved=current!==v.current||!all.length,early=chatComing&&moved?chatWords():'';if(moved){followLatest=true;chatNow();lastAuto='';selected='';routeOnce='';saveDraft()}
+ let moved=current!==v.current||!all.length,early=chatComing&&moved?chatWords():'';if(moved){followLatest=true;chatNow();lastAuto='';selected='';routeOnce='';saveDraft();if(preview.childElementCount&&!fileEdited()&&!dev.on)previewNone()}
  if(v.route)route=v.route
  current=v.current;rows=v.rows;cannot=v.cannot||cannot;waits=v.waits||null;more=v.more;all=v.rooms;if(typeof assistants!=='undefined')assistants=v.assistants||assistants;prefs=v.prefs;for(let [k,[x,end]] of chosen)if(Date.now()<end)prefs[k]=x;else chosen.delete(k);justMade=busy&&!moved&&rows.at(-1)?.[2]!==null;if(justMade)announceText('The answer is finished.');busy=rows.at(-1)?.[2]===null;behind=!!v.behind;document.body.classList.toggle('busy',busy);submitting=false;if(!busy)stopping=false;if(v.staged)staged=v.staged
  const links=document.getElementById('branchLinks')

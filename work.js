@@ -86,7 +86,7 @@ const workPrivacy=PAGES.Privacy;PAGES.Privacy=()=>{workPrivacy();let box=el(pane
 SETTINGS_INDEX.Privacy+=' web search service key internet tavily brave searxng'
 async function workSearch(box,v){
  if(!v){try{v=await askAgent('searching')}catch(e){return void el(box,'p',e.message,'toolerror')}if(!box.isConnected)return}
- box.replaceChildren();el(box,'h3','Web search')
+ const had=box.contains(document.activeElement),back=keepFocus(box);box.replaceChildren();const head=el(box,'h3','Web search')
  let few=v.standard.join(' and ');el(box,'p',v.kind?'Tasks that DENBOX does alone search with '+v.name+', then with '+few+'.':'Tasks that DENBOX does alone search '+few+'. These need no key, but do not know shops, prices, opening hours and news. For those, add one search service of your own.')
  const say=el(box,'p','','toolerror');say.hidden=true;say.setAttribute('role','alert')
  const go=async(op,args={},done)=>{say.hidden=true;try{let r=await askAgent(op,args);if(done){await workSearch(box,r);message(done)}}catch(e){say.textContent=e.message;say.hidden=false}}
@@ -99,5 +99,5 @@ async function workSearch(box,v){
   let use=()=>{if(i.value.trim())go('searchuse',{kind:s.kind,given:i.value},s.name+' is used from the next task on.')};btn(row,'check','Use',use);i.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();use()}}
   if(s.terms){let l=el(d,'div','','row');btn(l,'external-link','Terms',()=>go('searchpage',{kind:s.kind,page:'terms'}),'Opens the terms of '+s.name+' in your browser');btn(l,'external-link','Privacy',()=>go('searchpage',{kind:s.kind,page:'privacy'}),'Opens the privacy page of '+s.name+' in your browser');el(l,'small','The contract and any cost are between you and '+s.name+'.')}
  }
- el(box,'small','A key is kept in your Keychain and goes only to that company. Each search counts toward your plan there; a task makes at most '+v.most+' before it has to ask again. The card before a task that searches names who gets the words.');icons()
+ el(box,'small','A key is kept in your Keychain and goes only to that company. Each search counts toward your plan there; a task makes at most '+v.most+' before it has to ask again. The card before a task that searches names who gets the words.');icons();back();if(had&&document.activeElement===document.body){head.tabIndex=-1;head.focus({preventScroll:true})}
 }

@@ -384,6 +384,8 @@ def noted(mode, state, steps, saved):
             else: add('No test command was seen')
         tools = [s for s in steps if s.get('outside') and s['state'] == 'done']
         if tools: add(many(len(tools), 'connected tool was used', 'uses of connected tools') + '. What it changed is not in this record', [(s['outside'], '') for s in tools])
+        doubt = [s for s in steps if s.get('outside') and (s.get('receipt') or {}).get('state') == 'unknown']
+        if doubt: add(many(len(doubt), 'call to a connected tool was sent without an answer. It is not known whether it was done', 'calls to connected tools were sent without an answer. It is not known whether they were done'), [(s['outside'], '') for s in doubt])
     else:
         came = [(s, (s.get('receipt') or {}).get('state')) for s in steps]
         for what, text in (('verified', ('action done, seen in the window', 'actions done, seen in the window')), ('unknown', ('action sent, result not seen', 'actions sent, results not seen'))):
@@ -393,7 +395,7 @@ def noted(mode, state, steps, saved):
     if slips := sum(bool(s.get('unused')) for s in steps): add(many(slips, 'step of the AI model could not be used, and nothing was done with it', 'steps of the AI model could not be used, and nothing was done with them'))
     for what, text in (('failed', ('step failed', 'steps failed')), ('declined', ('step was declined', 'steps were declined')), ('skipped', ('step was not run', 'steps were not run')), ('working', ('step was under way at the end. It is not known whether it happened', 'steps were under way at the end. It is not known whether they happened'))):
         # An action that was sent stands above, once. That its step was cut short afterwards does not make it another one.
-        hit = [s for s in steps if s['state'] == what and not s.get('unused') and (mode in MODES or (s.get('receipt') or {}).get('state') not in ('verified', 'unknown'))]
+        hit = [s for s in steps if s['state'] == what and not s.get('unused') and (s.get('receipt') or {}).get('state') not in ('verified', 'unknown')]
         if hit: add(many(len(hit), *text), [(title(s), '') for s in hit])
     return out
 
@@ -1103,12 +1105,13 @@ class Agent:
             raise self.Problem('That is too much to send at once. Use shorter inputs.')
         step['sent'] = shorter(shown, 4000)
         key, began, outcome, text = ('tool', t['link'], t['tool']), time.time(), 'declined', ''
-        if key not in run['allowed']:
+        unsure = run.setdefault('unsure', set())   # tools that were sent something and gave no answer: the next call is asked about, whatever was allowed
+        if key not in run['allowed'] or key in unsure:
             again = [r for r in run['refused'] if r[0] == key]
             if (key, shown) in again or len(again) > 1:
                 return 'Declined already in this task. The owner was not asked again. Do not repeat it; go on without it or finish and say what is missing.', 'declined', 'You had already declined this, so you were not asked again.'
             about = t['about'] if len(t['about']) <= 400 else t['about'][:400] + f"… ({len(t['about']) - 400:,} more characters, to be read in Preferences, Tools)"
-            ok, always, note = self.question(run, step, 'tool', tool=t['tool'], label=t['label'], where=t['where'], sent=shown, about=about)
+            ok, always, note = self.question(run, step, 'tool', tool=t['tool'], label=t['label'], where=t['where'], sent=shown, about=about, again=key in unsure)
             if not ok:
                 run['refused'].append((key, shown))
                 self.onmain(lambda: self.extend.log(t['label'], t['tool'], shown, outcome, 0, 0))
@@ -1116,7 +1119,8 @@ class Agent:
             if always:
                 run['allowed'].add(key)
             allowed()
-        run['status'], began, r = 'Using ' + t['label'], time.time(), dict(values={})
+            unsure.discard(key)
+        run['status'], began, r, calling = 'Using ' + t['label'], time.time(), dict(values={}), False
         self.push(run)
         try:
             if t['link'] not in run['open']:
@@ -1128,15 +1132,20 @@ class Agent:
             c, r = run['open'][t['link']]
             if c.found.get(t['tool']) != t['hash']:
                 raise M['Trouble']('This tool changed since you reviewed it, so it was not used. Test the connection again in Preferences, Tools.')
+            calling = True
             text, wrong = c.call(t['tool'], args)
             outcome = 'error' if wrong else 'done'
         except M['Trouble'] as e:
-            outcome, text = 'failed', str(e)
+            outcome, text = 'unknown' if calling and e.sent else 'failed', str(e)
             broken = run['open'].pop(t['link'], None)
             if broken:
                 broken[0].way.close()
         text = M['hide'](text, r)
         self.onmain(lambda: self.extend.log(t['label'], t['tool'], M['hide'](shown, r), outcome, int((time.time() - began) * 1000), len(text)))
+        if outcome == 'unknown':
+            unsure.add(key)
+            step['receipt'] = dict(state='unknown', evidence='It was sent, but no answer came back. It may have been done. Check there before it is repeated.')
+            return 'The call was sent, but no answer came back: %s It is not known whether it was done. Do not repeat it before this was checked; if you cannot check it, finish and tell the owner to look there.' % text, 'failed', text
         if outcome == 'failed':
             return 'The call failed: ' + text, 'failed', text
         text = begin(text, PART, 'The rest was not read. Ask the tool for less, or for the next part.', '60,000 or more' if len(text) >= 60000 else '')   # what a tool says is kept up to there (extend.py)

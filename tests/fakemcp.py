@@ -84,6 +84,7 @@ if '--http' in args:
                 if self.headers.get('X-Key') != 'Key sesame-123' or self.headers.get('Authorization'): return out(401)
             elif self.headers.get('Authorization') != 'Bearer sesame-123' or os.path.exists(os.environ.get('REVOKED', '/nowhere')): return out(401, WWW_Authenticate='Bearer error="invalid_token"')
             r = answer(m)
+            if mode == 'drops' and m.get('method') == 'tools/call': self.close_connection = True; return   # it was done, and the line is lost before the answer
             if modern:
                 h, p = self.headers, m.get('params') or {}; name = h.get('Mcp-Name', '')
                 if name.startswith('=?base64?'): name = base64.b64decode(name[9:-2]).decode()

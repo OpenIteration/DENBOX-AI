@@ -33,12 +33,9 @@ def reopen(note,undo,done):
 fixes=runpy.run_path('repairs.py');mended=fixes['recover']()   # a repair that was cut off is put back before anything reads the folder
 hadmodels=os.path.exists('models/registry.json');removed=backup.apply_removal(startup_trash)   # data the owner chose to remove, moved before any database is opened
 restored=backup.apply_pending()   # a restore the owner confirmed, put in place before any database is opened
-backup.folders()
+backup.folders()   # a removal or a restore above may have taken away the folders for files
 halfbackup=backup.unfinished()
 quieted=backup.settle_earlier()
-for d in ('artifacts','hf-local'):   # a removal or a restore above may have taken them away
- try:os.makedirs(d,0o700,exist_ok=True)
- except OSError:traceback.print_exc()
 attachments=__import__("types").SimpleNamespace(**runpy.run_path("attachments.py"))
 store,set_aside=runpy.run_path('store.py')['opened']()
 if removed and hadmodels and 'models' in removed.get('moved',()):store.setting('auto.off','2')   # the models were deleted on purpose: no message brings one back by itself, see refrain()
