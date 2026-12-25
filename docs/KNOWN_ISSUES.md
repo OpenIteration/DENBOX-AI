@@ -1,6 +1,6 @@
 # Known issues and release blockers
 
-**Status: previews only.** 0.16.0 to 0.18.0 are developer previews, neither signed nor notarized. Not ready for a stable release.
+**Status: previews only.** 0.16.0 to 0.18.1 are developer previews, neither signed nor notarized. Not ready for a stable release.
 
 Blockers (need the owner; the older record is RELEASE_BLOCKERS.md): signing and notarization, other Macs, cloud token, payment
 links, oMLX permission for Qwen4, licence acceptance, hosting. The app carries its own runtime
@@ -83,7 +83,7 @@ Limitations:
 - The `away` suite needs an unlocked screen (it passes when unlocked).
 
 
-## 2026-12-23 · answers and files (still so in 0.18.0)
+## 2026-12-23 · answers and files (still so in 0.18.1)
 - When you ask for a file (Word, PDF, slides, a table, a text file or a page), the instructions of an assistant, your notes and a chosen skill are not used for it, and the model is not told to keep to the documents. Write in the message what the file should keep to.
 - DENBOX tells every model that it runs on this Mac, also a cloud model or one on another computer. If you ask such a model whether the chat is private, its answer can be wrong. Preferences → Privacy says what goes where.
 - A page or game made by DENBOX may use the pop-up questions of a browser, which do not open in the app, so a button seems to do nothing. Ask for fields and buttons on the page itself.
@@ -160,7 +160,7 @@ Limitations:
 - Arabic text recognition was tried only with a picture drawn without joined letters; its order and quality are not verified. Chinese and Japanese text recognition is tested, searching such text in Knowledge goes by pairs of signs.
 - The check of a quotation compares words. A citation that is right for the words but wrong for the meaning is not noticed.
 
-## 2026-12-23 · files, scans and Knowledge: what 0.18.0 still gets wrong
+## 2026-12-23 · files, scans and Knowledge: what 0.18.1 still gets wrong
 - **Of a scan attached to a message, at most 20 pages are read, in Knowledge and legal cases 60.** An answer about an attached file does not say which pages or sheets were left out; only the AI model is told. The same holds for text after the first 18,000 characters of a file. For a long document use Knowledge.
 - A picture attached to a message can lose its writing in the copy that DENBOX makes: very long screenshots become too small to read. Cut a long screenshot into parts.
 - The AI model sees an attached picture only with the message it was sent with. Later questions in the chat are answered without it, although the answer can sound as if it still saw it. Attach the picture again.
@@ -169,18 +169,18 @@ Limitations:
 - "Continue" under an answer from Knowledge searches your documents for the words of the button. Ask the question again instead.
 - An answer from Knowledge that puts several numbers into one pair of brackets, like [1, 3], is reported as citing no passage, although it does.
 - The headings of a long table are given only once, so a value far down can be read under the wrong heading. Compare values from tables with the file.
-- A file that was read with "Read file or transcribe" before version 0.18.0 is not recognised as a legal-case or Knowledge document. Start a new chat before you ask a cloud model or another program about such things.
+- A file that was read with "Read file or transcribe" before version 0.18.1 is not recognised as a legal-case or Knowledge document. Start a new chat before you ask a cloud model or another program about such things.
 - After a document is removed from Knowledge, single words of it can stay in the search file of DENBOX on this Mac. Nothing in the app shows them.
 - A file whose name has more than 160 characters is refused with a wrong reason. Give it a shorter name.
 - At most 40 slides, or about 3,000 words (7 pages), are written in one go. Ask for longer files in parts. Some ways of naming a length are not understood, such as “it should have 12 slides”; “with 12 slides” is.
 - A PDF writes a sign that its letters do not have, such as an emoji, as a word in brackets.
 - In Knowledge, a Thai question is matched only in part. Text files that are not UTF-8 are read by the character table that fits their letters; a very short one, or one in a rare table, is refused with the advice to save it as UTF-8, and a wrong letter is possible: the note with the document says which table was used. In a legal case, Korean words of two syllables and Chinese or Japanese words that the end of a line cuts in two are not found by the search.
-- If you go back to an older version, add Chinese or Japanese documents there and then install 0.18.0 again, remove those documents and add them again. Otherwise their words are not found.
-- A chat in which a legal-case or Knowledge file was attached and then deleted before version 0.18.0 is not marked. Start a new chat before you ask a cloud model or another program about such things.
+- If you go back to an older version, add Chinese or Japanese documents there and then install 0.18.1 again, remove those documents and add them again. Otherwise their words are not found.
+- A chat in which a legal-case or Knowledge file was attached and then deleted before version 0.18.1 is not marked. Start a new chat before you ask a cloud model or another program about such things.
 - A file that a program of a task makes is not kept, and not named, when its name starts with a dot.
 - App control refuses Thunderbird and a few other harmless apps, because their names look like those of a browser or a terminal. Do such a step yourself.
 
-## 2026-12-23 · Diagnostics and model folders: what 0.18.0 still gets wrong
+## 2026-12-23 · Diagnostics and model folders: what 0.18.1 still gets wrong
 - If you take longer than 60 seconds in the window that asks for a model folder or for the place of the compatibility report, your choice is lost. Press the button again.
 - Diagnostics can say "HEALTHY" or "RECOVERED" for the AI engine while every answer ends with "Could not finish". The answer in the chat is right.
 - For a model from your own folder Diagnostics says "sizes match" even when its files are gone, because there is nothing to compare them with.
@@ -309,21 +309,27 @@ Limitations:
 - A yes to a long text waits until its end was in sight or "Show all of it" was pressed. This was tested with the keyboard, not with VoiceOver.
 - Chats in Arabic and Hebrew are laid out from right to left. Other languages of this kind follow the same rule and were not looked at.
 
-## 2026-12-24 · the task that DENBOX does alone (new in 0.18.0)
+## 2026-12-24 · the task that DENBOX does alone (new in 0.18.1)
 - It can be wrong. In our tests with the small model it was right about half to two thirds of the time, and no better than the model alone on several kinds of task: puzzles and sums with several conditions, comparing in a table, planning a day or a week. Check what matters.
 - It does not reliably notice false information on pages. Compare each source with the answer.
 - Without a web search service that you set up, it searches only Wikipedia and Crossref, and reads pages whose address you write into the task.
 - Its small programs were tried on macOS 27 only. Where macOS does not know a rule for them, a program does not start, and the task goes on without it or says that it cannot.
+- Of a long file or page the AI model gets only parts, about 8,000 characters chosen by the words of the task. For files the result says so.
+- After you say no, the declined words and their forms are asked about again. When the task has read nothing private, a synonym or a translation of a declined word is not recognised. After a no there can be more questions, because ordinary words of the declined search count too.
+- Searches with the word “password” are mostly refused, also harmless ones.
 - Chats with a task are not sent to a cloud model or another program. Legal cases and temporary chats do not start such tasks.
 - In 0.17.1 a task made by this version stands as work “In Mac apps”, without its files. If you go back to that version, copy the files elsewhere first: deleting the chat there deletes them.
 - Everything else: [AGENT.md](AGENT.md).
 
-## 2026-12-24 · the window and the app (new in 0.18.0)
+## 2026-12-24 · the window and the app (new in 0.18.1)
 - Keyboard and VoiceOver changes were checked in a window that is not shown. VoiceOver itself was not run, and the changed window was not looked at by a person.
 - A file preview is still built while the window waits. A long scan can take some seconds the first time.
 - The words that make a waiting question show where help is are English.
+- A legal case whose chats are all deleted is in no list. Make a new legal case with its name to open it, and delete it there under “Documents”.
+- The question before “Delete permanently” does not name every older copy: a history that was set aside because it was damaged, and the copy from before the first upgrade, can hold old chats too.
+- The first download of a model that starts by itself stops when Hugging Face goes on limiting requests. Start it again later.
 
-## 2026-12-23 · tasks and the Code page, still so in 0.18.0
+## 2026-12-23 · tasks and the Code page, still so in 0.18.1
 - A coding task with a text model ends when a single step takes longer than about five minutes. That can happen on a slow Mac.
 - After a restore, a task does not say which files it changed: the backup does not hold that list, or the copies for Undo. A line that 0.17.0 added under an older report after a restore can still say that no file was changed although some were. The record of a task in an app or on the web from 0.16 can call a step confirmed although only the window had changed.
 - A push or pull on the Code page has no Stop button. It ends by itself after three minutes without a sign of life.

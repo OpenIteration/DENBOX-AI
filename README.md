@@ -2,11 +2,11 @@
 
 A private AI workspace for Apple Silicon Macs. Chats, documents, code, pictures and legal case files stay on your Mac; the language model runs locally with MLX or llama.cpp. Cloud models are optional, off by default, and used only after you choose one and agree to what is sent.
 
-**Download:** [download page](https://openiteration.github.io/DENBOX-AI-Website/downloads/) or [releases on GitHub](https://github.com/OpenIteration/DENBOX-AI/releases). Before you open it, read [how to install](docs/RELEASE-0.18.0.md#install).
+**Download:** [download page](https://openiteration.github.io/DENBOX-AI-Website/downloads/) or [releases on GitHub](https://github.com/OpenIteration/DENBOX-AI/releases). Before you open it, read [how to install](docs/RELEASE-0.18.1.md#install).
 
 ## Status
 
-Developer preview only. The app is **not signed with a Developer ID and not notarized by Apple**, so macOS will warn before opening it. v0.18.0 is a GitHub **pre-release** for people who like to try things; read [docs/RELEASE-0.18.0.md](docs/RELEASE-0.18.0.md) first. It says what macOS shows, how to install, what the small model cannot do, and the known faults. Please replace older versions: v0.17.1 and earlier have faults of privacy and security that v0.18.0 corrects; v0.17.0 and earlier also have those that v0.17.1 corrected; v0.16.0 to v0.16.4 also have those that v0.17.0 corrected; v0.16.0 to v0.16.3 have further ones, among them one with restored backups; and v0.16.0 to v0.16.2 contain libraries under the GPL. [SECURITY.md](SECURITY.md) says whom each one affects and what to do after you update. There is no stable consumer release yet; see [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+Developer preview only. The app is **not signed with a Developer ID and not notarized by Apple**, so macOS will warn before opening it. v0.18.1 is a GitHub **pre-release** for people who like to try things; read [docs/RELEASE-0.18.1.md](docs/RELEASE-0.18.1.md) first. It says what macOS shows, how to install, what the small model cannot do, and the known faults. Please replace older versions: v0.17.1 and earlier have faults of privacy and security that v0.18.1 corrects; v0.17.0 and earlier also have those that v0.17.1 corrected; v0.16.0 to v0.16.4 also have those that v0.17.0 corrected; v0.16.0 to v0.16.3 have further ones, among them one with restored backups; and v0.16.0 to v0.16.2 contain libraries under the GPL. [SECURITY.md](SECURITY.md) says whom each one affects and what to do after you update. There is no stable consumer release yet; see [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
 ## What it does
 
@@ -28,7 +28,7 @@ Developer preview only. The app is **not signed with a Developer ID and not nota
 ```
 package/runtime.command          # builds the bundled Python runtime (once)
 ./check.command                  # unit and integration checks
-package/build.command 0.18.0     # makes dist/DENBOX AI.app and a disk image
+package/build.command 0.18.1     # makes dist/DENBOX AI.app and a disk image
 ```
 
 Some tests run only in part on a Mac without the video decoder, without Accessibility permission for the helper, or with a locked screen. The check names them and stops, and so does the build. When you have read what was not checked, set `DENBOX_PARTIAL_OK=1` for both commands to go on.

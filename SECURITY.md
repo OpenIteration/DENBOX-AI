@@ -12,9 +12,9 @@ tokens or other private data.
 
 DENBOX AI is in development, and only the newest version on `main` receives fixes. There is no signed public release yet.
 
-## Corrected in 0.18.0
+## Corrected in 0.18.1
 
-These problems are in 0.17.1 and earlier. Please update.
+These problems are in 0.17.1 and earlier. Please update. There was no release 0.18.0: its tag is public, but the release was stopped before any download of it was published.
 
 - **Files read with "Read file or transcribe".** Affected: you read a legal-case or Knowledge document this way in an ordinary chat, and then asked a cloud model, Ollama or LM Studio in that chat.
   The text could be given to it. Chats made before the update are not marked: start a new chat before you ask such a model about these things.
@@ -25,6 +25,10 @@ These problems are in 0.17.1 and earlier. Please update.
   The name could go out with a search, to the public law websites that DENBOX AI asks. What was sent cannot be called back; the update leaves such names out.
 - **Chats with a legal-case or Knowledge document.** Affected: you attached such a document to an ordinary chat, then deleted that message, removed the document from the case or from Knowledge, or exported and imported the chat, and asked a cloud model, Ollama or LM Studio in that chat afterwards.
   Later answers that repeat the document could be given to it. Chats where this was done before the update are not marked: start a new chat before you ask such a model about these things.
+- **Chats deleted for good.** Affected: you chose “Delete permanently” or “Empty Trash” and relied on the words that everything is erased from this Mac. Backups that you made, and data that an earlier restore set aside, can still hold such chats.
+  The question now says so; the update does not delete these copies. Delete backups you no longer want, and remove what was set aside with Preferences → Privacy → **Remove data from this Mac…**
+- **Connected tools that gave no answer.** Affected: a tool that sends or changes something was called, and no answer came. The report said that the call had failed, although it may have been done.
+  If it mattered, look at the service itself before you repeat it.
 
 ## Corrected in 0.17.1
 

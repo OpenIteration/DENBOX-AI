@@ -1,7 +1,7 @@
 # Release blockers (2026-12-14): history
 
 > **This page is history, not the state today.** It is the maintainer's working record, begun on 2026-12-14 about development images up to 0.15.0, which are not offered.
-> For the version that is offered, read [RELEASE-0.18.0.md](RELEASE-0.18.0.md), [KNOWN_ISSUES.md](KNOWN_ISSUES.md) and [SECURITY.md](../SECURITY.md).
+> For the version that is offered, read [RELEASE-0.18.1.md](RELEASE-0.18.1.md), [KNOWN_ISSUES.md](KNOWN_ISSUES.md) and [SECURITY.md](../SECURITY.md).
 
 Verdict for dist/DENBOX-AI-0.10.0-macOS-arm64.dmg: **NOT READY FOR PUBLIC RELEASE.**
 Everything below needs something only the owner (or a third party) can provide. All independent work is done.

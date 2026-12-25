@@ -1,12 +1,15 @@
 # Changelog
-## 0.18.0 (developer preview) — 2026-12-24
+## 0.18.1 (developer preview) — 2026-12-24
 
-**In short.** DENBOX can now work through a task by itself, and many faults of 0.17.1 are corrected. If you use 0.17.1 or older, please update. The task can be wrong: in our tests with the small model it was right about half to two thirds of the time, it was no better than the model alone on several kinds of task, and it does not reliably notice false information on pages ([AGENT.md](AGENT.md)). How to install, in plain words: [RELEASE-0.18.0.md](RELEASE-0.18.0.md).
+**In short.** DENBOX can now work through a task by itself, and many faults of 0.17.1 are corrected. If you use 0.17.1 or older, please update. The task can be wrong: in our tests with the small model it was right about half to two thirds of the time, it was no better than the model alone on several kinds of task, and it does not reliably notice false information on pages ([AGENT.md](AGENT.md)). There was no release 0.18.0: its tag is public, but the release was stopped before any download of it was published. How to install, in plain words: [RELEASE-0.18.1.md](RELEASE-0.18.1.md).
 
 **New**
 
 - **"DENBOX does it alone"**, in the menu of the agent. It searches and reads the web, reads and writes files in the folder of the task, calculates, runs small programs where macOS allows it, and shows the result with its sources. One card says beforehand what it may do. It asks before anything else that matters. It can be paused, stopped, added to and taken up again. A web search service of your own can be entered in Preferences → Privacy.
 - A task keeps the files its programs make, such as an Excel, Word, PDF, ZIP or picture file, as they were made, after asking you, and names what it could not keep. In a table, a cell that starts like a formula gets an apostrophe in front, and the task says so. It takes a web address that starts with https://, http:// or www., or a site with a path such as example.org/page, also in a later message. It says when a search in your files, a long output or the card before writing a file leaves something out. A program that fails counts as a failed step, and one that takes too much memory is stopped. “1200 + 19%” is 1428. A start that fails leaves the earlier task, its files and notes as they were.
+- What you say no to in a task stays asked about, also after Stop, a restart or going on: the words of a declined search and their forms, the link and those above or below it, the file, and the words and addresses in the reason you write. That reason is for the AI model to read and never counts as your own search words, address or request. The very same step is refused without a new question.
+- A task reads your own files as they are: only a sentence that speaks to an AI is left out of them. Figures in tables separated by commas, “1.200 €” and “1.2 million” are compared as they are meant, and names of files with spaces or in Hindi, Tamil, Bengali, Thai or Arabic are understood. Rows are sorted by date, month and weekday too; columns that cannot be compared for certain are left alone.
+- The result of a task says when the AI model got only parts of a long file, when a file was shortened and which pictures were not read. A report that was cut off goes on, or says that it is cut off. Without a connection the result is “partly”. What you add meanwhile is kept on disk at once and taken in also while the answer is checked.
 
 **Privacy and safety**
 
@@ -22,6 +25,9 @@
 - In browse mode, the name of a site is looked up only after your yes for that site.
 - On the Code page, Git works only with the files of the open project; a setting that puts them elsewhere is named and refused. The privacy text says that in a partial clone, opening a commit or switching branch can fetch missing files.
 - The screens where you review connections, plugins and pasted text write out invisible characters, and a long paste can be confirmed once its end was in sight. A link is drawn without its address only for the exact sites that open.
+- When a connected tool was sent something and no answer came, the report says that it is not known whether it was done. The next call to that tool asks you again, also after “always”, and says why.
+- In a legal case, only a message that is nothing but a lookup goes online. Other questions that name a section of the CFR go to the documents and the AI model. A section fetched earlier is shown with its date when you are offline or online research is off.
+- “Delete permanently” and “Empty Trash” name the older copies that can still hold a chat, such as backups, and where to remove what a restore set aside. Before, the text said that everything was erased from this Mac.
 
 **Files, pages and answers**
 
@@ -35,6 +41,10 @@
 - Screen recordings show the screen at the time that is printed, and every sound track is transcribed.
 - An answer from Knowledge that writes the word “Sources” stays whole, documents with one name are told apart, and short words such as Q3, HR and EU are searched. Korean words are found with their particles, also names and numbers such as 2024 in front of them, and Hindi words whole.
 - In legal cases, Chinese and Japanese questions find the passages. A draft declaration or memorandum marks a statement that may be only the end of a sentence, and names what it leaves out.
+- Text files that are not UTF-8 are read by the character table that fits, in chats, Knowledge, legal cases and tasks, and a note names the table. When none fits clearly, the file is refused with the advice to save it as UTF-8.
+- A message in another language than English that names a file, or Word, Excel, PowerPoint or PDF, can get one. “Save that as PDF” or as Word works in eleven more languages.
+- The search in a legal case finds words in Hindi, Nepali, Tamil and other scripts of India. “No current section” is said only when eCFR says so; otherwise the app says that the site could not be reached. A long document that was read whole is no longer called half read.
+- A legal case can be deleted as a whole, under “Documents”. A new case with the name of a stored one says so first, and offers to open it or to use another name.
 
 **Your work**
 
@@ -46,6 +56,10 @@
 - An edit of a file is saved only into the chat that shows it. A message that waits for your yes to a cloud model leaves the message box.
 - A backup can be made after a write of a legal case was cut short, and the copy from the first upgrade is kept.
 - On the Code page, Undo leaves a file alone that was changed between two of the agent’s edits, Unstage works in a project without commits, saving keeps Finder tags and the download mark, and Find and Replace are exact also with letters such as the Turkish İ.
+- A copy that fails on a full disk leaves no half file, for attached and pasted files and in legal cases, and a backup on a nearly full Mac says how much room it needs.
+- Files can be attached and made right after data was removed or a backup was restored.
+- The notice after a backup says that the files of tasks that DENBOX did alone are not in it.
+- “Read a web page” waits while a task runs, and the question before quitting names the kind of task that is running.
 
 **The window**
 
@@ -57,6 +71,8 @@
 - The choice of a task ends when you open another chat or edit a message. The card of a task takes less room.
 - The help line appears also for a text about danger to life that is not sent, and for an edit or a new try of an earlier message. Games and slang are left alone.
 - A model that cannot be deleted or discarded, and a file that cannot be moved just now, are said.
+- The list of tasks keeps the keyboard where it was while a task runs, goes to the report when it ends, and tells VoiceOver whether the task finished, stopped, failed or was interrupted. Long text of a step can be scrolled with the keyboard.
+- The panel of a file is cleared when you open another chat, unless it holds edits that are not saved or the Code page is open.
 
 **Browse mode and app control**
 
@@ -68,6 +84,7 @@
 
 - A download goes on as long as it makes progress, more model files are listed, and the message about memory names the figure it compares.
 - A connection without a token keeps its tools after a restore, a server on ::1 can be connected, the form says when a password has to be entered again, and a plugin whose name differs from an installed one only in capitals is not added.
+- A model folder on an exFAT disk can be added: the hidden files that macOS puts beside the real ones are left out. A download that goes on by itself waits when Hugging Face limits requests, as long as the site asks and at most an hour, and then continues.
 
 ## 0.17.1 (developer preview) — 2026-12-24
 
