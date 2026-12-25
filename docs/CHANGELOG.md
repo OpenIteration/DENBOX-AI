@@ -6,7 +6,7 @@
 **New**
 
 - **"DENBOX does it alone"**, in the menu of the agent. It searches and reads the web, reads and writes files in the folder of the task, calculates, runs small programs where macOS allows it, and shows the result with its sources. One card says beforehand what it may do. It asks before anything else that matters. It can be paused, stopped, added to and taken up again. A web search service of your own can be entered in Preferences → Privacy.
-- A task keeps the files its programs make, such as an Excel, Word, PDF, ZIP or picture file, exactly as they were made, after asking you, and names what it could not keep. It takes a web address however you write it, also in a later message. It says when a search in your files, a long output or the card before writing a file leaves something out. A program that fails counts as a failed step, and one that takes too much memory is stopped. “1200 + 19%” is 1428. A start that fails leaves the earlier task, its files and notes as they were.
+- A task keeps the files its programs make, such as an Excel, Word, PDF, ZIP or picture file, exactly as they were made, after asking you, and names what it could not keep. It takes a web address that starts with https://, http:// or www., or a site with a path such as example.org/page, also in a later message. It says when a search in your files, a long output or the card before writing a file leaves something out. A program that fails counts as a failed step, and one that takes too much memory is stopped. “1200 + 19%” is 1428. A start that fails leaves the earlier task, its files and notes as they were.
 
 **Privacy and safety**
 

@@ -138,7 +138,8 @@ def ends(text, room=3000):
 
 
 # An address as a person writes it: with http or https, with www, or a site with a path. A name such as notes.md or a.py/b stays the name of a file, and an e-mail address is none.
-WRITTEN = re.compile(r'''(?i)(?:\bhttps?://|(?<![\w@./\\-])(?=www\.[\w-]|(?:[\w-]+\.)+(?!(?:txt|md|py|sh|zip|js)/)[a-z]{2,24}/))[^\s<>"`“”„‟«»‘‚‹›。，、；：！？（）「」『』【】《》]+''')
+# The first two may follow Chinese or Japanese text directly, which is written without spaces.
+WRITTEN = re.compile(r'''(?i)(?:(?<![a-z0-9_])https?://|(?<![a-z0-9_@./\\-])(?=www\.[\w-])|(?<![\w@./\\-])(?![^\s/]*?[^\x00-\x7f]www\.)(?=(?:[\w-]+\.)+(?!(?:txt|md|py|sh|zip|js)/)[a-z]{2,24}/))[^\s<>"`“”„‟«»‘‚‹›。，、；：！？（）「」『』【】《》]+''')
 
 
 def addresses_in(text):
