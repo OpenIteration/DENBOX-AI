@@ -608,7 +608,7 @@ def need(entry, context, pictures=0):
     k = entry.get('key'); row = registry().get(k); same = isinstance(row, dict) and all(row.get(x) == entry.get(x) for x in ('path', 'commit', 'runtime'))
     e = dict(entry, size=entry.get('size') or (row.get('size') if same else None)); folder = _folder(e); size = e['size']   # the record of an MLX model does not hold it
     if type(size) not in (int, float) or size <= 0:
-        try: e['size'] = sum(p.stat().st_size for p in folder.glob('*.safetensors')) if folder else None
+        try: e['size'] = sum(p.stat().st_size for p in folder.glob('*.safetensors') if not p.name.startswith('.')) if folder else None
         except OSError: e['size'] = None
     name = (str(e.get('repo') or '').split('/')[-1] or 'The chosen model') + (' · ' + str(e['variant']) if e.get('variant') else ''); f = _fit(k, e, context, None, pictures)
     if f['high'] is None: return UNKNOWN + '%s takes is not known, so it counts as a large model and' % name, _upper(f)
@@ -772,7 +772,7 @@ def repair(key):
 
 def engine_of(folder):
     """The engine for the files in a model folder, or None. Never the owner's oMLX: that is not for imported models."""
-    return 'bundled' if any(folder.glob('*.safetensors')) else None
+    return 'bundled' if any(not p.name.startswith('.') for p in folder.glob('*.safetensors')) else None
 
 
 def set_active(key=None, cloud=None, server=None):
@@ -1147,7 +1147,7 @@ def import_folder(folder, supported):
     if (folder / 'tokenizer_config.json').is_file():
         try: tcfg = json.loads((folder / 'tokenizer_config.json').read_text())
         except (ValueError, RecursionError): pass
-    files = [dict(name=str(p.relative_to(folder)), size=p.stat().st_size, sha256=None, blob=None) for p in folder.rglob('*') if p.is_file()]
+    files = [dict(name=str(p.relative_to(folder)), size=p.stat().st_size, sha256=None, blob=None) for p in folder.rglob('*') if p.is_file() and not any(n.startswith('.') for n in p.relative_to(folder).parts)]   # as the doctor: macOS puts a hidden ._ file beside each one on some disks
     info = dict(repo='local/' + re.sub(r'[^A-Za-z0-9._-]', '-', folder.name)[:90], files=files, model_type=cfg.get('model_type'),
                 custom_code=bool(cfg.get('auto_map')) or bool(isinstance(tcfg, dict) and tcfg.get('auto_map')), gated=False,
                 size=sum(f['size'] for f in files if f['name'].endswith('.safetensors')))

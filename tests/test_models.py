@@ -118,6 +118,8 @@ with tempfile.TemporaryDirectory() as d:
     imp = P('mine'); imp.mkdir(); tensors(imp / 'model.safetensors'); (imp / 'config.json').write_text('{"model_type": "qwen3"}'); (imp / 'tokenizer.json').write_text('{}')
     key = M['import_folder'](imp, SUP); assert M['registry']()[key]['path'] == str(imp.resolve())
     M['remove'](key); assert (imp / 'model.safetensors').exists() and key not in M['registry']()   # forgotten, never deleted
+    (imp / '._model.safetensors').write_bytes(b'\0\5\26\7 Mac OS X'); (imp / '._config.json').write_bytes(b'\0\5\26\7')   # what macOS leaves beside each file on an exFAT disk
+    key = M['import_folder'](imp, SUP); assert M['registry']()[key]['state'] == 'INSTALLED'; M['remove'](key); [(imp / n).unlink() for n in ('._model.safetensors', '._config.json')]
     (imp / 'modeling_x.py').write_text('print(1)')     # a stray file nothing asks for: still never run, no longer a reason to refuse
     key = M['import_folder'](imp, SUP); M['remove'](key)
     (imp / 'config.json').write_text('{"model_type": "qwen3", "auto_map": {"AutoModel": "modeling_x.X"}}')
