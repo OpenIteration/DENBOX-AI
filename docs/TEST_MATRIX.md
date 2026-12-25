@@ -47,6 +47,7 @@ Health tests updated (no runtime → FAIL; no model → WARN; damaged record →
 | `tests/test_ownomlx.py` | PASS | oMLX and its model made up; the test, its process and `q4run` real |
 | `tests/test_fields.py` | PASS | the app is a stand-in, the page made up; rules, gate and browser program real. The same with real text views of a made-up app: `tests/test_control.py` |
 | `tests/test_labels.py`, `tests/test_agentasks.py` | PASS | the page and the app are stand-ins; the rules, the gate and the lists of words are real: 676 names in 34 languages. The browser program and DENBOX Control read names the same way: `tests/test_fields.py`, `tests/test_control.py` |
+| `tests/test_declined.py`, `tests/test_taskday.py` | PASS | model, sites and files are made up; `work.py`, `gate.py`, `workroom.py` and the state file are real. What the owner declined stays asked about, also after going on; ordinary bills, leases, tables, dates and long papers |
 | Pages and forms that a person sends by hand: one arrival, slow answers, second windows, loading again | `tests/test_byhand.py` | PASS | the shop is made up and the press by hand is a script; no real bank or shop was used |
 | For whom DENBOX Control works, and the apps it refuses by itself | `tests/test_caller.py` | PASS | real helper, started as the app starts it; made-up apps and the descriptions of the installed ones; nothing is read, pressed or opened |
 | `tests/test_takeover.py` | PASS | model, app, helper and the times of mouse and keyboard made up; rules, gate, task loop, record and the model's process real |

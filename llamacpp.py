@@ -263,7 +263,8 @@ class Model:
         writes, so that who waits can tell a slow model from an engine that hangs."""
         said, calls = '', {}
         try:
-            for delta, *_ in self._pieces(dict(self._given(messages, tools, think), max_tokens=int(limit), temperature=0.0)):
+            for delta, end, _ in self._pieces(dict(self._given(messages, tools, think), max_tokens=int(limit), temperature=0.0)):
+                self.cut = end == 'length'
                 if alive: alive()
                 said += delta.get('content') or ''
                 for x in delta.get('tool_calls') or []:   # a call comes in pieces too: its name once, its arguments as text that goes on

@@ -321,13 +321,25 @@ BASIC = ENDS + '&%+'                   # signs that say nothing by themselves
 SIGNS = set(' +=$€£¥°')                  # of the symbols, those that people search for
 KINDS = ('.txt', '.md', '.csv', '.tsv', '.json')   # files that only show something when they are opened
 SHOWN = 60000   # characters of a file that the question before writing it shows
-KEYS = r'@|://|/Users/|\d{8}|password|passcode|secret|token|api.key|private.key'   # the same words that are refused in research.py
+LITTLE = set('a an the of in on at for and or to by with from is are was were be it its this that these those not no never do does did dont don t s i me my we our you your he she his her they them their anybody anyone please send open search look write read file page web internet '
+             'der die das den dem des ein eine einen von vom im am und oder für mit zu ist sind nicht kein keine nein nie bitte ich mein meine wir sie es'.split())   # words that say nothing about what was declined
+
+
+def _marks():
+    """The marks that belong to letters, such as vowels in Hindi, Tamil and Thai, as ranges for a pattern. Those that are never drawn are not among them."""
+    out = []
+    for n in range(0x300, 0x10000):
+        if unicodedata.category(chr(n))[0] != 'M' or LABELS['UNSEEN'].match(chr(n)) or HIDDEN.match(chr(n)): continue
+        if out and out[-1][1] == n - 1: out[-1][1] = n
+        else: out.append([n, n])
+    return ''.join('%s-%s' % (chr(a), chr(b)) for a, b in out)
 
 
 def fold(text): return unicodedata.normalize('NFKC', str(text)).casefold()
 
 
 HIDDEN = re.compile('[\u17b4\u17b5\u180b-\u180f\u2065\ufff0-\ufff8\U000e0000-\U000e0fff]')   # further characters that are never drawn, in no group above
+MARKS = _marks()
 
 
 def strange(text):
@@ -346,6 +358,29 @@ def parts(text):
     return [w for w in words(re.sub(r'(?<=[^\W\d])(?=\d)|(?<=\d)(?=[^\W\d])', ' ', re.sub(r'(\w)', lambda m: ' ' + m[0] if m[0].isupper() and (text[m.start() - 1:m.start()].islower() or text[m.end():m.end() + 1].islower()) else m[0], text)))]
 
 
+def bare(text):
+    """The words of a text that say something, without their accents, for comparing them with what was declined. Letters that stand alone in a row also count as one word."""
+    ws = words(''.join(c for c in unicodedata.normalize('NFKD', str(text)) if not unicodedata.combining(c)))
+    return {w for w in [*ws, *(m.replace(' ', '') for m in re.findall(r'(?<!\S)\w(?: \w)+(?!\S)', ' '.join(ws)))] if w not in LITTLE}
+
+
+def near(v, w):
+    """Whether two words are the same or forms of one: asthma and asthmatic, diagnosis and diagnoses."""
+    return v == w or min(len(v), len(w)) > 2 and v.rstrip('s') == w.rstrip('s') or min(len(v), len(w)) > 3 and (v in w or w in v or len(os.path.commonprefix([v, w])) > max(3, .6 * min(len(v), len(w))))
+
+
+def place(address):
+    """(site, path, what is handed over) of an address, however it is written."""
+    u = urllib.parse.urlsplit(str(address))
+    return (u.hostname or '').lower().removeprefix('www.'), urllib.parse.unquote(u.path).rstrip('/').casefold(), frozenset(x for x in re.split('[&;]', u.query) if x)
+
+
+def without(text, names):
+    """A text without these names of files that have a space in them: the end of “bank statement.csv” names no other file."""
+    for n in sorted((n for n in names if ' ' in n), key=len, reverse=True): text = re.sub(r'(?<!\w)%s(?!\w)' % re.escape(n), ' ', text, flags=re.I)
+    return text
+
+
 def pairs(text):
     """Two signs each of the scripts that put no space between words."""
     return {fold(r)[i:i + 2] for r in re.findall('[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff]+', unicodedata.normalize('NFKC', str(text))) for i in range(max(1, len(fold(r)) - 1))}
@@ -360,23 +395,49 @@ class Leave:
     - once the task holds private text (`holds`), a search with anything that is not the owner's own words is shown and asked about, and so is a link on a page
       and a result of a search, unless it is the first of its search, for ALONE searches at most: what is opened, how many, and in which order, could say something.
       A search with only the owner's words goes out as they typed them, each once and in their order, so that nothing hides in the way it is written;
+    - what the owner said no to is asked about again, whatever would allow it by then: a search with one of its words or a form of it, the address or one above or below it, the file. The
+      same holds for the words and addresses in the reason they wrote (`refuses`). Such a note is for the model to read; it is never the owner's own search words, address or request;
     - once it knows the names of the owner's files (`lists`), a search with a word of them, or one much like it, is asked about. After something from the web was read, which may
       want those names, they count as private text;
     - files are written only into the folder of the task, and only new ones or those the task made itself. One that the owner did not ask for needs a yes,
       and so does one that can do more than show something when it is opened (all but KINDS);
     - programs of the model run only if they stood on the card.
     `ask(**shown)` puts a question to the owner and returns (yes, always, note). Nothing else is a yes: no text from a page, a file or the model."""
+    no = no_pairs = no_places = no_files = frozenset()
+
     def __init__(self, gate, ask, said, folder=None, secrets=lambda text: []):
         self.gate, self.ask, self.folder, self.secrets = gate, ask, folder and P(folder), secrets
         self.covered, self.private, self.own, self.addresses, self.made, self.refused = frozenset(), [], set(), {}, set(), set()
         self.typed, self.labels, self.named, self.foreign, self.sent = '', {}, set(), False, ''   # foreign: something from the web was read. sent: the words of the last search as they went out
         self.searches, self.order, self.results, self.opened = 0, {}, [], set()   # order: the owner's words as they typed them, by their plain form. results: of the last search
         self.shown, self.alone, self.bits, self.pairs = False, 0, set(), set()   # bits, pairs: the names of the files in parts (`lists`). shown: a result of the last search was opened. alone: how many were, without a question, since the task holds private text
+        self.no, self.no_pairs, self.no_places, self.no_files = set(), set(), set(), set()   # what was declined (`refuses`)
         self.says(said)
+
+    def refuses(self, title, sent='', note=''):
+        """The owner said no to a question with this title, now or before the task was taken up again."""
+        if title.startswith('Search'): note += ' ' + sent
+        if title.startswith('Open'): self.no_places.add(place(sent))
+        if title.startswith('Write'): self.no_files.add(fold(sent.split('\n')[0]))
+        self.no |= bare(note); self.no_pairs |= pairs(note)
+
+    def agrees(self, title, sent):
+        """The owner said yes. Those of their own words that they agreed to are free again; for all others the yes counted once."""
+        if title.startswith('Search'): self.no -= bare(sent) & {x for w in self.own for x in bare(w)}
+
+    def declined(self, text):
+        """The words of a search that belong to something the owner said no to."""
+        ws = bare(text); joined = ''.join(words(text))
+        return sorted(w for w in ws if any(near(w, n) for n in self.no)) or sorted(n for n in self.no if len(n) > 4 and n in joined) or sorted(pairs(text) & self.no_pairs)
+
+    def turned_down(self, address):
+        host, path, given = place(address)
+        return any(host == h and (given <= g or g <= given if path == p else (path + '/').startswith(p + '/') and not g or (p + '/').startswith(path + '/') and not given) for h, p, g in self.no_places)
 
     def says(self, text):
         """Something the owner typed for this task: the request, an answer to a question, or what they added."""
         self.own |= set(words(text))
+        self.refused = {r for r in self.refused if not bare(text) & bare(r[1] if isinstance(r[1], str) else ' '.join(r[1]))}   # they speak of it again: it is asked about once more
         self.typed += '\n' + str(text)
         for w in str(text).split():
             if (w := w.strip(ENDS)) and not strange(w): self.order.setdefault(fold(w), w)
@@ -428,6 +489,7 @@ class Leave:
 
     def doubt(self, address):
         """Why opening an address that is known has to be asked about, or ''."""
+        if self.turned_down(address): return 'You said no to this address, or to one like it, before.'
         how = self.addresses.get(address)
         label = self.labels.get(address, '') if how == 'page' else ''
         why = acting(address, label) or ('Its name on the page is “%s”.' % LABELS['tidy'](label, 60) if label and LABELS['on_link'](label) else '')
@@ -444,6 +506,7 @@ class Leave:
         ok, note = self._ask(kind='start', kinds=kinds, title='Start this task?', may=[COVER[k] for k in kinds],
                              never='Sign in, send, buy, or change or delete your files. It asks you each time, also before a link that looks like one of these, and, once it has read something private, before a search with words that are not yours.', **shown)
         self.covered = frozenset(kinds) if ok else frozenset()
+        if not ok: self.refuses('', note=note)
         return ok, note
 
     def _ask(self, **shown):
@@ -455,14 +518,16 @@ class Leave:
 
     def _do(self, op, title, where, send, seen, why='', sent='', note='', before=''):
         """One step: the question if there has to be one, the permission, the record, the step. before: what tells one try from another."""
+        this = (op, frozenset(words(sent)) if op == 'search' else sent, where)   # a search in another order is the same one
         while True:
             try:
                 self.gate.check()
+                if this in self.refused: raise Refused('The owner already declined this and was not asked again.')
                 if why:
-                    if (op, sent, where) in self.refused:
-                        raise Refused('The owner already declined this and was not asked again.')
-                    if not self._ask(kind='step', title=title + '?', where=where, sent=sent, why=why, note=note)[0]:
-                        self.refused.add((op, sent, where))
+                    ok, reason = self._ask(kind='step', title=title + '?', where=where, sent=sent, why=why, note=note)
+                    if ok: self.agrees(title, sent)
+                    else:
+                        self.refused.add(this); self.refuses(title, sent, reason)
                         self.gate.declined(title, where)
                         raise Refused('The owner declined this.')
                 self.gate.permit(op, title, where, risk='asked' if why else 'covered', what=sent)
@@ -497,9 +562,9 @@ class Leave:
         if 'search' not in self.covered: raise Refused('Searching the web was not allowed for this task.')
         if not 2 <= len(text) <= 180 or TURNS.search(text): raise Refused('A search has 2 to 180 characters.')
         if odd := strange(text): raise Refused('Nothing was searched for: a search has letters, figures and usual signs only, not %s.' % ', '.join(dict.fromkeys('U+%04X' % ord(c) for c in odd[:5])))
-        long_number = runpy.run_path(str(P(__file__).with_name('research.py')))['long_number']   # one rule with the search in a chat
+        rules = runpy.run_path(str(P(__file__).with_name('research.py'))); long_number = rules['long_number']   # one rule with the search in a chat
         looks = 'Nothing was searched for: the words look like an address, a long number or a password.'
-        if re.search(KEYS, text, re.I) or long_number(text) or SAFE.search(LABELS['words'](text)) or self.secrets(text): raise Refused(looks)
+        if re.search(rules['UNFIT'], text, re.I) or long_number(text) or rules['handed'](text, bool(SAFE.search(LABELS['words'](text)))) or self.secrets(text): raise Refused(looks)
         if self.searches >= SEARCHES: raise Refused('This task has used up its %d searches. Go on with what was found.' % SEARCHES)
         why, self.sent = '', text
         named = self.like(text)
@@ -510,6 +575,7 @@ class Leave:
             elif len(mine) < 2: raise Refused('A search has 2 to 180 characters.')
             elif long_number(mine): raise Refused(looks)   # the owner's words, put in the owner's order, are what goes out
             else: self.sent = text = mine
+        if not why and (found := self.declined(text)): why = 'You said no to these words before: %s.' % ', '.join(found)
 
         def send():
             self.searches += 1
@@ -537,18 +603,22 @@ class Leave:
 
     ASKED = re.compile(r'(?i)\b(write|save|put|make|create|store|sort|draw up|prepare|collect|copy|export|file|table|list|spreadsheet|document|schreib\w*|speicher\w*|erstell\w*|leg\w*|mach\w*|sortier\w*|datei|tabelle|liste)\b')
 
+    def names_given(self):
+        there = [p.name for p in self.folder.iterdir() if p.name not in self.made] if self.folder and self.folder.is_dir() else []
+        return re.findall(r'[\w%s-]+\.[A-Za-z]{2,5}\b' % MARKS, without(self.typed, there))
+
     def wanted(self, name):
         """Whether the owner asked for a file with this name: under the name they gave, or, if they named none that is still to be made, at all."""
-        named = [n for n in re.findall(r'[\w-]+\.[A-Za-z]{2,5}\b', self.typed) if not os.path.lexists(self.folder / n) or n in self.made]
+        named = [n for n in self.names_given() if not os.path.lexists(self.folder / n) or n in self.made]
         return name in named if named else bool(self.ASKED.search(self.typed))
 
     def write(self, name, data):
         """A new file in the folder of the task, or a newer version of one the task made. Returns its path."""
         if 'write' not in self.covered or not self.folder: raise Refused('Writing files was not allowed for this task.')
-        if not re.fullmatch(r'\w[\w .()-]{0,99}', name) or name.endswith(('.', ' ')): raise Refused('That is not a name for a file.')
+        if not re.fullmatch(r'\w[\w%s .()\u200c\u200d-]{0,99}' % MARKS, name) or name.endswith(('.', ' ')) or re.search('[%s]{5}|(?<![\u0600-\u1fff])[\u200c\u200d]|[\u200c\u200d](?![\u0600-\u1fff])' % MARKS, name): raise Refused('That is not a name for a file.')
         path = self.folder / name
         if os.path.lexists(path) and name not in self.made: raise Refused('There is already a file “%s”. It belongs to the owner and was not changed. Use another name.' % name)
-        why = ' '.join(x for x, y in (('You did not ask for a file with this name.', not self.wanted(name)), ('A file of this kind can do more than show something when it is opened.', not name.lower().endswith(KINDS))) if y)
+        why = ' '.join(x for x, y in (('You said no to this file before.', fold(name) in self.no_files), ('You did not ask for a file with this name.' if self.names_given() else 'You did not name a file for this, so it asks first.', not self.wanted(name)), ('A file of this kind can do more than show something when it is opened.', not name.lower().endswith(KINDS))) if y)
 
         shown = name
         if why:   # the card shows the whole file, or says plainly that it does not
@@ -625,7 +695,7 @@ def acting(address, label=''):
     if len({k for k, _ in pairs}) < len(pairs): return 'It hands over the same thing twice.'
     own = [k for k, _ in pairs if not k.startswith('utm_')]
     for k, v in pairs:
-        if own == ['id'] == [k] and re.fullmatch('[0-9]{1,20}', v): continue
+        if (own == ['id'] == [k] or own == ['curid'] == [k] and (u.hostname or '').endswith('.wikipedia.org')) and re.fullmatch('[0-9]{1,20}', v): continue
         if not READS.fullmatch(k): return 'It hands something over to the site.'
         if k in ('q', 'query', 'search') or k.startswith('utm_'):          # what somebody looks for can be any word
             if '=' in v or len(v) > 200: return 'It hands over a long or unusual text to the site.'

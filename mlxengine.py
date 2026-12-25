@@ -91,8 +91,8 @@ class Model:
         """One turn in which the model may use tools: (what it says, [(name, arguments)]). Nothing is run here. alive: called for every token, so that
         who waits can tell a slow model from an engine that hangs."""
         text = ''
-        for r in self.run(self.ids(messages, think, tools=tools), limit):
-            text += r.text
+        for n, r in enumerate(self.run(self.ids(messages, think, tools=tools), limit), 1):
+            text += r.text; self.cut = getattr(r, 'generation_tokens', n) >= limit
             if alive: alive()
         return self.read(text, tools)
 

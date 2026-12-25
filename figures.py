@@ -28,6 +28,15 @@ def number(text):
 def numbers(text): return [n for m in re.finditer(FIGURE, str(text)) if (n := number(m.group())) is not None]
 
 
+POINT = re.compile(r'(?<![\w.,])\d{1,3}\.\d{3}(?![.,]?\w)(?!\s*(?:€|euros?)?\s*(?:/|per|pro|je)\s*(?:l|liter|litre|kwh|km|min)\b)', re.I)   # 1.200: one thousand two hundred in most of Europe, else a little more than one
+ABROAD = re.compile(r'(?i)\b(?:der|die|das|und|ist|nicht|ein|eine|im|ich|wir|mit|für|auf|von|le|les|des|une|est|et|pour|dans|el|los|las|una|es|para|por|con|il|gli|di|che|per|het|een|en|van|voor|met|os|uma|não|com|er|og|och|att|jest|na)\b')
+
+
+def european(text):
+    """Whether a text writes its figures with a point for thousands: it has a comma before cents, or is not in English."""
+    return bool(re.search(r'(?<![\d.,])\d{1,3}(?:\.\d{3})*,\d{2}(?!\d)\s?(?:€|eur)|(?:€|eur)\s?\d{1,3}(?:\.\d{3})*,\d{2}(?!\d)', str(text), re.I)) or len({w.lower() for w in ABROAD.findall(str(text))}) > 2
+
+
 def dates(text):
     """The dates in a text as 1932-05-14, 1932-05 or 1932, in their order. A figure with a unit is not a year."""
     out, s = [], str(text)

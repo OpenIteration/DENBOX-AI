@@ -279,8 +279,9 @@ def serve(model):
             text = spoken(text)
             got, broken = several(text)
         else:
+            model.cut = False
             calls_, text, broken = turn(model, linked(messages), tools, limit, False)
-            got = [list(c) for c in calls_]
+            got, cut = [list(c) for c in calls_], model.cut   # the engine says whether the limit ended it
         said = re.sub(r'<\|[\w-]+\|>|</s>', '', text.rpartition('</think>')[2].split('<tool_call>')[0]).strip()
         emit(said=said, calls=got, broken=broken, tokens=n, context=size, cut=bool(cut))
         signal.alarm(0)

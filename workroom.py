@@ -35,14 +35,16 @@ def facts_of(st):
     """What stands under the result as recorded by the program: [text, [[name, note]]]."""
     out, tell = [], lambda n, one, more, names=(): n and out.append([many(n, one) if n == 1 or more is None else '%d %s' % (n, more), [[str(a), str(b)] for a, b in names]])
     tell(len(st['sources']), 'page was read', 'pages were read', [(s['url'], 'read on %s%s' % (s['at'], ', page from ' + s['when'] if s['when'] else '')) for s in st['sources']])
-    sent = [s for s in st['sent'] if s.get('left')]
+    lost = [s for s in st['sent'] if s.get('left') and s.get('came', '').startswith('The search did not answer')]
+    tell(len(lost), 'search was tried and got no answer', 'searches were tried and got no answer', [(s['words'], 'to ' + ', '.join(s['to'])) for s in lost])
+    sent = [s for s in st['sent'] if s.get('left') and s not in lost]
     tell(len(sent), 'search left this Mac', 'searches left this Mac', [(s['words'], 'to ' + ', '.join(s['to'])) for s in sent])
     sums = [r for r in st['results'] if r['sure'] and not r.get('head')]
     tell(len(sums), 'sum was calculated by the program', 'sums were calculated by the program', [('%s = %s' % (r['how'], r['value']), '') for r in sums[-12:]])
     if own := [r for r in st['results'] if r.get('head')]: out.append([WORK['by_model'](own).rstrip('.'), []])
     tell(len(st['files']), 'file was written', 'files were written', [(f['name'], 'new') for f in st['files']])
     asked = [q for q in st['asked'] if q['kind'] != 'start']
-    tell(len(asked), 'question was put to you', 'questions were put to you', [(q['title'], 'you said yes' if q['yes'] else 'you said no') for q in asked])
+    tell(len(asked), 'question was put to you', 'questions were put to you', [(q['title'], 'you said yes' if q['yes'] else 'not answered' if q['yes'] is None else 'you said no') for q in asked])
     if st['held']: out.append(['The answer of the AI model was not backed, so it is not given as a result', []])
     for r in st['remarks']: out.append([r, []])
     return out
@@ -132,7 +134,8 @@ class Works:
             model = maker(stop=agent.stopping, tell=lambda text: self.tell(this, text), born=agent.born)
             gate = WORK['GATE']['Gate'](agent.stopping, agent.journal, run, agent.holding, *((self.limits or {}).get(k, WORK[k.upper()]) for k in ('actions', 'seconds')), engine='DENBOX')   # the class that work.py knows, so that it knows its refusals too
             w = WORK['Work'](task, home.resolve(), lambda **shown: self.ask(this, w, shown), model, web, gate=gate, stop=agent.stopping, hold=agent.holding, state=WORK['taken_up'](state) if state else None, tell=lambda **v: self.tell(this, v['doing'], w), sandbox=self.sandbox())
-            if state and task != state['task'] and task not in state['said'][-1:]: w.adds(task)
+            w.hears()   # what was added before the app was closed comes first
+            if state and task != state['task'] and task not in state['said'][-1:] and not (task == (db.execute('select task from agent_runs where id=?', (int(resume),)).fetchone() or [''])[0] and task in state['said']): w.adds(task)   # “Continue” sends the words of the message itself: they are known
             w.save()   # from here on it can be taken up again
             db.commit()
         except Exception as e:
@@ -234,7 +237,7 @@ class Works:
         if op == 'add':
             text = str(a.get('text', '')).strip()[:2000]
             if not agent.run or agent.run['mode'] != MODE or agent.run.get('over') or not self.work: raise agent.Problem('The task has ended. Use “Continue” below its result to add this.')
-            if text: self.work.new.put(text); agent.run.setdefault('added', []).append(text); agent.push(agent.run)
+            if text and not self.work.add(text): raise agent.Problem('The task has ended. Use “Continue” below its result to add this.')
             return True
         run = int(a['run'])
         row = agent.one(run)
@@ -263,7 +266,7 @@ class Works:
         for f in (st or {}).get('files', []):
             p = self.folder(run) / f['name']
             if p.is_file() and not p.is_symlink():
-                text = 'This is not a text file, so it is not shown here. It can be opened from the Finder.' if f.get('binary') else p.read_bytes()[:3000].decode('utf-8', 'replace')
+                text = 'This is not a text file, so it is not shown here. It can be opened from the Finder.' if f.get('binary') else p.read_bytes()[:3000].decode('utf-8', 'replace') + ('\n\n[Only the beginning is shown here. Open the file from the Finder to read all of it.]' if p.stat().st_size > 3000 else '')
                 out.append(dict(name=f['name'], size=p.stat().st_size, text=text))
         return out
 
@@ -279,7 +282,7 @@ class Works:
         run['steps'] = steps_of(w.st)
         last = next((s for s in w.st['steps'][::-1] if s['state'] == 'working'), None)
         step = run['steps'][last['n'] - 1] if last else dict(n=0)
-        if kind == 'start': shown['task'], shown['first'] = '\n'.join([w.st['task'], *w.st['said']]), [NAMES[last['do']], target(last)] if last else None   # the page has the words for it, the same as for the steps
+        if kind == 'start': shown['task'], shown['first'] = '\n'.join([w.st['task'], *w.own()]), [NAMES[last['do']], target(last)] if last else None   # the page has the words for it, the same as for the steps
         else: shown.update(yes='Yes, this once', note=' '.join(x for x in (shown.pop('why', ''), 'It goes to %s.' % shown['where'] if shown.get('where') and shown['where'] not in str(shown.get('note')) else '', shown.get('note', '')) if x))
         doing = run['status']
         while True:

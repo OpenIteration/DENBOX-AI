@@ -1,9 +1,17 @@
 import re,subprocess,json,html,urllib.parse,runpy
-UNFIT=r'@|://|/Users/|\d{8}|password|secret|token|api.key|private.key'   # words that are never searched for
+UNFIT=r'@|://|/Users/|\d{8}'   # what is never searched for
+NAMES=r'(?<![^\W_])(?:secret|token)(?![^\W_])'   # they can name a key, and are words like any other
+ABOUT=r'\bpass(?:word|code|phrase)s?[ -](?:manager|generator|hash|security|strength|polic|crack|requirement)\w*'   # passwords as a topic
+def handed(term,named=False):
+ """Whether a password or key could stand in these words: any word for a password or key that is no plain topic, and “token=x”, “my secret is x” or a word such as hunter22 beside such a name.
+ named: the caller has found a word for a password in another language."""
+ named=named or bool(re.search('password|passcode|passphrase|(?:api|private|secret).key',term,re.I))
+ if named and not re.search(ABOUT,term,re.I) or re.search(r'(?:passw|passc|passp|secret|token|key)\w*\s*=|'+NAMES+r'\s*:',term,re.I):return True
+ return bool((named or re.search(NAMES,term,re.I)) and (re.search(r"(?i)[:=]\s*\S+$|\b(?:my|our|your|his|her|their)\b|\b(?:is|was|are)\s+\S+$",term) or any(len(w)>5 and re.search(r'\d',w) and re.search(r'[^\W\d]',w) for w in term.split())))
 DAY=r'\b(?:(?:19|20)\d\d[-.](?:0?[1-9]|1[0-2])[-.](?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:19|20)\d\d)\b'   # a day, written in full
 def unfit(term):
  """Whether these words hold an address, a password, a key or a long number."""
- return bool(long_number(term) or re.search(UNFIT,term,re.I) or runpy.run_path('redact.py')['secrets'](term))
+ return bool(long_number(term) or handed(term) or re.search(UNFIT,term,re.I) or runpy.run_path('redact.py')['secrets'](term))
 def long_number(term):
  """A card, phone or other long number written with spaces or dashes. A day or a run of nothing but years is no such number. A task uses the same rule (gate.py)."""
  return any(len(''.join(n))>=8 and not all(re.fullmatch(r'(?:1[6-9]|20)\d\d',x) for x in n) for n in (re.findall(r'\d+',run) for run in re.findall(r'\d+(?:[ .()+-]{1,3}\d+)*',re.sub(DAY,' x ',term))))

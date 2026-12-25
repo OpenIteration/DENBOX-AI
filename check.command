@@ -173,6 +173,8 @@ part tests/test_video.py
 "$P" -I tests/test_fields.py
 "$P" -I tests/test_labels.py
 "$P" -I tests/test_agentasks.py
+"$P" -I tests/test_declined.py
+"$P" -I tests/test_taskday.py
 "$P" -I tests/test_byhand.py
 "$P" -I tests/test_caller.py
 part tests/test_control.py
