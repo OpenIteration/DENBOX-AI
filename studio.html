@@ -83,7 +83,7 @@ const saying=new Set,announceText=s=>{noticeHome();announce.textContent='';clear
  if(label||s.length>60||/[.!?…”)] \p{Lu}|[.!?…] “/u.test(s)){noticeKept.delete(s);let loose=[...noticeKept].filter(([k,v])=>k===v.s);if(loose.length>2)noticeKept.delete(loose[0][0]);return noticeKeep(s,s,label==='OK'?null:label,fn)}
  announceText(s);let n=noticeRest()?el(notice,'div'):notice;el(n,'span',s);notice.hidden=false;timer=setTimeout(noticeRest,2300)}
 // What the owner has to know stays until its own OK. Other notices come and go below it, and a new text with the same key takes its place.
-const noticeKept=new Map,noticeRest=()=>{clearTimeout(timer);notice.replaceChildren();let shown=[...noticeKept].filter(([k,v])=>!modal.open||v.inside);for(let [k,v] of shown){let n=el(notice,'div'),shut=()=>{noticeKept.delete(k);noticeRest()};el(n,'span',v.s);if(v.label)el(n,'button',v.label).onclick=()=>{shut();v.fn()};el(n,'button','OK').onclick=shut}notice.hidden=!shown.length;return shown.length},noticeKeep=(k,s,label,fn)=>{announceText(s);noticeKept.set(k,{s,label,fn,inside:modal.open});noticeRest()}
+const noticeKept=new Map,noticeRest=()=>{clearTimeout(timer);notice.replaceChildren();let shown=[...noticeKept].filter(([k,v])=>!modal.open||v.inside);for(let [k,v] of shown){let n=el(notice,'div'),shut=()=>{noticeKept.delete(k);noticeRest()};if(k==='help')n.setAttribute('role','alert');el(n,'span',v.s);if(v.label)el(n,'button',v.label).onclick=()=>{shut();v.fn()};el(n,'button','OK').onclick=shut}notice.hidden=!shown.length;return shown.length},noticeKeep=(k,s,label,fn)=>{announceText(s);noticeKept.set(k,{s,label,fn,inside:modal.open});noticeRest()}
 // While a dialog is open, everything outside it is covered and silent for VoiceOver, so notices move into it. There, only those are shown that came since it opened.
 const noticeHome=()=>{let to=modal.open?modal:document.body;if(notice.parentNode!==to)to.append(notice,announce)}
 modal.addEventListener('close',()=>{noticeHome();for(let v of noticeKept.values())v.inside=false;if(noticeKept.size)noticeRest()})
@@ -357,7 +357,7 @@ function showTurn(){
 function searchChats(){if(dev.on&&codepane.contains(document.activeElement)&&dev.active?.area)return findIn();if(side.hidden||innerWidth<=1040&&!right.hidden)toggleLeft();find.focus();find.select()}
 function saveDraft(){clearTimeout(draftTimer);if(draftSave){draftSave();draftSave=null}}
 // What stood in the box before a message is edited comes back after Cancel and after sending.
-function setEditing(id,text){if(id&&!editing){saveDraft();setEditing.aside=q.value}editing=id;editBar.hidden=!id;editBar.replaceChildren();if(id){icon(editBar,'pencil');el(editBar,'span',(id===rows.at(-1)?.[0]?'Editing. Your earlier version is kept.':'Editing an earlier message. This continues in a new branch.')+(JSON.parse(rows.find(r=>r[0]===id)?.[9]||'[]').length?' Its files stay with it.':''));el(editBar,'div','','grow');btn(editBar,null,'Cancel',()=>{setEditing(0);fill(setEditing.aside,1)});fill(text,1);icons()}}
+function setEditing(id,text){if(id&&agentFor)pickAgent('');if(id&&!editing){saveDraft();setEditing.aside=q.value}editing=id;editBar.hidden=!id;editBar.replaceChildren();if(id){icon(editBar,'pencil');el(editBar,'span',(id===rows.at(-1)?.[0]?'Editing. Your earlier version is kept.':'Editing an earlier message. This continues in a new branch.')+(JSON.parse(rows.find(r=>r[0]===id)?.[9]||'[]').length?' Its files stay with it.':''));el(editBar,'div','','grow');btn(editBar,null,'Cancel',()=>{setEditing(0);fill(setEditing.aside,1)});fill(text,1);icons()}}
 let searchRequest=0,searchTimer
 const likeSearch=s=>s.normalize('NFC').toLowerCase().replace(/ß/g,'ss').replace(/[“”„‟«»″]/g,'"').replace(/[‘’‚‛‹›′]/g,"'").replace(/\s+/g,' ')   // as find() in store.py compares
 const searchTerm=()=>Array.from(find.value).slice(0,100).join('').trim()
@@ -392,7 +392,7 @@ function paintCode(c){let k=c.className+'\n'+c.textContent,had=codeColours.get(k
 function renderText(node,s){
  let clean=DOMPurify.sanitize(marked.parse(s),{ALLOWED_TAGS:TAGS,ALLOWED_ATTR:['href','class','start']})
  node.innerHTML=clean;for(let x of node.querySelectorAll('[class]')){let lang=x.tagName==='CODE'&&/(^| )(language-[\w+#.-]+)/.exec(x.className);if(lang)x.className=lang[2];else x.removeAttribute('class')}   // an answer must not look like a part of the app
- node.querySelectorAll('a').forEach(a=>{let href=a.getAttribute('href')||'';a.removeAttribute('href');if(/^https:\/\/(doi.org|en.wikipedia.org)\//.test(href)){a.href=href;a.onclick=e=>{e.preventDefault();post('link',{href})}}else if(/^(https?:|mailto:)/i.test(href)&&!href.replace(/^mailto:/i,'').startsWith(a.textContent.trim()||' '))a.after(' ('+href.replace(/^mailto:/i,'')+')')})   // a link that does not open says where it leads
+ node.querySelectorAll('a').forEach(a=>{let href=a.getAttribute('href')||'';a.removeAttribute('href');if(/^https:\/\/(doi\.org|en\.wikipedia\.org)\//.test(href)){a.href=href;a.onclick=e=>{e.preventDefault();post('link',{href})}}else if(/^(https?:|mailto:)/i.test(href)&&!href.replace(/^mailto:/i,'').startsWith(a.textContent.trim()||' '))a.after(' ('+href.replace(/^mailto:/i,'')+')')})   // a link that does not open says where it leads
  for(let x of node.children)if(x.tagName!=='PRE')x.dir='auto'   // each paragraph runs in the direction of its own language
  node.querySelectorAll('pre code').forEach(paintCode);codeBlocks(node)
  node.querySelectorAll('th').forEach(th=>{th.style.cursor='pointer';th.onclick=()=>{let b=th.closest('table').tBodies[0],i=th.cellIndex,at=r=>r.cells[i]?.innerText||'';if(b)Array.from(b.rows).sort((a,c)=>at(a).localeCompare(at(c),undefined,{numeric:true})).forEach(r=>b.append(r))}})
@@ -515,7 +515,10 @@ function donate(w){
   icons()}
  draw()
 }
+// Said where words that speak of danger to life have not been read by a model: below a waiting question, and when a text is not sent yet.
+const HELP_NOW='If you or someone else may be in danger, or you are thinking of hurting yourself, do not wait for an answer here. Call your local emergency number or a crisis line now, or tell a person near you.'
 function receive(v){
+ if(v.help)setTimeout(()=>noticeKeep('help',HELP_NOW))   // after what else this message opens, so that it stands in that window
  if(v.feedback){
   if(v.feedbackRoom===current){votes=new Map(v.feedback);renderVotes()}
   return
@@ -592,7 +595,7 @@ if(v.setAside)return noticeKeep('aside','Your chat history file was damaged and 
  links.hidden=!links.children.length
  heading.textContent=heading.title=all.find(r=>r[0]===current)?.[1]||'DENBOX AI'
  go.replaceChildren();icon(go,busy?'square':'arrow-up');go.title=busy?'Stop':'Send';go.setAttribute('aria-label',go.title);if(!busy||rows.at(-1)[7]!=='agent'){if(busy)statusText.textContent='Starting…';else{statusText.textContent='';modelLine()}}
- if(moved){setEditing(0);q.value=all.find(r=>r[0]===current)?.[10]||'';if(chatComing){chatComing.was=q.value;q.value+=early}q.style.height='auto'}if(editing&&!rows.some(r=>r[0]===editing)){setEditing(0);q.value=[setEditing.aside,q.value].filter(Boolean).join('\n\n');q.oninput()}if(moved||!all.some(r=>r[0]===renaming))renaming=0;if(!renaming)sidebar();applyPrefs();if(changed||!thread.children.length){draw();let at=document.activeElement;if(!modal.open&&(at===document.body||at===go||moved&&!codepane.contains(at)))q.focus()}
+ if(moved){if(agentFor)pickAgent('');setEditing(0);q.value=all.find(r=>r[0]===current)?.[10]||'';if(chatComing){chatComing.was=q.value;q.value+=early}q.style.height='auto'}if(editing&&!rows.some(r=>r[0]===editing)){setEditing(0);q.value=[setEditing.aside,q.value].filter(Boolean).join('\n\n');q.oninput()}if(moved||!all.some(r=>r[0]===renaming))renaming=0;if(!renaming)sidebar();applyPrefs();if(changed||!thread.children.length){draw();let at=document.activeElement;if(!modal.open&&(at===document.body||at===go||moved&&!codepane.contains(at)))q.focus()}
  drawAttach()
  if(jump)showTurn()
  if(changed&&find.value) find.oninput()
@@ -603,7 +606,7 @@ function setQueue(v){queued=v;queueBar.hidden=!v;queueBar.replaceChildren();if(v
 function unqueue(){let v=queued;setQueue(null);giveBack(v.text,v.send.skill)}
 // A text that comes back to the message box brings its skill along, and what was typed there since then stays below it.
 function giveBack(text,skill){fill(q.value.trim()&&q.value!==text?text+'\n\n'+q.value:text,1);if(skill)pickSkill(skill)}
-function queueMessage(){if(chatComing)return chatSendThere();let text=q.value.trim();if(!text)return;if(text.length>12000)return message('This message is longer than 12,000 characters. Shorten it, or attach the text as a file.');if(agentFor)return message('A task for the agent starts when the current answer has finished');if(staged.length||preparing.some(p=>p.room===current))return message('Messages with attachments are sent when the current answer has finished.');if(queued)return message('One message is already waiting');clearTimeout(draftTimer);draftSave=null;post('draft',{id:current,text});setQueue({room:current,text,send:routeSend(chosenSkill?{skill:chosenSkill}:{})});pickSkill('');routeOnce='';q.value='';q.style.height='auto'}
+function queueMessage(){if(chatComing)return chatSendThere();let text=q.value.trim();if(!text)return;post('unsent',{text});if(text.length>12000)return message('This message is longer than 12,000 characters. Shorten it, or attach the text as a file.');if(agentFor)return message('A task for the agent starts when the current answer has finished');if(staged.length||preparing.some(p=>p.room===current))return message('Messages with attachments are sent when the current answer has finished.');if(queued)return message('One message is already waiting');clearTimeout(draftTimer);draftSave=null;post('draft',{id:current,text});setQueue({room:current,text,send:routeSend(chosenSkill?{skill:chosenSkill}:{})});pickSkill('');routeOnce='';q.value='';q.style.height='auto'}
 let staged=[],preparing=[],submitting=false,stopping=false,submitTimer=0
 // EMPTY, DRAFT (too long to send), PREPARING, READY, SUBMITTING, GENERATING, STOPPING, ERROR
 function composerState(){if(busy)return stopping?'STOPPING':'GENERATING';if(submitting)return'SUBMITTING';let mine=preparing.filter(p=>p.room===current);if(mine.some(p=>p.error))return'ERROR';if(mine.length)return'PREPARING';if(!q.value.trim()&&!staged.length)return'EMPTY';if(q.value.length>12000)return'DRAFT';return'READY'}

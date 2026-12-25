@@ -107,7 +107,7 @@ PAGES['Model']=async()=>{
   btn(b,'x','Cancel',()=>act('cancel',{key:d.key}))
  }
  let err=el(pane,'p','','toolerror');err.hidden=true;err.setAttribute('role','alert')
- const act=async(op,args)=>{err.hidden=true;try{let v=await hubAsk(op,args);if(v?.doctor!==undefined)doctorReport=v.doctor||null;await PAGES.Model();if(v?.notice)message(v.notice);if(v?.doctor)doctorShown();hubRefresh()}catch(e){err.textContent=e.message;err.hidden=false}}
+ const act=async(op,args)=>{err.hidden=true;try{let v=await hubAsk(op,args);if(v?.doctor!==undefined)doctorReport=v.doctor||null;await PAGES.Model();if(v?.notice)message(v.notice);if(v?.doctor)doctorShown();hubRefresh()}catch(e){if(!err.isConnected||!modal.open)return message(e.message,'OK',()=>{});err.textContent=e.message;err.hidden=false}}
  if(!hubOpen){el(pane,'h3','Browse Hugging Face');el(pane,'p','Find MLX and GGUF models, and see which are recommended for this Mac. DENBOX AI asks huggingface.co only after you open this. It sends the words you type and nothing about you; like any website, huggingface.co sees your internet address.','muted');btn(el(pane,'div','','row'),'search','Open the catalogue',()=>{hubOpen=true;PAGES.Model().then(()=>pane.querySelector('[aria-label="Search models"]')?.focus())})}
  else browseHub(v,err,act)
  if(v.installed.filter(m=>m.state==='READY'&&['bundled','llama'].includes(m.runtime)).length>1)btn(el(list,'div','','row'),'gauge','Measure two models…',()=>benchOpen())

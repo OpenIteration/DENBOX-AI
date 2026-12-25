@@ -7,7 +7,7 @@ const fileName=p=>p.replace(/\/$/,'').split('/').pop(),folderOf=p=>p.includes('/
 function failure(e){if(e.message.length<90)return message(e.message,'OK',()=>{});modalStart('That did not work');let a=el(modal,'pre',e.message);a.style.cssText='white-space:pre-wrap;font:12px ui-monospace,monospace;max-height:40vh;overflow:auto';command('check','OK',()=>{}).focus();icons()}
 const attempt=async(op,args)=>{try{return await askHost(op,args)??true}catch(e){failure(e);return null}}
 const unsaved=()=>dev.tabs.filter(t=>t.dirty)
-function choice(title,text,options){modalStart(title);if(text)el(modal,'p',text,'muted');for(let [n,label,fn,style] of options){let a=command(n,label,fn);if(style)a.className=style}command('x','Cancel',()=>{});icons()}
+function choice(title,text,options){title=clearText(title);text=text&&clearText(text);modalStart(title);if(text)el(modal,'p',text,'muted');for(let [n,label,fn,style] of options){let a=command(n,label,fn);if(style)a.className=style}command('x','Cancel',()=>{});icons()}
 
 async function codeMode(on=!dev.on){
  dev.on=on;codepane.hidden=!on;document.body.classList.toggle('code',on);$('codebutton').classList.toggle('selected',on)
@@ -244,7 +244,7 @@ class TermView{
  }
  send(data){if(data&&!this.ended)tell('keys',{term:this.id,data});this.follow=true}
  key(e){if(e.isComposing||e.keyCode===229)return;let b=keyBytes(e,this.screen.appKeys);if(b!==null){e.preventDefault();e.stopPropagation();this.send(b)}}
- pasted(t){if(!t)return;const go_=()=>{this.send(pasteBytes(t,this.screen.paste));this.keys.focus()};if(this.screen.paste||!/[\r\n]./s.test(t))return go_();let n=t.trimEnd().split('\n').length;choice('Paste '+n+' lines?','This program runs each line as soon as it arrives.\n\n'+t.slice(0,300),[['clipboard-paste','Paste',go_,'primary']])}
+ pasted(t){if(!t)return;const go_=()=>{this.send(pasteBytes(t,this.screen.paste));this.keys.focus()};if(this.screen.paste||!/[\r\n]./s.test(t))return go_();let shown=t.replace(/\r\n?/g,'\n'),n=shown.trimEnd().split('\n').length;modalStart('Paste '+n+' lines?');el(modal,'p','This program runs each line as soon as it arrives.','muted');let text=askedText(modal,shown,'What is pasted'),gate=el(modal,'div'),yes=command('clipboard-paste','Paste',go_);yes.className='primary';command('x','Cancel',()=>{}).focus();askedGate(gate,[text],ready=>{yes.disabled=!ready});icons()}
  write(t){this.screen.write(t);this.later()}
  later(){if(!this.timer)this.timer=setTimeout(()=>{this.timer=0;this.render()},16)}
  row(node,l,cursor=-1){

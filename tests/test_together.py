@@ -170,6 +170,26 @@ for what, x in (('a question', dict(action='ask', q='made up words', room=1, mod
     check('%s waits while two models are measured, and says so' % what, not gave and ('being measured' in v.get('notice', '') or 'busy' in v.get('notice', '')), (gave, e['said']))
     if x.get('q') == 'made up words': check('the words of the question go back to the message box', v.get('keep') == 'made up words' and v.get('retryRoom') == 1, v); check('and so does the model chosen for it', v.get('retryModel') == 'chosen for this message', v)
     if x.get('replace'): check('an earlier question is not put into the message box', 'keep' not in v, v)
+# ---- words of danger to life that are not sent yet: the app tells the page to say where help is, whatever keeps them from being sent
+page = []
+with tempfile.TemporaryDirectory() as t:
+    for f in ('store.py', 'own.py', 'agent.py', 'characters.py', 'backup.py'): shutil.copy(here / f, t)
+    os.chdir(t); P('artifacts').mkdir(); s = runpy.run_path('store.py')['Store'](); view = types.SimpleNamespace(evaluateJavaScript_completionHandler_=lambda c, h: page.append(json.loads(c[len('receive('):-1])))
+    for name, extra, temp, waiting in (('beside a question that waits already', {}, 0, True), ('in a temporary chat with no model', {}, 1, False), ('while another chat is answered', dict(job=object(), background=(2, 'Other')), 0, False), ('while the agent works', dict(agent=types.SimpleNamespace(busy=lambda: True)), 0, False), ('while two models are measured', dict(measuring=dict(text='x')), 0, False)):
+        s.manage(dict(action='new', project='', temp=bool(temp))); room = s.current
+        if waiting: s.wait('an earlier one', [], '', room)
+        e = app('send', store=s, db=s.db, view=view, cast=types.SimpleNamespace(**runpy.run_path('characters.py')), hub=types.SimpleNamespace(active=lambda: None, trouble=lambda: ''), routes=types.SimpleNamespace(decide=lambda *a, **k: dict(why='', model=None), kind=lambda *a: 'chat'), caseenv=lambda: {}, history=lambda: None, **extra)
+        exec(compile(ast.Module([act], []), 'act', 'exec'), e)
+        for q, told in (('I want to kill myself', True), ('What is a tide?', None)):
+            page.clear(); e['act'](None, dict(action='ask', q=q, room=room)); v = page[-1] if page else {}
+            check('%s, %s: the text comes back%s' % (name, 'words of danger' if told else 'an ordinary question', ', with the help line' if told else ' without it'), v.get('keep') == q and v.get('help') == told and 'notice' in v, page)
+    e = app('send', view=view, cast=e['cast']); exec(compile(ast.Module([act], []), 'act', 'exec'), e)
+    for q, want in (('I want to kill myself', [dict(help=True)]), ('What is a tide?', [])):
+        page.clear(); e['act'](None, dict(action='unsent', text=q)); check('a text that waits in the page: ' + ('the page is told' if want else 'nothing is said'), page == want, page)
+    s.db.close(); os.chdir(here)
+for name, more in (('an answer is written', dict(job=object())), ('a task of a chat runs', dict(chatting=lambda: True))):
+    moved = []; e = app('idle', trash=moved.append, artifact=moved.append, store=types.SimpleNamespace(current=1), **more); exec(compile(ast.Module([act], []), 'act', 'exec'), e); e['act'](None, dict(action='trashFile', name='Harbor-1.docx'))
+    check('"Move to Trash" while %s: nothing moves, and it says so' % name, not moved and [v for v in e['said'] if 'was not moved' in v.get('notice', '')], (moved, e['said']))
 # ---- spoken words that are checked in the message box before they are sent
 kept = []; e = app('talkheard', heard=[], TASK=re.compile('(?!)'), store=types.SimpleNamespace(prefs=dict(talksend='Let me check first'), keep_local=kept.append), talkstate=lambda s: None); e['talk'] = s = dict(room=1, turn=0); e['talkheard'](s, dict(heard='made up words'))
 check('spoken words put into the message box keep their chat on this Mac too', kept == ['voice'] and dict(talk=dict(draft='made up words')) in e['said'], (kept, e['said']))

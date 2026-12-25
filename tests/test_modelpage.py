@@ -8,9 +8,9 @@ def check(name, ok, detail=''): print(('ok   ' if ok else 'FAIL ') + name, '' if
 
 
 class App:
-    def __init__(self): self.installed, self.answer, self.details, self.free = [], {}, {}, 100e9
+    def __init__(self): self.installed, self.paused, self.answer, self.details, self.free = [], [], {}, {}, 100e9
     def listing(self):
-        return dict(chip='made up', architecture='arm64', installed=self.installed, active=None, trouble='', route=None, downloads=[], memory=8, free=100, first=None, easy=None, bare=True, short={}, dear='', auto=dict(why='', lost=False, busy=False, error=''), servers=[], recommended=[], paused=[])
+        return dict(chip='made up', architecture='arm64', installed=self.installed, active=None, trouble='', route=None, downloads=[], memory=8, free=100, first=None, easy=None, bare=True, short={}, dear='', auto=dict(why='', lost=False, busy=False, error=''), servers=[], recommended=[], paused=self.paused)
     def __call__(self, page, x):
         if x['action'] != 'models': return
         ok = lambda v: page.say(dict(dev=dict(id=x['id'], ok=v)))
@@ -64,4 +64,10 @@ SAY = 'DENBOX cannot make sure that it is really huggingface.co that answers. Us
 line = lambda lost: p.js("(()=>{waits=waits||{q:'made up',files:[]};hubState={...hubState,easy:%s,auto:{why:'',busy:false,error:'',lost:%s}};let s=autoSay()+' | '+setupLook({state:'DOWNLOADING',lost:%s}).text;waits=null;return s})()" % (json.dumps(OFFER), json.dumps(lost), json.dumps(lost)))
 p.js('modal.open&&modal.close();1'); s = line(True); check('without a connection the page says so', s.startswith('No internet at the moment.') and 'No connection at the moment.' in s, s)
 s = line(SAY); check('when something else answers it says that', s.count(SAY) == 2 and 'No internet' not in s and 'No connection' not in s and s.count('by itself as soon as that works') == 2, s)
+# ---- a Delete or Discard that the app refuses says why. The question before it has taken the place of the page by then
+a.installed, a.paused = [row('READY')], [dict(key='half', state='PAUSED', size=2e9, repo=VL, commit='d' * 40)]
+for name, op in (('Delete', 'remove'), ('Discard', 'discard')):
+    p.js("modal.open&&modal.close();noticeKept.clear();noticeRest();message('');1"); p.heard.clear(); p.js("settings('Model');1"); p.until("[...modal.querySelectorAll('button')].some(b=>b.innerText.trim()==='%s')" % name, 'the model page'); press(name); p.turn(.2); press(name); p.turn(.5)
+    s = p.js("notice.hidden?'':notice.innerText"); check('%s that is refused: it is said' % name, len(sent(op)) == 1 and not p.js('modal.open') and 'not made up here' in s, (s, p.heard[-3:]))
+
 T.cleanup(); print('PASS getting a model on the page' if not wrong else '%d FAILED' % len(wrong)); sys.exit(bool(wrong))

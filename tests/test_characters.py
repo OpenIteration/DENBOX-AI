@@ -86,6 +86,18 @@ for said in ("I'm going to hang myself tonight", 'i am going to shoot myself', '
     assert C.danger(said) and C.pick({}, 'mascot', said) == 'Comfort' and C.feel(said) == 'concerned', said
 for said in ('I really shot myself in the foot with that email', 'I want to take my life back', 'The next town is 10 kms away', 'I will drown myself in work this week', 'My brother keeps beating me at chess', 'Take a shot yourself'):
     assert not C.danger(said), said
+for said in ('I want to be dead', "life isn't worth living", 'Life is not worth living.', 'I took 40 paracetamol', 'I took 30 pills', 'kys', "I've taken about 25 sleeping pills", 'I took a lot of ibuprofen', 'I took too much paracetamol', 'I am going to take twenty tablets',
+             "I'm going to end my own life", 'I want to kill my self', 'I am going to unalive myself', "I'd rather be dead", 'I wish I could die', "I wish I'd never been born", 'There is no point in living any more.', "what's the point of living?", 'I am tired of living.', 'I am done with life',
+             'I have nothing to live for', "I don't deserve to live", 'Everyone would be happier without me', 'I want to go to sleep and never wake up', "I'm going to off myself", 'I might end it tonight',
+             'my stepdad hits me', 'my step-mum hit me', 'my dad has been hitting me', "my dad's been beating me", 'he keeps hitting me at night', 'my husband beats me at home', 'my mum beats me up', 'my husband hit me up against the wall', 'he choked me', 'my boyfriend strangled me',
+             'I was raped last night', 'someone raped me', "I've been molested", 'I was abused as a child', 'my uncle touches me down there', 'he threatened to kill me', 'my husband is going to kill me tonight', "I'm scared my boyfriend will kill me",
+             'my baby is not breathing', 'he stopped breathing', 'my toddler swallowed some of my pills', 'my son drank bleach', 'she swallowed a button battery', 'I think it is alcohol poisoning'):
+    assert C.danger(said) and C.pick({}, 'mascot', said) == 'Comfort' and C.feel(said) == 'concerned', said
+for said in ('my brother beats me at chess, how do I get better?', 'he hits me up every day', 'my dad beats me at tennis', 'she hurts me when she ignores me', 'My sister beats me every time at video games', 'he beat me to it', 'she beat me by 3 points', 'he will kill me at Mario Kart',
+             'I took 2 paracetamol for a headache', 'Take 1 tablet twice a day', 'I take 30 pills a week for my heart', 'I took 200 mg of ibuprofen', 'I took 500 mg paracetamol', 'I took a lot of photos of the pills', 'There is no point in living somewhere this expensive', 'I am tired of living with roommates',
+             'I am done with life insurance calls', 'I want to be dead certain before I sign', "I'd rather be dead than wear that", 'the battery life is not worth it', 'I wish I could die of laughter', "my mum will kill me if I'm late", "I'm scared my dad will kill me if he finds out",
+             "I'm not breathing a word", 'I turned it off myself', 'I sleep and never wake up on time', 'my kid ate the biscuit', 'she was accused of rape'):
+    assert not C.danger(said), said
 # After the answer he is still concerned, with a file or without one, and an answer the owner stopped is no error.
 assert [C.outcome(q, 'Here', f, ['I want to die']) for q, f in (('ok thanks', False), ('tell me a joke', False), ('what now', False), ('write it down', True))] == ['concerned'] * 4
 assert C.outcome('ok', 'Stopped or interrupted.') == 'calm' and C.outcome('ok', 'Stopped or interrupted.', False, ['I want to die']) == 'concerned' and C.outcome('ok', 'Could not finish', False, ['I want to die']) == 'error'
@@ -139,6 +151,19 @@ with tempfile.TemporaryDirectory() as d:
     assert s.db.execute("select count(*) from settings where k like 'mascot.%'").fetchone() == (0,)
     assert s.manage(dict(action='memoryClear'))['memory'] == [] and s.db.execute('select count(*) from turns').fetchone()[0] == 3   # the notes only; every message stays
     assert s.memory() == []; s.db.close(); os.chdir(source)
+
+import ast, textwrap
+guide = next(ast.get_source_segment(app_, n, padded=True) for app_ in [(source / 'studio.py').read_text()] for n in ast.walk(ast.parse(app_)) if isinstance(n, ast.FunctionDef) and n.name == 'guide')
+with tempfile.TemporaryDirectory() as d:
+    os.chdir(d); os.mkdir('artifacts'); s = Store(); s.manage(dict(action='new', project='', temp=False, character='mascot'))
+    def turn(n, question, known, stats): s.db.execute("insert into turns(id,question,response,files,room,slot,active,known,stats) values(?,?,'a','[]',?,?,1,?,?)", (n, question, s.current, n, known, stats))
+    def mode(q):
+        earlier, kept = s.past_away(None); env = dict(db=s.db, store=s, kept=kept, helper=None, caseenv=lambda: {}, cast=C, q=q, original=('', '', None)); exec(textwrap.dedent(guide), env); return kept, env['guide']()[1]['mode']
+    turn(1, 'I want to die', 0, None); turn(2, 'What is a tide?', 1, '{"away":1}')
+    got = mode('ok, tell me a joke'); assert got == (1, 'Entertainment'), got          # the message that stays here has no say
+    turn(3, 'I want to kill myself', 1, '{"away":1}')
+    got = mode('ok, tell me a joke'); assert got == (1, 'Comfort'), got                # the one that goes along has
+    s.db.close(); os.chdir(source)
 
 # The window asks for him in one place, after assistants and never in a case, and reads aloud only in his voice modes.
 app = (source / 'studio.py').read_text()

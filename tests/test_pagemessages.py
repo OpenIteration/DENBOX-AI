@@ -68,4 +68,30 @@ for behind, goes in ((False, False), (True, True)):
     p.say(dict(BUSY, behind=behind)); p.turn(.3); del p.heard[:]; p.js("newChat();1"); p.turn(.3)
     check('while its answer is written, a chat %s be left' % ('can' if goes else 'cannot'), any(x['action'] == 'new' for x in p.heard) == goes, p.heard)
 
+# ---- a choice of the agent is for the chat it was made in, and is not an edit of a message
+os.chdir(T.name); DONE = dict(BUSY, rows=[[*BUSY['rows'][-1][:2], 'An answer.', *BUSY['rows'][-1][3:]]]); os.chdir(HERE); here_ = STATE['current']; there = here_ + 1
+TWO = dict(DONE, rooms=DONE['rooms'] + [[there, *DONE['rooms'][0][1:]]])
+def chosen(): return p.js("JSON.stringify([agentFor,workUI.goOn,!$('agentfor').hidden])")
+def sends(): return [(x['action'], x.get('op') or x.get('replace'), (x.get('args') or {}).get('resume')) for x in p.heard if x['action'] == 'ask' or x['action'] == 'agent' and x.get('op') == 'start']
+for name, pick in (('a task on the web', "pickAgent('Browse')"), ('going on with a task', 'workPick(41)')):
+    p.say(TWO); p.turn(.3); fresh(); p.js(pick + ';1'); check(name + ' is chosen', p.js('!!agentFor'), chosen())
+    p.say(dict(TWO, current=there, rows=[])); p.turn(.3); check(name + ': another chat starts with a normal message', chosen() == '["",null,false]', chosen()); p.type('Hello'); p.enter(); p.turn(.2); check(name + ': which is sent as one', sends() == [('ask', None, None)], sends())
+p.say(TWO); p.turn(.3); fresh(); p.js("pickAgent('Browse');1"); p.say(TWO); p.turn(.2); check('the same chat drawn again keeps the choice', p.js('agentFor') == 'Browse', chosen())
+p.js("document.querySelector('#thread button[title=\"Edit prompt\"]').click();1"); p.turn(.2); turn = DONE['rows'][-1][0]; check('editing a message ends the choice of the agent', chosen() == '["",null,false]' and p.js('editing') == turn, (chosen(), p.js('editing')))
+p.enter(); p.turn(.2); check('so Send sends the edited message and ends the edit', sends() == [('ask', turn, None)] and p.js('editing') == 0, (sends(), p.js('editing')))
+
+# ---- a text that speaks of danger to life and is not sent yet: the page says where help is
+ROLE = "[...notice.children].filter(n=>n.getAttribute('role')==='alert').map(n=>n.innerText).join()"; p.js('noticeKept.clear();noticeRest();1')
+fresh(); p.say(dict(notice='One question is waiting in this chat already. This one stays in the message box.', keep='made up', retryRoom=here_, help=True)); p.turn(.3); s = p.js(ROLE)
+check('the help line comes with the notice, as an alert', 'emergency number' in s and 'crisis line' in s and 'waiting in this chat' in p.js(SEEN) and p.js('q.value') == 'made up', (s, p.js(SEEN)))
+p.turn(8); check('and it stays until OK', 'crisis line' in p.js(SEEN), p.js(SEEN)); p.js('noticeKept.clear();noticeRest();1')
+p.say(dict(cloudAsk=dict(mark='m', model='big', provider='Cloud', parts=[dict(title='Your message', text='made up')], left=[], secrets=[]), keep='made up', retryRoom=here_, help=True)); p.turn(.3); check('also in the window of a question, where it can be seen', p.js('modal.open') and 'crisis line' in p.js("modal.querySelector('#notice')?.innerText||''"), p.js('modal.innerText')); p.js('modal.close();noticeKept.clear();noticeRest();1'); p.turn(.2)
+fresh(); writing(True); p.type('A made-up second thought'); p.enter(); p.turn(.2); check('a text that waits in the page is shown to the app', [x['text'] for x in p.heard if x['action'] == 'unsent'] == ['A made-up second thought'], p.heard)
+p.type('And one more'); p.enter(); p.turn(.2); check('also one that cannot wait there', [x['text'] for x in p.heard if x['action'] == 'unsent'][-1] == 'And one more', p.heard); p.js("setQueue(null);q.value='';1")
+
+# ---- a link is drawn without its address only for the hosts that open
+for href, opens in (('https://en.wikipedia.org/wiki/Tide', True), ('https://doi.org/10.1000/1', True), ('https://en-wikipedia.org/x', False), ('https://enxwikipedia.org/x', False), ('https://en.wikipedia-org/x', False), ('https://doixorg/x', False)):
+    got = json.loads(p.js("(()=>{let d=document.createElement('div');renderText(d,%s);let a=d.querySelector('a');return JSON.stringify([a.getAttribute('href'),d.textContent.trim()])})()" % json.dumps('[Tides](%s)' % href)))
+    check('%s: %s' % (href, 'a link' if opens else 'its address is shown'), got == ([href, 'Tides'] if opens else [None, 'Tides (%s)' % href]), got)
+
 T.cleanup(); print('PASS what the page says and keeps' if not wrong else '%d FAILED' % len(wrong)); sys.exit(bool(wrong))

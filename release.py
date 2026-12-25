@@ -50,6 +50,7 @@ def send(data):
  if 'rows' in data and 'current' in data:
   data.update(votes=store.feedback(data['current']),route=shownroute(),behind=bool(globals().get('background') and background[0]==data['current']))   # behind: this chat is answered like one that is not open, so it can be left
   if data.get('waits') and cast.danger(data['waits'].get('q')):data['waits']=dict(data['waits'],urgent=True)   # nobody has read a waiting question, so the page says where help is
+ if 'keep' in data and cast.danger(data['keep']):data['help']=True   # the same for a text that goes back to the message box
  view.evaluateJavaScript_completionHandler_('receive('+json.dumps(data)+')',None)
 def powermode():
  """The performance mode that applies now, and why if it is not the chosen one. Quick readings, no measuring of load."""
@@ -1559,6 +1560,9 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    secrets=[s for s in x.get('secrets') or [] if isinstance(s,str)]
    x.clear();x.update(p['x'],_yes=dict(mark=p['mark'],block=p['block'],secrets=secrets));action='ask'
   if action=='edited':dev.edited=int(x.get('n')==1);return   # a file of a chat is being edited in the side panel
+  if action=='unsent':   # Return while an answer is written: the text waits in the page, and nothing has read it
+   if cast.danger(x.get('text')):send({'help':True})
+   return
   if action=='opened':return send({'opened':1})   # after 'new' and 'select', so the page knows that they are done, whatever became of them
   if action=='typing':
    room=x.get('id')
@@ -1786,6 +1790,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     try:trash(f)
     except Problem as e:return send({'notice':str(e)})
     store.unlist(x['name']);history();send({'library':store.library()});send({'notice':'Moved to the macOS Trash'})
+  elif action=='trashFile':send({'notice':'The file was not moved. Wait for the answer or task to finish, then try again.'})
   elif action in ('show','preview','export'):
    n=x['name']
    f=artifact(n)
@@ -1945,7 +1950,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     if helper:instructions=('You are the owner\'s assistant named "%s". Its instructions, written by the owner:\n%s'%(helper['name'],helper['instructions'] or '(none)'))+('\nFor this chat also: '+instructions if instructions else '')
     who=store.character() if not helper and not caseenv().get('HARBOR_CASE') else ''
     if not who:return instructions,None
-    last=[] if kept else [a for a, in db.execute('select question from turns where room=? and active=1 and slot<? order by slot desc limit 6',(store.current,upto if upto is not None else 1<<62))]
+    last=[a for i,a in db.execute('select id,question from turns where room=? and active=1 and slot<? order by slot desc',(store.current,upto if upto is not None else 1<<62)) if not kept or store.outside(i)][:6]   # where older messages stay here, only those that go along
     mode=cast.pick(store.prefs,who,q,last)
     return cast.prompt(who,store.prefs,q,mode,last)+('\nFor this chat also: '+instructions if instructions else ''),dict(mode=mode,mood=cast.feel(q,last))
    itself=not (chosen or reused or useknow) and outgoing.here(q)   # a sum, a web search: the app's own, not the model's
