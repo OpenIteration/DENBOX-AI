@@ -199,6 +199,8 @@ def _():
     rows = [('2026-01-23', 'Voltara', '-97.62'), ('2026-02-23', 'Voltara', '-64.96'), ('2026-02-25', 'Pay', '1500.10')]
     for name, sep in (('bank.csv', ','), ('bank.csv', ';'), ('bank.txt', '  ')):
         text = '\n'.join(sep.join(r) for r in [('date', 'who', 'amount'), *rows]); k = W['Known'](); k.learn(W['cells'](name, text)); assert not k.loose('You paid 97.62 and 64.96 euros.') and k.loose('It was 97.63 euros and -1500.10 euros.') == ['97.63 euros', '-1500.10 euros'], (name, sep, k.n)
+    k = W['Known'](); D_ = W['FIGURES']['Decimal']; k.n.add(D_('-150')); k.made.add(D_('-150'))   # a calculated amount: only where the sentence says which way it goes
+    assert k.loose('You have 150 euros left.') == ['150 euros'] and not k.loose('You are 150 euros short.') and not k.loose('Total paid: 150 euros.') and not k.loose('You have -150 euros left.'), k.n
         for sum_ in ('97.62 + 64.96', '-97.62 + -64.96'):
             r = play(read(name), calc(sum_), 'You paid 162.58 euros to Voltara, most in January: 97.62 euros.', task='Read %s. How much was paid to Voltara?' % name, put={name: text}); assert r['state'] == 'done' and '162.58' in r['said'], (name, sep, sum_, r['open'])
 

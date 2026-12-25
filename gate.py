@@ -407,7 +407,7 @@ def near(v, w, name=False):
 # ---- what the owner forbids in their own words: “never search for …”, “do not open …”. English and German; in other languages only the usual words for no, beside an address or a yes
 _ADDRESS = r'["“„(\']*(?:https?://|(?:[\w-]+\.)+(?!(?:txt|md|csv|tsv|json|pdf|docx?|xlsx?|pptx?|py|html?|png|jpe?g)\b)[a-z]{2,24}\b)'
 _NOT = r"""(?:(?:do|must|should|may|shall|will)\s+not|(?:is|are)\s+not(?=\s+(?:to|allowed|permitted|supposed)\b)|(?:do|must|should|shall|wo)n['’]t|dont|not\s+to|never|nothing|no(?=\s+\w)|not|without|avoid|refrain\s+from|forbidden|forbid|prohibited|stop(?=\s+\w+ing\b)|nie|niemals|nicht|nichts|kein\w*|ohne|vermeide\w*|
-    \w+n['’]t|cannot|jamais|pas|sans|nunca|jamás|sin|nada|non|senza|não|sem|nooit|niet|geen|zonder|aldrig|inte|ikke|ingen|nigdy|bez|никогда|не|ничего|без)(?!\s+(?:only|just|know|remember|understand|need|care|mind|more|less|but|except|problem|worries|nur|mehr)\b)"""
+    \w+n['’]t|cannot|jamais|pas|sans|nunca|jamás|sin|nada|non|senza|não|sem|nooit|niet|geen|zonder|aldrig|inte|ikke|ingen|nigdy|bez|никогда|не|ничего|без)(?!\s+(?:only|just|know|remember|understand|need|care|mind|more|less|but|except|problem|worries|nur|mehr|forget|hesitate|worry|give\s+up|stop\s+until|be\s+afraid|heard|been\s+to)\b)"""
 NOT = re.compile(r'(?<![\w.@/-])' + _NOT + r'(?![\w@/-])', re.I | re.X)
 _STRONG = r"(?:search\w*|look(?:ed|ing)?(?:\s+(?:up|for|into|at))?|googl\w*|googel\w*|brows\w*|open(?:ed|ing)?|visit\w*|fetch\w*|click\w*|follow\w*|go(?:ing)?\s+(?:to|on)|contact\w*|access\w*|research\w*|send(?:ing)?|sent|shar(?:e|ed|ing)|mention\w*|tell(?:ing)?|reveal\w*|disclos\w*|pass(?:ed|ing)?\s+on|publish\w*|post(?:ed|ing)?|leak\w*|upload\w*|submit\w*|" \
           r"such\w*|gesucht|öffne\w*|geöffnet\s+werden|besuch\w*|schick\w*|geschickt|send\w*|gesendet|nenn\w*|genannt|erwähn\w*|verrat\w*|weitergeb\w*|weitergegeben|recherchier\w*|nachschlagen|nachschau\w*|aufruf\w*)"
@@ -424,19 +424,49 @@ _GO = re.compile(r"""(?i)\W*(?:(?:please|rather|just|better|but|and|then|you\s+(
 _ENOUGH = re.compile(r'(?i)\b(?:(?:is|are|ist|sind)\s+(?:enough|fine|okay|ok|sufficient|good|genug)|will\s+do|reicht|reichen|genügt)\b')
 
 
+_ABBR = re.compile(r'\b((?:[DM]r|Mrs|Ms|Prof|St|Hr|Fr|Jr|Sr|Nr|Dipl|Ing|Herr|bzw|[A-ZÄÖÜ]))\.(?=\s)')
+_OUT = re.compile(r"""(?ix)\b(?:leave|leaving|lass|lasst|lassen)\s+(?P<a>[^,;]{1,60}?)\s+(?:out|weg|aus\b)|\b(?:leave|leaving)\s+out\s+(?P<b>[^,;]{1,60})|\bexclud(?:e|es|ing)\s+(?P<c>[^,;]{1,60})
+    |\b(?:any|every)(?:thing|one|body|where)\s+(?:except|but|other\s+than)\s+(?:for\s+)?(?P<d>[^,;]{1,60})|\b(?:alles|alle|überall)\s+(?:außer|ausser)\s+(?P<e>[^,;]{1,60})|\b(?:skip|ignore|stay\s+away\s+from|keep\s+away\s+from|ignorier\w*|überspring\w*)\s+(?P<f>(?:%s)\S*)""" % _ADDRESS.replace('#', r'\#'))
+_BARRED = re.compile(r'(?i)\b(?:verboten|untersagt|forbidden|prohibited|off\s+limits|tabu)\b')
+_ASKS = re.compile(r'(?i)^\W*(?:what|which|who|why|when|where|how|is\s+it|was|welche\w*|wer|warum|wieso|weshalb|wann|wo|wie|ist\s+es)\b.*\?\W*$', re.S)
+# a note under a question that only asks for something: it has a word that asks, and none that could leave something out. Whatever else is in a note is asked about
+_WISH = re.compile(r'(?i)\b(?:also|too|as\s+well|please|instead|search|look|use|open|read|try|take|compare|find|enough|fine|go\s+ahead|auch|bitte|stattdessen|suche?|nimm|nutze|verwende|öffne|lies|vergleiche|reicht|genügt)\b')
+_WARY = re.compile(r"""(?ix)\b(?:except\w*|exclud\w*|apart\s+from|aside\s+from|other\s+than|else|than|any\w*|every\w*|instead\s+of|rather|leav\w*|left|skip\w*|ignor\w*|omit\w*|drop\w*|remov\w*|delet\w*|cut|out|off|away|keep\w*|kept|private|secret|personal|confidential|between\s+us|only|just|but|careful\w*|hid\w*|less|
+    außer|ausser|statt|anstatt|anstelle|ander\w*|als|weg\w*|lass\w*|raus|heraus|aus|ignorier\w*|überspring\w*|privat\w*|geheim\w*|vertraulich\w*|unter\s+uns|nur|aber|bloß|niemand\w*)\b""")
+
+
+def wary(note):
+    """Whether a note under a question may keep something back, so that all of it is asked about: every note that does not plainly ask for something."""
+    said = re.sub(r'(?i)^\W*(?:yes|yeah|ok|okay|ja|no|nein)\b[\s,.!:;–—-]*(?:(?:and|und)\b)?', '', str(note))
+    return bool(said.strip()) and (not _WISH.search(said) or bool(_WARY.search(said) or NOT.search(said) or _KEPT.search(said) or _BARRED.search(said)))
+
+
+def pieces(text):
+    """The sentences of a text. “Dr. X” stays in one, and so does a list after a line that ends with a colon."""
+    text = _ABBR.sub(r'\1 ', str(text))
+    text = re.sub(r':[ \t]*\n+((?:[^\n]*\S[^\n]*(?:\n|$))+)', lambda m: ': ' + ', '.join(re.sub(r'^\s*(?:[-*•–]|\d+[.)])\s*', '', x).strip().rstrip('.') for x in m[1].splitlines()) + '\n', text)
+    return re.split(r'(?<=[.!?;…])\s+|\n+', text)
+
+
 def forbids(text, every=False):
     """What the owner forbids in something they typed, as text: what follows the no, up to a “but”. every: any no counts, as in a note beside a yes; else only one about searching, opening or
     telling, for “without sugar” and “not older than 2020” are wishes. If nothing is named after the no (“X must not be searched for”, “… do not look him up”), what stands before it is meant."""
-    out, last, text = [], '', str(text)
+    out, last, text, had = [], '', str(text), 0
     if every and not re.search('[A-Za-z]', text): return text   # nobody here can tell what it says
-    for s in re.split(r'(?<=[.!?;…])\s+|\n+', text):
-        at, within = 0, every
-        if _KEPT.search(s): out.append(s); last = s; continue
+    for s in pieces(text):
+        at, within, banned, had = 0, every, had, len(out)
+        if not every and _ASKS.match(s): last = s; continue   # a question about what one must not do
+        if _KEPT.search(s) or _BARRED.search(s) and re.search(r'(?i)\b' + _STRONG + r'\b', s): out.append(s); last = s; continue
+        out += [next(x for x in m.groups() if x) for m in _OUT.finditer(s)]
+        more = len(out) > banned and bool(last)   # the sentence before forbade something: “Also not for …” goes on with it
         while m := NOT.search(s, at):
             before, rest = s[at:m.start()], s[m.end():]; at = m.end(); clause = re.split(r'[,;:]\s', before)[-1]; no = m[0].lower()
             said = re.match(_SOON + '(' + _STRONG + r')\b', rest, re.I) or (w := re.match(_SOON + '(' + _WEAK + r')\b', rest, re.I)) and (_WEB.search(s) or called(rest)) and w or None
             german = no.startswith(('nie', 'nicht', 'kein')) and bool(re.search(r'(?i)\b' + _STRONG + r'\b', clause))
-            if not within:
+            if no == 'never' and re.search(r"(?i)(?:\b(?:have|has|had)|['’]ve)\s*$", before) or no == 'never' and re.match(r'(?i)\s+(?:used|visited|seen|read|tried|been|had|done|bought)\b', rest): continue   # what they have not done themselves
+            german = german or no == 'nicht' and bool(re.match(r'(?i),?\s*dass\b.*\b' + _STRONG + r'\b', rest) or re.search(r'(?i)\b' + _WEAK + r'\b', clause) and _WEB.search(rest) or re.match(r'(?i)\s+(?:ins|im)\s+(?:internet|netz)\b', rest))
+            banned_verb = no in ('is not', 'are not', "isn't", 'isn’t') and re.match(r'(?i)\s+(?:allowed|permitted)\b', rest) and re.search(r'(?i)\b' + _STRONG + r'\b', before)
+            if not within and not banned_verb and not (more and no in ('not', 'nicht') and re.match(r'(?i)\s+(?:for|about|nach|über)\b', rest)):
                 if re.match(r'(?i)\W*(?:if|when|whether|why|unless|because|wenn|falls|ob|weil)\b', clause) or no in ('cannot', "can't", 'can’t', 'forbid') and not said: continue
                 first = bool(_FIRST.search(s[:m.start()]))
                 if not (re.match(_SOON + _ADDRESS, rest, re.I) or german or no == 'not' and re.match(r'(?i)\s+(?:for|about)\b', rest) and re.search(r'(?i)\b(?:search\w*|look\w*)\b', s[:m.start()]) or said and no not in ('not', 'cannot') and not (no.endswith(('n\'t', 'n’t')) and not re.match('(?:do|must|should|shall|wo)n', no))
@@ -449,7 +479,7 @@ def forbids(text, every=False):
             empty = not bare(re.sub(r'(?i)\b%s\b' % _STRONG, ' ', scope)); whom = _THEM.search(scope) or _THEM.search(before)
             subject = re.search(r"([\w'’]+)\W*$", before if not _SUBJECT.match(m[0]) else before + ' ')
             passive = _SUBJECT.match(m[0]) and subject and subject[1].lower() not in ('you', 'i', 'we', 'du', 'ihr', 'and', 'but', 'please') or bool(re.search(r'(?i)(?<!you )(?<!we )(?<!i )%s\s*$' % _SUBJECT.pattern[4:], before))
-            if passive or german or empty and (whom or not _WEB.search(scope) and re.search(r'\w', before)): scope = before + ' ' + scope
+            if passive or german or banned_verb or empty and (whom or not _WEB.search(scope) and re.search(r'\w', before)): scope = before + ' ' + scope
             if empty and whom and not bare(before): scope = last + ' ' + scope
             out.append(scope); at += cut
         last = s
@@ -462,6 +492,12 @@ def refusing(note):
     for p in re.split(r'(?<=[.!?;,])\s+|\n+', re.sub(r'(?i)^\W*(?:no|nein)\s*(?:[,.!:;–—-]+\s*|$)', '', str(note))):
         if NOT.search(p) or _KEPT.search(p) or not (_GO.match(p) or _INSTEAD.search(p) or _ENOUGH.search(p)): out.append(p)
     return ' '.join(out)
+
+
+
+def counts(note, yes=False):
+    """The part of a note under a question that is asked about from then on: all of it, unless it plainly asks for something."""
+    return str(note) if wary(note) else forbids(note, True) if yes else refusing(note)
 
 
 def place(address):
@@ -513,9 +549,9 @@ class Leave:
 
     def refuses(self, title, sent='', note='', yes=False):
         """The owner said no to a question with this title, now or before the task was taken up again, or wrote this note under one. Beside a yes only what the note forbids counts."""
-        note = forbids(note, True) if yes else refusing(note); hard = bare(forbids(note, True)) | (bare(sent) if title.startswith('Search') else set())
+        hard = bare(forbids(note, True)) | (bare(sent) if title.startswith('Search') else set()); note = counts(note, yes)
         named = called(note); self.no_names |= named | (called(' '.join(sent.split()[1:])) if title.startswith('Search') else set())   # the first word of a search has a capital anyway
-        self.noted = self.noted - hard | (bare(note) | named) - hard - self.no if not yes else self.noted - hard
+        self.noted = self.noted - hard | (bare(note) | named) - hard - self.no
         self.no_files |= {fold(n) for n in re.findall(r'[\w%s-]+\.[A-Za-z][A-Za-z0-9]{1,4}\b' % MARKS, str(note))}
         if title.startswith('Search'): note += ' ' + sent
         if title.startswith('Open'): self.no_places.add(place(sent))

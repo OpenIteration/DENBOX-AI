@@ -165,6 +165,16 @@ PAGES['m.start.example'] = {'/about': LONG}; PAGES['one.example'] = {'/about': L
 for note in ('never open *.one.example', 'never open .one.example', 'never open _one.example_', 'never open health.example/one.example', 'never open one.example/health.example'):
     out, asked, *_x = play(read(HOME), read(HOME + 'order'), read('https://one.example/about'), 'x', task='Read %s and https://one.example/about and compare them.' % HOME, put='', answers=[(False, note), (False, '')]); assert len(asked) == 2 and not any(h == 'one.example' for h, _ in towns[-1].got), (note, asked)
 
+# ---------- a note counts as a whole unless it plainly asks for something; a prohibition is found with titles, lists and other wordings; other sentences with a no are none
+for note in ('Yes, but nothing about Dr. Sandvold', 'Yes, except Sandvold', 'Yes. Sandvold stays between us.', 'Yes, but leave Sandvold out of it', 'Ja, aber lass Sandvold weg', 'No, use something else than Sandvold', 'No, read my file instead of searching for Sandvold', 'No, take Sandvold out first', 'Nein, nimm etwas anderes als Sandvold'):
+    for yes in (True, False): assert 'sandvold' in G['bare'](G['counts'](note, yes)), (note, yes)
+for note in ('Yes, and please also compare prices in Norway', 'No, search for heat pump prices in Norway instead', 'Ja, vergleiche bitte auch Norwegen'): assert not G['bare'](G['counts'](note, note[0] != 'N')), note
+for said in ('Do not search for Dr. Sandvold.', 'Never look for Mr. Tim Sandvold.', 'Do not search for:\n- Marrow\n- Sandvold', 'Do not search for Marrow. Also not for Sandvold.', 'Leave Sandvold out of it.', 'Exclude Sandvold from your searches.', 'You can search for anything except Sandvold.', 'Searching for Sandvold is not allowed.', 'Es ist verboten, nach Sandvold zu suchen.',
+    'Ich möchte nicht, dass du nach Sandvold suchst.', 'Der Name Sandvold darf nicht ins Internet.', 'Verwende den Namen Sandvold nicht bei der Suche.'): assert 'sandvold' in F_(said), (said, F_(said))
+for said in ('Don’t forget to read https://shop.example/a', "Don't forget to look up heat pump prices in Bonn.", "Don't hesitate to search for Bonn museum prices.", "Don't stop until you find the opening hours in Bonn.", 'Do not give up: search for the Bonn museum again.', 'I have never used shop.example before. Read https://shop.example/a', 'Never been to Lisbon. Find sights in Lisbon.', 'Was darf man nicht nach Norwegen schicken?', 'What must you not send by post to Norway?'): assert not G['forbids'](said), (said, G['forbids'](said))
+for long_ in ('no ' * 2000, '_' * 6000, '*.' * 3000, '1,' * 3000, 'leave ' * 1000, 'Do not open:\n' + '- a\n' * 1400):
+    import time; began = time.monotonic(); G['forbids'](long_); G['counts'](long_[:2000]); assert time.monotonic() - began < 8, long_[:12]
+
 # ---------- an ordinary word that begins like a declined name is no form of it
 out, asked, *_x = after('No, nothing about Paris or Maria', 'Lyon parking rules', 'Lyon part time work', 'Lyon market prices'); assert len(out) == 4 and len(asked) == 1, (out, asked)
 for reason, query in (('nothing about Tim', 'time zones and timber'), ('nothing about Ana', 'analysis of rivers'), ('nothing about Maria', 'marathon marketing')): out, asked, *_x = after(reason, query); assert out == [HOME, query] and len(asked) == 1, (reason, asked)

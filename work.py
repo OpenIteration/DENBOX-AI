@@ -565,6 +565,10 @@ def cells(name, text):
     return '\n'.join(' | '.join(r) for r in rows) if name.lower().endswith(('.csv', '.tsv')) and (rows := grid_of(text)) else text
 
 
+
+OWED = re.compile(r"(?i)\b(?:paid|pay|payments?|spen[dt]\w*|spending|short|owed?|owing|debts?|loss\w*|lost|costs?|expens\w*|outgoings?|withdraw\w*|withdrawn|debit\w*|minus|negative|below|under|overdrawn|deficit|less|lower|fell|fall\w*|drop\w*|decreas\w*|down|cheaper|missing|charged|fees?|bezahlt\w*|gezahlt|zahl\w*|ausgegeben|ausgaben?|schuld\w*|verlust\w*|verloren|kosten|gekostet|fehl\w*|weniger|gesunken|niedriger|abgebucht\w*|abbuchung\w*|überzogen)\b")   # beside these an amount is said without its minus
+
+
 class Known:
     """Every figure, day and time that stands in the request, in something that was read or in a calculation."""
     def __init__(self): self.n, self.days, self.times, self.made, self.points, self.abroad = set(), set(), set(), set(), set(), False   # made: results of calculations. points: figures such as 1.200 that mean thousands. abroad: the person writes them like that
@@ -611,6 +615,7 @@ class Known:
             for n in FIGURES['numbers'](m[2])[:1]:
                 bare = not m[1] and not m[3]
                 if (big := re.match(r'(?i)\s?(thousand|million|billion|tausend|mio\b|millionen|milliarden)', text[m.end():])) and any(FIGURES['cut'](h / dict(t=1000, m=10 ** 6, b=10 ** 9)[('b' if big[1].lower() == 'milliarden' else big[1][0].lower())], max(0, -n.as_tuple().exponent)) == n for h in self.n if h >= 1000): continue   # $1.2 million for 1,200,000
+                if n > 0 and any(FIGURES['cut'](h, max(0, -n.as_tuple().exponent)) == -n for h in self.made if h < 0) and OWED.search(text[max(0, m.start() - 60):m.end() + 40]): continue   # “you are 150 euros short”, “total paid: 532.76” for a result with a minus
                 if self.has(n) or m[3] and '%' in m[3] and self.has(n / 100) or bare and (n <= 12 or 1900 < n < 2100) or n in TURNED and not re.search(r'(?i)[€$£%]|euro|eur|dollar|usd|gbp|franc|chf|cent|percent|prozent', m[0]): continue   # small counts and years are too common to prove anything
                 out.append(m[0].strip())
         return list(dict.fromkeys(out))
@@ -696,7 +701,7 @@ class Work:
 
     def turned(self, title, sent, note, yes=False):
         self.leave.refuses(title, sent, note, yes)
-        for a in self.places(GATE['forbids'](note, True) if yes else GATE['refusing'](note)): self.leave.refuses('Open', a)
+        for a in self.places(GATE['counts'](note, yes)): self.leave.refuses('Open', a)
 
     def places(self, text):
         """The addresses and sites in something that forbids: also *.site.example, _site.example_ and one.example/two.example."""
@@ -1041,7 +1046,7 @@ class Work:
 
     def learned(self, said, sure):
         if not sure: return
-        if m := re.fullmatch(r'([-+]?\d+(?:\.\d+)?)(?: (?:days|hours))?', said): self.known.n |= {n := FIGURES['Decimal'](m[1]), abs(n)}   # written by the calculator: a point in it is never one for thousands
+        if m := re.fullmatch(r'([-+]?\d+(?:\.\d+)?)(?: (?:days|hours))?', said): self.known.n.add(FIGURES['Decimal'](m[1]))   # written by the calculator: a point in it is never one for thousands
         else: self.known.learn(said)
         self.known.made |= set(FIGURES['numbers'](said)[:1])
 
@@ -1119,7 +1124,7 @@ class Work:
             if isinstance(value, datetime.date): return value.isoformat() in full(figure)
             if isinstance(value, str): return clocks(value) == clocks(figure)
             n = FIGURES['numbers'](figure)
-            return bool(n) and ':' not in figure and n[0] in (v := FIGURES['cut'](value, max(0, -n[0].as_tuple().exponent)), abs(v))
+            return bool(n) and ':' not in figure and (n[0] == (v := FIGURES['cut'](value, max(0, -n[0].as_tuple().exponent))) or n[0] == -v and bool(OWED.search(said)))
 
         def take(formula, figure):
             nonlocal new
