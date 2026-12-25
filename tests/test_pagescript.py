@@ -82,7 +82,7 @@ p = Page('<p>Top</p><div style="height:4000px"></div><section id="far" style="co
          '<div role="button">Hello <span style="display:none">not to be read</span> there</div></section><section id="by-rule" class="later">Later.</section>', '.later{content-visibility:auto}'); turn(lambda: True, ''); text = p.read()
 check('far below: a field named by its label is private', 'made-up words' not in text and '"Card number", private' in text, text)
 check('far below: also one named by another part', 'made-up number' not in text and '"Passport", private' in text, text)
-check('far below: a text box shows its text with its lines', 'First line.\n\nSecond line."' in text, repr(text))
+check('far below: a text box shows its text with its lines', re.search(r'"First line\.\n\nSecond line\.\n?"', text), repr(text))   # macOS 15 ends it with a line break of its own when something follows the box
 check('far below: hidden words stay out of names and texts', 'not to be read' not in text and p.number(text, 'Hello there'), text)
 LEFT = '(()=>{let f=document.getElementById("far"),g=document.getElementById("by-rule");return [f.style.contentVisibility,f.style.containIntrinsicSize,g.getAttribute("style")].join("|")})()'
 check('far below: the page is left as it was', p.js(LEFT, None) == 'auto|auto 300px|', p.js(LEFT, None))
