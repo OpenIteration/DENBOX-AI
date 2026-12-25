@@ -321,8 +321,8 @@ BASIC = ENDS + '&%+'                   # signs that say nothing by themselves
 SIGNS = set(' +=$€£¥°')                  # of the symbols, those that people search for
 KINDS = ('.txt', '.md', '.csv', '.tsv', '.json')   # files that only show something when they are opened
 SHOWN = 60000   # characters of a file that the question before writing it shows
-LITTLE = set('a an the of in on at for and or to by with from is are was were be it its this that these those not no never do does did dont don t s i me my we our you your he she his her they them their anybody anyone please send open search look write read file page web internet '
-             'der die das den dem des ein eine einen von vom im am und oder für mit zu ist sind nicht kein keine nein nie bitte ich mein meine wir sie es'.split())   # words that say nothing about what was declined
+LITTLE = set('a an the of in on at for and or to by with from is are was were be it its this that these those not no never do does did dont don t s i me my we our you your he she his her they them their anybody anyone any anything nothing about ever allowed want again up him please send open search look write read file page web internet '
+             'der die das den dem des ein eine einen von vom im am und oder für mit zu ist sind nicht kein keine nein nie wieder nach über nichts bitte ihn ihm ihr ich mein meine wir sie es'.split())   # words that say nothing about what was declined
 
 
 def _marks():
@@ -385,13 +385,83 @@ def called(text):
     return out
 
 
+# Names and their short forms that begin with the same three letters. Only for these does a declined name count for another word that is written small or stands first in a search: “part” is no form of Paris
+SHORT = {n: i for i, ns in enumerate(('tim timmy timmie timo timothy timotheus', 'ana anna annie anne anni anita anastasia', 'max maxi maxim maxime maximilian maxwell', 'sam sammy samuel samantha samira', 'dan danny dani daniel daniela danielle', 'ben benny benni benjamin benedict benedikt',
+    'alex alexa alexander alexandra alexandre alexis alexei', 'tom tommy tomas tomasz tommaso', 'nic nick nicky nico nicholas nicolas nicole nicola', 'nik niko nikolas nikolaus nikolai nikita niklas', 'jon jonny jonathan jonas', 'joh john johnny johann johannes johanna', 'jos josh joshua josef joseph josie josephine jose', 'chr chris christa christian christina christine christopher christoph',
+    'kat kate katie kathy katja katherine katharina kathleen katarina', 'cat cathy catherine catalina', 'mat matt matty matteo matthew matthias mateo mats', 'mic mick mickey michael michelle michaela mich micha', 'mik mike mika mikael mikhail', 'ste steve steven stephen stephanie stefan stefanie steffi stevie', 'and andy andrew andrea andreas andrei andre andi', 'ale alessandro alessandra alejandro alejandra',
+    'fra fran frank frankie francis francesca francesco francisco', 'fre fred freddy freddie frederick frederic frederik', 'gab gabi gabby gabriel gabriela gabriele', 'vic vicky victor victoria', 'vik viktor viktoria', 'val valerie valentin valentina valeria', 'pat patty patrick patricia', 'phi phil philip philipp philippa', 'ray raymond', 'ric rick ricky richard ricardo riccardo rich richie',
+    'rob robby robbie robert roberta roberto', 'ron ronny ronnie ronald', 'reb becca rebecca rebekka', 'sus susi susie susan susanne susanna', 'the theo theodor theodore theodora', 'mar mary maria marie marion mariana marianne marina', 'marc marco marcus marcel', 'mark marko markus', 'lis lisa lisbeth lissy', 'eli eliza elizabeth elisabeth elias elisa elise', 'edd eddie eddy edgar eduard edward edwin', 'geo george georg georgia georgina',
+    'greg gregor gregory', 'jen jenny jennifer', 'jes jess jessie jessica', 'jac jack jackie jacob jacqueline', 'jak jake jakob jakub', 'jul jule julia julian juliane julie juliet julius', 'ken kenny kenneth', 'kim kimmy kimberly', 'leo leon leonard leonhard leonie leonardo', 'lou louis louise louisa', 'mel melly melanie melissa', 'mir miri miriam mirjam', 'nat natalie natasha nathan nathaniel', 'pet pete peter petra', 'seb sebastian', 'ver vera vero veronika veronica',
+    'wal walt walter', 'wil will willy willi william wilhelm', 'zac zach zachary')) for n in ns.split()}
+
+
 def near(v, w, name=False):
     """Whether two words are the same or forms of one: asthma and asthmatic, diagnosis and diagnoses. name: one of them is a name, of which a short form can be meant: Tim, Timmy and Timothy."""
     def alike(v, w):
         few, same = min(len(v), len(w)), len(os.path.commonprefix([v, w]))
-        return (v == w or few > 2 and v.rstrip('s') == w.rstrip('s') or few > 3 and (v in w or w in v or same > max(3, .6 * few)) or name and same > 2 and few < 6
+        return (v == w or v in SHORT and SHORT[v] == SHORT.get(w) or few > 2 and v.rstrip('s') == w.rstrip('s') or few > 3 and (v in w or w in v or same > max(3, .6 * few)) or name and same > 2 and few < 6
                 or few > 2 and same >= few - 1 and max(len(v), len(w)) <= same + 2 and bool(re.fullmatch('[\u0370-\u052f]+', v + w)))   # Анна and Анну
     return alike(v, w) or alike(spelt(v), spelt(w))
+
+
+# ---- what the owner forbids in their own words: “never search for …”, “do not open …”. English and German; in other languages only the usual words for no, beside an address or a yes
+_ADDRESS = r'["“„(\']*(?:https?://|(?:[\w-]+\.)+(?!(?:txt|md|csv|tsv|json|pdf|docx?|xlsx?|pptx?|py|html?|png|jpe?g)\b)[a-z]{2,24}\b)'
+_NOT = r"""(?:(?:do|must|should|may|shall|will)\s+not|(?:is|are)\s+not(?=\s+(?:to|allowed|permitted|supposed)\b)|(?:do|must|should|shall|wo)n['’]t|dont|not\s+to|never|nothing|no(?=\s+\w)|not|without|avoid|refrain\s+from|forbidden|forbid|prohibited|stop(?=\s+\w+ing\b)|nie|niemals|nicht|nichts|kein\w*|ohne|vermeide\w*|
+    \w+n['’]t|cannot|jamais|pas|sans|nunca|jamás|sin|nada|non|senza|não|sem|nooit|niet|geen|zonder|aldrig|inte|ikke|ingen|nigdy|bez|никогда|не|ничего|без)(?!\s+(?:only|just|know|remember|understand|need|care|mind|more|less|but|except|problem|worries|nur|mehr)\b)"""
+NOT = re.compile(r'(?<![\w.@/-])' + _NOT + r'(?![\w@/-])', re.I | re.X)
+_STRONG = r"(?:search\w*|look(?:ed|ing)?(?:\s+(?:up|for|into|at))?|googl\w*|googel\w*|brows\w*|open(?:ed|ing)?|visit\w*|fetch\w*|click\w*|follow\w*|go(?:ing)?\s+(?:to|on)|contact\w*|access\w*|research\w*|send(?:ing)?|sent|shar(?:e|ed|ing)|mention\w*|tell(?:ing)?|reveal\w*|disclos\w*|pass(?:ed|ing)?\s+on|publish\w*|post(?:ed|ing)?|leak\w*|upload\w*|submit\w*|" \
+          r"such\w*|gesucht|öffne\w*|geöffnet\s+werden|besuch\w*|schick\w*|geschickt|send\w*|gesendet|nenn\w*|genannt|erwähn\w*|verrat\w*|weitergeb\w*|weitergegeben|recherchier\w*|nachschlagen|nachschau\w*|aufruf\w*)"
+_WEAK = r"(?:read(?:ing)?|us(?:e|ed|ing)|ask(?:ed|ing)?|call\w*|check\w*|nam(?:e|ed|ing)|giv(?:e|en|ing)|put(?:ting)?|includ\w*|typ(?:e|ing)|enter\w*|find|look|lies|lesen|gelesen|nutz\w*|verwend\w*|benutz\w*|frag\w*|gib|geben)"
+_SOON = r"(?:\s*,[^,]{0,40},)?(?:\s+[\w'’-]+){0,4}?\s+"
+_WEB = re.compile(r'(?i)\b(?:search\w*|web\w*|internet|online|google|anybody|anyone|somebody|anywhere|suche\w*|netz|niemand\w*|jemand\w*)\b')
+_KEPT = re.compile(r"(?i)\bkeep\b.{1,60}\b(?:private|secret|confidential|out\s+of|to\s+yourself|off)\b|\b(?:is|are|stays?|remains?|ist|sind|bleibt|bleiben)\s+(?:\w+\s+)?(?:private|secret|confidential|privat|geheim|vertraulich)\b")
+_FIRST = re.compile(r'(?i)(?:^|[,;:(–—]|\b(?:and|but|please|or|und|aber|bitte|oder))\W*$')
+_ELSE = re.compile(r',?\s*\b(?:but|rather|only|just|aber|sondern|stattdessen|lieber|nur)\b')   # what follows is allowed again
+_INSTEAD = re.compile(r'(?i)\b(?:instead(?!\s+of)|stattdessen)\b')
+_SUBJECT = re.compile(r'(?i)\b(?:must|should|may|shall|will|is|are|darf|dürfen|soll\w*|wird|werden)\b')
+_THEM = re.compile(r'(?i)\b(?:it|him|her|them|this|that|those|these|he|she|they|ihn|ihm|ihr|sie|es|das|danach|dies\w*)\b')
+_GO = re.compile(r"""(?i)\W*(?:(?:please|rather|just|better|but|and|then|you\s+(?:can|may|should)|bitte|lieber|besser|aber|und|dann)\W+)*(?:search|look|use|open|read|try|take|compare|find|go\s+to|such\w*|nimm|nutze|verwende|benutze|öffne|lies|vergleiche)\b""")
+_ENOUGH = re.compile(r'(?i)\b(?:(?:is|are|ist|sind)\s+(?:enough|fine|okay|ok|sufficient|good|genug)|will\s+do|reicht|reichen|genügt)\b')
+
+
+def forbids(text, every=False):
+    """What the owner forbids in something they typed, as text: what follows the no, up to a “but”. every: any no counts, as in a note beside a yes; else only one about searching, opening or
+    telling, for “without sugar” and “not older than 2020” are wishes. If nothing is named after the no (“X must not be searched for”, “… do not look him up”), what stands before it is meant."""
+    out, last, text = [], '', str(text)
+    if every and not re.search('[A-Za-z]', text): return text   # nobody here can tell what it says
+    for s in re.split(r'(?<=[.!?;…])\s+|\n+', text):
+        at, within = 0, every
+        if _KEPT.search(s): out.append(s); last = s; continue
+        while m := NOT.search(s, at):
+            before, rest = s[at:m.start()], s[m.end():]; at = m.end(); clause = re.split(r'[,;:]\s', before)[-1]; no = m[0].lower()
+            said = re.match(_SOON + '(' + _STRONG + r')\b', rest, re.I) or (w := re.match(_SOON + '(' + _WEAK + r')\b', rest, re.I)) and (_WEB.search(s) or called(rest)) and w or None
+            german = no.startswith(('nie', 'nicht', 'kein')) and bool(re.search(r'(?i)\b' + _STRONG + r'\b', clause))
+            if not within:
+                if re.match(r'(?i)\W*(?:if|when|whether|why|unless|because|wenn|falls|ob|weil)\b', clause) or no in ('cannot', "can't", 'can’t', 'forbid') and not said: continue
+                first = bool(_FIRST.search(s[:m.start()]))
+                if not (re.match(_SOON + _ADDRESS, rest, re.I) or german or no == 'not' and re.match(r'(?i)\s+(?:for|about)\b', rest) and re.search(r'(?i)\b(?:search\w*|look\w*)\b', s[:m.start()]) or said and no not in ('not', 'cannot') and not (no.endswith(('n\'t', 'n’t')) and not re.match('(?:do|must|should|shall|wo)n', no))
+                        or first and (no in ('never', 'nie', 'niemals') or no in ('no', 'kein', 'keine') and re.match(r'\s+[A-ZÄÖÜ]', rest) and no == 'no' or no in ('nothing', 'nichts') and re.match(r'(?i)\s+(?:about|on|regarding|über|von|zu)\b', rest))): continue
+            within = True
+            if said and (aside := re.match(r'\s*,[^,]{0,40},', rest)) and aside.end() <= said.start(1): rest = ' ' * aside.end() + rest[aside.end():]   # “do not, under any circumstances, …”
+            if said: rest = rest[:said.start(1)] + ' ' * (said.end(1) - said.start(1)) + rest[said.end(1):]
+            cut = next((c.start() for c in _ELSE.finditer(rest) if bare(rest[:c.start()])), len(rest)); scope = rest[:cut]
+            ps = re.split(r'(?<=,)\s+', scope); scope = ' '.join(p for i, p in enumerate(ps) if not i or not _INSTEAD.search(p))
+            empty = not bare(re.sub(r'(?i)\b%s\b' % _STRONG, ' ', scope)); whom = _THEM.search(scope) or _THEM.search(before)
+            subject = re.search(r"([\w'’]+)\W*$", before if not _SUBJECT.match(m[0]) else before + ' ')
+            passive = _SUBJECT.match(m[0]) and subject and subject[1].lower() not in ('you', 'i', 'we', 'du', 'ihr', 'and', 'but', 'please') or bool(re.search(r'(?i)(?<!you )(?<!we )(?<!i )%s\s*$' % _SUBJECT.pattern[4:], before))
+            if passive or german or empty and (whom or not _WEB.search(scope) and re.search(r'\w', before)): scope = before + ' ' + scope
+            if empty and whom and not bare(before): scope = last + ' ' + scope
+            out.append(scope); at += cut
+        last = s
+    return '\n'.join(x for x in out if x.strip())
+
+
+def refusing(note):
+    """A note beside a no, without what it asks for in place of the declined: “search for … instead”, “… is enough”."""
+    out = []
+    for p in re.split(r'(?<=[.!?;,])\s+|\n+', re.sub(r'(?i)^\W*(?:no|nein)\s*(?:[,.!:;–—-]+\s*|$)', '', str(note))):
+        if NOT.search(p) or _KEPT.search(p) or not (_GO.match(p) or _INSTEAD.search(p) or _ENOUGH.search(p)): out.append(p)
+    return ' '.join(out)
 
 
 def place(address):
@@ -422,14 +492,14 @@ class Leave:
       and a result of a search, unless it is the first of its search, for ALONE searches at most: what is opened, how many, and in which order, could say something.
       A search with only the owner's words goes out as they typed them, each once and in their order, so that nothing hides in the way it is written;
     - what the owner said no to is asked about again, whatever would allow it by then: a search with one of its words or a form of it, the address or one above or below it, the file. The
-      same holds for the words, addresses, sites and files in what they write under a question, also beside a yes (`refuses`), and for an address that another page sends on to: that one is refused. Such a note is for the model to read; it is never the owner's own search words, address or request;
+      same holds for the words, addresses, sites and files in what they write under a no, for those they forbid beside a yes (`refuses`) or in the request and what they add (`forbid`), and for an address that another page sends on to: that one is refused. Such a note is for the model to read; it is never the owner's own search words, address or request;
     - once it knows the names of the owner's files (`lists`), a search with a word of them, or one much like it, is asked about. After something from the web was read, which may
       want those names, they count as private text;
     - files are written only into the folder of the task, and only new ones or those the task made itself. One that the owner did not ask for needs a yes,
       and so does one that can do more than show something when it is opened (all but KINDS);
     - programs of the model run only if they stood on the card.
     `ask(**shown)` puts a question to the owner and returns (yes, always, note). Nothing else is a yes: no text from a page, a file or the model."""
-    no = no_names = no_pairs = no_places = no_files = frozenset()
+    no = no_names = no_pairs = no_places = no_typed = no_files = noted = frozenset()
 
     def __init__(self, gate, ask, said, folder=None, secrets=lambda text: []):
         self.gate, self.ask, self.folder, self.secrets = gate, ask, folder and P(folder), secrets
@@ -438,11 +508,14 @@ class Leave:
         self.searches, self.order, self.results, self.opened = 0, {}, [], set()   # order: the owner's words as they typed them, by their plain form. results: of the last search
         self.shown, self.alone, self.bits, self.pairs = False, 0, set(), set()   # bits, pairs: the names of the files in parts (`lists`). shown: a result of the last search was opened. alone: how many were, without a question, since the task holds private text
         self.no, self.no_names, self.no_pairs, self.no_places, self.no_files = set(), set(), set(), set(), set()   # what was declined (`refuses`)
+        self.no_typed, self.noted = set(), set()   # addresses that the owner forbade in their own words (`bars`). noted: those of `no` that only stood in a note beside a no
         self.says(said)
 
-    def refuses(self, title, sent='', note=''):
-        """The owner said no to a question with this title, now or before the task was taken up again, or wrote this note under one, whatever they answered."""
-        named = called(note); self.no_names |= named | (called(sent) if title.startswith('Search') else set())
+    def refuses(self, title, sent='', note='', yes=False):
+        """The owner said no to a question with this title, now or before the task was taken up again, or wrote this note under one. Beside a yes only what the note forbids counts."""
+        note = forbids(note, True) if yes else refusing(note); hard = bare(forbids(note, True)) | (bare(sent) if title.startswith('Search') else set())
+        named = called(note); self.no_names |= named | (called(' '.join(sent.split()[1:])) if title.startswith('Search') else set())   # the first word of a search has a capital anyway
+        self.noted = self.noted - hard | (bare(note) | named) - hard - self.no if not yes else self.noted - hard
         self.no_files |= {fold(n) for n in re.findall(r'[\w%s-]+\.[A-Za-z][A-Za-z0-9]{1,4}\b' % MARKS, str(note))}
         if title.startswith('Search'): note += ' ' + sent
         if title.startswith('Open'): self.no_places.add(place(sent))
@@ -450,19 +523,32 @@ class Leave:
         self.no |= bare(note) | named; self.no_pairs |= pairs(note)
 
     def frees(self, title, sent):
-        """Those of the owner's own words that a yes to this frees again, by what is theirs at this moment. For all others a yes counts once."""
-        return bare(sent) & {x for w in self.own for x in bare(w)} if title.startswith('Search') else set()
+        """Those of the owner's own words that a yes to this frees again, by what is theirs at this moment, and those that only stood in a note. For all others a yes counts once."""
+        return bare(sent) & {x for w in self.own for x in bare(w)} | {n for n in self.noted if any(near(w, n) for w in bare(sent))} if title.startswith('Search') else set()
 
-    def agrees(self, freed): self.no -= set(freed)
+    def agrees(self, freed): self.no -= set(freed); self.noted -= set(freed)
 
-    def declined(self, text):
-        """The words of a search that belong to something the owner said no to."""
-        ws, joined = bare(text), spelt(''.join(words(unmarked(text))))
-        return sorted([w for w in ws if any(near(w, n, n in self.no_names) for n in self.no)] + [w for w in bare(text, False) - ws if w in self.no]) or sorted(n for n in self.no if len(n) > 4 and spelt(n) in joined) or sorted(pairs(text) & self.no_pairs)
+    def forbid(self, text):
+        """What the owner forbids in the request or in what they add is declined like after a question. Returns that part of the text."""
+        if part := forbids(text):
+            named = called(part); self.no_names |= named; self.noted -= bare(part) | named; self.no |= bare(part) | named; self.no_pairs |= pairs(part)
+            names = lambda t: [fold(n) for n in re.findall(r'[\w%s-]+\.[A-Za-z][A-Za-z0-9]{1,4}\b' % MARKS, t)]
+            self.no_files |= {n for n in names(part) if names(str(text)).count(n) <= names(part).count(n)}   # not one that they ask for in the same breath
+        return part
 
-    def turned_down(self, address):
+    def bars(self, address): self.no_typed.add(place(address))
+
+    def declined(self, text, but=frozenset()):
+        """The words of a search that belong to something the owner said no to. but: words that do not count."""
+        ws, joined, no = bare(text), spelt(''.join(words(unmarked(text)))), self.no - but
+        names = {fold(m[0]) for m in list(re.finditer(r'\w+', unmarked(text)))[1:] if m[0][0].isupper()} - {x for w in self.own for x in bare(w)}   # which words of it can be another form of a name
+        return sorted([w for w in ws if any(near(w, n, n in self.no_names and w in names) for n in no)] + [w for w in bare(text, False) - ws if w in no]) or sorted(n for n in no if len(n) > 4 and spelt(n) in joined) or sorted(pairs(text) & self.no_pairs)
+
+    def turned_down(self, address, sites=True):
+        """sites: also what was declined with a whole site. What stands above an address counts only after a question, not where the owner themselves forbade that one address."""
         host, path, given = place(address)
-        return any((host == h or not p and host.endswith('.' + h)) and (given <= g or g <= given if path == p else (path + '/').startswith(p + '/') and not g or (p + '/').startswith(path + '/') and not given) for h, p, g in self.no_places)
+        return any((host == h or not p and host.endswith('.' + h)) and (sites or p or g) and (given <= g or g <= given if path == p else (path + '/').startswith(p + '/') and not g or above and (p + '/').startswith(path + '/') and not given)
+                   for all_, above in ((self.no_places, True), (self.no_typed, False)) for h, p, g in all_)
 
     def says(self, text):
         """Something the owner typed for this task: the request, an answer to a question, or what they added."""
@@ -472,6 +558,7 @@ class Leave:
         for w in str(text).split():
             if (w := w.strip(ENDS)) and not strange(w): self.order.setdefault(fold(w), w)
         for w in words(text): self.order.setdefault(w, w)
+        self.forbid(text)
 
     def holds(self, what):
         """From now on the task knows something private. It never becomes less."""
@@ -536,7 +623,7 @@ class Leave:
         ok, note = self._ask(kind='start', kinds=kinds, title='Start this task?', may=[COVER[k] for k in kinds],
                              never='Sign in, send, buy, or change or delete your files. It asks you each time, also before a link that looks like one of these, and, once it has read something private, before a search with words that are not yours.', **shown)
         self.covered = frozenset(kinds) if ok else frozenset()
-        if note: self.refuses('', note=note)
+        if note: self.refuses('', note=note, yes=ok)
         return ok, note
 
     def _ask(self, **shown):
@@ -557,7 +644,7 @@ class Leave:
                     ok, reason = self._ask(kind='step', title=title + '?', where=where, sent=sent, why=why, note=note)
                     if ok:
                         self.agrees(self.frees(title, sent))
-                        if reason: self.refuses('', note=reason)   # “yes, but never …”
+                        if reason: self.refuses('', note=reason, yes=True)   # “yes, but never …”
                     else:
                         self.refused.add(this); self.refuses(title, sent, reason)
                         self.gate.declined(title, where)
@@ -607,7 +694,7 @@ class Leave:
             elif len(mine) < 2: raise Refused('A search has 2 to 180 characters.')
             elif long_number(mine): raise Refused(looks)   # the owner's words, put in the owner's order, are what goes out
             else: self.sent = text = mine
-        if not why and (found := self.declined(text)): why = 'You said no to these words before: %s.' % ', '.join(found)
+        if not why and (found := self.declined(text)): why = ('You said no to these words before: %s.' if self.declined(text, self.noted) else 'You wrote these words when you said no before: %s.') % ', '.join(found)
 
         def send():
             self.searches += 1
@@ -617,9 +704,10 @@ class Leave:
         for r in found: self.knows(r['url'], 'result')
         return found
 
-    def onward(self, address, to):
-        """A site sends on from one address to another. What the owner said no to is not reached in this way; a yes to an address also holds for the same one with a stroke at its end."""
-        if self.turned_down(to) and place(to) != place(address): raise Refused('The page sends you on to %s. The owner said no to that address, so it was not opened.' % to)
+    def onward(self, address, to, yes=False):
+        """A site sends on from one address to another. What the owner said no to is not reached in this way; a yes to an address also holds for the same one with a stroke at its end, and, if they
+        were asked about it, for another page of its site that was not declined by itself."""
+        if self.turned_down(to) and place(to) != place(address) and not (yes and place(to)[0] == place(address)[0] and not self.turned_down(to, False)): raise Refused('The page sends you on to %s. The owner said no to that address, so it was not opened.' % to)
 
     def read(self, web, address, again=0):
         """A page, by an address that did not come from the model. again: a page that shows something and had trouble for the moment may be asked for a third time."""
@@ -627,7 +715,7 @@ class Leave:
         if address not in self.addresses: raise Refused('That address was neither written by the owner nor found by a search or on a page, so it was not opened.')
         why = self.doubt(address)
         if not why and address in self.results and address not in self.opened and self.secret() and not again: self.alone += 1   # also if it cannot be read: the site has seen it
-        try: page = self._do('read', 'Open this link' if why else 'Read a web page', web.host(address), lambda: web.read(address, self.gate.stop.is_set, lambda to: self.onward(address, to)), lambda v: ('verified', 'The page was read.'), why, address, 'The site sees this address and that you visit it.', before='%s %d' % (address, again) if again and not why else '')
+        try: page = self._do('read', 'Open this link' if why else 'Read a web page', web.host(address), lambda: web.read(address, self.gate.stop.is_set, lambda to: self.onward(address, to, bool(why))), lambda v: ('verified', 'The page was read.'), why, address, 'The site sees this address and that you visit it.', before='%s %d' % (address, again) if again and not why else '')
         except Exception as e:
             if again > 1 or not getattr(e, 'busy', False): self.opened.add(address)   # its turn in the order of the results is over
             raise

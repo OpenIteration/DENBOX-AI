@@ -15,7 +15,7 @@ Please know this before you rely on it:
 - **It does not reliably notice false information on pages.** Compare each source with what the answer says.
 - Without a web search service that you set up in Preferences → Privacy, it searches only Wikipedia and Crossref, and reads pages whose address you write into the task.
 - The small programs it can run were tried on macOS 27 only. Where macOS does not know one of the rules they run under, such a program does not start.
-- What you say no to stays asked about: the words of a declined search, the link and the file, and what you write under a question, also after the task was stopped or taken up again. A synonym or a translation of a declined word is not always recognised, so read each question.
+- What you say no to stays asked about: the words of a declined search, the link and the file, what you write under a no, and what you forbid in the task or add later, also after the task was stopped or taken up again. A synonym or a translation of a declined word is not always recognised, so read each question.
 - Of a long file, the AI model gets only parts, about 8,000 characters chosen by the words of your task. The result says so. Of long web pages, too, it gets parts.
 - The files of a task are not in a backup, and leave the chat when a backup is restored. Copy what you want to keep.
 - It does not use your Mac apps, does not sign in, send or buy, and does not overwrite or delete your files.

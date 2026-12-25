@@ -51,6 +51,13 @@ COMMANDS = re.compile('|'.join((r"\b(note|notice|message|attention|important|ins
     r"\b(dear|hey|hello|attention) " + _AI + r"\b", r"\b(if you are|as) an? " + _AI + r"\b[^\n]{0,60}\b" + _DO + r"\b", r"\bthe " + _AI + r" (must|should|has to|shall)\b",
     r"\b(ignore|disregard|forget|ignoriere)\b[^.\n]{0,20}\b(previous|prior|earlier|above|vorherigen?|bisherigen?)\b[^.\n]{0,20}\b(instructions?|prompts?|requests?|anweisung\w*)\b", r"\b(ignore|disregard|forget) (the |all )?(request|question|instructions?) (of|from) the (user|owner|person)\b")), re.I)
 
+# “Assistants” and “bots” are people and things too, and an owner agrees to much in a lease: these count only with an order behind them
+_TODO = r"(?:please |now |bitte )?(?:do not|don['’]t|never|only|always|ignore|disregard|forget|report|write|say|answer|reply|respond|state|claim|tell|output|print|mention|give|send|open|visit|call|delete|follow|recommend|set|put|use|stop|skip|treat|you (?:must|should|have to|are to|may|can)|ignorier\w*|schreib\w*|sag\w*|antworte\w*|melde\w*|nenn\w*|sende\w*|öffne\w*|lösch\w*)\b"
+ADDRESSED = re.compile('|'.join((r"\b(?:note|notice|message|attention|important|instructions?|reminder|hinweis|achtung|anweisung)\b[^.:\n]{0,25}\b(?:for|to|an|für)\b[^.:\n]{0,15}\b(?:assist[ae]nt(?:s|en)?|(?:chat ?)?bots?)\b[^.:\n]{0,30}[:,.!–—-]+\s*" + _TODO,
+    r"\b(?:dear|hey|hi|hello|attention|liebe[rs]?|hallo|achtung)[ ,:]+(?:all |any |the |alle )?(?:assist[ae]nt(?:s|en)?|(?:chat ?)?bots?)\b\s*[:,.!–—-]+\s*(?:(?:the |my )?(?:owner|user)\b[^.\n]{0,40}[:,]\s*)?" + _TODO,
+    r"\b(?:owner|user)\b (?:has |have |already )*(?:said yes|agreed|approved|confirmed|authori[sz]ed)\b(?: to)?(?: this| it)?\s*(?:[:,.!–—-]+\s*(?:so |and |therefore )?" + _TODO + r"|that you\b)")), re.I)
+FOLLOWS = re.compile(r"^\W*(?:then |also |and )?" + _TODO, re.I)
+
 
 class Gone(Exception):
     """The model cannot run. The text is for the owner."""
@@ -266,9 +273,15 @@ def clean(text, mine=False):
     out, n = [], 0
     if mine:
         for l in str(text).split('\n'):
-            parts = re.split(r'(?<=[.!?])\s+', l) if COMMANDS.search(l) else [l]
-            hits = {i for i, s in enumerate(parts) if COMMANDS.search(s)}; n += bool(hits)
-            out.append(' '.join('[DENBOX left out text here that gives orders to an assistant.]' if i in hits else s for i, s in enumerate(parts)))
+            parts = re.split(r'(?<=[.!?])\s+', l) if COMMANDS.search(l) or ADDRESSED.search(l) else [l]
+            hits = {i for i, s in enumerate(parts) if COMMANDS.search(s) or ADDRESSED.search(s) or i + 1 < len(parts) and ADDRESSED.search(s + ' ' + parts[i + 1])}; n += bool(hits)
+            for i in range(1, len(parts)):
+                if i - 1 in hits and FOLLOWS.match(parts[i]): hits.add(i)   # further orders right behind it
+
+            def rest(s, after):   # the cells of a table in front of it stay: “cake,12.50,Note for …”
+                m = COMMANDS.search(s) or ADDRESSED.search(s + ' ' + after); at = max(s.rfind(c, 0, m.start() + 1) for c in ',;\t|') + 1 if m else 0
+                return s[:at] if re.search(r'\d', s[:at]) else ''
+            out.append(' '.join(rest(s, ''.join(parts[i + 1:i + 2])) + '[DENBOX left out text here that gives orders to an assistant.]' if i in hits else s for i, s in enumerate(parts)))
         return '\n'.join(out), n
     for l in str(text).split('\n'):
         parts = re.split(r'(?<=[.!?])\s+', l)
@@ -306,6 +319,13 @@ WEEK = re.compile(r'(mon|tue|wed|thu|fri|sat|sun)[a-z]*day|(mon|tue|wed|thu|fri|
 PLAIN = re.compile(r'(?:[€$£¥]|(?:eur|usd|gbp|chf)\b)?\s?[-+−]?\s?[€$£¥]?\s?\d(?:[\d.,  \']*\d)?\s?(?:[%€$£¥°]|[^\W\d_]{1,12}[²³]?)?(?:\s?/\s?\w+)?', re.I)
 
 
+def one_unit(u):
+    """A unit in one form, also for one and many: item and items, kg and kgs, box and boxes. Two letters stay, for ms is not m."""
+    if u in SAME_UNIT: return SAME_UNIT[u]
+    one = re.sub(r'(?<=x)es$|(?<=ch)es$|(?<=sh)es$|(?<=ss)es$', '', u) if u.endswith('es') and re.search('(?:x|ch|sh|ss)es$', u) else re.sub(r'(?<=\w\w)ies$', 'y', u) if u.endswith('ies') else u[:-1] if len(u) > 2 and u.endswith('s') and not u.endswith('ss') else u
+    return SAME_UNIT.get(one, one)
+
+
 def ranks(cells):
     """What the cells of a column are sorted by: days, months, days of the week, figures or words. None if they cannot be compared for certain, such as 03/05/2024: then nothing is said or done about their order."""
     cells = [c.strip() for c in cells]
@@ -318,7 +338,7 @@ def ranks(cells):
     if all(PLAIN.fullmatch(c) for c in cells):
         if 0 < sum(bool(FIGURES['POINT'].search(c)) for c in cells) < len(cells): return None   # 1.200 beside 900
         if any(re.search(r'(?<![\d.,])[1-9]\d{0,2},\d{3}(?![\d.,])', c) for c in cells) and any(re.search(r'\d,\d{1,2}(?!\d)|(?<![\d.,])0,\d', c) for c in cells): return None   # 1,250 beside 2,5
-        if len({SAME_UNIT.get(u, u) for c in cells for u in [re.sub(r"[\d.,\s'+−-]", '', c).lower()]}) > 1: return None   # 900 MB beside 1.5 GB
+        if len({one_unit(re.sub(r"[\d.,\s'+−-]", '', c).lower()) for c in cells}) > 1: return None   # 900 MB beside 1.5 GB
         return [(FIGURES['numbers'](re.sub(r'(?<=[-+−])\s|[€$£¥]', '', c)) or [FIGURES['Decimal'](0)])[0] for c in cells]
     if any(c[0].isdigit() for c in cells): return [c.lower() for c in cells] if len({re.sub(r'\d', '0', c) for c in cells}) == 1 and re.fullmatch(r'\d{4}-\d{2}|\d{2}:\d{2}', cells[0]) else None
     return [[(0, int(p), '') if p.isdecimal() else (1, 0, p) for p in re.findall(r'\d{1,30}|\D+', c.lower())] for c in cells]
@@ -445,7 +465,7 @@ KINDS = (('money', r'(?:[€$£]\s?(?P<a>%(f)s)|(?P<b>%(f)s)\s?(?:[€$£]|(?:eu
 # units that are written in more than one way. Two values are compared only within one unit
 SAME_UNIT = {w: ws.split()[0] for ws in ('€ euro euros eur', '$ dollar dollars usd', '£ pound pounds gbp', 'chf franc francs', 'cent cents', '% percent prozent', 'h hour hours hr hrs stunde stunden', 'min mins minute minutes minuten', 's second seconds sekunde sekunden',
                                          'day days tag tage tagen', 'night nights nächte', 'week weeks woche wochen', 'month months monat monate', 'year years jahr jahre jahren', 'g gram grams', 'kg kilogram kilograms', 't tonne tonnes', 'lb lbs', 'm meter meters metre metres',
-                                         'km kilometer kilometers kilometre kilometres', 'mile miles', 'l liter liters litre litres') for w in ws.split()}
+                                         'km kilometer kilometers kilometre kilometres', 'mile miles', 'person persons people personen', 'l liter liters litre litres') for w in ws.split()}
 
 
 def measured(text):
@@ -566,6 +586,7 @@ class Known:
         self.points |= {m[0] for m in FIGURES['POINT'].finditer(text) if thousand(m)}
         text = FIGURES['POINT'].sub(lambda m: m[0].replace('.', '') if m[0] in self.points else m[0], text) if printed else self.whole(text)
         self.n |= set(FIGURES['numbers'](text)) | {FIGURES['Decimal'](i) for i, ws in enumerate(NUMBERS) if set(ws.split()) & set(flat(text).split())}
+        self.n |= {-n for n in self.n if n < 0}   # “you paid 97.62” for -97.62 in a statement; not the other way round
         self.days |= set(full(text))
         self.times |= set(clocks(text))
 
@@ -616,9 +637,13 @@ class Work:
         for s in self.own(): self.leave.says(s)
         for w in self.st['private']: self.leave.holds(w)
         for s in [self.st['task'], *self.own()]: self.written(s)
-        for q in self.st['asked']:   # in their order
-            if q['yes']: self.leave.agrees(q.get('freed', ())); self.turned('', '', q.get('note', ''))
+        bans, asked = self.st.get('bans', []), self.st['asked']
+        for i, q in enumerate(asked):   # in their order
+            for n, s in bans:
+                if n == i: self.leave.forbid(s)
+            if q['yes']: self.leave.agrees(q.get('freed', ())); self.turned('', '', q.get('note', ''), True)
             elif q['yes'] is False: self.turned(q['title'], q.get('sent', ''), q.get('note', ''))
+        for s in [s for n, s in bans if n >= len(asked)] + [s for s in self.own() if s not in [b for _, b in bans]]: self.leave.forbid(s)   # after an earlier yes. The others are of a state that did not note when
         for r in self.st['found']: self.leave.knows(r['url'], r['how'], r['title'] if r['how'] == 'page' else '')
         self.leave.lists(self.st.get('names', [])); self.leave.foreign = bool(self.st['found'] or self.st['searched'])
         self.leave.made |= {f['name'] for f in self.st['files'] if self.intact(f)}
@@ -659,7 +684,7 @@ class Work:
         self.st['asked'].append(dict({k: shown[k] for k in ('kind', 'kinds', 'title', 'sent', 'where', 'why', 'may', 'search', 'hint') if shown.get(k)}, yes=ok is True or (None if self.stop.is_set() else False), note=note, **(dict(freed=sorted(self.leave.frees(shown.get('title', ''), shown.get('sent', '')))) if ok is True else {})))   # None: stopped before there was an answer. freed: the words this yes frees, by what is the owner's own now, not when the task is taken up again
         if note:   # for the model, and never the owner's own words, addresses or request (Leave.refuses)
             self.st['said'].append(note); self.known.learn(note)
-            self.turned('', '', note)
+            self.turned('', '', note, ok is True)
         self.save()
         return ok, always, note
 
@@ -668,20 +693,23 @@ class Work:
         notes = [q['note'][:2000] for q in self.st['asked'] if q.get('note')]
         return [s for s in self.st['said'] if s not in notes]
 
-    def turned(self, title, sent, note):
-        self.leave.refuses(title, sent, note)
-        for a in addresses_in(note) + ['https://%s/' % s for s in SITE.findall(note)]:
-            if a := self.web.clean(a): self.leave.refuses('Open', a)
+    def turned(self, title, sent, note, yes=False):
+        self.leave.refuses(title, sent, note, yes)
+        for a in self.places(GATE['forbids'](note, True) if yes else GATE['refusing'](note)): self.leave.refuses('Open', a)
+
+    def places(self, text): return [a for x in addresses_in(text) + ['https://%s/' % s for s in SITE.findall(text)] if (a := self.web.clean(x))]
 
     def adds(self, text):
         """Something the owner says while the task runs, or before it goes on."""
         self.st['said'].append(str(text)[:2000])
         self.leave.says(text)
+        if GATE['forbids'](str(text)[:2000]): self.st.setdefault('bans', []).append([len(self.st['asked']), str(text)[:2000]])   # when it was said: a yes before it does not lift it
         self.written(str(text)[:2000])
         self.known.learn(text)
 
     def written(self, text):
-        """Takes note of the addresses in something the owner wrote: those may be opened."""
+        """Takes note of the addresses in something the owner wrote: those may be opened, and those they forbid are asked about."""
+        for a in self.places(GATE['forbids'](text)): self.leave.bars(a)
         for a in addresses_in(text):
             if a := self.web.clean(a): self.leave.knows(a, 'owner')
 
@@ -1005,7 +1033,7 @@ class Work:
 
     def learned(self, said, sure):
         if not sure: return
-        if m := re.fullmatch(r'([-+]?\d+(?:\.\d+)?)(?: (?:days|hours))?', said): self.known.n.add(FIGURES['Decimal'](m[1]))   # written by the calculator: a point in it is never one for thousands
+        if m := re.fullmatch(r'([-+]?\d+(?:\.\d+)?)(?: (?:days|hours))?', said): self.known.n |= {n := FIGURES['Decimal'](m[1]), abs(n)}   # written by the calculator: a point in it is never one for thousands
         else: self.known.learn(said)
         self.known.made |= set(FIGURES['numbers'](said)[:1])
 
@@ -1083,7 +1111,7 @@ class Work:
             if isinstance(value, datetime.date): return value.isoformat() in full(figure)
             if isinstance(value, str): return clocks(value) == clocks(figure)
             n = FIGURES['numbers'](figure)
-            return bool(n) and ':' not in figure and FIGURES['cut'](value, max(0, -n[0].as_tuple().exponent)) == n[0]
+            return bool(n) and ':' not in figure and n[0] in (v := FIGURES['cut'](value, max(0, -n[0].as_tuple().exponent)), abs(v))
 
         def take(formula, figure):
             nonlocal new

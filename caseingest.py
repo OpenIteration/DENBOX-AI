@@ -535,6 +535,9 @@ def _latin(west):
     'õ' beside 'ö' and 'á' for Hungarian ő, 'þ', 'ý' and 'ð' without the vowels of Icelandic for Turkish ş, ı and ğ. What a western language writes too is no sign of another one:
     'ì', 'ù' and 'è' at the end of Italian words, '¿' before a Spanish question, 'm³' and a figure with '³', and the 'þ' and 'ð' of Icelandic."""
     has = set(west.lower())
+    # Slovak and Czech: č, ď, ň, š, ž, ľ and ť, of which ľ ('¾') and ť (a byte that Windows-1252 does not have) never stand behind a letter in a western text. Their ô is one of French too
+    odd = {c for c in 'šžïò' if c in has} | ({'è'} if re.search(r'è(?=[^\W\d_])', west.lower()) else set()); after = len(set(re.findall('(?<=[^\\W\\d_])[¾\ufffd]', west)))
+    if has & set('áíýú') and not has & set('ãàâêñûùœæ') and (after and (odd or has & set('áíýúô')) or len(odd) > 2 or odd & set('šž') and odd - set('šž')) and not (after and has & set('ç')): return 'cp1250'
     if len(has & set('ìøùèïò')) > 2 and has & set('áíý') and not has & set('åæàâêô') and (re.search(r'[øì](?=[^\W\d_])', west.lower()) or has & set('šž') and re.search(r'è(?=[^\W\d_])', west.lower())): return 'cp1250'
     polish = re.sub(r'(?i)(?<![^\W\d_])[cdkm]?m³|\d[¹³¼]|(?<![^\W\d_³¹])¿', ' ', west)
     if len(re.findall(r'[³¹¿¶¼\x9c\x9f](?=[a-zê³¹¿])', polish)) + len(re.findall(r'(?<=[a-z])[¿¹³ê](?=[a-z])', polish)) > 1 and has & set('³¹¿') and not has & set('áíúàèâîôûäß'): return 'cp1250'
@@ -570,11 +573,15 @@ def older(raw):
         except UnicodeDecodeError: pass
     letter = rb'(?:(?<=[A-Za-z])%s|%s(?=[a-z]))'
     mac, windows = (len(re.findall(letter % (some, some), raw)) for some in (rb'[\x87\x88\x8a\x8e\x8f\x9a\x9f]', rb'[\xc0-\xd6\xd8-\xf6\xf8-\xff]'))
-    if mac <= windows:
+    inside = len(re.findall(rb'(?<=[a-z])[\xe0-\xf4\xf6-\xfe](?=[a-z])', raw))   # accents and capitals in Mac Roman, which do not stand between small letters
+    if west := mac <= windows or inside * 3 >= mac:
         try:
             return raw.decode('cp1252'), 'Windows-1252'
         except UnicodeDecodeError:
             pass
+        if west and re.search(rb'(?<=[A-Za-z\xc0-\xff])[\x8d\x8f\x9d]', raw):   # Ť, Ź and ť: no letters of Mac Roman when most others are those of Windows
+            try: return raw.decode('cp1250'), 'Windows-1250'
+            except UnicodeDecodeError: pass
     try:
         return raw.decode('mac_roman'), 'Mac Roman'
     except UnicodeDecodeError:

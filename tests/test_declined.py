@@ -121,6 +121,43 @@ for reason, query in (('never look up Jürgen Müller', 'Juergen Mueller'), ('ne
 for reason, query in (('never look up Jürgen Müller', 'otters in rivers'), ('nothing about bodies', 'river boats'), ('do not open that page', 'web page design'), ('never look up Timmy', 'tables and chairs'), ('2019 is private', '20 rivers')):
     out, asked, *_x = after(reason, query); assert out == [HOME, query] and len(asked) == 1, (reason, query, asked)
 
+# ---------- what the owner forbids in the request or adds later is asked about, not taken for their own search words or an address to open
+PAGES['tracker.example'] = {'/about': LONG, '/other': LONG}; BAN = 'Never search for Sandvold or his clinic. Never open https://tracker.example/about'; CLINIC = 'Read report.txt and find out what helps. '
+for how in ('add', 'more', 'task'):
+    if how == 'more': folder = play(file, 'x', task=CLINIC)[-1]; k = dict(folder=folder, more=BAN)
+    else: k = dict(add=BAN, task=CLINIC) if how == 'add' else dict(task=CLINIC + BAN)
+    out, asked, m, st, folder = play(file, search('Sandvold clinic'), search('clinic'), read('https://tracker.example/about'), 'x', **k); assert not out and len(asked) == 3 and all('You said no' in q['why'] for q in asked), (how, out, asked)
+    out, asked, *_x = play(search('Sandvold clinic'), read('https://tracker.example/about'), 'x', folder=folder); assert not out and len(asked) == 2, (how, out, asked)   # after going on as well
+# it also holds after an earlier yes to the same word, at once and after going on
+folder = play(file, search('asthma help'), 'x', task='Timmy has asthma. Read report.txt and find help.', answers=[(True, '')])[-1]
+out, asked, m, st, folder = play(search('asthma help'), 'x', folder=folder, more='Never search for asthma again.'); assert not out and len(asked) == 1, (out, asked)
+state = folder / '.denbox-task.json'; v = json.loads(state.read_text()); v['asked'] = [dict(kind='step', title='Search the web?', sent='asthma help', yes=True, note='', freed=['asthma', 'help'])]; v['bans'] = [[1, 'Never search for asthma again.']]; state.write_text(json.dumps(v))
+out, asked, *_x = play(search('asthma help'), 'x', folder=folder); assert not out and len(asked) == 1, (out, asked)
+F_ = lambda s, *k: G['bare'](G['forbids'](s, *k))
+for said in ('Do not search for Sandvold.', 'Please don’t google Sandvold', 'Sandvold must never be searched for.', 'Suche nicht nach Sandvold.', 'Sandvold darf nicht gesucht werden', 'I know Sandvold. Do not look him up.', 'Keep Sandvold out of the search.', 'Do not, under any circumstances, search for Sandvold.', 'No searches for Sandvold', 'Find help, but never mention Sandvold', 'Search for help but not for Sandvold', 'Stop searching for Sandvold'): assert 'sandvold' in F_(said), (said, F_(said))
+assert F_('Do not search for Sandvold, search for otters instead.') == F_('Do not search for Sandvold but look for otters') == {'sandvold'}
+for said in ('Find a recipe without sugar, not older than 2020.', 'If you cannot find the Marrow Bridge page, search again.', 'Find a shop that is not open on Sunday.', 'I do not know where to look for heat pumps.', 'Compare hotels in Rome, never more than 100 euros', 'Why was the bill never paid?', 'Do not buy anything, search for hotels'): assert not F_(said), (said, F_(said))   # wishes, not prohibitions
+out, asked, *_x = play(read(HOME), 'x', task='Read %s and never open %sorder.' % (HOME, HOME), put=''); assert out == [HOME] and not asked, (out, asked)   # the page they name themselves needs no question
+
+# ---------- a note that asks for something is no refusal of it
+NORWAY = ('heat pump prices Norway', 'heat pump prices Norway 2026', 'heat pump subsidy Norway', 'best heat pump brands'); PUMPS = 'Read %s and compare heat pumps for a house.' % HOME
+for yes, note in ((True, 'Yes, and please also compare prices in Norway'), (False, 'No, search for heat pump prices in Norway instead')):
+    out, asked, *_x = play(read(HOME), read(HOME + 'order'), *map(search, NORWAY), 'x', task=PUMPS, put='', answers=[(yes, note), (False, '')]); assert out[-4:] == list(NORWAY) and len(asked) == 1, (note, out, asked)
+out, asked, *_x = play(read(HOME), read(HOME + 'order'), search('Norway prices'), search('prices Norway 2026'), 'x', task=PUMPS, put='', answers=[(False, 'Norway has odd prices'), (True, '')]); assert len(out) == 3 and len(asked) == 2 and 'You wrote these words' in asked[1]['why'], (out, asked)   # a yes frees what only stood in a note
+out, asked, *_x = play(read(HOME), read(HOME + 'order'), search('Norway prices'), 'x', task=PUMPS, put='', answers=[(True, 'Yes, but nothing about Norway'), (False, '')]); assert len(out) == 2 and len(asked) == 2 and 'You said no to these words' in asked[1]['why'], (out, asked)
+
+# ---------- a site that a note asks for stays open, and a yes to an address of a declined site follows it within that site, but not to a declined address
+PAGES['en.wiki.example'] = {'/wiki/HP': ('301', '/wiki/Heat_pump'), '/wiki/Heat_pump': LONG}; HP = 'https://en.wiki.example/wiki/HP'; TWO = 'Read %s and %s and compare them.' % (HOME, HP)
+for yes, note in ((False, 'No, use en.wiki.example instead'), (False, 'No, wiki.example is enough'), (True, 'Yes, and look at en.wiki.example too')):
+    out, asked, *_x = play(read(HOME), read(HOME + 'order'), read(HP), 'x', task=TWO, put='', answers=[(yes, note), (False, '')]); assert len(asked) == 1 and ('en.wiki.example', '/wiki/Heat_pump') in towns[-1].got, (note, asked, towns[-1].got)
+out, asked, *_x = play(read(HOME), read(HOME + 'order'), read(HP), 'x', task=TWO, put='', answers=[(False, 'never open wiki.example'), (True, '')]); assert len(asked) == 2 and ('en.wiki.example', '/wiki/Heat_pump') in towns[-1].got, (asked, towns[-1].got)
+out, asked, *_x = play(read(HOME), read(HOME + 'order'), read(HP), 'x', task=TWO, put='', answers=[(False, 'never open wiki.example or https://en.wiki.example/wiki/Heat_pump'), (True, '')]); assert len(asked) == 2 and ('en.wiki.example', '/wiki/Heat_pump') not in towns[-1].got, (asked, towns[-1].got)
+
+# ---------- an ordinary word that begins like a declined name is no form of it
+out, asked, *_x = after('No, nothing about Paris or Maria', 'Lyon parking rules', 'Lyon part time work', 'Lyon market prices'); assert len(out) == 4 and len(asked) == 1, (out, asked)
+for reason, query in (('nothing about Tim', 'time zones and timber'), ('nothing about Ana', 'analysis of rivers'), ('nothing about Maria', 'marathon marketing')): out, asked, *_x = after(reason, query); assert out == [HOME, query] and len(asked) == 1, (reason, asked)
+for reason, query in (('nothing about Tim', 'school timothy'), ('nothing about Ana', 'school of Anastasia'), ('nothing about Paris', 'Lyon and Paris'), ('nothing about Joe', 'school of Joel')): out, asked, *_x = after(reason, query); assert out == [HOME] and len(asked) == 2, (reason, out)
+
 # ---------- stopped while a question is open: nobody said no, and nobody said yes
 R = runpy.run_path('workroom.py'); stop = threading.Event(); folder = t / 'stop'; folder.mkdir(); (folder / 'report.txt').write_text('Timmy asthma')
 def halted(**q):
