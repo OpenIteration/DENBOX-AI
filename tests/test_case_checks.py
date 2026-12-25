@@ -120,6 +120,16 @@ with tempfile.TemporaryDirectory() as folder:
         mem.execute("insert into documents values(1,1,'Uncategorized')"); mem.execute('insert into passages values(1,?)', (head,))
         assert law.private_terms(mem, 1, 'asylum ' + q) == sorted(q.lower().split()), (head, law.private_terms(mem, 1, 'asylum ' + q))
         mem.close()
+    # and when they hold it only in an address or joined to something else, whatever the kind
+    form = 'Surname: Brandt\nFirst name: Tomasz\n'
+    for text, q in ([('He wrote to me from Tomas.Reller@police.example on that day.', 'Tomas Reller'), ('Reller<t@police.example>', 'Reller'), ('Contact:Reller,phone:none,mail:t@police.example', 'Reller'),
+                     ('see https://example.com/Tomas-Reller', 'Tomas Reller'), ('Mr.Reller/Kestrel', 'Reller Kestrel'), ('联系张伟:zw@police.example', '联系张伟')]
+                    + [(form + x, 'Tomasz Brandt') for x in ('Website: tomasz-brandt.com', '@tomasz.brandt', 'tomasz-brandt-passport.pdf', 'tomasz.brandt @example.com', 'tomasz.brandt\n@example.com', 'brandt.example.com and tomasz_brandt', 'tomasz/brandt', 'call brandt.')]):
+        mem = sqlite3.connect(':memory:'); mem.executescript('create table documents(id integer,case_id integer,category text); create table passages(doc_id integer,text text); create table facts(case_id integer,actor text,place text);')
+        mem.execute("insert into documents values(1,1,'Uncategorized')"); mem.execute('insert into passages values(1,?)', (text,))
+        want = [] if text.endswith('call brandt.') else q.lower().split()
+        assert set(want) <= set(law.private_terms(mem, 1, 'asylum ' + q)) and (want or 'brandt' not in law.private_terms(mem, 1, 'asylum ' + q)), (text, law.private_terms(mem, 1, 'asylum ' + q))
+        mem.close()
     # a case of an earlier version, in which such a paper was taken for law and a letter for the applicant's own declaration
     db = cs.connect(); cid = cs.case_id(db, 'Old'); db.close()
     add('Old', 'Declaration.txt', OWN); add('Old', 'Statement of Reller.txt', CAPTION + 'STATEMENT OF TOMAS RELLER\n\nOn 21 March 2023 two men attacked Mira Kestrel.\n'); add('Old', 'Letter.txt', 'Dear Officer, I have read the applicant\'s declaration. I am her pastor. Sincerely, P. Orr\n')
