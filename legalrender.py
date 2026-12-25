@@ -459,17 +459,33 @@ def untold(passages, runs):
 _PAGE = re.compile(r'(?:^|\s+)(?:-\s*)?(?:page\s+)?\d{1,4}(?:\s*(?:of|/)\s*\d{1,4})?(?:\s*-)?$', re.I)
 
 
+# Words with which a line that introduces what follows also takes it back, or gives it as what somebody else says.
+_DOUBT = re.compile(r"\b(?:not|never|no|nor|false(?:ly)?|untrue|wrong(?:ly)?|lie[sd]?|claim\w*|alleg\w*|accus\w*|den(?:y|ies|ied)|said|says|wrote|writes|reports?|reported|states|stated|according|contrary)\b|n't\b", re.I)
+# Words of a sentence that is still going on, so that a short line with one of them is no heading.
+_GOES_ON = re.compile(r"\b(?:(?-i:I)|we|you|he|she|it|they|me|that|is|are|was|were|am|be|been|did|does|do|has|have|had|will|would|can|cannot|could|should)\b"
+                      r"|\b(?:the|a|an|and|or|but|of|to|in|on|at|for|with|from|by|as|if|than|because|when|who|which|while|after|before|until|my|your|his|her|their|our|its)$", re.I)
+
+
+def heading(text):
+    """Whether a paragraph is a heading such as "2. Arrest and detention": a short line with a capital first letter and no punctuation of a sentence."""
+    text = re.sub(r'^(?:\(?(?:\d{1,3}|[IVXLC]{1,6}|[A-Z])[.)]\s+)+', '', text).rstrip(':').strip()
+    if len(text) > 60 or len(text.split()) > 8 or re.search(r'[.!?,;:"\u2026]', text):
+        return False
+    return text == text.upper() != text.lower() or text[:1].isupper() and not _DOUBT.search(text) and not _GOES_ON.search(text)
+
+
 def begun_before(run, passages):
     """A page or a long paragraph can end in the middle of a sentence, and what follows can say the opposite without its beginning.
-    When a statement begins its passage and the passage before it ends no sentence: the words that stand there, else ''."""
+    When a statement begins its passage and the text before it ends no sentence: the words that stand there, else ''. Headings and page numbers are
+    looked past, and a line that introduces what follows with a colon, without taking it back, leaves it whole."""
     if run['start']:
         return ''
     at = next((n for n, p in enumerate(passages) if p['id'] == run['f']['passage_id']), 0)
     for p in reversed(passages[:at]):
-        if not (text := _PAGE.sub('', cs.norm(p['text'])).strip()):
-            continue   # only the number of a page
-        if re.search(r'[.!?\u2026\u3002\u061f\u06d4\u0964]["\')\]\u300d\u300f]*$', text) and not cs._SHORT.search(text) or text == text.upper() != text.lower() and len(text) <= 60:
-            return ''   # a whole sentence, or a heading in capitals
+        if not (text := _PAGE.sub('', cs.norm(p['text'])).strip()) or heading(text):
+            continue   # only the number of a page, or a heading: what stands before it counts
+        if re.search(r'[.!?\u2026\u3002\u061f\u06d4\u0964]["\')\]\u300d\u300f]*$', text) and not cs._SHORT.search(text) or text.endswith(':') and not _DOUBT.search(text):
+            return ''   # a whole sentence, or an introduction such as "I declare as follows:"
         return ('\u2026 ' if len(text) > 90 else '') + text[-90:]
     return ''
 

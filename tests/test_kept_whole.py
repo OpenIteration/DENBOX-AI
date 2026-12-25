@@ -88,6 +88,20 @@ with tempfile.TemporaryDirectory() as temp:
     db, cid = case('whole', [['PERSONAL STATEMENT', 'I was born in the north. 1'], ['2', 'I was stopped at the gate.']])
     assert 'only the end' not in draft(db, cid, ['I was born in the north.', 'I was stopped at the gate.'])[2]
     print('ok   a sentence that began on the page before is marked in the draft')
+    # a title, a heading or the line that opens a declaration does not make the statement below it half a sentence
+    said = ['I was born in the north.', 'I was stopped at the gate.', 'They held me for two days.']
+    db, cid = case('laid out', [['Declaration of Jane Roe', 'I, Jane Roe, declare as follows:', 'Background', said[0], 'Arrest and detention', said[1], '3. What happened next:', said[2]]])
+    blocks, answer, notes = draft(db, cid, said)
+    assert 'REVIEW NOTE' not in notes and 'only the end' not in answer and sum(b[0] == 'p' and s in b[1] for b in blocks for s in said) == 3, (notes, answer)
+    for name, pages in (('header', [['It is completely false that'], ['Declaration of Jane Roe', 'I attacked the officer with a knife.']]),
+                        ('capitals', [['It is completely false that'], ['STATEMENT OF FACTS', 'I attacked the officer with a knife.']]),
+                        ('denied', [['I, Jane Roe, say that the following is not true:', 'I attacked the officer with a knife.']]),
+                        ('claimed', [['The police report claims the following:', 'I attacked the officer with a knife.']]),
+                        ('short', [['The guard claims', 'I attacked the officer with a knife.']])):
+        db, cid = case(name, pages)
+        blocks, answer, notes = draft(db, cid, ['I attacked the officer with a knife.'])
+        assert 'REVIEW NOTE for paragraph 1' in notes and 'only the end of a sentence' in answer, (name, notes)
+    print('ok   headings and the opening line of a declaration are told apart from a sentence that breaks off')
 
     # sentences in every script and in capitals are named when they are not in the draft
     passages = [dict(id=1, text='They came at night. I WAS NEVER A MEMBER OF THE PARTY. They beat me. 12.'), dict(id=2, text='Меня задержали. أنا لم أكن عضوا. मैं घर गया।'), dict(id=3, text='STATEMENT OF FACTS')]
