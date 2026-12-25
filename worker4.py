@@ -90,13 +90,16 @@ def main():
   # "Save that as a PDF": the file holds the answer itself, every line of it. No model rewrites it.
   from textfile import bare,document
   said=outgoing.UNFINISHED.sub('',past[-1][1] or '');names=json.loads(past[-1][2] or '[]');title,paragraphs='',[]
-  # Below a spreadsheet or a picture stands only a part of what it holds, so those are left to the model. A text file is shown cut short: its own words are read from the file.
+  # past names the files that came with a message along with those its answer made. Only what the answer made is part of it.
+  attached=set(json.loads(os.environ.get('HARBOR_ATTACHED_BEFORE') or '[]'));names=[n for n in names if n not in attached]
+  # Below a spreadsheet or a picture stands only a part of what it holds, so those are left to the model. A text file is shown cut short below its answer: then its own words are read from the file.
   if all(n.endswith(('.pdf','.docx','.pptx','.txt','.md')) for n in names) and not said.startswith(('Could not finish','Render failed')):
-   plain=next((n for n in names if n.endswith(('.txt','.md'))),None)
+   listed=re.match(r'(?:(?:TXT|MD) file|Saved as a new version\. .+? is unchanged\.)\s+```',said)
+   plain=next((n for n in reversed(names) if n.endswith(('.txt','.md'))),None) if listed else None
    try:
     if plain:
      with open('artifacts/'+os.path.basename(plain),encoding='utf-8') as f:said=f.read()
-    title,paragraphs=document(said if plain else bare(said))
+    if plain or not (listed and '\n…\n' in said):title,paragraphs=document(said if plain else bare(said))
    except (OSError,UnicodeDecodeError):pass
   if paragraphs:
    emit(plan=[[kind],dict(title=title,paragraphs=paragraphs,whole=True)]);return

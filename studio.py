@@ -1990,7 +1990,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    past=earlier
    instructions,companion=guide(slot)   # the place in the chat that is open now: a branch of an earlier message has its own
    if companion:send({'companion':dict(room=store.current,**companion)})
-   env=caseenv({**tuned(),**({} if caseenv().get('HARBOR_CASE') else limited(model)),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**routes.env(route)})
+   env=caseenv({**tuned(),**({} if caseenv().get('HARBOR_CASE') else limited(model)),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,'HARBOR_ATTACHED_BEFORE':json.dumps(store.attached_names()),**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**routes.env(route)})
    # Only the message box names its chat: then its text has been sent. Anything else leaves what is typed there alone.
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin,typed=not waited and type(x.get('room')) is int,waited=bool(waited))
    answered_by[i]=route['name']

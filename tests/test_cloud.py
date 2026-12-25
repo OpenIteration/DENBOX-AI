@@ -433,6 +433,13 @@ def _(d):
     assert [a['name'] for a in kept] == ['first.txt', 'second.txt'], kept
 
 
+@case('the process that writes an answer is told which files of the chat came with messages, so that they are not taken for files an answer made')
+def _(d):
+    d.connect('ollama'); d.ask('Summarise this', files=[d.attach('letter.txt', 'THE-LETTER')['id']]); d.ask('Save that as a PDF')
+    name = json.loads(d.store.db.execute('select attached from turns order by id limit 1').fetchone()[0])[0]['file']
+    assert json.loads(d.envs[-1]['env']['HARBOR_ATTACHED_BEFORE']) == [name], d.envs[-1]['env']['HARBOR_ATTACHED_BEFORE']
+
+
 @case('asked again or continued, a message keeps the skill it was sent with')
 def _(d):
     d.connect('ollama'); d.g['extend'] = types.SimpleNamespace(skill=lambda name: dict(text='SKILL-' + name.upper())); d.g.setdefault('Trouble', ValueError)

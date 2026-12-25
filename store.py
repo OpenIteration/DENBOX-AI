@@ -300,6 +300,11 @@ class Store:
             out.append((q, r and r.split(self.KEPT)[0], f))   # f also names attached files: the engine finds a picture or video to edit through it
         return out
 
+    def attached_names(self, room=None):
+        """The names under which the files attached to the messages of a chat are kept. past() lists them beside the files that an answer made."""
+        rows = self.db.execute("select attached from turns where room=? and attached not in ('[]','')", (room or self.current,))
+        return [c['file'] for r, in rows for c in records(r) if isinstance(c, dict) and isinstance(c.get('file'), str)]
+
     def runs(self):
         """The agent tasks that messages refer to: {task: message}."""
         found = ((json.loads(s).get('run'), i) for i, s in self.db.execute("select id,stats from turns where kind='agent'") if shaped(s, dict))
