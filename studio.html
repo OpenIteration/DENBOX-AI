@@ -584,7 +584,7 @@ if(v.setAside)return noticeKeep('aside','Your chat history file was damaged and 
  if(!v.rows)return
  votes=new Map(v.votes||[])
  let changed=current!==v.current||JSON.stringify(rows)!==JSON.stringify(v.rows)||JSON.stringify(waits)!==JSON.stringify(v.waits||null)
- let moved=current!==v.current||!all.length,early=chatComing&&moved?chatWords():'';if(moved){followLatest=true;chatNow();lastAuto='';selected='';routeOnce='';saveDraft();if(preview.childElementCount&&!fileEdited()&&!dev.on)previewNone()}
+ let moved=current!==v.current||!all.length,early=chatComing&&moved?chatWords():'';if(moved){followLatest=true;chatNow();lastAuto='';let open=selected||preview.childElementCount;selected='';routeOnce='';saveDraft();if(open&&!fileEdited()&&!dev.on)previewNone()}
  if(v.route)route=v.route
  current=v.current;rows=v.rows;cannot=v.cannot||cannot;waits=v.waits||null;more=v.more;all=v.rooms;if(typeof assistants!=='undefined')assistants=v.assistants||assistants;prefs=v.prefs;for(let [k,[x,end]] of chosen)if(Date.now()<end)prefs[k]=x;else chosen.delete(k);justMade=busy&&!moved&&rows.at(-1)?.[2]!==null;if(justMade)announceText('The answer is finished.');busy=rows.at(-1)?.[2]===null;behind=!!v.behind;document.body.classList.toggle('busy',busy);submitting=false;if(!busy)stopping=false;if(v.staged)staged=v.staged
  const links=document.getElementById('branchLinks')

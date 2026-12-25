@@ -52,6 +52,9 @@ check('a removed search service: the keyboard stays in that part', p.js("!!docum
 # ---- another chat, whose only file was attached
 p.js("loadFile('Harbor-1.txt');1"); p.turn(.1); p.say(dict(name='Harbor-1.txt', url='data:text/plain;base64,d29yZHM=', stamp='1')); p.turn(.2); check('the panel shows the file of this chat', 'words' in p.js("right.hidden?'':preview.innerText"))
 p.js("post('select',{id:9});1"); p.turn(.4); check('in another chat it does not go on showing it', p.js('current') == 9 and 'words' not in p.js('preview.innerText') and p.js('filetitle.textContent') == 'Workspace', (p.js('current'), p.js('preview.innerText'), p.js('filetitle.textContent')))
+p.js("post('select',{id:%d});1" % FIRST); p.turn(.4); p.js("loadFile('Harbor-1.txt');1"); p.turn(.1); check('a file is still loading', p.js('selected') == 'Harbor-1.txt' and not p.js('preview.childElementCount'))
+p.js("post('select',{id:9});1"); p.turn(.4); p.say(dict(name='Harbor-1.txt', url='data:text/plain;base64,d29yZHM=', stamp='1')); p.turn(.2)
+check('nor when its preview comes late', p.js('right.hidden') and p.js('filetitle.textContent') == 'Workspace' and 'words' not in p.js('preview.innerText'), (p.js('right.hidden'), p.js('filetitle.textContent')))
 p.js("post('select',{id:%d});1" % FIRST); p.turn(.4); check('back in the first chat its file opens again', p.js('filetitle.textContent') == 'Harbor-1.txt' and not p.js('right.hidden'), p.js('filetitle.textContent'))
 
 # ---- what "Delete permanently" can promise
