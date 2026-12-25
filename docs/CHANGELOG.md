@@ -1,5 +1,5 @@
 # Changelog
-## 0.18.1 (developer preview) — 2026-12-24
+## 0.18.1 (developer preview) — 2026-12-25
 
 **In short.** DENBOX can now work through a task by itself, and many faults of 0.17.1 are corrected. If you use 0.17.1 or older, please update. The task can be wrong: in our tests with the small model it was right about half to two thirds of the time, it was no better than the model alone on several kinds of task, and it does not reliably notice false information on pages ([AGENT.md](AGENT.md)). There was no release 0.18.0: its tag is public, but the release was stopped before any download of it was published. How to install, in plain words: [RELEASE-0.18.1.md](RELEASE-0.18.1.md).
 
