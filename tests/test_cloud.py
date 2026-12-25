@@ -423,6 +423,21 @@ def _(d):
     k.close()
 
 
+@case('a chat of a damaged history that holds a file is released by one “Allow this chat”, and another chat with the same file is not called damaged')
+def _(d):
+    mark = lambda room: d.store.db.execute('select local from rooms where id=?', (room,)).fetchone()[0]
+    local = dict(runtime='bundled', key='x', path='nowhere', kind='text'); d.choose(local)
+    d.ask('What is in it?', files=[d.attach('plan.txt', 'THE-PLAN')['id']]); first = d.store.current; asked = d.store.db.execute('select max(id) from turns').fetchone()[0]
+    d.store.db.execute("update rooms set local='mended' where id=?", (first,)); d.store.db.commit()   # as rescue.py leaves it
+    d.store.export(); assert mark(first) == 'mended', ('export', mark(first))
+    d.ask('And in this?', files=[d.attach('more.txt', 'MORE-OF-IT')['id']]); d.store.keep_files_local([asked]); assert mark(first) == 'mended', ('a file and an answer', mark(first))
+    d.store.manage(dict(action='deleteMessage', id=asked)); assert mark(first) == 'mended', ('a deleted message', mark(first))
+    d.store.manage(dict(action='new')); d.ask('What is in this one?', files=[d.attach('copy.txt', 'MORE-OF-IT')['id']]); other = d.store.current
+    d.store.export(); assert mark(other) == '' and d.store.held() == [first], (mark(other), d.store.held())
+    d.choose(CLOUD); stays(d, says='damaged history')   # the file itself still waits
+    d.store.allow(first); assert mark(first) == '' and mark(other) == '' and not d.store.held(), (mark(first), mark(other))
+
+
 @case('an edited message keeps its files, and a file that is added joins them')
 def _(d):
     d.connect('ollama'); d.ask('Compare', files=[d.attach('first.txt', 'FIRST-TEXT')['id']])
