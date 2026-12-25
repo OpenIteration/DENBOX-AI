@@ -96,7 +96,7 @@ refused('an Excel file whose sheet is broken', 'broken.xlsx', rezip(xlsx(), 'xl/
 refused('a Word file cut off half way', 'cut.docx', docx()[:len(docx()) // 2], 'damaged')
 refused('a password-protected or old-format Word file', 'old.docx', bytes.fromhex('d0cf11e0a1b11ae1') + bytes(3000), 'needs a password')
 refused('a program named .txt', 'x.txt', b'\xcf\xfa\xed\xfe\x07\x00\x00\x01' + b'\x00' * 64, 'not plain text')
-refused('text that is not UTF-8', 'l.txt', b'caf\xe9 \xff\xfe', 'not UTF-8')
+refused('text whose letters cannot be told', 'l.txt', bytes(range(0x81, 0xff)) * 3, 'not UTF-8')
 refused('broken JSON', 'b.json', '{"a": ', 'mistake')
 refused('an empty file', 'e.txt', b'', 'empty')
 refused('a kind that is not allowed (.exe)', 'x.exe', b'MZ' + b'\x00' * 64, 'cannot be attached')
