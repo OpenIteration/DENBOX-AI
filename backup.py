@@ -640,6 +640,13 @@ def _undo(plan, why):
     return 'The backup could not be put in place (%s). Your data was left as it was; the backup is still waiting.' % why
 
 
+def folders():
+    """At start, after a removal or a restore: the folders that the launcher had made before, and that either of them can have taken away."""
+    for n in ('artifacts', 'hf-local'):
+        with contextlib.suppress(OSError):   # a full disk must not keep the app from opening
+            if not os.path.lexists(n): os.mkdir(n, 0o700)
+
+
 def settle_earlier():
     """Runs at start-up after apply_pending. A restore by an earlier version left switches of the backup on: they are switched off, once for each such
     restore. It is seen by the folder with the data from before. True if it was done now; a database for which it could not be done is tried again at the next start."""

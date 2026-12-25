@@ -272,8 +272,8 @@ def add(db, source, name=None, reader=None, step=lambda s: None):
             pages, note = reader.read_pages(stored)
         except Refused:
             raise
-        except Exception:
-            raise Refused('%s could not be read. It may be damaged or protected by a password.' % name)
+        except Exception as e:
+            raise Refused('%s: %s' % (name, e.plain) if hasattr(e, 'plain') else '%s could not be read. It may be damaged or protected by a password.' % name)
         parts = passages(pages)
         if not parts and not cs.later(note):   # a picture macOS refused to read just now is kept, to be read again
             raise Refused('%s has no text that could be read.' % name)

@@ -55,6 +55,31 @@ with tempfile.TemporaryDirectory() as folder:
     for q in ('Verify 480 U.S. 421', 'Verify Matter of Kestrel-Venn, 29 I&N Dec. 411 (BIA 2024)', 'Is Reller v. Garland a real case?', 'check 512 F. Supp. 2d 1203', 'Look up 8 U.S.C. 1158'):
         said = auth['handle'](db, cid, q); assert said and 'cannot check decisions' in said and '**unverified**' in said and 'nothing was sent' in said and 'token' not in said, (q, said)
     assert all(auth['handle'](db, cid, q) is None for q in ('What did the officer say?', 'Verify the quotations in D1.', 'Check whether D2 names Matter of Kestrel-Venn.', 'Was it only a matter of time?', 'Who is she?'))
+    # a question that only names a section or the rules in a paper is for the documents; a lookup is a message that asks for nothing else
+    import subprocess
+    rules = cs.case_id(db, 'Rules'); auth['set_online'](db, rules, True); asked, web = [], auth['handle'].__globals__; real = web['get']; web['get'] = lambda url, post=None: asked.append(url) or (_ for _ in ()).throw(OSError())
+    for q in ('What does D1 say that matters under 8 CFR 208.13?', 'Draft a declaration that addresses 8 CFR 208.13(b).', 'Does my statement meet 8 CFR 208.13?', 'Check whether D1 quotes 8 CFR 208.13 correctly.',
+              'Find the rules of the detention centre that my statement mentions', 'Search my statement for rules the officers broke', 'Find in D2 the rules about custody'):
+        assert auth['handle'](db, rules, q) is None and not asked, (q, asked)
+    for q in ('Show 8 CFR 208.13', '8 C.F.R. § 208.13', 'Please show me the current text of 8 CFR 208.13(b)(1).', 'What does 8 CFR 208.13 say?', 'Verify 8 CFR 208.13', 'look up 8 CFR 208.13 please'):
+        asked.clear(); said = auth['handle'](db, rules, q); assert asked and 'could not be reached' in said and 'nothing new is known about 8 CFR 208.13' in said, (q, said)
+    said = auth['handle'](db, rules, 'Show 8 CFR 208.13 and 8 CFR 1208.13'); assert '8 CFR 208.13' in said and '8 CFR 1208.13' in said, said
+    # only the answer that there is no such section says something about the section
+    titles = json.dumps(dict(titles=[dict(number=8, up_to_date_as_of='2026-12-18', reserved=False)])).encode()
+    def cut(code, words):
+        def get(url, post=None):
+            if 'titles.json' in url: return titles
+            raise subprocess.CalledProcessError(code, 'curl', stderr=words)
+        return get
+    for code, words in ((6, b'curl: (6) Could not resolve host'), (28, b'curl: (28) Operation timed out'), (56, b''), (22, b'curl: (22) The requested URL returned error: 503')):
+        web['get'] = cut(code, words); said = auth['handle'](db, rules, 'Show 8 CFR 208.13'); assert 'could not be reached' in said and 'removed' not in said, (code, said)
+    web['get'] = cut(22, b'curl: (22) The requested URL returned error: 404'); assert 'no current section 8 CFR 208.13' in auth['handle'](db, rules, 'Show 8 CFR 208.13')
+    # a section that was fetched before is shown from the case, with its date
+    web['get'] = lambda url, post=None: titles if 'titles.json' in url else b'{}' if 'versions/' in url else b'<HEAD>208.13 Eligibility.</HEAD><P>(a) The burden of proof is on the applicant.</P>'
+    assert 'Stored in this case as **D1**' in auth['handle'](db, rules, 'Show 8 CFR 208.13'); web['get'] = cut(6, b'')
+    for state in (True, False):
+        auth['set_online'](db, rules, state); said = auth['handle'](db, rules, 'Show 8 CFR 208.13'); assert 'stored in this case as D1' in said and 'as of 2026-12-18' in said and 'burden of proof is on the applicant' in said, said
+    web['get'] = real
     assert 'now **off**' in auth['handle'](db, cid, 'Disable online research')
     adverse = dict(views=[dict(who='DHS trial attorney', focus='cross-examination', concerns=[dict(issue='credibility', text='The dates differ.', facts=ids[:2])], responses=[dict(text='The clinic record is dated.', facts=ids[:1])])], failed=[], removed_predictions=0, shown=2, facts=2, marked=0, gone=0)
     cs.save_analysis(db, cid, 'adversarial', 'of other statements', adverse)
@@ -105,4 +130,25 @@ with tempfile.TemporaryDirectory() as folder:
     assert 'Quotation check · D1' in verify('Test', 'verify the quotations in d1', [])
     key = runpy.run_path('legalrender.py')['date_key']
     assert [key(x) for x in ('March 14, 2023', '14th March 2023', '2023-03-14', 'May 2023', 'last year')] == ['2023-03-14', '2023-03-14', '2023-03-14', '2023-05-00', '']
+    # words of Hindi, Nepali or Tamil are found, also short ones and ones with vowel signs
+    db = cs.connect(); hindi = cs.case_id(db, 'Hindi'); pathlib.Path('hi.txt').write_text('x')
+    lines = ['किरायेदार हर महीने की पाँच तारीख तक किराया देगा।', 'घर की चाबी मालिक के पास रहेगी।', 'सूचना दो महीने पहले दी जाएगी।', 'வாடகை ஒப்பந்தம் ஒரு வருடம்.']
+    cs.add_document(db, hindi, 'hi.txt', 'hi.txt', [lines]); first_ = lambda q: [h['text'] for h in cs.search(db, hindi, q)][:1]
+    assert first_('सूचना कब') == [lines[2]] and first_('घर') == [lines[1]] and first_('किराया') == [lines[0]] and first_('வாடகை') == [lines[3]], [first_(q) for q in ('सूचना कब', 'घर', 'किराया', 'வாடகை')]
+    # a copy that does not fit leaves nothing behind
+    pathlib.Path('big.txt').write_text('A long statement.'); whole = shutil.copyfile
+    def breaks(a, b, **k): pathlib.Path(b).write_text('A lo'); raise OSError(28, 'No space left on device')
+    before = sorted(pathlib.Path('cases').rglob('*.*')); shutil.copyfile = breaks
+    try: cs.add_document(db, hindi, 'big.txt', 'big.txt', [['A long statement.']]); raise AssertionError('added')
+    except OSError as e: assert e.errno == 28
+    finally: shutil.copyfile = whole
+    assert sorted(pathlib.Path('cases').rglob('*.*')) == before and len(cs.documents(db, hindi)) == 1
+    # a whole case can be deleted, and before a new one is made it can be asked whether the name is taken
+    assert cs.held(db, 'hindi')['name'] == 'Hindi' and cs.held(db, 'Hindi')['docs'] == 1 and cs.held(db, 'Nobody') is None and cs.case_id(db, 'Nobody', create=False) is None
+    def refuse(p): raise OSError('no')
+    try: cs.delete_case(db, 'Hindi', refuse); raise AssertionError('deleted')
+    except OSError: assert cs.held(db, 'Hindi')['docs'] == 1 and first_('घर') == [lines[1]]
+    gone = []; others = len(cs.documents(db, cs.case_id(db, 'Test'))); cs.delete_case(db, 'Hindi', lambda p: gone.append(p.name) or (os.chmod(p, 0o700), shutil.rmtree(p)))
+    assert gone == [str(hindi)] and cs.held(db, 'Hindi') is None and len(cs.documents(db, cs.case_id(db, 'Test'))) == others and cs.search(db, cs.case_id(db, 'Test'), 'police officer')
+    assert not any(db.execute(f'select count(*) from {t} where case_id=?', (hindi,)).fetchone()[0] for t in ('documents', 'facts', 'analyses', 'settings', 'audit')) and 'चाबी'.encode() not in pathlib.Path('cases/cases.db').read_bytes(); db.close()
     print('PASS case store, immutable originals, quote matching, search, reports, drafts, detail check, matrix and quotation check')

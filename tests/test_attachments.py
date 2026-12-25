@@ -132,5 +132,14 @@ with tempfile.TemporaryDirectory() as d:
     left = s.staged(first)[0]['file']
     s.purge([first]); s.db.commit()
     assert not s.db.execute('select 1 from staged where room=?', (first,)).fetchone() and not pathlib.Path('drafts', left).exists()
+    # A copy that does not fit leaves nothing behind
+    import subprocess
+    A = runpy.run_path(str(here / 'attachments.py')); g = A['copy'].__globals__; pathlib.Path('table.csv').write_text('a,b\n1,2\n'); before = set(os.listdir('drafts')); kept = shutil.copyfile
+    def half(a, b, **k): pathlib.Path(b).write_text('a,'); raise OSError(28, 'No space left on device')
+    g['subprocess'] = type('S', (), dict(run=staticmethod(lambda *a, **k: (_ for _ in ()).throw(OSError())), SubprocessError=subprocess.SubprocessError)); shutil.copyfile = half
+    try: A['stage']('table.csv', 'table.csv'); raise AssertionError('staged')
+    except OSError as e: assert e.errno == 28
+    finally: shutil.copyfile = kept
+    assert set(os.listdir('drafts')) == before, set(os.listdir('drafts')) - before
     os.chdir(here)
 print('PASS attachments: checked by contents, prepared without the model, kept per chat, sent with the message and read only after Send')

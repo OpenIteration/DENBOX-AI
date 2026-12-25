@@ -644,5 +644,7 @@ try:
     shutil.copyfile, R['WORK']['Work'].save = whole, save
     for name, ends_ in (('Lease agreement between the two parties, ' * 3 + 'signed copy (2).docx', '.docx'), ('x' * 150 + '.pdf', '.pdf'), ('notes.txt', '.txt')):
         got = []; works.bring(dict(name=name, file='n.txt'), t / 'rooms', got); assert got[0].suffix == ends_ and len(got[0].name) <= 91 and got[0].read_text() == 'new', got
+    old = 'Договор аренды; Арендатор обязуется платить'.encode('cp1251'); (t / 'rooms/drafts/old.csv').write_bytes(old); got = []; works.bring(dict(name='old.csv', kind='text', file='old.csv'), t / 'rooms', got)
+    assert got[0].read_text(encoding='utf-8') == old.decode('cp1251') and (t / 'rooms/drafts/old.csv').read_bytes() == old, 'a task reads UTF-8'
 finally: os.chdir(was)
 print('PASS a task by itself: the door, addresses that act, private text, files, figures, the loop, trouble, stop and going on')

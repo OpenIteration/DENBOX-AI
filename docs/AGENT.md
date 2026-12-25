@@ -99,7 +99,7 @@ A task starts from the menu of the agent at the message box: "DENBOX does it alo
 - **Pause** holds the next step. A question that is open is withdrawn and asked again. **Stop** ended the task within 0.1 seconds in tests: while the model was thinking, a question was open, a website was slow, the task was paused, a large file was read, and a program ran.
 - **What is added** meanwhile reaches the model at its next step, also while the answer is being checked. It is kept on disk at once, so Stop or closing the app does not lose it. What comes too late for the answer is named in the result, and going on takes it in.
 - **The result** is given as one only if it is backed. Below it stands what the program recorded, the files and the sources. A file is shown in the Finder, a source opened in the browser, only when the person presses the button. An address that looks as if it did something gets no such button: in the person's own browser they are signed in.
-- **Going on:** the files and the state lie in `checkpoints/<number>/work`. After the app was closed the message says how far the task came. Going on needs a new yes. With the message everything of the task is erased. These files are not part of a backup.
+- **Going on:** the files and the state lie in `checkpoints/<number>/work`. After the app was closed the message says how far the task came. Going on needs a new yes. With the message everything of the task is erased. These files are not part of a backup, and leave the chat when one is restored: copy what you want to keep.
 - Attached text, tables, Word, Excel, PowerPoint and PDF files are copied to the task. Pictures and sound are refused with a reason.
 
 ## State

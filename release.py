@@ -33,6 +33,7 @@ def reopen(note,undo,done):
 fixes=runpy.run_path('repairs.py');mended=fixes['recover']()   # a repair that was cut off is put back before anything reads the folder
 hadmodels=os.path.exists('models/registry.json');removed=backup.apply_removal(startup_trash)   # data the owner chose to remove, moved before any database is opened
 restored=backup.apply_pending()   # a restore the owner confirmed, put in place before any database is opened
+backup.folders()
 halfbackup=backup.unfinished()
 quieted=backup.settle_earlier()
 attachments=__import__("types").SimpleNamespace(**runpy.run_path("attachments.py"))
@@ -910,8 +911,27 @@ def casedocs(op,a):
   return dict(docs=[dict(id=d['id'],label=d['label'],name=d['filename'],kind=d['category'],fixed=d['category']==cs.RETRIEVED,pages=d['pages'],added=d['added'],note=d['note']) for d in cs.documents(cdb,cid)],kinds=cs.KINDS)
  except ValueError as e:raise Problem(str(e))
  finally:cdb.close()
+def wholecase(op,a):
+ """What a case of this name holds, before a new one is made, and the removal of the case of this chat with everything in it."""
+ cs=__import__('types').SimpleNamespace(**runpy.run_path('casestore.py'))
+ if op=='casehas':
+  if not os.path.exists('cases/cases.db'):return None
+  cdb=cs.connect()
+  try:return cs.held(cdb,str(a.get('name','')))
+  finally:cdb.close()
+ name=caseenv().get('HARBOR_CASE')
+ if not name or name!=a.get('name'):raise Problem('This chat belongs to another case. Nothing was deleted.')
+ if job:raise Problem('Finish or stop the current task first. Nothing was changed.')
+ cdb=cs.connect()
+ try:
+  store.keep_all_files_local();cid=cs.case_id(cdb,name,create=False);labels=[d['label'] for d in cs.documents(cdb,cid)] if cid else [];cs.delete_case(cdb,name,trash)   # the messages that added its papers hold their whole text
+  store.remove_turns([i for i,r in db.execute("select t.id,t.response from turns t join rooms r on r.id=t.room where r.project like 'Case: %' and t.response like '%Local extract · %'").fetchall() if any(cs.added(r,name,l) for l in labels)]);db.commit();send(store.packet())
+  return dict(deleted=name)
+ except ValueError as e:raise Problem(str(e))
+ finally:cdb.close()
 def knowledge(x):
  op,a=x.get('op'),x.get('args') or {}
+ if op in ('casehas','casedelete'):return wholecase(op,a)
  if op in ('case','casekind','caseremove'):return casedocs(op,a)
  try:
   if op=='view':return knowview()
@@ -1661,14 +1681,14 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     snap=pathlib.Path('.backup-history.db');snap.unlink(missing_ok=True)
     since=time.time()
     try:hurt=backup.copy_history(db,snap,rescue=False)   # a consistent copy of the open history, taken here on the main thread. A damaged one is read in the other thread
-    except (sqlite3.Error,OSError):
-     snap.unlink(missing_ok=True);return send({'stay':'backup','notice':'Could not read the chat database for the backup. No file was written.'})
+    except (sqlite3.Error,OSError) as e:
+     snap.unlink(missing_ok=True);return send({'stay':'backup','notice':"There is not enough free space on this Mac for the backup. While it is made, also on another disk, DENBOX needs room here for two copies of your chat history (%.1f MB). Free some space and try again. No file was written."%(2*pathlib.Path('history.db').stat().st_size/1e6) if store.diskfull(e) else 'Could not read the chat database for the backup. No file was written.'})
     copying.append('written')
     send({'backupBusy':1})
     def work():
      try:
       r=backup.make(dest,VERSION,history=None if hurt else lambda p:shutil.copyfile(snap,p),since=since)
-      emit({'backupBusy':0,'stay':'backup','notice':'Backup saved: %d chat(s), %d message(s), %d file(s), %.1f MB. AI models and passwords are not included.%s'%(r['chats'],r['messages'],len(r['files']),r['bytes']/1e6,' A Git folder among your files was left out, because Git can run programs that it names.' if r['left'] else '')+(' Not in it, because this version does not know it: %s. It stays in your data.'%r['odd'] if r['odd'] else '')+(' '+r['without'] if r['without'] else '')})
+      emit({'backupBusy':0,'stay':'backup','notice':'Backup saved: %d chat(s), %d message(s), %d file(s), %.1f MB. AI models, passwords and the files of tasks that DENBOX did alone are not included.%s'%(r['chats'],r['messages'],len(r['files']),r['bytes']/1e6,' A Git folder among your files was left out, because Git can run programs that it names.' if r['left'] else '')+(' Not in it, because this version does not know it: %s. It stays in your data.'%r['odd'] if r['odd'] else '')+(' '+r['without'] if r['without'] else '')})
      except backup.BackupError as e:emit({'backupBusy':0,'stay':'backup','notice':str(e)})
      except Exception:traceback.print_exc();emit({'backupBusy':0,'stay':'backup','notice':'The backup failed. No file was written.'})
      finally:copying.clear();snap.unlink(missing_ok=True)

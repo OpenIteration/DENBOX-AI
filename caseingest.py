@@ -482,8 +482,71 @@ def sheets(path, limit=20000):
     return out, False
 
 
+class Unknown(ValueError):
+    """A text file whose letters cannot be told. `plain` is for the owner."""
+    plain = 'This text file is not UTF-8, and how its letters are written could not be told. Save it as UTF-8 text and add it again.'
+
+
+# The letters that stand most often in a script, by which a character table is told from another one that also fits the bytes.
+_COMMON = dict(cyrillic=set('оеаинтсрвлкмдпуяы'), greek=set('αοιετσνηυρπκμλςάίόέή'), hebrew=set('יוהלאתרבשמםנ'), arabic=set('اليمنرتبةدعسوفقكهجشحأإ'), thai=set('านรอกเงมยลวดทสตะ่้ีิัชขคหพบจไุู็์ผ'))
+_TABLES = (('cp1251', 'Windows-1251', 'cyrillic'), ('koi8_r', 'KOI8-R', 'cyrillic'), ('cp866', 'DOS Cyrillic', 'cyrillic'), ('cp1253', 'Windows-1253', 'greek'),
+           ('cp1255', 'Windows-1255', 'hebrew'), ('cp1256', 'Windows-1256', 'arabic'), ('cp874', 'Windows-874', 'thai'))
+
+
+def _asian(raw):
+    """[(how well it fits, table, name)] for the tables that write a letter with two bytes. Pure guesswork is left out: a table counts by its everyday signs only."""
+    out = []
+    for table, name in (('cp932', 'Shift-JIS'), ('euc_jp', 'EUC-JP'), ('gb18030', 'GB18030'), ('big5', 'Big5'), ('cp949', 'Korean (CP949)')):
+        try: text = raw.decode(table)
+        except UnicodeDecodeError: continue
+        far = [c for c in text if ord(c) > 127]
+        kana, hangul, signs = (sum(bool(re.match(k, c)) for c in far) for k in ('[\u3040-\u30ff]', '[\uac00-\ud7a3]', '[\u4e00-\u9fff]'))
+        marks = sum(c in '，。、：；？！（）「」『』《》“”‘’・ー…　％' for c in far)
+        def usual(c, first, last):   # the everyday signs come first in the table
+            b = c.encode(table); return len(b) == 2 and first <= b[0] <= last
+        if 'JI' in name or 'JP' in name: fit = (kana + signs + marks) / len(far) if kana * 5 >= len(far) else 0
+        elif hangul: fit = (sum(usual(c, 0xb0, 0xc8) and c >= '\uac00' for c in far) + marks) / len(far) if table == 'cp949' else 0
+        else: fit = (sum(usual(c, *((0xb0, 0xd7) if table == 'gb18030' else (0xa4, 0xc6))) and '\u4e00' <= c <= '\u9fff' for c in far) + marks) / len(far) if table in ('gb18030', 'big5') else 0
+        if table == 'cp949' and fit > .97 and hangul > 7: fit += .1   # everyday Korean also fits the Chinese table; Chinese of some length never fits this one
+        out.append((fit, table, name))
+    return out
+
+
+def _latin(west):
+    """The table of a neighbouring language, from what its letters look like in Windows-1252: '¿' for ż and '³' for ł in the middle of words, 'ø', 'ì' and 'è' together for Czech ř, ě and č,
+    'õ' beside 'ö' and 'á' for Hungarian ő, 'þ', 'ý' and 'ð' without the vowels of Icelandic for Turkish ş, ı and ğ."""
+    has = set(west.lower())
+    if len(has & set('ìøùèïò')) > 2 and has & set('áíý') and not has & set('åæàâêô'): return 'cp1250'
+    if len(re.findall(r'[³¹¿¶¼\x9c\x9f](?=[a-zê³¹¿])', west)) + len(re.findall(r'(?<=[a-z])[¿¹³ê](?=[a-z])', west)) > 1 and has & set('³¹¿') and not has & set('áíúàèâîôûäß'): return 'cp1250'
+    if has & set('õû') and has & set('áé') and has & set('öü') and not has & set('ãçàêôîèâñ'): return 'cp1250'
+    if has & set('þýð') and has & set('çöüþ') and not has & set('áéíóúæ'): return 'cp1254'
+    return ''
+
+
 def older(raw):
-    """(text, name of the character table) for a text file that is not Unicode: Windows-1252, or Mac Roman where the bytes fit that better."""
+    """(text, name of the character table) for a text file that is not Unicode. Raises Unknown when no table fits clearly: gibberish must not pass for the file.
+    In Latin writing a letter beyond ASCII stands alone among others; in other scripts they stand in rows."""
+    part = raw if len(raw) <= 200000 else raw[:raw.rfind(b'\n', 0, 200000) + 1 or 200000]   # enough to tell by
+    far = re.findall(rb'[\x80-\xff]+', part); high = sum(map(len, far))
+    if sum(len(r) for r in far if len(set(r)) > 2) * 2 > high:   # a line of dashes is no writing
+        found = []
+        for table, name, script in _TABLES:
+            try: text = part.decode(table)
+            except UnicodeDecodeError: continue
+            letters = [c for c in text if ord(c) > 127 and not c.isspace()]
+            if not letters: continue
+            fit = sum(c.lower() in _COMMON[script] for c in letters) / len(letters)
+            turned = len(re.findall(r'(?<=[^\W\d_a-zA-Z])[^\W\d_a-zA-Z]', text)); wrong = sum(a.islower() and b.isupper() for a, b in zip(text, text[1:]))
+            found.append((fit - wrong / max(1, turned) - .15 * (text.isupper() and script == 'cyrillic'), table, name))
+        found += _asian(part)
+        found.sort(key=lambda f: -f[0])
+        if found and found[0][0] >= .7 and (len(found) < 2 or found[0][0] - found[1][0] >= .08):
+            try: return raw.decode(found[0][1]), found[0][2]
+            except UnicodeDecodeError: pass
+        if high * 30 > len(part): raise Unknown(Unknown.plain)   # else a few odd signs in a text that can be read
+    if table := _latin(raw.decode('cp1252', 'replace')):
+        try: return raw.decode(table), 'Windows-' + table[2:]
+        except UnicodeDecodeError: pass
     letter = rb'(?:(?<=[A-Za-z])%s|%s(?=[a-z]))'
     mac, windows = (len(re.findall(letter % (some, some), raw)) for some in (rb'[\x87\x88\x8a\x8e\x8f\x9a\x9f]', rb'[\xc0-\xd6\xd8-\xf6\xf8-\xff]'))
     if mac <= windows:
@@ -545,7 +608,7 @@ def read_pages(path):
         try:
             text = raw.decode('utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig')
         except UnicodeDecodeError:
-            text, table = older(raw)
+            text, table = older(raw) if raw[:2] not in (b'\xff\xfe', b'\xfe\xff') else (raw.decode('utf-16', 'replace'), 'damaged UTF-16')
             notes.append(f'file was not UTF-8; read as {table}. Check accented letters and symbols')
         if ext == '.csv':   # one passage per row, so that a value stays in one line with its label
             return [[q for row in text.splitlines() if row.strip() for q in paragraphs(row)]], '; '.join(notes)

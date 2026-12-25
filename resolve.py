@@ -85,10 +85,24 @@ _EARLIER=r'(?:it|this|that|(?:this|that|the|your)(?:\s+(?:last|previous|above|wh
 _SAVE=re.compile(r'^\W*(?:(?:ok(?:ay)?|thanks|great|good|perfect|now|and|also|so)\W+)*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?'
  r'(?:'+_SAVE_VERB+r'\s+(?:me\s+)?'+_EARLIER+r'(?:\s+(?:again|also|now))?\s+(?:(?:as|in|into|to)\s+)?|(?:'+_SAVE_VERB+r'\s+)?(?:(?:the\s+)?same\s+)?(?:as|into|in|to)\s+)'
  r'(?:an?\s+)?(pdf|docx|word)(?:\s+(?:file|document|doc|version|format))?(?:\s+(?:too|as well|please|for me|now|instead))*\W*$',re.I)
+# The same in the languages that the small models know best. The whole message again, so anything else in it goes to the model.
+_KIND=r'\s*[-\u2011]?\s*(?P<kind>pdf|docx|word)'
+_SAVE_ELSEWHERE=re.compile(r'^\W*(?:'+'|'.join((
+ r'(?:bitte\s+)?(?:speicher[en]?|sichere|exportiere|mach|gib\s+mir|schreib)\s+(?:mir\s+)?(?:bitte\s+)?(?:das|dies|es|(?:die|diese|deine)\s+(?:letzte\s+)?antwort|(?:den|diesen)\s+(?:text|brief))\s+(?:bitte\s+)?(?:als|in)\s+(?:eine?\s+)?'+_KIND.replace('kind','de')+r'(?:[-\s]?(?:datei|dokument))?(?:\s+(?:ab|bitte|speichern))*',
+ r'(?:enregistre|sauvegarde|exporte|mets|convertis)(?:z)?(?:-(?:le|la|moi\s+(?:ça|cela)))?(?:\s+(?:ça|cela|ceci|(?:la|cette|ta|votre)\s+réponse|(?:le|ce)\s+texte))?\s+(?:en|au\s+format|comme)\s+(?:un\s+)?(?:fichier\s+|document\s+)?'+_KIND.replace('kind','fr'),
+ r'(?:guárdalo|guardalo|guárdala|expórtalo|(?:guarda|exporta|pon|convierte)\s+(?:esto|eso|(?:la|esta|tu)\s+respuesta|(?:el|este)\s+texto))\s+(?:como|en|a)\s+(?:un\s+)?(?:archivo\s+|documento\s+)?'+_KIND.replace('kind','es'),
+ r'(?:salvalo|salvala|esportalo|(?:salva|esporta|metti)\s+(?:questo|ciò|(?:la|questa|tua)\s+risposta|(?:il|questo)\s+testo))\s+(?:come|in)\s+(?:un\s+)?(?:file\s+|documento\s+)?'+_KIND.replace('kind','it'),
+ r'(?:salv[ae]|guard[ae]|export[ae])(?:-[oa])?(?:\s+(?:isso|isto|(?:a|essa|esta)\s+resposta|(?:o|esse|este)\s+texto))?\s+(?:como|em)\s+(?:um\s+)?(?:arquivo\s+|ficheiro\s+|documento\s+)?'+_KIND.replace('kind','pt'),
+ r'(?:sla|bewaar|exporteer)\s+(?:dit|dat|het(?:\s+antwoord)?|deze\s+tekst)\s+(?:op\s+)?als\s+(?:een\s+)?'+_KIND.replace('kind','nl')+r'(?:[-\s]?(?:bestand|document))?(?:\s+op)?',
+ r'сохрани(?:те)?\s+(?:это|ответ|этот\s+(?:ответ|текст)|текст)\s+(?:как|в)\s+(?:формате\s+|файл\s+)?'+_KIND.replace('kind','ru'),
+ r'zapisz\s+(?:to|tę\s+odpowiedź|ten\s+tekst)\s+(?:jako|w)\s+(?:plik\s+)?'+_KIND.replace('kind','pl'),
+ r'(?:これ|それ|この回答|その回答)を'+_KIND.replace('kind','ja')+r'\s*(?:ファイル)?(?:として|に|で)\s*(?:保存)?して(?:ください|下さい)?',
+ r'(?:请)?(?:把|将)?(?:它|这个|这|那个|上面的(?:回答|内容)|这个回答)?(?:保存|存|导出|转换)(?:为|成)\s*'+_KIND.replace('kind','zh')+r'\s*(?:文件|文档)?',
+ r'(?:이것을|그것을|이걸|그걸|이\s*답변을|그\s*답변을)\s*'+_KIND.replace('kind','ko')+r'\s*(?:파일)?(?:로|으로)\s*(?:저장|변환)해(?:\s*(?:줘|주세요))?'))+r')\W*$',re.I)
 def saves_earlier(q):
  """'pdf' or 'docx' when the words ask only for the answer before as such a file, else ''."""
- m=_SAVE.match(q.strip())
- return '' if not m else 'pdf' if m[1].lower()=='pdf' else 'docx'
+ m=_SAVE.match(q.strip()) or _SAVE_ELSEWHERE.match(q.strip())
+ return '' if not m else 'pdf' if next(filter(None,m.groups())).lower()=='pdf' else 'docx'
 
 _COUNTS=dict(one=1,two=2,three=3,four=4,five=5,six=6,seven=7,eight=8,nine=9,ten=10,eleven=11,twelve=12,fifteen=15,twenty=20,thirty=30)
 # A count is a length to write only when it belongs to the thing being made: "a 10 slide deck", "make 12 slides", "500 words long".
@@ -140,10 +154,17 @@ def length(q):
   return 0
  return count(r'slides?',40),count(r'words?',3000) or 400*count(r'pages?',7)
 
+# What a file, a table, a presentation or a document is called in other languages. It only decides whether the model is asked if a file is wanted.
+_FILE_ELSEWHERE=re.compile(r'\b(?:\w*datei(?:en)?|tabelle|präsentation|dokument|folien|fichier|tableur|présentation|diaporama|diapositives|archivo|documento|presentación|diapositivas|hoja\s+de\s+cálculo|presentazione|foglio\s+(?:di\s+calcolo|elettronico)|arquivo|ficheiro|apresentação|planilha|bestand|presentatie|rekenblad|plik|prezentacj\w+|arkusz|soubor|prezentac\w+|tabulk\w+|dosya\w*|sunum\w*|belge\w*|файл\w*|таблиц\w*|презентаци\w*|документ\w*)\b'
+ r'|ملف|مستند|عرض تقديمي|קובץ|מסמך|מצגת|फ़ाइल|फ़ाइल|फाइल|दस्तावेज|प्रस्तुति|ไฟล์|เอกสาร|ファイル|エクセル|ワード|パワーポイント|プレゼン|スライド|文書|文件|文档|文檔|檔案|表格|幻灯片|演示文稿|簡報|파일|문서|엑셀|워드|파워포인트|프레젠테이션',re.I)
+_ENGLISH=re.compile(r"\b(?:the|what|how|why|you|your|my|and|with|this|that|please|make|create|write|does|when)\b",re.I)
+def elsewhere(q):
+ """True when a message that is not in English names a file, or a program that files are made for: 'Erstelle eine Excel-Tabelle'. The model then says whether one is wanted."""
+ return not _ENGLISH.search(q) and bool(_FILE_ELSEWHERE.search(q) or re.search(r'(?<![A-Za-z])(?:excel|powerpoint|word|pdf|docx|xlsx|pptx|csv)(?![A-Za-z])',q,re.I))
 def names_a_file(q):
  """True when the words of a request point at a file: 'save it as a text file', 'export my notes', 'a .md document'.
  Used to check the model's own guess that a plain text file was asked for, when the request names no format."""
- return bool(re.search(r"\b(files?|documents?|save[ds]?|saving|export(?:ed|s)?|downloads?|attachments?|txt|markdown|md|readme)\b|\.(?:txt|md)\b",q,re.I))
+ return bool(re.search(r"\b(files?|documents?|save[ds]?|saving|export(?:ed|s)?|downloads?|attachments?|txt|markdown|md|readme)\b|\.(?:txt|md)\b",q,re.I)) or elsewhere(q)
 
 def revises(q):
  """True when the words ask for a change to an earlier video."""

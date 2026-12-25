@@ -54,7 +54,10 @@ def kind_of(path, ext):
         data = pathlib.Path(path).read_bytes()
         if b'\x00' in data[:65536]: raise Refused('This file is not plain text.')
         try: text = data.decode('utf-8-sig')
-        except UnicodeDecodeError: raise Refused('This file is not UTF-8 text.')
+        except UnicodeDecodeError:
+            if ext == '.json': raise Refused('This file is not UTF-8 text.')
+            try: plain(data)
+            except ValueError as e: raise Refused(getattr(e, 'plain', 'This file is not UTF-8 text.'))
         if ext == '.json':
             try: json.loads(text)
             except ValueError: raise Refused('This JSON file has a mistake, so it was not attached.')
@@ -85,6 +88,13 @@ def pdf_opens(path):
 def reader():
     """The readers shared with cases and Knowledge, so that a page, slide or sheet has the same number everywhere."""
     return runpy.run_path(str(pathlib.Path(__file__).with_name('caseingest.py')))
+
+
+def plain(raw):
+    """(the text of a text file, the name of the character table it was read with, '' for Unicode). Raises ValueError when it cannot be told."""
+    if raw[:2] in (b'\xff\xfe', b'\xfe\xff'): return raw.decode('utf-16', 'replace'), ''
+    try: return raw.decode('utf-8-sig'), ''
+    except UnicodeDecodeError: return reader()['older'](raw)
 
 
 def office_text(p, limit=TEXT_LIMIT):
@@ -152,19 +162,21 @@ def stage(source, name):
             work = DRAFTS / (sid + '-heic.png')
             r = subprocess.run(['/usr/bin/sips', '-s', 'format', 'png', str(src), '--out', str(work)], capture_output=True, timeout=60)
             if r.returncode or not work.is_file(): raise Refused('macOS could not read this HEIC picture.')
+        target = DRAFTS / (sid + '.png')
         try:
             with Image.open(work) as im:
                 if im.width * im.height > MAX_PIXELS: raise Refused('This picture has too many pixels.')
                 im.draft('RGB', (2500, 2500))   # a large JPEG is opened at a fraction of its size, which needs much less memory
                 im = opaque(ImageOps.exif_transpose(im))
                 im.thumbnail((2500, 2500))
-                target = DRAFTS / (sid + '.png')
                 im.save(target)
                 im.thumbnail((160, 160))
                 buf = io.BytesIO(); im.save(buf, 'JPEG', quality=80)
                 card['thumb'] = 'data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode()
-        except Refused: raise
-        except Exception: raise Refused('This picture could not be read.')
+        except Exception as e:
+            target.unlink(missing_ok=True)
+            if isinstance(e, Refused) or isinstance(e, OSError) and e.errno in (28, 69): raise
+            raise Refused('This picture could not be read.')
         finally:
             if work != src: work.unlink(missing_ok=True)
         card.update(file=target.name, ext='.png', mime='image/png')
@@ -178,8 +190,12 @@ def stage(source, name):
 
 def copy(src, dst):
     """A copy that takes no time and no room on the Mac's own disk format, and an ordinary one elsewhere."""
-    try: subprocess.run(['/bin/cp', '-c', str(src), str(dst)], check=True, capture_output=True, timeout=600)
-    except (OSError, subprocess.SubprocessError): shutil.copyfile(src, dst)
+    try:
+        try: subprocess.run(['/bin/cp', '-c', str(src), str(dst)], check=True, capture_output=True, timeout=600)
+        except (OSError, subprocess.SubprocessError): shutil.copyfile(src, dst)
+    except BaseException:   # half a copy is of no use, and takes the last room on a full disk
+        pathlib.Path(dst).unlink(missing_ok=True)
+        raise
 
 
 def extracted(p, limit=TEXT_LIMIT, pictured=None):
@@ -190,7 +206,8 @@ def extracted(p, limit=TEXT_LIMIT, pictured=None):
     ext = p.suffix.lower()
     first = 'Only the first %s characters of this document were read' % format(limit, ',')
     if ext in TEXT:
-        text = p.read_text(encoding='utf-8-sig', errors='replace')
+        text, table = plain(p.read_bytes()); text = text.replace('\r\n', '\n').replace('\r', '\n')
+        if table: text = '[This file was not UTF-8. It was read as %s, so check accented letters and symbols.]\n' % table + text
         return text[:limit], first + '.' if len(text) > limit else ''
     if ext == '.pdf':
         from pypdf import PdfReader

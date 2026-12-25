@@ -165,6 +165,9 @@ class Works:
         while os.path.lexists(to): n += 1; to = home / ('%s (%d)%s%s' % (stem or end, n, dot if stem else '', end if stem else ''))
         brought.append(to)   # noted before: a copy that breaks off leaves a part of the file
         shutil.copyfile(self.drafts / P(card['file']).name, to, follow_symlinks=False)
+        if card.get('kind') == 'text':   # programs and the steps of a task read UTF-8: this copy is written so, the owner's file stays as it is
+            text, table = WORK['_of']('attachments.py')['plain'](to.read_bytes())
+            if table: to.write_bytes(text.encode('utf-8'))
 
     # ---- the search service that the owner may add: one at a time. Its key lies in the Keychain and nowhere else
     def choice(self):

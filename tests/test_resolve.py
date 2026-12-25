@@ -1,6 +1,6 @@
 """Which requests ask for a file to be made. A format word that is only mentioned, a question about one and a request for
 code are answered in the chat; in a copy without the picture and video engines none of them is refused. No model is loaded."""
-import json, os, pathlib, runpy, shutil, subprocess, sys, tempfile
+import json, os, pathlib, runpy, shutil, subprocess, sys, tempfile, types
 explicit = runpy.run_path('resolve.py')['explicit']
 wrong = []
 def check(want, *asks):
@@ -160,6 +160,15 @@ with tempfile.TemporaryDirectory() as t:
               'Make a PDF of the 2026 page layout ideas', 'Make a 10 slide PowerPoint presentation from this 60 slide deck', 'Turn my 50 slides into a 10 slide pptx presentation', 'Make a PowerPoint from this 60 slide deck'):
         got, _ = answer('worker4.py', q)
         assert type(got) is list and got[0] in (['pptx'], ['pdf'], ['docx']), (q, got)
+    # the same wishes in other languages: the model is asked whether a file is wanted, and an answer is saved as it stands
+    for q in ('Erstelle mir eine PowerPoint Präsentation', 'Erstelle eine Excel-Datei', 'Crée un tableur sur les abeilles', 'Hazme una hoja de cálculo', 'एक फ़ाइल बनाओ', 'エクセルで表を作って'):
+        got, _ = answer('worker4.py', q); assert type(got) is list and got[0] == ['pdf'], (q, got)
+    said_ = [['Bienen?', 'Bienen machen Honig.', '[]']]
+    for q, kind_ in (('Speichere das als PDF', 'pdf'), ('Speichere das bitte als Word-Datei ab.', 'docx'), ('Enregistre ça en PDF', 'pdf'), ('Guárdalo como PDF', 'pdf'), ('Сохрани это как PDF', 'pdf'), ('把它保存为PDF', 'pdf'), ('これをPDFとして保存してください', 'pdf')):
+        got, _ = answer('worker4.py', q, past=said_); assert got[0] == [kind_] and got[1]['paragraphs'] == ['Bienen machen Honig.'], (q, got)
+    own_ = types.SimpleNamespace(**runpy.run_path(str(d / 'resolve.py')))
+    for q in ('Wie heißt du?', 'What does this word mean?', 'How do I sum a column in Excel?', 'Bonjour, ça va ?'): assert not own_.elsewhere(q), q
+    for q in ('Speichere das Rezept für Kuchen als PDF und ein Bild', 'Exporte en PDF un poème sur la mer'): assert not own_.saves_earlier(q), q
     got, _ = answer('worker4.py', 'Make the video longer', past=[['Make a video', 'A sea.', '["Harbor-1.mp4"]']])
     assert got[0] == ['mp4'] and got[1]['_video'] == 'Harbor-1.mp4', got   # an earlier video is still revised
 print('PASS only the thing being made counts as a file request')

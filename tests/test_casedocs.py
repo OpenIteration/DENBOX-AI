@@ -7,10 +7,12 @@ T = tempfile.TemporaryDirectory(); os.chdir(T.name)
 for f in HERE.glob('*.py'): pathlib.Path(f.name).symlink_to(f)
 store = runpy.run_path('store.py')['Store'](); sys.path.insert(0, T.name); cases = types.SimpleNamespace(**runpy.run_path('casestore.py')); ingest = runpy.run_path('caseingest.py')['ingest']; trashed, sent = [], []
 class Problem(Exception): pass
-def trash(path): trashed.append((path.name, path.read_text())); path.unlink()
+def trash(path):
+    if path.is_dir(): trashed.append((path.name, sorted(f.name for f in path.rglob('*') if f.is_file()))); path.rename('trashed-' + path.name); return
+    trashed.append((path.name, path.read_text())); path.unlink()
 env = dict(db=store.db, store=store, job=None, os=os, runpy=runpy, Problem=Problem, trash=trash, send=lambda v: page.say(dict(json.loads(json.dumps(v)), route=None)), know=types.SimpleNamespace(Refused=Problem))
 for n in ast.parse(SRC).body:
-    if isinstance(n, ast.FunctionDef) and n.name in ('caseenv', 'casedocs', 'knowledge'): exec(ast.get_source_segment(SRC, n), env)
+    if isinstance(n, ast.FunctionDef) and n.name in ('caseenv', 'casedocs', 'wholecase', 'knowledge'): exec(ast.get_source_segment(SRC, n), env)
 
 usual = store.current; store.manage(dict(action='new', project='Case: Kestrel')); room = store.current; assert room != usual
 def turn(q, a): store.db.execute("insert into turns(question,response,files,room,slot,active) values(?,?,'[]',?,(select coalesce(max(slot),0)+1 from turns),1)", (q, a, room)); store.db.commit()
@@ -48,4 +50,12 @@ page.js('modal.close();1'); page.until("!/Read Pastor/.test(thread.innerText)", 
 
 store.manage(dict(action='select', id=usual)); page.say(dict(json.loads(json.dumps(store.packet())), route=None)); page.until("knowButton.innerText.trim()==='Knowledge'", 'the usual chat'); check('in a usual chat it is the switch for Knowledge again', page.js("knowButton.getAttribute('aria-pressed')") == 'false')
 page.js("caseDocs();1"); page.until("/belongs to no legal case/.test(notice.innerText)", 'the refusal'); check('a usual chat has no case documents', not page.js('modal.open'))
+page.js("modal.close();newCase();1"); page.until("modal.open", 'the name'); page.js("(i=>{i.value='kestrel';})(modal.querySelector('input'));" + CLICK % ('Save', '')); page.until("/already a case/.test(modal.innerText)", 'the notice'); s = page.js(BOX)
+check('a new case with the name of a stored one says so first', 'Kestrel' in s and '1 document' in s and 'Use another name' in s and store.current == usual, s)
+page.js(CLICK % ('Open this case', '')); page.until("caseOf(current)==='Kestrel'", 'the case'); check('opening it goes to the stored case', kinds() and list(kinds()) == ['D1'])
+page.js("newCase();1"); page.until("modal.open", 'the name'); page.js("(i=>{i.value='Fresh';})(modal.querySelector('input'));" + CLICK % ('Save', '')); page.until("caseOf(current)==='Fresh'", 'a new case'); check('a new name makes a new case at once', not page.js('modal.open'))
+store.manage(dict(action='select', id=room)); page.say(dict(json.loads(json.dumps(store.packet())), route=None)); page.until("caseOf(current)==='Kestrel'", 'the case'); page.js('knowButton.click();1'); page.until("/Delete this case/.test(modal.innerText)", 'the button')
+page.js(CLICK % ('Delete this case…', '')); page.until("/Delete the case “Kestrel”/.test(modal.innerText)", 'the question'); s = page.js(BOX); check('before a case is deleted the page says what goes and what stays', 'go to the Trash' in s and 'your own files are not touched' in s and list(kinds()) == ['D1'], s)
+page.js(CLICK % ('Delete this case', '')); page.until("/was deleted/.test(notice.innerText)", 'the deletion'); check('the case is gone with its originals and the messages that held their text', not kinds() and [q for q, in store.db.execute('select question from turns where room=?', (room,))] == ['Who writes?'] and trashed[-1][1] and pathlib.Path('Mira.txt').is_file(), (kinds(), trashed))
+page.js("purge([1]);1"); page.until("/Delete permanently/.test(modal.innerText)", 'the question'); s = page.js(BOX); check('deleting a chat for good names the copies that can still hold it', 'Older copies can still hold it' in s and 'restore set aside' in s, s)
 print('PASS the documents of a case' if not wrong else 'FAIL: ' + '; '.join(wrong)); sys.stdout.flush(); os._exit(bool(wrong))

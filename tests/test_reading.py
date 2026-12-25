@@ -112,6 +112,17 @@ with tempfile.TemporaryDirectory() as tmp:
     # ---- text that is not Unicode
     for table, said in (('cp1252', '€120 — per night “net”, José'), ('mac_roman', '€45 for José, née Müller')):
         (d / 'old.csv').write_bytes(said.encode(table)); pages, note = R['read_pages'](d / 'old.csv'); assert pages[0] == [said] and 'not UTF-8' in note, (table, pages, note)
+    LONG = dict(cp1251='Договор аренды квартиры. Арендатор обязуется платить 45 000 рублей.', koi8_r='Договор аренды квартиры. Арендатор обязуется платить вовремя.', cp1253='Συμφωνητικό μίσθωσης κατοικίας. Ο ενοικιαστής πληρώνει κάθε μήνα.', cp932='賃貸借契約書。借主は毎月5日までに家賃を支払うものとします。',
+                gb18030='租赁合同。承租人应当在每月五日之前支付房租，共计三千元。', big5='租賃合約。承租人應於每月五日前支付房租，共計三千元。', cp949='임대차 계약서. 임차인은 매월 5일까지 월세를 지급해야 합니다.', cp1250='Najemca zobowiązuje się płacić czynsz każdego miesiąca. Łódź',
+                cp1254='İstanbul kira sözleşmesi, ışık ve ağaç', cp1252='Der Mieter zahlt für die Größe 450 € – und João não', mac_roman='Où est la fête? Goût, île, Noël, déjà très')
+    for table, said in LONG.items():
+        (d / 'old.txt').write_bytes(said.encode(table)); pages, note = R['read_pages'](d / 'old.txt'); assert ' '.join(pages[0]) == said and 'not UTF-8' in note, (table, pages, note)
+        card = A['stage'](d / 'old.txt', 'old.txt'); text, cut = A['extracted'](d / 'drafts' / card['file']); assert text.endswith(said) and 'not UTF-8' in text and not cut and (d / 'drafts' / card['file']).read_bytes() == said.encode(table), (table, text)
+    (d / 'line.txt').write_bytes(b'Total \x97\x97\x97\x97 5 EUR'); assert R['read_pages'](d / 'line.txt')[0] == [['Total ———— 5 EUR']]   # a line of dashes is no foreign writing
+    (d / 'odd.txt').write_bytes(bytes(range(0x81, 0xff)) * 3)
+    for read in (lambda: R['read_pages'](d / 'odd.txt'), lambda: A['stage'](d / 'odd.txt', 'odd.txt')):   # no gibberish: refused, with what to do
+        try: read(); raise AssertionError('read')
+        except ValueError as e: assert 'Save it as UTF-8' in str(e), e
     # ---- a transparent picture is laid on white, and a 48 megapixel photo is taken
     from PIL import Image, ImageDraw
     im = Image.new('RGBA', (200, 200), (0, 0, 0, 0)); ImageDraw.Draw(im).rectangle((50, 50, 100, 100), fill=(0, 0, 0, 255)); im.save(d / 'clear.png')

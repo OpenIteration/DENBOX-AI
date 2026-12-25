@@ -192,5 +192,13 @@ with app() as b:
     check('a restore is not taken for a crash', runpy.run_path(str(here / 'health.py'))['begin']('test')['abnormal'] is False)
     check('records of later tasks are set aside with the history they belong to', not P('agent-journal').exists() and not P('checkpoints').exists() and P(r['kept'], 'agent-journal/a.json').exists() and P(r['kept'], 'checkpoints/7/a.json').exists())
 
+with app() as b:   # the disk of this Mac is too full for the copies of the history, wherever the backup goes
+    chat(b.store, 'Recipe', 'Carrots.'); real = b.ns['db']
+    class Full:
+        def backup(s, to): raise sqlite3.OperationalError('database or disk is full')
+        def __getattr__(s, n): return getattr(real, n)
+    b.ns['db'] = Full(); b.press('backupMake'); check('too little room for a backup is called so, and the chats are not called unreadable', 'not enough free space on this Mac' in b.said() and 'Could not read' not in b.said() and not P(b.file).exists(), b.said())
+    b.sent.clear(); b.ns['db'] = real; b.press('backupMake'); b.finish(); check('the notice says that files of tasks done alone are not in a backup', 'files of tasks that DENBOX did alone are not included' in b.said(), b.said())
+
 assert not faults, faults
 print('PASS what a backup holds')

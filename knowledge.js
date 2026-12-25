@@ -37,7 +37,17 @@ async function caseDocs(op='case',args={}){
   }
   btn(r,'trash-2','Remove',()=>confirmBox('Remove “'+d.label+' · '+d.name+'” from this case?','Its text, the message that added it, and all results worked out for this case are deleted. The copy in the DENBOX data folder goes to the Trash; your own file is not touched. Answers and files made earlier stay and can still quote it.','Remove',()=>caseDocs('caseremove',{doc:d.id})),'Remove '+d.label+' from this case')
  }
+ if(v.docs.length){let name=caseOf(room);command('trash-2','Delete this case…',()=>setTimeout(()=>confirmBox('Delete the case “'+name+'”?','All its documents, their text, the messages that added them, and all results worked out for it are deleted. The copies in the DENBOX data folder go to the Trash; your own files are not touched. The chats of this case, and answers and files made earlier, stay and can still quote it.','Delete this case',async()=>{try{await askKnow('casedelete',{name});message('The case “'+name+'” was deleted. Its chats are still there.')}catch(x){message(x.message)}}))).classList.add('danger')}
  command('x','Close',()=>{});icons()
+}
+// A new case with the name of one that is stored would open that one, with its documents. So it is said first.
+async function caseNew(name){
+ name=name.slice(0,40).trim();let has;if(!name)return
+ try{has=await askKnow('casehas',{name})}catch(x){return message(x.message)}
+ if(!has)return newChat('Case: '+name)
+ modalStart('There is already a case “'+clearText(has.name)+'”')
+ el(modal,'p','It holds '+has.docs+(has.docs===1?' document':' documents')+', the first added on '+new Date(has.added*1000).toLocaleDateString()+'. A chat with this name works with them. To delete the case, open it and press Documents below the message box.','muted')
+ command('scale','Open this case',()=>newChat('Case: '+has.name)).className='primary';command('pencil','Use another name',()=>setTimeout(newCase));command('x','Cancel',()=>{});icons()
 }
 function knowReceive(v){
  if(v.progress){

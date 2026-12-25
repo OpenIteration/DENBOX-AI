@@ -1,9 +1,11 @@
 from pathlib import Path
-import subprocess,sys,os,json,fcntl,signal,tempfile
+import subprocess,sys,os,re,json,fcntl,signal,tempfile
 signal.alarm(420)
 gate=open('gpu.lock','w');fcntl.flock(gate,fcntl.LOCK_EX)
 class Missing(Exception):pass
 class TooLarge(Exception):pass
+FULL="This Mac's disk is full. Free some space and try again."
+def full(e):return isinstance(e,OSError) and e.errno in (28,69) or 'disk is full' in str(e)
 def extract(p,pictured=None):
  if not p.is_file() or p.is_symlink() or p.stat().st_size>50000000:raise ValueError()
  ext=p.suffix.lower()
@@ -12,6 +14,9 @@ def extract(p,pictured=None):
   files=runpy.run_path('attachments.py');text,cut=files['extracted'](p,pictured=pictured)
   words=runpy.run_path('casestore.py');refused=words['later'](cut)
   if refused:cut+=' '+words['AGAIN']+' Import the file again in a few minutes to try again.'
+  if os.environ.get('HARBOR_CASE'):   # the case holds more than is shown here, and the line about it says what was read
+   cut=re.sub(r'Only the first [\d,]+ characters of this document were read(?:, which is about page 1 to page \d+ of \d+)?\.|Only pages 1 to \d+ of \d+ were read\.','Only the beginning is shown here.',cut)
+   cut=re.sub(r'Pages? [\d, ]+ of this document (?:is a picture and was|are pictures and were) not read\.','The text of some scanned pages is not shown here.',cut)
   skipped=files['left_out'](p)
   return (text+('\n\n['+cut+']' if cut and (text.strip() or refused) else '')+('\n\n['+skipped+']' if skipped else '')).strip()
  if ext in ['.wav','.m4a','.mp3','.aiff','.mp4','.mov']:
@@ -59,11 +64,11 @@ if __name__=='__main__':
   if case:
    import runpy
    try:added=runpy.run_path('caseingest.py')['ingest'](case,p,display)
-   except Exception as e:added='Could not add this file to the case: '+type(e).__name__
+   except Exception as e:added='Nothing was added to the case. '+(FULL if full(e) else getattr(e,'plain','') or 'The file could not be stored ('+type(e).__name__+').')
    print(json.dumps(dict(answer=added+'\n\nLocal extract · '+display+'\n'+(s.strip() or '(no readable text)')+('' if words['CAREFUL'] in added else note),files=files,stats=seen)))
   else:
    assert s.strip()
    print(json.dumps(dict(answer='Local extract · '+display+'\n'+s+note,files=files,stats=seen)))
  except TooLarge:print(json.dumps(dict(answer='Could not read this file. This picture has too many pixels: up to 64 million can be read.')))
  except Missing:print(json.dumps(dict(answer='This recording was not read: listening to it needs the optional speech engine, which is not installed in this copy of DENBOX AI.')))
- except Exception as e:print(json.dumps(dict(answer='Could not read this file. '+("This Mac's disk is full. Free some space and try again." if isinstance(e,OSError) and e.errno in (28,69) else 'Choose a supported file under 50 MB.'))))
+ except Exception as e:print(json.dumps(dict(answer='Could not read this file. '+(FULL if full(e) else getattr(e,'plain','') or 'Choose a supported file under 50 MB.'))))

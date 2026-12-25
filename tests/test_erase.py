@@ -119,5 +119,11 @@ with tempfile.TemporaryDirectory() as t:
     # nothing outside the data folder was ever touched
     assert sorted(os.listdir(pathlib.Path(t, 'engines'))) == ['Qwen4', 'models']
     ok('nothing outside the data folder was touched')
+
+    # what the launcher had made and a removal or a restore took away is there again before the first file is attached
+    os.path.lexists('artifacts') and mover(bin_)(pathlib.Path('artifacts')); B['folders'](); B['folders']()
+    assert os.path.isdir('artifacts') and os.stat('artifacts').st_mode & 0o777 == 0o700 and os.path.isdir('hf-local')
+    start = (here / 'release.py').read_text(); assert start.index('backup.apply_removal(') < start.index('backup.apply_pending()') < start.index('backup.folders()') < start.index("runpy.run_path('store.py')['opened']")
+    ok('the folders for files are made again after a removal')
     os.chdir(here)
 print('PASS remove data from this Mac: chosen groups only, real items only, to the Trash, damaged requests refused')

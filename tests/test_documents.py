@@ -132,6 +132,13 @@ with tempfile.TemporaryDirectory() as folder:
     check('a later question: text given whole says nothing of the kind', lambda: 'characters' not in store.past()[-1][0]); store.db.close()
     (own / 'long.txt').write_text('First words. ' + 'filler ' * 4000 + 'Last words.')
     check('imported file: a cut text says so', lambda: 'Only the first 18,000 characters' in (t := run('importfile.py', [1, str(own / 'long.txt'), 'long.txt'])) and 'Last words' not in t or t[-200:])
+    kept = lambda: run('importfile.py', [1, str(own / 'long.txt'), 'long.txt'], HARBOR_CASE='Long')
+    check('a long file added to a case: not called half read, because the case holds all of it', lambda: 'Added to case' in (t := kept()) and 'Only the beginning is shown here.' in t and 'were read' not in t or t[-300:])
+    (own / 'odd.txt').write_bytes(bytes(range(0x81, 0xff)) * 3)
+    check('a text file that cannot be told: said, with what to do, and nothing is added', lambda: 'Nothing was added to the case.' in (t := run('importfile.py', [1, str(own / 'odd.txt'), 'odd.txt'], HARBOR_CASE='Long')) and 'Save it as UTF-8' in t or t[-300:])
+    code = P('casestore.py').read_text(); P('casestore.py').write_text(code.replace('        shutil.copyfile(source, stored)\n', "        stored.write_text('ha'); raise OSError(28, 'No space left on device')\n"))
+    check('a full disk while a file is added to a case: said so, and no half copy stays', lambda: 'Nothing was added to the case. This Mac\'s disk is full.' in (t := run('importfile.py', [1, str(own / 'bom.txt'), 'bom.txt'], HARBOR_CASE='Full')) and not [f for f in P('cases').rglob('*') if f.is_file() and f.read_bytes() == b'ha'] or t[-300:])
+    P('casestore.py').write_text(code)
     check('case file: pages left without text recognition are named as such', lambda: 'not read' in (n := R.read_pages.__globals__.update(MAX_OCR_PAGES=2) or R.read_pages(own / 'scans.pdf')[1]) and '7 page' in n or n)
     R.read_pages.__globals__.update(MAX_OCR_PAGES=60)
 

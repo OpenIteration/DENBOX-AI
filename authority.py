@@ -31,7 +31,7 @@ def get(url, post=None):
     if post:
         for key, value in post.items():
             command += ['--data-urlencode', f'{key}={value}']
-    return subprocess.check_output(command + [url], stderr=subprocess.DEVNULL)
+    return subprocess.check_output(command + [url], stderr=subprocess.PIPE)
 
 
 def online(db, cid):
@@ -87,7 +87,9 @@ def cfr_section(db, cid, title, section):
     query = urllib.parse.quote(section)
     try:
         raw = get(f'https://www.ecfr.gov/api/versioner/v1/full/{as_of}/title-{int(title)}.xml?section={query}')
-    except subprocess.CalledProcessError:
+    except subprocess.CalledProcessError as error:
+        if error.returncode != 22 or not re.search(rb'error: 404\b', error.stderr or b''):   # only this answer says something about the section
+            raise
         raise LookupError(f'eCFR has no current section {title} CFR {section}. It may have been removed, renumbered or mistyped.')
     text = raw.decode('utf-8', 'replace')
     head = re.search(r'<HEAD>(.*?)</HEAD>', text, re.S)
@@ -139,6 +141,36 @@ def register_search(query, limit=5):
             if str(d.get('html_url', '')).startswith('https://www.federalregister.gov/')]
 
 
+# A lookup is a message that asks for nothing else. A question that only names a section, or the rules in a paper of the case, belongs to the documents.
+_CITE = r'\d{1,2}\s*C\.?\s?F\.?\s?R\.?\s*(?:§+|sections?|sec\.|part)?\s*\d{1,4}\.\d{1,4}[a-z]?(?:\s?\([a-z0-9]{1,4}\))*'
+_PLEASE = r'\W*(?:(?:please|ok(?:ay)?|now|and)\W+)*(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?'
+SHOW = re.compile(_PLEASE + r'(?:(?:show|retrieve|fetch|get|find|open|display|read|look\s+up|search(?:\s+for)?|verify|check|confirm|validate|cite|give|what\s+(?:is|does)|what[’\']s)\s+)?(?:me\s+)?(?:up\s+)?'
+                  r'(?:the\s+)?(?:(?:current|full|exact|whole)\s+)*(?:(?:text|wording|version|regulation|rule)\s+)?(?:(?:of|at|in)\s+)?(?:the\s+)?'
+                  + _CITE + r'(?:\s*(?:,|;|and|&|,\s*and)\s*' + _CITE + r')*(?:\s+(?:says?|states?|provides?|exists?|(?:is|still)\s+(?:in\s+force|valid|current)|for\s+me|again|now|please|online|in\s+(?:the\s+)?ecfr))*\W*', re.I)
+FIND = re.compile(_PLEASE + r'(?:find|search|look\s+up|research)\b(.{0,40}?)\b(?:authorit\w+|regulations?|rules?|cfr|federal register)\b\s*((?:on|about|for|regarding|concerning|governing)\b)?\s*(.{3,160})', re.I | re.S)
+OWN = re.compile(r'\b(?:my|our|his|her|their|your)\b|\bD\s?\d|\b(?:the|this|these|that|those)\s+(?:[\w’\'-]+\s+)?(?:statement|declaration|affidavit|document|paper|case|letter|report|file|exhibit|evidence)s?\b', re.I)
+
+
+def searched(q):
+    """The topic of a message that is a search for authority and nothing else, or None."""
+    m = FIND.match(q)
+    if not m or OWN.search(m[1] + ' ' + m[3]) or not m[2] and re.match(r'(?:of|that|which|who|whom|whose|in|to|from|the|a|an|they|we|i|you|he|she|it|is|are|was|were)\b', m[3], re.I):
+        return None
+    return m[3]
+
+
+def kept(db, cid, title, section):
+    """The copy of a section that was fetched into this case earlier, newest first, as text for the chat, or ''."""
+    name = f'{int(title)} CFR {section} — '
+    doc = next((d for d in reversed(cs.documents(db, cid)) if d['category'] == cs.RETRIEVED and d['filename'].lower().startswith(name.lower()) and not cs.state(d)), None)
+    if not doc:
+        return ''
+    body = '\n'.join('> ' + p['text'] for p in cs.passages(db, doc['id']))
+    if len(body) > 2600:
+        body = body[:2600].rsplit('\n', 1)[0] + f'\n> … *(continues; the full text is stored in the case as {doc["label"]})*'
+    return f'\n\n**The copy stored in this case as {doc["label"]}** ({doc["filename"].removesuffix(".xml")}). It can have changed since then.\n\n{body}'
+
+
 def handle(db, cid, question):
     """Deterministic online-research commands. Returns markdown, or None if the request is something else."""
     q = question.strip()
@@ -154,9 +186,12 @@ def handle(db, cid, question):
                 'for a regulation or an authority search, sends only the citation or the search words you type, and refuses a search in which '
                 'it recognises a name, a place, a date or a longer number from your documents. It cannot recognise every spelling, so type only general legal words. Say “disable online research” to turn it off.' if enabled else
                 'Online legal research is now **off** for this case. Nothing will be sent anywhere.')
-    cite = CFR.search(q)
-    search = re.match(r'(?:please\s+)?(?:find|search|look up|research)\b.{0,40}?\b(?:authorit\w+|regulations?|rules?|cfr|federal register)\b\s*(?:on|about|for|regarding|concerning)?\s*(.{3,160})', q, re.I)
-    named = [] if cite or re.search(r'\bquot|\bD\s?\d', q, re.I) else [w for *_, w in cs.laws(q)]
+    named_cfr = CFR.search(q)
+    cite = named_cfr if SHOW.fullmatch(q) else None
+    search = None if named_cfr else searched(q)
+    if cite and len(every := list(dict.fromkeys(m[0] for m in CFR.finditer(q)))) > 1:
+        return '\n\n---\n\n'.join(handle(db, cid, 'show ' + c) for c in every[:5]) + ('\n\nOnly the first 5 sections were looked up.' if len(every) > 5 else '')
+    named = [] if named_cfr or re.search(r'\bquot|\bD\s?\d', q, re.I) else [w for *_, w in cs.laws(q)]
     if named and (re.search(r'\b(verify|check|confirm|validate|real|exists?|valid|good law)\b', q, re.I) or
                   re.search(r'\b(look up|find|retrieve|show|cite|citation)\b', q, re.I) and not any(cs.standing(db, cid)(w, True) for w in named)):   # else it can be about a paper that names it
         return ('This version cannot check decisions of courts or of the Board of Immigration Appeals, or statutes, and nothing was sent. Treat such a citation as '
@@ -166,7 +201,7 @@ def handle(db, cid, question):
     if not online(db, cid):
         return ('That needs an online lookup, and online legal research is **off** for this case. Nothing was sent. '
                 'If you want it, say “enable online research”. Only the citation or the general legal search words you type are sent, '
-                'never your documents.')
+                'never your documents.' + (kept(db, cid, cite.group(1), cite.group(2)) if cite else ''))
     try:
         if cite:
             a = cfr_section(db, cid, cite.group(1), cite.group(2))
@@ -179,7 +214,7 @@ def handle(db, cid, question):
                     '*This is the regulation text as published. eCFR is an editorial compilation, not the official legal edition. Whether and how '
                     'the section applies to this case, which version governed on a given filing date, and any court order affecting it are for '
                     'counsel. No citator check was done.*')
-        topic = cs.norm(search.group(1)).rstrip('.?!')
+        topic = cs.norm(search).rstrip('.?!')
         blocked = private_terms(db, cid, topic)
         if blocked:
             return ('Nothing was sent. Your search contains names, places or numbers that stand in this case’s documents: **' +
@@ -199,4 +234,7 @@ def handle(db, cid, question):
     except LookupError as error:
         return str(error)
     except Exception as error:
+        if cite:
+            return (f'eCFR could not be reached or did not answer as expected ({type(error).__name__}), so nothing new is known about {int(cite.group(1))} CFR {cite.group(2)}. Nothing was stored. Try again later.'
+                    + kept(db, cid, cite.group(1), cite.group(2)))
         return 'The online source could not be reached or returned something unexpected (' + type(error).__name__ + '). Nothing was stored.'

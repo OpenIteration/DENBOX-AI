@@ -84,7 +84,7 @@ def main():
   operation='mute' if re.search(r'mute|remove the audio',q,re.I) else 'slow' if 'slow down' in q.lower() else 'extend'
   summary={'extend':'Added a short continuation using the final frame.','mute':'Removed the audio track.','slow':'Reduced playback to half speed.'}[operation]
   emit(plan=[['mp4'],dict(title='Video revision',paragraphs=[summary+' Original: '+n],_video=n,_operation=operation,motion=b[:450]+' Continue the shot smoothly. '+q[:400])]);return
- from resolve import saves_earlier,length
+ from resolve import saves_earlier,length,elsewhere
  kind=saves_earlier(q)
  if kind and past and not attached_text and not images:
   # "Save that as a PDF": the file holds the answer itself, every line of it. No model rewrites it.
@@ -109,7 +109,7 @@ def main():
  tools=explicit(q)
  import re
  from registry import formats,numeric_rows
- wants=bool(re.search(r'\b(make|write|create|generate|save|build|convert|turn|export|change|edit|revise|render|draw|modify|improve|design|illustrate|compose|add|remove|show|produce|image|picture|video|document|song|spreadsheet|slides|presentation|pdf|png|mp4|xlsx|docx|pptx|html|website|app|narrate|speak|record|animate|longer|shorter|background|deeper|music|audio|chart)\b',q,re.I))
+ wants=bool(re.search(r'\b(make|write|create|generate|save|build|convert|turn|export|change|edit|revise|render|draw|modify|improve|design|illustrate|compose|add|remove|show|produce|image|picture|video|document|song|spreadsheet|slides|presentation|pdf|png|mp4|xlsx|docx|pptx|html|website|app|narrate|speak|record|animate|longer|shorter|background|deeper|music|audio|chart)\b',q,re.I)) or elsewhere(q)
  guessed=not tools and wants
  if not tools and wants:
   mapped={'doc':'docx','word':'docx','ppt':'pptx','xls':'xlsx','image':'png','video':'mp4','speech':'wav','audio':'wav','website':'html','picture':'png','song':'music'}
