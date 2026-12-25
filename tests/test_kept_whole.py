@@ -64,6 +64,15 @@ with tempfile.TemporaryDirectory() as temp:
     assert len(parts) == 2 and parts[1].startswith('It is not true what was written by Mr. Karimi'), parts
     quoted = 'The guard kept a list. ' * 50 + 'The report says: \u201cHe did nothing. ' + 'He waited. ' * 30 + 'He left.\u201d That is all.'
     assert all(p.count('\u201c') == p.count('\u201d') for p in ci.paragraphs(quoted)), ci.paragraphs(quoted)
+    # a long text without an empty line: each cut looks only at what lies near it
+    seen, real = [], cs.quotations
+    ci.sentence_end.__globals__['cs'].quotations = lambda t: seen.append(len(t)) or real(t)
+    long = ''.join('[12:%02d] José: See you at the gate \U0001f600\n' % (n % 60) for n in range(4000)); parts = ci.paragraphs(long)
+    ci.sentence_end.__globals__['cs'].quotations = real
+    assert ''.join(''.join(parts).split()) == ''.join(long.split()) and seen and max(seen) <= 2800, max(seen)
+    class Text(str):
+        def translate(self, table): raise AssertionError('the whole rest was looked through')
+    ci.sentence_end(Text('The guard waited. ' * 500), 1400)
     print('ok   long paragraphs are cut at the ends of sentences')
 
     def case(name, pages, filename='declaration.txt', note=''):
@@ -87,6 +96,14 @@ with tempfile.TemporaryDirectory() as temp:
     assert 'REVIEW NOTE for paragraph 1' in notes and 'It is completely false that”' in notes and 'only the end of a sentence' in answer, (notes, answer)
     db, cid = case('whole', [['PERSONAL STATEMENT', 'I was born in the north. 1'], ['2', 'I was stopped at the gate.']])
     assert 'only the end' not in draft(db, cid, ['I was born in the north.', 'I was stopped at the gate.'])[2]
+    # the number of a paragraph does not hide what stands before it, and an introduction can hold for more than one
+    said = ['I attacked the officer with a knife.', 'I burned the national flag.']
+    db, cid = case('numbered', [['The police report claims the following:', '1. ' + said[0], '2. ' + said[1]]])
+    notes = draft(db, cid, said)[2]; assert 'REVIEW NOTE for paragraph 1' in notes and 'claims the following:' in notes and 'may also introduce the paragraphs that follow' in notes, notes
+    db, cid = case('numbered page', [['1. I was born in the north.', 'It is completely false that'], ['2. ' + said[0]]])
+    notes = draft(db, cid, said[:1])[2]; assert 'It is completely false that' in notes and 'may also introduce' not in notes, notes
+    db, cid = case('numbered whole', [['I, Jane Roe, declare as follows:', '1. I was born in the north.', '2. I was stopped at the gate.']])
+    assert 'REVIEW NOTE' not in draft(db, cid, ['I was born in the north.', 'I was stopped at the gate.'])[2]
     print('ok   a sentence that began on the page before is marked in the draft')
     # a title, a heading or the line that opens a declaration does not make the statement below it half a sentence
     said = ['I was born in the north.', 'I was stopped at the gate.', 'They held me for two days.']
@@ -190,6 +207,27 @@ with tempfile.TemporaryDirectory() as temp:
     assert k.words('IS IT IN') == [] and k.words('is it up to us') == []
     assert any(h['name'] == 'three.txt' and h['words'] == 2 for h in k.search(db, '계약 기간')) and any(h['name'] == 'four.txt' and h['words'] == 1 for h in k.search(db, 'HR'))
     print('ok   short names and Korean words are searched for')
+
+    # a question finds its document by its words among others in the same writing, whatever stands against the word
+    def ranked(target, others, *asked):
+        for d in k.listing(db)['docs']: k.remove(db, d['id'], lambda p: os.remove(p))
+        for n, words in enumerate([target, *others]):
+            f = temp / ('t%d.txt' % n); f.write_text(words); k.add(db, f)
+        for q in asked:
+            hits = [h for h in k.search(db, q) if h['name'] == 't0.txt']
+            assert hits and hits[0]['words'], (q, k.words(q), hits)
+    ranked('임대인 김민수. 보증금 500만원, 매월 말일 지급.', ['회의실 %d번은 오전에 예약할 수 있습니다.' % n for n in range(8)], '보증금은 얼마인가요?', '임대인이 누구입니까?', '보증금')
+    ranked('承租人一次性支付押\n金，数额为三千元。', ['会议室%d号上午可以预订。' % n for n in range(8)], '押金', '押金是多少？')
+    ranked('佐々木の内線番号は42です。契約A7781とiPhoneの保証は2023年です。', ['会議室%d号は午前に予約できます。' % n for n in range(8)], '佐々木', 'iPhone', '2023', 'A7781', '佐々木の電話は?')
+    ranked('किराया हर महीने की पहली तारीख को दिया जाता है।', ['बैठक कक्ष %d सुबह खुला रहता है।' % n for n in range(8)], 'किराया', 'किराया कब दिया जाता है?')
+    ranked('違約金は三百万円とする。', ['会議室の予約は総務部に午前中に連絡してください。番号%d。' % n for n in range(8)], '会議室の予約について総務部に連絡しましたが、午前中は担当者が席を外していて、午後にもう一度電話するようにと言われました。ところで違約金はいくらですか?')
+    assert '보증금' in k.words('보증금은') and k.words('나는') == ['나는'] and 'किराया' in k.words('किराया?') and k.words('José') == k.words('José'.lower()), k.words('보증금은')
+    # documents that were indexed as before are indexed again once, and a damaged index does not keep Knowledge shut
+    with db: db.execute("update settings set v=1 where k='pairs'"); db.execute('delete from chunk_index'); db.execute('insert into chunk_index(rowid,text) select id,text from chunks')
+    db.close(); db = k.connect(); assert any(h['name'] == 't0.txt' and h['words'] for h in k.search(db, '違約金'))
+    with db: db.execute("update settings set v=1 where k='pairs'"); db.execute('update chunk_index_data set block=zeroblob(length(block)) where id>=10')
+    db.close(); db = k.connect(); assert len(k.listing(db)['docs']) == 9; db.close()
+    print('ok   Korean, Hindi, Chinese and Japanese questions find their words')
 
     # ---------------------------------------------------------------- repairs
     os.chdir(temp); (temp / 'data').mkdir(); os.chdir(temp / 'data')

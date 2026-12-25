@@ -474,12 +474,15 @@ def heading(text):
     return text == text.upper() != text.lower() or text[:1].isupper() and not _DOUBT.search(text) and not _GOES_ON.search(text)
 
 
+ALSO = ' These words may also introduce the paragraphs that follow this one.'
+
+
 def begun_before(run, passages):
     """A page or a long paragraph can end in the middle of a sentence, and what follows can say the opposite without its beginning.
     When a statement begins its passage and the text before it ends no sentence: the words that stand there, else ''. Headings and page numbers are
     looked past, and a line that introduces what follows with a colon, without taking it back, leaves it whole."""
-    if run['start']:
-        return ''
+    if run['start'] and not re.fullmatch(r'\(?\d{1,3}[.)]\s*', cs.norm(run['f']['passage'])[:run['start']]):
+        return ''   # something other than the number of the paragraph stands before it
     at = next((n for n, p in enumerate(passages) if p['id'] == run['f']['passage_id']), 0)
     for p in reversed(passages[:at]):
         if not (text := _PAGE.sub('', cs.norm(p['text'])).strip()) or heading(text):
@@ -512,7 +515,7 @@ def declaration_draft(case, docs, by_id, ctx):
         if before := begun_before(run, ctx['passages'][run['f']['doc_id']]):
             cut.append(n)
             blocks.append(('note', f'[REVIEW NOTE for paragraph {n} — not part of the declaration: it may be only the end of a sentence. The text before it '
-                                   f'breaks off: “{before}”. Read both together in the original, and keep the paragraph only if it says by itself what is meant.]'))
+                                   f'breaks off: “{before}”.{ALSO if before.endswith(":") else ""} Read both together in the original, and keep the paragraph only if it says by itself what is meant.]'))
         for note in conflict_notes(run['facts'], by_id, ctx['contra']):
             flagged += 1
             blocks.append(('note', f'[REVIEW NOTE for paragraph {n} — not part of the declaration: {note} DENBOX AI has not changed your statement. '
@@ -558,7 +561,7 @@ def memo_draft(case, docs, by_id, ctx):
     for run in runs:
         blocks.append(('p', f'{run["f"]["category"]} ({run["f"]["label"]}) states: “{run["text"]}”{cite(run["facts"], by_id)}'))
         if before := begun_before(run, ctx['passages'][run['f']['doc_id']]):
-            blocks.append(('note', f'This may be only the end of a sentence. The text before it breaks off: “{before}”. Read both together in the original.'))
+            blocks.append(('note', f'This may be only the end of a sentence. The text before it breaks off: “{before}”.{ALSO if before.endswith(":") else ""} Read both together in the original.'))
     blocks.append(('h', f'3. Points of conflict in the record ({len(contra["items"])})'))
     blocks.append(('note', BY_MODEL))
     blocks.append(('bullets', [f'{c["difference"]} [{source(by_id[c["a"]])} vs {source(by_id[c["b"]])}] — {ASSESS[c["assessment"]]}.'
