@@ -30,7 +30,7 @@
 - Transparent pictures are laid on white, photos of 48 megapixels are taken, and the preview of a large spreadsheet is limited and shows totals.
 - A file is made only when a file is what you asked for. Formulas are drawn as written. Made web pages keep their drawings.
 - In a cloud chat, a sum or a web search is answered by the app, without asking to send anything. A long recording is kept whole, and a part that is left out is said.
-- “Save that as a PDF or Word file” writes the earlier answer itself, and a number of slides, words or pages that you name sets how much is written. A spreadsheet does not count a total row twice. A PDF is made only when its letters can be shown; otherwise Word is offered. A game or quiz becomes a web page only when that is what you asked for.
+- “Save that as a PDF or Word file” writes the earlier answer itself, and a number of slides, words or pages that you name for the new file sets how much is written. A spreadsheet does not count a total row twice. A PDF is made only when its letters can be shown; otherwise Word is offered. A game or quiz becomes a web page only when that is what you asked for.
 - Word forms keep the values of their tables and the state of boxes and lists. What of an Office file was not read is said, also in a chat. Grey pictures with 16 bits keep their picture.
 - Screen recordings show the screen at the time that is printed, and every sound track is transcribed.
 - An answer from Knowledge that writes the word “Sources” stays whole, documents with one name are told apart, and short words such as Q3, HR and EU are searched.
