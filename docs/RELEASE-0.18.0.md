@@ -61,6 +61,7 @@ trust the source and have compared the checksum.
 ## If you update
 
 - Replacing the app does not touch your data. A backup beforehand is still wise.
+- Documents that you added to Knowledge or to a legal case before this version are not read again, and adding the same file again changes nothing. To have them read as this version reads them, remove them and add them again (in Knowledge, or with “Documents” in a case). Saved case analyses are not made again by themselves.
 - A chat in which you read a legal-case or Knowledge document with "Read file or transcribe" before this version is not marked. Start a new chat before you ask a cloud model or another program about such things.
 - From 0.16: read also "If you update" in the notes of 0.17.0: https://github.com/OpenIteration/DENBOX-AI/blob/v0.18.0/docs/RELEASE-0.17.0.md
 - Who is affected by the faults of earlier versions, and what to do, version by version: https://github.com/OpenIteration/DENBOX-AI/blob/v0.18.0/SECURITY.md
