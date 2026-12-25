@@ -75,6 +75,11 @@ for q, want in (('Summarize this 20 page report as a PDF', (0, 0)), ('Turn my 12
                 ('Write an essay of at least 5000 words as a PDF', (0, 5000)), ('Make a presentation with 90 slides', (90, 0))):
     assert words['length'](q) == want, (q, words['length'](q))
 
+# A share for each slide or page is not the length of the whole.
+for q, want in (('Make a presentation about bees with 30 words per slide and 5 slides', (5, 0)), ('Make a presentation about bees with 20 words per slide', (0, 0)), ('Make a presentation about bees with 5 slides of 40 words', (5, 0)), ('Make a presentation with 5 slides of about 40 words each', (5, 0)),
+                ('Make a presentation with one slide per chapter', (0, 0)), ('Make a PDF with one page per person', (0, 0)), ('Make a PowerPoint with 5 slides about bees, 30 words per slide', (5, 0)), ('Make a 5 slide presentation about bees with 30 words per slide', (5, 0)), ('Make a presentation with 5 slides and 30 words on each slide', (5, 0))):
+    assert words['length'](q) == want, (q, words['length'](q))
+
 # What a copy without the two engines says before any model is loaded.
 registry = runpy.run_path('registry.py'); unable = registry['unable']; unable.__globals__['missing'] = {'png', 'mp4'}
 for q in ('Write a caption for this image', 'Give me ideas for a short video', 'Can you give me tips for a video job interview?'):
@@ -114,6 +119,15 @@ with tempfile.TemporaryDirectory() as t:
     for q, kind in (('Save it as a PDF', 'pdf'), ('Save that as a Word file', 'docx'), ('Turn that into a PDF', 'pdf')):
         got, out = answer('worker4.py', q, past=[['Tell me about bees', said, '[]']])
         assert got[0] == [kind] and got[1]['title'] == 'Bees' and got[1]['whole'] and len(got[1]['paragraphs']) == 25 and got[1]['paragraphs'][23] == 'Paragraph 24 says this and keeps every word of it.' and got[1]['paragraphs'][24] == '- one\n- two', got
+    # a save that failed is not what the next save is about, and a second save holds the same words as the first
+    failed = ['Save that as a PDF', 'Render failed: A PDF made here would show this writing wrongly, so none was made. Ask for a Word document instead.', '[]']
+    got, _ = answer('worker4.py', 'Save it as a Word document', past=[['Tell me about bees', said, '[]'], failed, failed])
+    assert got[0] == ['docx'] and got[1]['title'] == 'Bees' and len(got[1]['paragraphs']) == 25, got
+    code = '# Learning C#\n\nUse `x**2 + y**2` here, **not** `**kwargs`.\n\n```python\n# load data\nz = x**2 + y**2\n```'
+    first, _ = answer('worker4.py', 'Save it as a PDF', past=[['How?', code, '[]']])
+    assert first[1]['title'] == 'Learning C#' and first[1]['paragraphs'] == ['Use x**2 + y**2 here, not **kwargs.', '# load data\nz = x**2 + y**2'], first
+    second, _ = answer('worker4.py', 'Save it as a Word document', past=[['How?', code, '[]'], ['Save it as a PDF', '\n\n'.join([first[1]['title'], *first[1]['paragraphs']]), '["Harbor-9.pdf"]']])
+    assert second[0] == ['docx'] and second[1]['paragraphs'] == first[1]['paragraphs'] and second[1]['title'] == first[1]['title'], second
     # a text file is shown cut short below its answer, so its words come from the file; a spreadsheet's answer does not hold its rows, so it is not taken for the whole
     (d / 'artifacts').mkdir(); (d / 'artifacts/Harbor-1.txt').write_text('The first line.\n\n' + 'and more. ' * 500 + '\n\nThe last line.\n')
     got, _ = answer('worker4.py', 'Save it as a PDF', past=[['Make a text file', 'TXT file\n\n```\nThe first line.\n…\n```', '["Harbor-1.txt"]']])
@@ -135,7 +149,7 @@ with tempfile.TemporaryDirectory() as t:
     assert 'Could not validate' in got, got
     # a length that is asked for reaches the model, with the room to write it
     (d / 'qwen.py').write_text('import json, types\ndef load4(): return type("M", (), {"close": lambda s: None})(), None\ndef predict(m, t, asked, limit, *a):\n    open("asked.log", "a").write(json.dumps([asked[0]["content"], limit]) + "\\n"); yield types.SimpleNamespace(text=json.dumps(dict(title="T", paragraphs=["p"])), count=1, cut=False, generation_tps=1.0, prompt_tokens=1)\npredict_images = predict\n')
-    for q, words_, limit in (('Make a presentation with 30 slides about bees', 'array of exactly 30 brief', 4400), ('Write a 2000 word report about bees as a PDF', 'about 2000 words together', 4800), ('Make a PDF about bees', 'array of 2-5 brief', 2000)):
+    for q, words_, limit in (('Make a presentation with 30 slides about bees', 'array of exactly 30 brief', 4400), ('Write a 2000 word report about bees as a PDF', 'about 2000 words together', 4800), ('Make a PDF about bees', 'array of 2-5 brief', 2000), ('Make a presentation about bees of 60 words', 'array of 2 plain', 2000)):
         (d / 'asked.log').unlink(missing_ok=True); got, _ = answer('worker4.py', q); system, given = json.loads((d / 'asked.log').read_text().splitlines()[-1])
         assert got[0] in (['pptx'], ['pdf']) and words_ in system and given == limit, (q, given, system[:200])
     got, _ = answer('worker4.py', 'Make 90 slides about bees as a PowerPoint presentation')

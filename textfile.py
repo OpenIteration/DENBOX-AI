@@ -18,9 +18,12 @@ def document(answer):
             code = not code
             continue
         if not code:
-            head = re.fullmatch(r'\s{0,3}#{1,6}\s+(.+?)[\s#]*', line) or re.fullmatch(r'\s*\*\*([^*]+)\*\*\s*', line)
+            kept = []   # what stands between ` ` is code: its signs are no marks
+            line = re.sub(r'`([^`\n]+)`', lambda m: kept.append(m.group(1)) or '\0%d\0' % (len(kept) - 1), line)
+            head = re.fullmatch(r'\s{0,3}#{1,6}\s+(.+?)(?:\s+#+)?\s*', line) or re.fullmatch(r'\s*\*\*([^*]+)\*\*\s*', line)
             line = head.group(1) if head else line
-            line = re.sub(r'`([^`\n]+)`', r'\1', re.sub(r'\*\*(?=\S)(.+?)(?<=\S)\*\*', r'\1', line))
+            line = re.sub(r'\*\*(?=\S)(.+?)(?<=\S)\*\*', r'\1', line)
+            line = re.sub('\0(\\d+)\0', lambda m: kept[int(m.group(1))], line)
             if head and not title and not blocks and not now and len(line) <= 160:
                 title = line
                 continue

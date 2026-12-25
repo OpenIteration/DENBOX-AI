@@ -9,12 +9,29 @@ def pdf_font(text):
  offer='Ask for a Word document instead.'
  # writing from right to left, and Indic and related writing whose signs change places or join: reportlab sets letter after letter
  if re.search('[\u0590-\u08ff\u0900-\u0dff\u0f00-\u109f\u1780-\u17ff\ufb1d-\ufdff\ufe70-\ufefc]',text):raise RuntimeError('A PDF made here would show this writing wrongly, so none was made. '+offer)
- letters={ord(c) for c in set(text) if unicodedata.category(c)[0] in 'LN'}
+ letters={ord(c) for c in set(text) if unicodedata.category(c)[0] in 'LN'};signs={ord(c) for c in set(text) if unicodedata.category(c)[0] in 'SP'};fit=[]
  for name,path in (('Harbor','/System/Library/Fonts/Supplemental/Arial.ttf'),('HarborWide','/System/Library/Fonts/Supplemental/Arial Unicode.ttf')):
   if name=='HarborWide' and not Path(path).is_file():break
   pdfmetrics.registerFont(TTFont(name,path))
-  if letters<=set(pdfmetrics.getFont(name).face.charToGlyph):return name,'CJK' if re.search('[\u0e00-\u0eff\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0003ffff]',text) else None
+  known=set(pdfmetrics.getFont(name).face.charToGlyph)
+  if letters<=known:fit.append((len(signs-known),name))
+  if fit and not fit[-1][0]:break
+ if fit:return min(fit,key=lambda x:x[0])[1],'CJK' if re.search('[\u0e00-\u0eff\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0003ffff]',text) else None
  raise RuntimeError('A PDF made here would show some of these letters as blanks or boxes, so none was made. '+offer)
+SIGNS={'\u2705':'[yes]','\u2714':'[yes]','\u2713':'[yes]','\u2611':'[yes]','\u274c':'[no]','\u274e':'[no]','\u2716':'[no]','\u2717':'[no]','\u2718':'[no]','\u20b9':'INR ','\u2b50':'\u2605'}
+def pdf_words(text,font):
+ """The text with each sign that the font lacks written as a word, so that no empty box stands for it: a tick as [yes], another picture sign by its name."""
+ import unicodedata
+ from reportlab.pdfbase import pdfmetrics
+ known=pdfmetrics.getFont(font).face.charToGlyph
+ def word(c):
+  if ord(c) in known or unicodedata.category(c)[0] not in 'SP':return c
+  if '\U0001f1e6'<=c<='\U0001f1ff':return chr(ord(c)-0x1f1e6+65)   # a flag is written with the two letters of its country
+  if '\U0001f3fb'<=c<='\U0001f3ff':return ''   # only the colour of the sign before it
+  said=SIGNS.get(c,'')
+  return said if said and all(ord(x) in known for x in said) else '['+unicodedata.name(c,'sign').lower()+']'
+ text=re.sub('[\ufe00-\ufe0f\u200b\u200d\u2060]','',text)
+ return ''.join(map(word,text))
 def render(i,tools,d):
  import runpy
  title=d['title'][:160];parts=d['paragraphs'] if d.get('whole') else d['paragraphs'][:60]   # whole: the owner's earlier answer, every line of it
@@ -39,11 +56,12 @@ def render(i,tools,d):
     from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer
     from reportlab.lib.styles import getSampleStyleSheet
     font,wrap=pdf_font(title+'\n'+'\n'.join(parts))
+    heading=pdf_words(title,font)
     s=getSampleStyleSheet();b=s['BodyText'];b.fontName=font;b.fontSize=12;b.leading=19;s['Title'].fontName=font;b.wordWrap=s['Title'].wordWrap=wrap
     def page(c,doc):
      c.setFillColorRGB(.07,.32,.28);c.rect(72,785,450,4,fill=1,stroke=0);c.drawString(72,40,str(doc.page))
-    def lines(x):return '<br/>'.join('\u00a0'*(len(l)-len(l.lstrip(' ')))+escape(l.lstrip(' ')) for l in x.split('\n'))
-    SimpleDocTemplate(str(f),title=title or 'Document').build(([Paragraph(escape(title),s['Title']),Spacer(1,18)] if title else [])+[Paragraph(lines(x),b) for x in parts],onFirstPage=page,onLaterPages=page)
+    def lines(x):return '<br/>'.join('\u00a0'*(len(l)-len(l.lstrip(' ')))+escape(re.sub(' (?= )','\u00a0',l.lstrip(' '))) for l in pdf_words(x,font).expandtabs(4).split('\n'))
+    SimpleDocTemplate(str(f),title=title or 'Document').build(([Paragraph(escape(heading),s['Title']),Spacer(1,18)] if title else [])+[Paragraph(lines(x),b) for x in parts],onFirstPage=page,onLaterPages=page)
     assert f.read_bytes().rstrip().endswith(b'%%EOF')
    elif ext=='docx':
     from docx import Document

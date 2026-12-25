@@ -89,6 +89,9 @@ def main():
  if kind and past and not attached_text and not images:
   # "Save that as a PDF": the file holds the answer itself, every line of it. No model rewrites it.
   from textfile import bare,document
+  # A save that failed is no answer, and one that worked holds a copy without its marks: the answer that was saved is the one meant.
+  copied=lambda a,b:(lambda title,paragraphs:'\n\n'.join(([title] if title else [])+paragraphs))(*document(bare(a[1] or '')))==(b[1] or '').strip()
+  while len(past)>1 and saves_earlier(past[-1][0].split('\n')[0]) and ((past[-1][1] or '').startswith(('Could not finish','Render failed')) or copied(past[-2],past[-1])):past=past[:-1]
   said=outgoing.UNFINISHED.sub('',past[-1][1] or '');names=json.loads(past[-1][2] or '[]');title,paragraphs='',[]
   # past names the files that came with a message along with those its answer made. Only what the answer made is part of it.
   attached=set(json.loads(os.environ.get('HARBOR_ATTACHED_BEFORE') or '[]'));names=[n for n in names if n not in attached]
@@ -172,7 +175,7 @@ def main():
  if slides>40:raise ValueError('At most 40 slides can be made in one go. Ask for fewer, or make them in parts.')
  if not slides and words>3000:raise ValueError('At most about 3,000 words (7 pages) can be made in one go. Ask for less, or for one part first.')
  if slides:how='paragraphs (array of exactly %d brief plain text paragraphs (under 50 words each), one per slide)'%slides;room_for=max(2000,120*slides+800)
- elif words:n=max(1,min(40,round(words/90)));how='paragraphs (array of %d plain text paragraphs of about %d words each, about %d words together)'%(n,words//n,words);room_for=max(2000,2*words+800)
+ elif words:n=max(2 if 'pptx' in tools else 1,min(40,round(words/90)));how='paragraphs (array of %d plain text paragraphs of about %d words each, about %d words together)'%(n,words//n,words);room_for=max(2000,2*words+800)
  room_for+=room_for==3072   # 3072 is the answer in the chat (generate)
  instruction='Write actual content for requested outputs. Return only valid JSON with keys title (short string), %s, visual (one detailed image prompt or precise edit instruction describing ONLY scene, style and composition. Exclude all file types, nonvisual instructions, captions and interface graphics unless text explicitly requested), motion (short cinematic description of movement and sound for video), narration (short script), rows (array of [label,number] pairs for spreadsheet or CSV only, no header, no totals, no currency symbols), edit (boolean true if modifying previous image), notes (MIDI integer array for music or pitched effects only). Honor user revisions. No markdown.'%how
  for attempt in range(2):

@@ -34,8 +34,16 @@ with tempfile.TemporaryDirectory() as t:
         assert not os.path.exists('artifacts/Harbor-%d.pdf' % (320 + n))
     render(330, ['docx'], dict(title='नमस्ते', paragraphs=['नमस्ते दुनिया'])); assert Document('artifacts/Harbor-330.docx').paragraphs[1].text == 'नमस्ते दुनिया'
 
+    # a sign that no letter font holds is written as a word, never as an empty box; tabs and wide gaps stay
+    render(340, ['pdf'], dict(title='Ready ✅', paragraphs=['Done ✅ yes ✓ no ❌ arrow → 😀 ★ • – ≤ ₹500 € 🇩🇪 👍🏽', 'make:\n\tcc a.c\na    b & c']))
+    got = PdfReader('artifacts/Harbor-340.pdf').pages[0].extract_text()
+    assert '\x00' not in got and 'Ready [yes]' in got and all(w in ' '.join(got.split()) for w in ('Done [yes] yes', 'no [no] arrow →', '[grinning face]', '• – ≤ INR 500 €', 'DE', '[thumbs up sign]')), got
+    got = got.replace('\u00a0', ' '); assert '    cc a.c' in got and 'a    b & c' in got, repr(got)
+    render(341, ['pdf'], dict(title='Plain', paragraphs=['A “quote” – 5 € • done…'])); assert 'A “quote” – 5 € • done…' in PdfReader('artifacts/Harbor-341.pdf').pages[0].extract_text()
+
     # an earlier answer is written whole, with its lines, and without a heading that it did not have
     title, blocks = runpy.run_path('textfile.py')['document']('Dear **Sam**,\n\n' + '\n\n'.join('Point number %d.' % n for n in range(1, 71)) + '\n\n```\nif x:\n    y()\n```\nBye `now`.')
+    assert runpy.run_path('textfile.py')['document']('## Why F#\n\n# Notes ##\n\nUse `#a#` and **`b**c` now**.') == ('Why F#', ['Notes', 'Use #a# and b**c now.'])
     assert title == '' and blocks[0] == 'Dear Sam,' and len(blocks) == 72 and blocks[-1] == 'if x:\n    y()\nBye now.', (title, len(blocks), blocks[-2:])
     render(400, ['pdf', 'docx'], dict(title=title, paragraphs=blocks, whole=True))
     pdf = '\n'.join(p.extract_text() for p in PdfReader('artifacts/Harbor-400.pdf').pages); word = [p.text for p in Document('artifacts/Harbor-400.docx').paragraphs]
