@@ -374,6 +374,9 @@ function reachWide(){clearTimeout(reachWide.t);reachWide.t=setTimeout(()=>{for(l
 // A tag that is not in this list is shown as words, such as Dear <Name>. DOMPurify looks at everything afterwards.
 const TAGS='p div span em strong b i u sup sub del code pre ul li ol blockquote h1 h2 h3 h4 h5 h6 br hr a table thead tbody th tr td'.split(' ')
 marked.use({renderer:{checkbox:({checked})=>checked?'☑ ':'☐ ',html:({text})=>text.replace(new RegExp('<(?!/?(?:'+TAGS.join('|')+')\\b|!--)','gi'),'&lt;')}})
+// macOS 15 tries marked's search for a bare address at every later place of the text too, so it is asked only where an address can begin: "www.", or a word before "@" or ":".
+const ADDRESS=/^(?:www\.|[A-Za-z0-9._+-]+[@:])/
+marked.use({tokenizer:{url:src=>ADDRESS.test(src)?false:undefined}})   // false: marked's own search goes on
 // A formula is taken out before Markdown reads the text: Markdown would remove its backslashes and take _ and * for emphasis. It comes back as written, for KaTeX.
 // $x$ is a formula, $5 and $10 are amounts: no space inside next to the signs, and no digit or name after the second one ($HOME/bin:$PATH), except as in $n$th.
 // Written without a look back: macOS 15 tries an anchored search that has one at every later place too, and a long answer took very long to appear.
