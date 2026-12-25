@@ -12,6 +12,18 @@ tokens or other private data.
 
 DENBOX AI is in development, and only the newest version on `main` receives fixes. There is no signed public release yet.
 
+## Corrected in 0.18.0
+
+These problems are in 0.17.1 and earlier. Please update.
+
+- **Files read with "Read file or transcribe".** Affected: you read a legal-case or Knowledge document this way in an ordinary chat, and then asked a cloud model, Ollama or LM Studio in that chat.
+  The text could be given to it. Chats made before the update are not marked: start a new chat before you ask such a model about these things.
+- **Code page.** Affected: you trusted a folder that came from somebody else as a copy or an archive. Looking at a change or an earlier commit there could run a program you had not agreed to.
+  If you do not trust where the folder came from, get a fresh copy of the project.
+- **Legal cases.** Affected: you wrote about online research in a case. It could be switched on although you did not give that command. Look whether it is on for your cases.
+- **Names in legal cases.** Affected: you used online research in a case, and a name in its papers also stands in a mail or web address there.
+  The name could go out with a search, to the public law websites that DENBOX AI asks. What was sent cannot be called back; the update leaves such names out.
+
 ## Corrected in 0.17.1
 
 These problems are in 0.17.0 and earlier. Please update.
