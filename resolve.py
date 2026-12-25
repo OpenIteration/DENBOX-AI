@@ -91,12 +91,50 @@ def saves_earlier(q):
  return '' if not m else 'pdf' if m[1].lower()=='pdf' else 'docx'
 
 _COUNTS=dict(one=1,two=2,three=3,four=4,five=5,six=6,seven=7,eight=8,nine=9,ten=10,eleven=11,twelve=12,fifteen=15,twenty=20,thirty=30)
+# A count is a length to write only when it belongs to the thing being made: "a 10 slide deck", "make 12 slides", "500 words long".
+# A count of what is there already ("this 20 page report", "my 50 slides", "the first 10 pages") sets nothing. A count that is read with
+# less certainty ("in 3 pages", ", 10 slides") counts only as far as it can be made in one go, so nothing is ever refused because of it.
+_NUMBER=r'(?<![\w.,-])(\d{1,3}(?:[,.]\d{3})+|\d{1,6}|'+'|'.join(_COUNTS)+r')'
+_ROUGHLY=r'(?:(?:\b(?:about|around|roughly|approximately|approx|exactly|at least|at most|up to|under|no more than|max(?:imum)?(?: of)?|only|just|some|a total of)|~)\s*)+$'
+_ASK=r'\b(?:(?:write|make|create|generate|produce|prepare|draft|compose|build|design|give|want|need|would like|[\'\u2019]d like)(?:\s+(?:me|us|it))?(?:\s+(?:up|out|just|now|please))?|(?:should|must|needs to|has to)\s+be)\s+'
+_START=r'^\W*(?:(?:please|and|now|also|so|then|ok(?:ay)?)\W+)*'
+_THINGS=r'(?:pdf|docx|document|doc|file|report|essay|story|article|letter|speech|presentation|deck|powerpoint|pptx|slideshow|text|post|e-?mail|summary|poem)s?'
+_ONE=r'\b(?:a|an|another)\s+(?:(?!(?:my|your|our|his|her|their|its|this|these|that|those|the|first|last|next|previous|of|from|about|on|for|with|in|to|and|or|at|by|'+_THINGS+r')\b)[\w-]+\s+){0,2}$'
+def _belongs(before,number,unit,after):
+ """2 when the count clearly is the length of the thing to be made, 1 when it probably is, 0 when it is not or cannot be told."""
+ clause=re.split(r'[.!?;](?=\s)|\n',re.sub(r'\bapprox\.','approx',before,flags=re.I))[-1].lower()
+ lead=re.sub(_ROUGHLY,'',clause);after=after.lower();one=number in ('1','one');plural=unit.lower().endswith('s') or one
+ # "these 30 pages into …", "30 pages of the contract", "I need 10 pages checked": what is there already
+ if re.match(r'(?:\s+[\w\'\u2019-]+){0,3}?\s+(?:into|shorter|summari[sz]ed|condensed|shortened|translated|converted|checked|proofread|reviewed)\b',after) or re.match(r'\s+of\s+(?:the|this|these|that|those|my|your|our|his|her|their|its)\b',after):return 0
+ if plural and re.search(_ASK+r'$',lead):return 2
+ if m:=re.search(_ONE,lead):
+  if re.search(r'(?:'+_ASK+r'|'+_START+r'|\b(?:as|into)\s+)$',lead[:m.start()]):return 2
+ if re.match(r'\s*(?:long|in length)\b(?=\s*(?:[.,;!?)]|$|(?:about|on|for|and|please|in|with|so)\b))',after) and re.search(_ASK+r'|\b(?:keep|write|make|create)\b',clause) \
+    and not re.search(r'\b(?:is|are|was|were|runs|my|your|our|his|her|their|its|this|these|that|those|the|first|last)\s+$',lead):return 2
+ if re.search(_ASK+r'(?:a|an|another)\s+(?:[\w-]+\s+)?(?!summar)'+_THINGS+r'\s+(?:that|which)\s+is\s+$',lead) and re.match(r'\s*long\b',after):return 2
+ if not plural:return 0
+ # "a report of 500 words", "a presentation with 20 slides"
+ if m:=re.search(r'\b('+_THINGS+r')(?:\s+(?:about|on|for)\s+[\w\'\u2019 -]{1,40}?)?\s+(of|with)\s+$',lead):
+  front=lead[:m.start()]
+  if re.search(r'\b(?:the|this|that|these|those|my|your|our|his|her|their|attached)\s+(?:[\w-]+\s+)?$',front) or m[2]=='of' and m[1].startswith('summar') and not unit.lower().startswith('word') or re.match(r'\s+of\b',after):return 0
+  made=re.search(_ASK+r'(?:a|an|another)\s+(?:[\w-]+\s+)?$',front) and not m[1].startswith('summar')
+  return 2 if made and (unit.lower().startswith('word') or unit.lower().startswith('slide') and re.match(r'presentation|deck|powerpoint|pptx|slideshow',m[1])) else 1
+ if re.match(r'\s+of\b',after):return 0
+ # "cut it to 500 words", "in 3 pages", "keep it under 200 words"
+ if re.search(r'\b(?:into|to|in|within|keep\s+(?:it|them|that))\s+$',lead):return 1
+ # "Bees, 10 slides." and "12 slides about bees"
+ alone=r'\s*(?:(?:max(?:imum)?|in total|total|or so|or less|or fewer)\b|(?:long|in length|please)?\s*(?:[.;!?)]|$))'
+ if re.search(r'[,(:\u2013\u2014]\s*$|\s-\s+$',lead) and re.match(alone,after):return 1
+ if re.fullmatch(_START,lead) and (re.match(alone,after) or re.match(r'\s+(?:about|on)\b',after)):return 1
+ return 0
 def length(q):
- """(slides, words) that a request names, 0 where it names none. A page counts as 400 words."""
- def count(unit):
-  m=re.search(r'(?<![\w.,])(\d{1,3}(?:[,.]\d{3})+|\d{1,6}|'+'|'.join(_COUNTS)+r')[\s-]*(?:(?:content|short|brief)\s+)?'+unit+r'\b',q,re.I)
-  return 0 if not m else _COUNTS.get(m[1].lower()) or int(re.sub(r'\D','',m[1]) or 0)
- return count(r'slides?'),count(r'words?') or 400*count(r'pages?')
+ """(slides, words) that a request names for what is to be made, 0 where it names none. A page counts as 400 words."""
+ def count(unit,most):
+  for m in re.finditer(_NUMBER+r'[\s-]*(?:(?:content|short|brief)\s+)?('+unit+r')\b(?!\s+(?:documents?|docs?|files?)\b)',q,re.I):
+   value=_COUNTS.get(m[1].lower()) or int(re.sub(r'\D','',m[1]) or 0);sure=_belongs(q[:m.start()],m[1].lower(),m[2],q[m.end():])
+   if sure==2 or sure==1 and value<=most:return value
+  return 0
+ return count(r'slides?',40),count(r'words?',3000) or 400*count(r'pages?',7)
 
 def names_a_file(q):
  """True when the words of a request point at a file: 'save it as a text file', 'export my notes', 'a .md document'.

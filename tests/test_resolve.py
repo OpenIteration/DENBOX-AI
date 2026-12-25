@@ -61,6 +61,20 @@ for kind, asks in (('pdf', ('Save it as a PDF', 'Save that as a PDF please.', 'C
 for q, want in (('Make 12 slides about bees', (12, 0)), ('A ten-slide presentation', (10, 0)), ('Make a presentation with 20 content slides', (20, 0)), ('Write a 1,500 word report as a PDF', (0, 1500)), ('A three page Word document', (0, 1200)), ('Make a PDF about my 2 cats', (0, 0))):
     assert words['length'](q) == want, (q, words['length'](q))
 
+# Only a count of the thing being made is its length. What is said about a text that is there already sets none.
+for q, want in (('Summarize this 20 page report as a PDF', (0, 0)), ('Turn my 12 page contract into a one page PDF', (0, 400)), ('Make a PDF summary of the first 10 pages', (0, 0)),
+                ('Condense these 30 pages into a short Word document', (0, 0)), ('Make a PDF of the 2026 page layout ideas', (0, 0)), ('Make a PDF about 2026 page design trends', (0, 0)),
+                ('Summarise this 60 slide deck as a 10 slide PowerPoint', (10, 0)), ('Turn my 50 slides into a 10 slide pptx presentation', (10, 0)), ('Summarise the attached in 10 slides', (10, 0)),
+                ('I have a 20 page report, summarise it as a PDF', (0, 0)), ('Here is a 45 slide deck. Make a PDF of it.', (0, 0)), ('Make a PDF summary of a 20 page report', (0, 0)),
+                ('Write a summary of a report that is 40 pages long, as a PDF', (0, 0)), ('My report is 20 pages long. Make a PDF summary.', (0, 0)), ('Make a 40 page thesis into slides', (0, 0)),
+                ('I need 30 pages checked and returned as a Word document', (0, 0)), ('Give me 10 pages of the contract as a PDF', (0, 0)), ('Make a PDF of 20 pages of notes', (0, 0)),
+                ('Make a summary of 20 pages as a PDF', (0, 0)), ('Make one Word document about bees', (0, 0)), ('Shorten my 20 page report to 2 pages and save it as a PDF', (0, 800)),
+                ('Make a PowerPoint about bees, 10 slides', (10, 0)), ('Make a PowerPoint about bees (8 slides)', (8, 0)), ('12 slides about bees please, as PowerPoint', (12, 0)),
+                ('I want a 10-slide deck about tea', (10, 0)), ('Can you make me a short 3 page summary as a PDF?', (0, 1200)), ('Make the report 5 pages long', (0, 2000)),
+                ('Write an essay that is 500 words long as a PDF', (0, 500)), ('Write about 500 words on lighthouses as a PDF', (0, 500)), ('Make a PDF about bees, 500 words.', (0, 500)),
+                ('Write an essay of at least 5000 words as a PDF', (0, 5000)), ('Make a presentation with 90 slides', (90, 0))):
+    assert words['length'](q) == want, (q, words['length'](q))
+
 # What a copy without the two engines says before any model is loaded.
 registry = runpy.run_path('registry.py'); unable = registry['unable']; unable.__globals__['missing'] = {'png', 'mp4'}
 for q in ('Write a caption for this image', 'Give me ideas for a short video', 'Can you give me tips for a video job interview?'):
@@ -106,6 +120,19 @@ with tempfile.TemporaryDirectory() as t:
     assert got[1]['paragraphs'][-1] == 'The last line.' and len(got[1]['paragraphs']) == 3, got
     got, _ = answer('worker4.py', 'Save it as a PDF', past=[['Make a spreadsheet', 'Costs\n\nThe costs.', '["Harbor-1.xlsx"]']])
     assert 'Could not validate' in got, got   # it went to the model (whose stand-in writes no plan here)
+    # a file that came with the message is not the answer: the answer about it is what gets saved, whatever kind of file it was
+    (d / 'artifacts/Harbor-2.txt').write_text('ATTACHED LETTER FROM THE LANDLORD.\n\nSecond paragraph of the attached file.\n')
+    for name in ('Harbor-2.txt', 'Harbor-2.md', 'Harbor-2.png', 'Harbor-2.xlsx'):
+        got, _ = answer('worker4.py', 'Save that as a PDF', past=[['Summarise this letter\n[Attached: letter]', 'The landlord raises the rent in March.', json.dumps([name])]], HARBOR_ATTACHED_BEFORE=json.dumps([name]))
+        assert got[0] == ['pdf'] and got[1]['paragraphs'] == ['The landlord raises the rent in March.'], (name, got)
+    got, _ = answer('worker4.py', 'Save that as a PDF', past=[['Summarise this letter', 'The landlord raises the rent in March.', '["Harbor-2.txt"]']])
+    assert got[1]['paragraphs'] == ['The landlord raises the rent in March.'], got   # a text file is read only below the answer that lists it
+    # a text file made from an attached one: the file that was made is read, not the one that came with the message
+    got, _ = answer('worker4.py', 'Save that as a PDF', past=[['Make a text file of it', 'TXT file\n\n```\nThe first line.\n…\n```', '["Harbor-2.txt", "Harbor-1.txt"]']], HARBOR_ATTACHED_BEFORE='["Harbor-2.txt"]')
+    assert got[1]['paragraphs'][-1] == 'The last line.' and 'ATTACHED' not in json.dumps(got), got
+    # its file is gone: a listing that was cut short is not saved as if it were whole
+    got, _ = answer('worker4.py', 'Save that as a PDF', past=[['Make a text file', 'TXT file\n\n```\nThe first line.\n…\n```', '[]']])
+    assert 'Could not validate' in got, got
     # a length that is asked for reaches the model, with the room to write it
     (d / 'qwen.py').write_text('import json, types\ndef load4(): return type("M", (), {"close": lambda s: None})(), None\ndef predict(m, t, asked, limit, *a):\n    open("asked.log", "a").write(json.dumps([asked[0]["content"], limit]) + "\\n"); yield types.SimpleNamespace(text=json.dumps(dict(title="T", paragraphs=["p"])), count=1, cut=False, generation_tps=1.0, prompt_tokens=1)\npredict_images = predict\n')
     for q, words_, limit in (('Make a presentation with 30 slides about bees', 'array of exactly 30 brief', 4400), ('Write a 2000 word report about bees as a PDF', 'about 2000 words together', 4800), ('Make a PDF about bees', 'array of 2-5 brief', 2000)):
@@ -113,6 +140,12 @@ with tempfile.TemporaryDirectory() as t:
         assert got[0] in (['pptx'], ['pdf']) and words_ in system and given == limit, (q, given, system[:200])
     got, _ = answer('worker4.py', 'Make 90 slides about bees as a PowerPoint presentation')
     assert 'At most 40 slides' in got, got
+    # a request about a long text that is there already is made, not refused (where the words name no format, the stand-in names one)
+    (d / 'qwen.py').write_text((d / 'qwen.py').read_text().replace('text=json.dumps(', 'text=\'["pdf"]\' if asked[0]["content"].startswith("Classify") else json.dumps('))
+    for q in ('Summarize this 20 page report as a PDF', 'Turn my 12 page contract into a one page PDF', 'Make a PDF summary of the first 10 pages', 'Condense these 30 pages into a short Word document',
+              'Make a PDF of the 2026 page layout ideas', 'Make a 10 slide PowerPoint presentation from this 60 slide deck', 'Turn my 50 slides into a 10 slide pptx presentation', 'Make a PowerPoint from this 60 slide deck'):
+        got, _ = answer('worker4.py', q)
+        assert type(got) is list and got[0] in (['pptx'], ['pdf'], ['docx']), (q, got)
     got, _ = answer('worker4.py', 'Make the video longer', past=[['Make a video', 'A sea.', '["Harbor-1.mp4"]']])
     assert got[0] == ['mp4'] and got[1]['_video'] == 'Harbor-1.mp4', got   # an earlier video is still revised
 print('PASS only the thing being made counts as a file request')
