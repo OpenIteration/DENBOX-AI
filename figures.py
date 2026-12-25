@@ -154,7 +154,7 @@ def said(n):
 
 SKIPPED = r'[^\S\r\n\t]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]'   # what a program may pass over at the start of a cell: spaces and what nobody sees
 STARTS = re.compile(r'(?:^|[,;\t\r"|])(?:%s)*(?=[=+@＝＋－＠-])' % SKIPPED, re.M)
-NUMBER = re.compile(r'[+-]?(?:\d[\d.]*(?:e[+-]?\d+)?(?:[^\S\r\n\t]*[%€$£°a-z]{1,6})?)?[^\S\r\n\t]*(?:"[^\S\r\n\t]*)?(?:$|[,;\t\r|])', re.I | re.M)
+NUMBER = re.compile(r'[+-]?(?:(?:[$€£¥₹][^\S\r\n\t]*)?\d[\d.]*(?:e[+-]?\d+)?(?:[^\S\r\n\t]*[%€$£°a-z]{1,6})?)?[^\S\r\n\t]*(?:"[^\S\r\n\t]*)?(?:$|[,;\t\r|])', re.I | re.M)
 
 
 def tame(text):

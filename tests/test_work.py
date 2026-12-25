@@ -211,6 +211,13 @@ A_S = W['as_asked']
 for task, table, want in (('a table sorted by price from cheap to expensive', 'name,price\nA,€30\nB,€9.50\nC,€12', ['B', 'C', 'A']), ('Sort it by price, most expensive first', 'name;price\nA;30\nB;9\nC;12', ['A', 'C', 'B']), ('sortiert nach Datum', 'Was;Datum\nA;3 May 2026\nB;1 June 2026\nC;2 May 2026', ['C', 'A', 'B']), ('sorted by name', 'Name,Price\nb,1\na,3\nc,2', ['a', 'b', 'c'])):
     text, by = A_S(table, task); assert [l[0] for l in text.strip().split('\n')[1:]] == want and by, (task, text)
 for task, table in (('sorted by price', 'name,price\nA,3\nB,2\nC,1'), ('a table', 'name,price\nA,3\nB,1\nC,2'), ('sorted by weight', 'name,price\nA,3\nB,1\nC,2'), ('sorted by price', 'name,price\nA,3\nB,1,5\nC,2'), ('sorted by price', 'name,price\nA,3\nB,\nC,2')): assert A_S(table, task) == (table, ''), (task, table)
+# totals stay below the rows that they sum up, and a line with a carriage return inside is no reason to end the task
+for table, want in (('item,amount\nRent,900\nFood,300\nBus,60\nTotal,1260\n', None), ('item,amount\nFood,300\nRent,900\nBus,60\nGrand total,1260', 'item,amount\nRent,900\nFood,300\nBus,60\nGrand total,1260\n'),
+                    ('item,amount\nFood,300\nTotal,300\nRent,900\nBus,60', None), ('item,amount\nAll-purpose flour,3\nRent,900\nBus,60', 'item,amount\nRent,900\nBus,60\nAll-purpose flour,3\n'), ('item,amount\nRent,9\r,1\nBus,60\nFood,70', None)):
+    assert A_S(table, 'sorted by amount, highest first') == ((want, 'amount') if want else (table, '')), (table, A_S(table, 'sorted by amount, highest first'))
+assert '“amount” (falling)' in W['order']('item,amount\nRent,900\nFood,300\nBus,60\nTotal,1260\n')
+for n, text in enumerate(('a,b\r,c\n', 'a,b\r1,2\r3,4\r', 'Item,Amount\r\nPens,3\r,6\n')):
+    r = play('return%d' % n, [('write_file', dict(name='m.csv', text=text))], 'The table is there.', task='Make m.csv, sorted by amount.'); assert r['state'] in ('done', 'open') and r['said'] and (r['folder'] / 'm.csv').read_bytes() == text.encode(), (text, r)
 r = play('order', [('write_file', dict(name='m.csv', text='name,price\nA,30\nB,9\nC,12'))], 'The table is there.', task='Make a table m.csv of A 30, B 9, C 12, sorted by price.'); assert P(r['files'][0]).read_text() == 'name,price\nB,9\nC,12\nA,30\n' and 'in the order of “price”' in r['heard'][1][0][-1]['content']
 
 # ---------- a model that goes wrong
@@ -547,6 +554,13 @@ for n in FILES:
 got = r['heard'][1][0][-1]['content']; assert not (r['folder'] / 'latin.csv').exists() and '“latin.csv” was not kept: a table has to be UTF-8' in got and any('latin.csv' in x for x in r['remarks']), got
 assert sorted(P(f).name for f in r['files']) == sorted(set(FILES) - {'latin.csv'}) and '“costs.xlsx” is not a text file' in r['answer'] and 'figures' not in got, (r['files'], got)
 cards = {q['sent'].split('\n')[0]: q['sent'] for q in r['qs'] if q['kind'] != 'start'}; assert 'Not a text file: 400 bytes' in cards['costs.xlsx'] and 'Not a text file' in cards['r.pdf'] and '\ufffd' not in ''.join(cards.values()), cards
+# a file that a second try kept is no longer named as lost
+tries = iter((made({'latin.csv': FILES['latin.csv']}), made({'latin.csv': 'Name;Preis\nKäse;3\n'.encode()})))
+r = play('again', run_, [('run_python', dict(code='2'))], 'The file is there.', task='Make the file.', sandbox=lambda *a: next(tries)(*a), yes=lambda q: True)
+assert (r['folder'] / 'latin.csv').exists() and 'encoding="utf-8"' in r['heard'][1][0][-1]['content'] and 'not kept' not in r['answer'] and not any('not kept' in x or 'encoding' in x for x in r['remarks']), (r['answer'], r['remarks'])
+# negative amounts stay figures, and the person is told about a cell that gets a mark
+r = play('minus', [('write_file', dict(name='m.csv', text='a,b\n"-$1,200.00",-$4.00\n-€ 5,=1+1\n'))], 'There.', task='Make m.csv.'); assert (r['folder'] / 'm.csv').read_text() == 'a,b\n"-$1,200.00",-$4.00\n-€ 5,\'=1+1\n' and any('one cell begins' in x for x in r['remarks']), r['remarks']
+for text in ('-$A$1', '-$4+cmd', '-$1:$2', '-€=1'): assert F['tame'](text) == "'" + text, text
 r = play('bytes-no', run_, 'x', task='Make the files.', sandbox=made({'costs.xlsx': FILES['costs.xlsx']})); got = r['heard'][1][0][-1]['content']; assert not r['files'] and not (r['folder'] / 'costs.xlsx').exists() and '“costs.xlsx” was not kept' in got and any('not kept' in x for x in r['remarks']), got
 r = play('as text', [('write_file', dict(name='letter.docx', text='Dear Sir'))], 'x', task='Write a letter.', yes=lambda q: True); assert not r['files'] and not (r['folder'] / 'letter.docx').exists() and r['steps'][0]['state'] == 'open' and 'plain text only' in r['heard'][1][0][-1]['content']
 # what is too large or lies in a subfolder is named as not kept, a program that failed is no done step, and a long output keeps both ends

@@ -263,11 +263,24 @@ def clean(text):
     return '\n'.join(out), n
 
 
+def grid_of(text):
+    """The rows of a table as lists, or None where its lines cannot be told apart, such as with a carriage return inside one."""
+    try: return list(csv.reader(io.StringIO(text), delimiter=max(',;\t', key=text.split('\n')[0].count)))
+    except csv.Error: return None
+
+
+TOTAL = re.compile(r'\W*(?:(?:grand|overall)\s+total|sub-?total|total|sum|summe|gesamt(?:summe)?|insgesamt|zusammen|altogether|together|all)\b(?!-)', re.I)
+def totals(rows):
+    """How many rows at the end of a table sum up the others: no order moves them."""
+    return next((n for n, r in enumerate(reversed(rows)) if not (r and TOTAL.match(r[0]))), len(rows))
+
+
 def order(text):
     """By which columns the rows of a table are sorted, as a sentence."""
-    mark = max(',;\t', key=text.split('\n')[0].count)
-    head, *rows = [r for r in csv.reader(io.StringIO(text), delimiter=mark) if any(c.strip() for c in r)] or [[]]
+    if (found := grid_of(text)) is None: return ' Its order was not checked, because it has unusual line ends.'
+    head, *rows = [r for r in found if any(c.strip() for c in r)] or [[]]
     rows = [r for r in rows if len(r) == len(head)]
+    rows = rows[:len(rows) - totals(rows)]
     if len(rows) < 3: return ''
     out = []
     for i, name in enumerate(head):
@@ -340,9 +353,12 @@ def as_asked(text, task):
     m = SORT.search(task)
     if not m or len(text) > CHECKED: return text, ''
     lines = text.strip('\n').split('\n')
-    mark = max(',;\t', key=lines[0].count)
-    rows = [r for r in csv.reader(io.StringIO('\n'.join(lines)), delimiter=mark)]
-    if len(rows) != len(lines) or len(rows) < 3 or len({len(r) for r in rows}) > 1: return text, ''
+    rows = grid_of('\n'.join(lines))
+    if rows is None: return text, ''
+    last = lines[len(lines) - totals(rows[1:]):]   # totals stay below the rows that they sum up
+    if len(rows) != len(lines): return text, ''
+    lines, rows = lines[:len(lines) - len(last)], rows[:len(rows) - len(last)]
+    if any(r and TOTAL.match(r[0]) for r in rows[1:]) or len(rows) < 3 or len({len(r) for r in rows}) > 1: return text, ''
     want = [w[:5] for w in words(m[1])]
     at = [(min(want.index(w[:5]) for w in words(h) if w[:5] in want), i) for i, h in enumerate(rows[0]) if any(w[:5] in want for w in words(h))]   # the column that is named first
     if not at: return text, ''
@@ -355,7 +371,7 @@ def as_asked(text, task):
     ways = [True] if DOWN.search(sentence) else [False] if UP.search(sentence) else [False, True]
     if any(keys == sorted(keys, reverse=w) for w in ways): return text, ''
     order_ = sorted(range(len(keys)), key=keys.__getitem__, reverse=ways[0])
-    return '\n'.join([lines[0], *(lines[1 + n] for n in order_)]) + '\n', rows[0][i].strip()
+    return '\n'.join([lines[0], *(lines[1 + n] for n in order_), *last]) + '\n', rows[0][i].strip()
 
 
 CLOCK = re.compile(r"(?<![\d.:,])(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?|uhr|o.clock|noon)(?!\w)|(?<![\d.:,])(\d{1,2}):(\d{2})(?![\d:])", re.I)
@@ -811,25 +827,33 @@ class Work:
             return 'Not done: write_file writes plain text only, and “%s” made like that would not open. %s a .txt, .md or .csv file instead, and tell the person.' % (line(name, 80), 'Make it with run_python, or write' if 'run_python' in self.names else 'Write'), 'not a text file'
         self.begin()
         self.tell('Writing ' + line(name, 60))
-        if name.lower().endswith(('.csv', '.tsv')): text = FIGURES['tame'](text)
+        marked = 0
+        if name.lower().endswith(('.csv', '.tsv')): plain = text.replace('\0', ''); text = FIGURES['tame'](text); marked = len(text) - len(plain)
         text, by = as_asked(text, ' '.join([self.st['task'], *self.st['said']])) if name.lower().endswith('.csv') else (text, '')
         data = text.encode()
-        if any(f['name'] == name and f['sha256'] == hashlib.sha256(data).hexdigest() and self.intact(f) for f in self.st['files']): return 'The file “%s” already holds exactly this. It is written, so go on.' % name, 'nothing new'
+        if any(f['name'] == name and f['sha256'] == hashlib.sha256(data).hexdigest() and self.intact(f) for f in self.st['files']): self.found_again(name); return 'The file “%s” already holds exactly this. It is written, so go on.' % name, 'nothing new'
         self.leave.write(name, data)
         self.st['files'] = [f for f in self.st['files'] if f['name'] != name] + [dict(name=name, sha256=hashlib.sha256(data).hexdigest())]
+        self.found_again(name)
+        if marked: self.remark('In the file “%s” %s with a sign that starts a formula. DENBOX put an apostrophe in front, so that a spreadsheet shows text' % (name, 'one cell begins' if marked == 1 else '%d cells begin' % marked))
         if len(text) > CHECKED:
             self.remark('The file “%s” is long. Its figures were checked only in the first %s characters' % (name, format(CHECKED, ',')))
             return 'Written: %s, %s. It is too long to be looked through, so its order was not checked, and its figures only in the first part.' % (name, many(len(text.strip().splitlines()), 'line')), 'written and read back'
         return 'Written: %s, %s.%s' % (name, many(len(text.strip().splitlines()), 'line'), (' DENBOX has put its rows in the order of “%s”, as the task asks.' % by if by else order(text) if name.lower().endswith('.csv') else '') + ('\nThese figures in it stand neither in the task nor in anything that was read or calculated: %s. If they are made up, write the file again without them.' % ', '.join(loose[:8]) if (loose := self.soon(lambda: self.known.loose(text))) else '')), 'written and read back'
+
+    def found_again(self, name):
+        """A file that is kept now is no longer named as lost."""
+        self.st['remarks'] = [r for r in self.st['remarks'] if not r.startswith('“%s” was not kept' % line(name, 80))]
 
     def keep_bytes(self, name, data):
         """A file that a program made and that is not text: it goes through the same door, byte for byte, and nothing in it is changed or checked."""
         self.begin()
         self.tell('Writing ' + line(name, 60))
         digest = hashlib.sha256(data).hexdigest()
-        if any(f['name'] == name and f['sha256'] == digest and self.intact(f) for f in self.st['files']): return 'The file “%s” already holds exactly this. It is written, so go on.' % name
+        if any(f['name'] == name and f['sha256'] == digest and self.intact(f) for f in self.st['files']): self.found_again(name); return 'The file “%s” already holds exactly this. It is written, so go on.' % name
         self.leave.write(name, data)
         self.st['files'] = [f for f in self.st['files'] if f['name'] != name] + [dict(name=name, sha256=digest, binary=True)]
+        self.found_again(name)
         self.remark('“%s” is not a text file, so DENBOX did not look at what is in it. Open it and check it before you rely on it' % name)
         return 'Written: %s, %s bytes, as the program made it. DENBOX has not looked at what is in it.' % (name, format(len(data), ','))
 
@@ -876,15 +900,15 @@ class Work:
             finally: os.close(held)
             made, kept = [], 0
 
-            def lost(why):
-                made.append(why); self.remark(why.rstrip('.'))
+            def lost(why, advice=''):   # advice: what the model can do about it, which says nothing to the person
+                made.append(why + advice); self.remark(why.rstrip('.'))
             for name, data in left:
                 if data == had.get(name): continue
                 if kept == 10: lost('No more than 10 files of one program are kept, so the others were not.'); break
                 kept += 1
                 try:
                     text = as_text(name, data)
-                    if text is None and name.lower().endswith(('.csv', '.tsv')): lost('“%s” was not kept: a table has to be UTF-8 text. Write it with encoding="utf-8".' % line(name, 80))
+                    if text is None and name.lower().endswith(('.csv', '.tsv')): lost('“%s” was not kept: a table has to be UTF-8 text.' % line(name, 80), ' Write it with encoding="utf-8".')
                     else: made.append(self.keep_bytes(name, data) if text is None else self.on_write_file(name, text)[0])
                 except (*self.refusals, OSError) as e:
                     if self.stop.is_set() or self.spent(): raise
@@ -971,7 +995,7 @@ class Work:
             if f.get('binary') or not self.intact(f): continue
             text = (self.folder / f['name']).read_text(encoding='utf-8-sig', errors='replace')
             if len(text) > CHECKED: text = text[:CHECKED]
-            if f['name'].lower().endswith('.csv'): text = '\n'.join('| %s |' % ' | '.join(r) for r in csv.reader(io.StringIO(text), delimiter=max(',;\t', key=text.split('\n')[0].count)) if r)
+            if f['name'].lower().endswith('.csv') and (rows := grid_of(text)): text = '\n'.join('| %s |' % ' | '.join(r) for r in rows if r)
             if not (loose := self.soon(lambda: self.known.loose(text))): continue
             head, st['head'] = st['head'], 0   # the limit for figures from the head counts for each file by itself
             off = self.recount(loose, text); st['head'] = head
