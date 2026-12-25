@@ -58,9 +58,9 @@ def index_pairs(db):
     if db.execute("select 1 from settings where k='pairs' and v=2").fetchone(): return
     with db:
         for cid, text in db.execute('select id,text from chunks').fetchall():
-            if pairs(text):
+            if (whole := indexed(text)) != text:
                 db.execute('delete from chunk_index where rowid=?', (cid,))
-                db.execute('insert into chunk_index(rowid,text) values(?,?)', (cid, indexed(text)))
+                db.execute('insert into chunk_index(rowid,text) values(?,?)', (cid, whole))
         db.execute("insert or replace into settings(k,v) values('pairs',2)")
 
 
@@ -181,9 +181,9 @@ def pairs(text):
 
 
 def indexed(text):
-    """The words the index gets for a passage: also pairs that the end of a line parts, and a Latin name or a number that stands directly against such writing."""
+    """The words the index gets for a passage: also pairs that the end of a line parts, and a Latin name or a number that stands directly against such writing or against Korean."""
     found = pairs(re.sub('(?<=%s) (?=%s)' % (CJK[:-1], CJK[:-1]), '', text))
-    found += [w for run in re.findall(r'\w+', text) if re.search(CJK, run) for w in re.findall(r'\w+', re.sub(CJK, ' ', run))]
+    found += [w for run in re.findall(r'\w+', text) if re.search(CJK + '|' + HANGUL, run) for w in re.findall(r'\w+', re.sub(CJK + '|' + HANGUL, ' ', run))]
     return text + '\n' + ' '.join(found) if found else text
 
 
@@ -422,7 +422,7 @@ def words(query):
     spaced, mixed = [], query != query.upper()   # in a question typed in capitals, "IT" and "US" are not marked out by them
     text = re.sub(CJK, ' ', query)
     whole = ''.join(c if c.isalnum() or c == '_' or unicodedata.category(c) in ('Mn', 'Mc') else ' ' for c in text).split()
-    for said in [w for run in whole for w in dict.fromkeys([run, *(re.findall(r'\w+', run) if re.search(UNSPACED, run) else [])])]:
+    for said in [w for run in whole for w in dict.fromkeys([run, *(re.findall(r'\w+', run) if re.search(UNSPACED, run) else []), *(re.findall(r'\w+', re.sub(HANGUL, ' ', run)) if re.search(HANGUL, run) else [])])]:
         w = said.lower()
         acronym = len(said) == 2 and said.isupper() and (mixed or w not in STOP)
         if acronym or w not in STOP and (len(w) > 2 or w.isdigit() or len(w) == 2 and bool(re.search(r'\d|' + HANGUL, w))):

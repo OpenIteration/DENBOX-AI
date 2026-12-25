@@ -218,6 +218,7 @@ with tempfile.TemporaryDirectory() as temp:
             hits = [h for h in k.search(db, q) if h['name'] == 't0.txt']
             assert hits and hits[0]['words'], (q, k.words(q), hits)
     ranked('임대인 김민수. 보증금 500만원, 매월 말일 지급.', ['회의실 %d번은 오전에 예약할 수 있습니다.' % n for n in range(8)], '보증금은 얼마인가요?', '임대인이 누구입니까?', '보증금')
+    ranked('계약은 2024년에 시작하며 iPhone은 회사가 제공한다.', ['회의실 %d번은 오전에 예약할 수 있습니다.' % n for n in range(8)], '2024', 'iPhone', 'iPhone을 누가 주나요?')
     ranked('承租人一次性支付押\n金，数额为三千元。', ['会议室%d号上午可以预订。' % n for n in range(8)], '押金', '押金是多少？')
     ranked('佐々木の内線番号は42です。契約A7781とiPhoneの保証は2023年です。', ['会議室%d号は午前に予約できます。' % n for n in range(8)], '佐々木', 'iPhone', '2023', 'A7781', '佐々木の電話は?')
     ranked('किराया हर महीने की पहली तारीख को दिया जाता है।', ['बैठक कक्ष %d सुबह खुला रहता है।' % n for n in range(8)], 'किराया', 'किराया कब दिया जाता है?')

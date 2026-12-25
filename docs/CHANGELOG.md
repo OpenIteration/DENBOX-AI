@@ -33,7 +33,7 @@
 - “Save that as a PDF or Word file” writes the earlier answer itself, with its code as it is, also after a save that failed. A number of slides, words or pages that you name for the new file sets how much is written: up to 40 slides, or about 3,000 words (7 pages), in one go. A spreadsheet does not count a total row twice. A PDF is made only when its letters can be shown; otherwise Word is offered. Signs such as emoji are written as words in it. A game or quiz becomes a web page only when that is what you asked for.
 - Word forms keep the values of their tables and the state of boxes and lists. What of an Office file was not read is said when it is added or read; in a chat the AI model is told. Grey pictures with 16 bits keep their picture.
 - Screen recordings show the screen at the time that is printed, and every sound track is transcribed.
-- An answer from Knowledge that writes the word “Sources” stays whole, documents with one name are told apart, and short words such as Q3, HR and EU are searched. Korean words are found with their particles, and Hindi words whole.
+- An answer from Knowledge that writes the word “Sources” stays whole, documents with one name are told apart, and short words such as Q3, HR and EU are searched. Korean words are found with their particles, also names and numbers such as 2024 in front of them, and Hindi words whole.
 - In legal cases, Chinese and Japanese questions find the passages. A draft declaration or memorandum marks a statement that may be only the end of a sentence, and names what it leaves out.
 
 **Your work**
