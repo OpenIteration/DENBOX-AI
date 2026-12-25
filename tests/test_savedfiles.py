@@ -39,6 +39,7 @@ with tempfile.TemporaryDirectory() as t:
     got = PdfReader('artifacts/Harbor-340.pdf').pages[0].extract_text()
     assert '\x00' not in got and 'Ready [yes]' in got and all(w in ' '.join(got.split()) for w in ('Done [yes] yes', 'no [no] arrow →', '[grinning face]', '• – ≤ INR 500 €', 'DE', '[thumbs up sign]')), got
     got = got.replace('\u00a0', ' '); assert '    cc a.c' in got and 'a    b & c' in got, repr(got)
+    render(342, ['pdf'], dict(title='Keys', paragraphs=['step 1\ufe0f\u20e3 go \ue000 end'])); assert 'step 1 go [sign] end' in PdfReader('artifacts/Harbor-342.pdf').pages[0].extract_text()   # a key around a digit, and a sign of nobody's
     render(341, ['pdf'], dict(title='Plain', paragraphs=['A “quote” – 5 € • done…'])); assert 'A “quote” – 5 € • done…' in PdfReader('artifacts/Harbor-341.pdf').pages[0].extract_text()
 
     # an earlier answer is written whole, with its lines, and without a heading that it did not have

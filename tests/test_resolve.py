@@ -77,7 +77,7 @@ for q, want in (('Summarize this 20 page report as a PDF', (0, 0)), ('Turn my 12
 
 # A share for each slide or page is not the length of the whole.
 for q, want in (('Make a presentation about bees with 30 words per slide and 5 slides', (5, 0)), ('Make a presentation about bees with 20 words per slide', (0, 0)), ('Make a presentation about bees with 5 slides of 40 words', (5, 0)), ('Make a presentation with 5 slides of about 40 words each', (5, 0)),
-                ('Make a presentation with one slide per chapter', (0, 0)), ('Make a PDF with one page per person', (0, 0)), ('Make a PowerPoint with 5 slides about bees, 30 words per slide', (5, 0)), ('Make a 5 slide presentation about bees with 30 words per slide', (5, 0)), ('Make a presentation with 5 slides and 30 words on each slide', (5, 0))):
+                ('Make a presentation with one slide per chapter', (0, 0)), ('Make a PDF with one page per person', (0, 0)), ('Create 5 slides each with a picture', (5, 0)), ('Make a PowerPoint with 5 slides about bees, 30 words per slide', (5, 0)), ('Make a 5 slide presentation about bees with 30 words per slide', (5, 0)), ('Make a presentation with 5 slides and 30 words on each slide', (5, 0))):
     assert words['length'](q) == want, (q, words['length'](q))
 
 # What a copy without the two engines says before any model is loaded.

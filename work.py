@@ -269,10 +269,21 @@ def grid_of(text):
     except csv.Error: return None
 
 
-TOTAL = re.compile(r'\W*(?:(?:grand|overall)\s+total|sub-?total|total|sum|summe|gesamt(?:summe)?|insgesamt|zusammen|altogether|together|all)\b(?!-)', re.I)
+TOTAL = re.compile(r'\W*(?:(?:grand|overall)\s+total|sub-?total|total|sum|summe|gesamt(?:summe)?|insgesamt|zusammen|altogether|together|all)\b(?!-)(.*)', re.I | re.S)
+def summing(rows):
+    """Which rows of a table are totals: those called so and nothing else, or whose name begins so (“Total sales”, but also “All Saints”) and one of whose figures is the sum of those above it."""
+    out, sums = [], {}
+    for n, row in enumerate(rows):
+        m = TOTAL.match(next((c for c in row if c.strip()), ''))
+        own = {c: next(iter(FIGURES['numbers'](v)), None) for c, v in enumerate(row) if c}
+        out.append(bool(m) and (bool(re.fullmatch(r'\W*(?:\(.*\)\W*|(?:19|20)\d\d\W*)?', m[1], re.S)) or n > 0 and any(v is not None and sums.get(c) == v for c, v in own.items())))
+        sums = {c: v if not n else sums[c] + v for c, v in own.items() if v is not None and (not n or c in sums)}
+    return out
+
+
 def totals(rows):
     """How many rows at the end of a table sum up the others: no order moves them."""
-    return next((n for n, r in enumerate(reversed(rows)) if not (r and TOTAL.match(r[0]))), len(rows))
+    return next((n for n, is_ in enumerate(reversed(summing(rows))) if not is_), len(rows))
 
 
 def order(text):
@@ -358,7 +369,7 @@ def as_asked(text, task):
     last = lines[len(lines) - totals(rows[1:]):]   # totals stay below the rows that they sum up
     if len(rows) != len(lines): return text, ''
     lines, rows = lines[:len(lines) - len(last)], rows[:len(rows) - len(last)]
-    if any(r and TOTAL.match(r[0]) for r in rows[1:]) or len(rows) < 3 or len({len(r) for r in rows}) > 1: return text, ''
+    if any(summing(rows[1:])) or len(rows) < 3 or len({len(r) for r in rows}) > 1: return text, ''
     want = [w[:5] for w in words(m[1])]
     at = [(min(want.index(w[:5]) for w in words(h) if w[:5] in want), i) for i, h in enumerate(rows[0]) if any(w[:5] in want for w in words(h))]   # the column that is named first
     if not at: return text, ''

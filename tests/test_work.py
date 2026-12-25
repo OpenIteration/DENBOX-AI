@@ -213,7 +213,9 @@ for task, table, want in (('a table sorted by price from cheap to expensive', 'n
 for task, table in (('sorted by price', 'name,price\nA,3\nB,2\nC,1'), ('a table', 'name,price\nA,3\nB,1\nC,2'), ('sorted by weight', 'name,price\nA,3\nB,1\nC,2'), ('sorted by price', 'name,price\nA,3\nB,1,5\nC,2'), ('sorted by price', 'name,price\nA,3\nB,\nC,2')): assert A_S(table, task) == (table, ''), (task, table)
 # totals stay below the rows that they sum up, and a line with a carriage return inside is no reason to end the task
 for table, want in (('item,amount\nRent,900\nFood,300\nBus,60\nTotal,1260\n', None), ('item,amount\nFood,300\nRent,900\nBus,60\nGrand total,1260', 'item,amount\nRent,900\nFood,300\nBus,60\nGrand total,1260\n'),
-                    ('item,amount\nFood,300\nTotal,300\nRent,900\nBus,60', None), ('item,amount\nAll-purpose flour,3\nRent,900\nBus,60', 'item,amount\nRent,900\nBus,60\nAll-purpose flour,3\n'), ('item,amount\nRent,9\r,1\nBus,60\nFood,70', None)):
+                    ('item,amount\nFood,300\nTotal,300\nRent,900\nBus,60', None), ('item,amount\nAll-purpose flour,3\nRent,900\nBus,60', 'item,amount\nRent,900\nBus,60\nAll-purpose flour,3\n'), ('item,amount\nRent,9\r,1\nBus,60\nFood,70', None),
+                    ('item,amount\nFood,300\nRent,900\nAll Saints,60', 'item,amount\nRent,900\nFood,300\nAll Saints,60\n'), ('item,amount\nFood,300\nRent,900\nTotal Wine,400', 'item,amount\nRent,900\nTotal Wine,400\nFood,300\n'),   # names, no totals
+                    ('item,amount\nFood,300\nRent,900\nBus,60\nTotal Sales,1260', 'item,amount\nRent,900\nFood,300\nBus,60\nTotal Sales,1260\n'), ('date,item,amount\n1,Food,300\n2,Rent,900\n3,Bus,60\n,Total,1260', 'date,item,amount\n2,Rent,900\n1,Food,300\n3,Bus,60\n,Total,1260\n')):
     assert A_S(table, 'sorted by amount, highest first') == ((want, 'amount') if want else (table, '')), (table, A_S(table, 'sorted by amount, highest first'))
 assert '“amount” (falling)' in W['order']('item,amount\nRent,900\nFood,300\nBus,60\nTotal,1260\n')
 for n, text in enumerate(('a,b\r,c\n', 'a,b\r1,2\r3,4\r', 'Item,Amount\r\nPens,3\r,6\n')):

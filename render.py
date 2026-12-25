@@ -25,12 +25,13 @@ def pdf_words(text,font):
  from reportlab.pdfbase import pdfmetrics
  known=pdfmetrics.getFont(font).face.charToGlyph
  def word(c):
-  if ord(c) in known or unicodedata.category(c)[0] not in 'SP':return c
+  kind=unicodedata.category(c)
+  if ord(c) in known or kind[0] not in 'SP' and kind not in ('Cn','Co'):return c
   if '\U0001f1e6'<=c<='\U0001f1ff':return chr(ord(c)-0x1f1e6+65)   # a flag is written with the two letters of its country
   if '\U0001f3fb'<=c<='\U0001f3ff':return ''   # only the colour of the sign before it
   said=SIGNS.get(c,'')
   return said if said and all(ord(x) in known for x in said) else '['+unicodedata.name(c,'sign').lower()+']'
- text=re.sub('[\ufe00-\ufe0f\u200b\u200d\u2060]','',text)
+ text=re.sub('[\ufe00-\ufe0f\u200b\u200d\u2060\u20e3\U000e0020-\U000e007f]','',text)   # what only changes the look of the sign before it
  return ''.join(map(word,text))
 def render(i,tools,d):
  import runpy

@@ -105,7 +105,7 @@ def _belongs(before,number,unit,after):
  clause=re.split(r'[.!?;](?=\s)|\n',re.sub(r'\bapprox\.','approx',before,flags=re.I))[-1].lower()
  lead=re.sub(_ROUGHLY,'',clause);after=after.lower();one=number in ('1','one');plural=unit.lower().endswith('s') or one
  # "30 words per slide", "one slide per chapter", "5 slides of 40 words": a share, not the length of the whole
- if re.match(r'\s+(?:per\b|each\b|every\b|(?:on|for|in)\s+(?:each|every)\b|(?:a|an)\s+(?:slide|page)\b)',after) or unit.lower().startswith('word') and re.search(r'\b(?:slides?|pages?)\s+(?:of|with)\s+$',lead):return 0
+ if re.match(r'\s+(?:per\b|each\b(?!\s+(?:with|containing|having|showing|covering)\b)|every\b|(?:on|for|in)\s+(?:each|every)\b|(?:a|an)\s+(?:slide|page)\b)',after) or unit.lower().startswith('word') and re.search(r'\b(?:slides?|pages?)\s+(?:of|with)\s+$',lead):return 0
  after=re.sub(r'^\s+(?:of|with)\s+(?:(?:about|around|roughly|at most|up to)\s+)?\d+\s+words?\b(?:\s+each\b)?','',after)
  lead=re.sub(r'\d+\s+words?\s+(?:per|each|a|(?:on|for|in)\s+(?:each|every))\s+(?:slide|page)\s*(?:,|and|,\s*and)\s+$','',lead)
  # "these 30 pages into …", "30 pages of the contract", "I need 10 pages checked": what is there already
