@@ -231,7 +231,8 @@ def _(d):
     assert d.ask('search the web for ann@example.com') is None and 'short public topic' in d.last() and not Service.seen, d.last()
     assert d.ask('What is 6*7, and why?') is not None
     O = d.g['outgoing']; assert O.here('Search the web for tides') and O.here('compute: (2+3)*4') and not O.here('Please search the web for tides') and not O.here('calculate my taxes')
-    for name, mark in (('coordinator.py', r'(?:calculate|evaluate|run python|compute)[: ]+([0-9+*%/.() -]{1,250})'), ('research.py', r'(?:search (?:the )?web for|search online for|research online|web search:|search wikipedia for)\s+([^\n]{2,180})')):
+    assert O.here('Research online: tides') and not O.here('Research online privacy for children, what should I tell them?')   # a request that only begins like this goes to the model
+    for name, mark in (('coordinator.py', r'(?:calculate|evaluate|run python|compute)[: ]+([0-9+*%/.() -]{1,250})'), ('research.py', r'(?:search (?:the )?web for|search online for|research online:|web search:|search wikipedia for)\s+([^\n]{2,180})')):
         assert mark in (here / name).read_text() and mark in (here / 'outgoing.py').read_text(), name   # one rule, or a question could slip past the yes
 
 @case('a Mac that is short of memory still gets a cloud answer: nothing is loaded here')

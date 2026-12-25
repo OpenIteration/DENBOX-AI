@@ -44,7 +44,7 @@ def program(entry):
 def here(q):
     """Whether the app answers this itself, with its calculator or its web search (coordinator.py, research.py). Then no model is asked, so no yes is asked for."""
     q = (q or '').strip()
-    return bool(re.fullmatch(r'(?:calculate|evaluate|run python|compute)[: ]+([0-9+*%/.() -]{1,250})', q, re.I) or re.fullmatch(r'(?:search (?:the )?web for|search online for|research online|web search:|search wikipedia for)\s+([^\n]{2,180})', q, re.I))
+    return bool(re.fullmatch(r'(?:calculate|evaluate|run python|compute)[: ]+([0-9+*%/.() -]{1,250})', q, re.I) or re.fullmatch(r'(?:search (?:the )?web for|search online for|research online:|web search:|search wikipedia for)\s+([^\n]{2,180})', q, re.I))
 
 
 def asks(entry):

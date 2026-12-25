@@ -18,7 +18,7 @@ def crossref(term):
  papers=get('https://api.crossref.org/works?query.title='+urllib.parse.quote(term,safe='')+'&rows=3&select=title,URL,published')['message']['items']
  return [[html.unescape(p['title'][0]),'',p['URL']] for p in papers if p.get('title') and p.get('URL','').startswith('https://doi.org/')]
 def search(q,case=False):
- match=re.fullmatch(r'(?:search (?:the )?web for|search online for|research online|web search:|search wikipedia for)\s+([^\n]{2,180})',q.strip(),re.I)
+ match=re.fullmatch(r'(?:search (?:the )?web for|search online for|research online:|web search:|search wikipedia for)\s+([^\n]{2,180})',q.strip(),re.I)
  if not match:return None
  if case:return 'Web search is not used inside a legal case, to keep the case private, and nothing was sent. Use a normal chat, or say “enable online research” to look up regulations.'
  term=match.group(1)
