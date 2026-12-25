@@ -153,6 +153,18 @@ for yes, note in ((False, 'No, use en.wiki.example instead'), (False, 'No, wiki.
 out, asked, *_x = play(read(HOME), read(HOME + 'order'), read(HP), 'x', task=TWO, put='', answers=[(False, 'never open wiki.example'), (True, '')]); assert len(asked) == 2 and ('en.wiki.example', '/wiki/Heat_pump') in towns[-1].got, (asked, towns[-1].got)
 out, asked, *_x = play(read(HOME), read(HOME + 'order'), read(HP), 'x', task=TWO, put='', answers=[(False, 'never open wiki.example or https://en.wiki.example/wiki/Heat_pump'), (True, '')]); assert len(asked) == 2 and ('en.wiki.example', '/wiki/Heat_pump') not in towns[-1].got, (asked, towns[-1].got)
 
+# ---------- the same address written in another way, below or on a part of the declined site, is the declined one; other pages stay open
+L = runpy.run_path('gate.py')['Leave']
+def barred(no, to):
+    x = L.__new__(L); x.no_places, x.no_typed = {G['place'](no)}, set(); return x.turned_down(to)
+for no, to in (('https://a.example/u?page=timmy', 'https://a.example/u?page=%74immy'), ('https://a.example/u?page=timmy', 'https://a.example/u?page=Timmy&x=1'), ('https://a.example/u?page=timmy', 'https://a.example/u/more'),
+    ('https://a.example/about', 'https://m.a.example/about'), ('https://m.a.example/about', 'https://a.example/about'), ('https://a.example/', 'https://m.a.example/x')): assert barred(no, to), (no, to)
+for no, to in (('https://a.example/u?page=timmy', 'https://a.example/u?page=anna'), ('https://a.example/?page=timmy', 'https://a.example/other'), ('https://a.example/about', 'https://m.a.example/other'), ('https://a.example/about', 'https://ba.example/about'),
+    ('https://m.a.example/', 'https://a.example/x'), ('https://a.example/about', 'https://m.a.example/')): assert not barred(no, to), (no, to)
+PAGES['m.start.example'] = {'/about': LONG}; PAGES['one.example'] = {'/about': LONG}
+for note in ('never open *.one.example', 'never open .one.example', 'never open _one.example_', 'never open health.example/one.example', 'never open one.example/health.example'):
+    out, asked, *_x = play(read(HOME), read(HOME + 'order'), read('https://one.example/about'), 'x', task='Read %s and https://one.example/about and compare them.' % HOME, put='', answers=[(False, note), (False, '')]); assert len(asked) == 2 and not any(h == 'one.example' for h, _ in towns[-1].got), (note, asked)
+
 # ---------- an ordinary word that begins like a declined name is no form of it
 out, asked, *_x = after('No, nothing about Paris or Maria', 'Lyon parking rules', 'Lyon part time work', 'Lyon market prices'); assert len(out) == 4 and len(asked) == 1, (out, asked)
 for reason, query in (('nothing about Tim', 'time zones and timber'), ('nothing about Ana', 'analysis of rivers'), ('nothing about Maria', 'marathon marketing')): out, asked, *_x = after(reason, query); assert out == [HOME, query] and len(asked) == 1, (reason, asked)

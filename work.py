@@ -155,6 +155,7 @@ WRITTEN = re.compile(r'''(?i)(?:(?<![a-z0-9_])https?://|(?<![a-z0-9_@./\\-])(?=w
 
 
 SITE = re.compile(r'(?i)(?<![\w@./\\-])(?:[\w-]+\.)+[^\W\d_]{2,24}(?![\w/@-]|\.\w)')   # a site by its name alone. Only in a reason, where a name too many leads to a question at most
+PAGE = re.compile(r'(?i)\.(?:html?|php\d?|aspx?|jsp|pdf|txt|md|csv|json|xml|py|js|css|png|jpe?g|gif|svg|zip|docx?|xlsx?|pptx?)$')   # the end of a file, not of a site
 
 
 def addresses_in(text):
@@ -697,7 +698,14 @@ class Work:
         self.leave.refuses(title, sent, note, yes)
         for a in self.places(GATE['forbids'](note, True) if yes else GATE['refusing'](note)): self.leave.refuses('Open', a)
 
-    def places(self, text): return [a for x in addresses_in(text) + ['https://%s/' % s for s in SITE.findall(text)] if (a := self.web.clean(x))]
+    def places(self, text):
+        """The addresses and sites in something that forbids: also *.site.example, _site.example_ and one.example/two.example."""
+        bare = re.sub(r'(?<=\w)_+(?!\w)', '', re.sub(r'(?<![\w@./\\-])(?:\*?\.|_+)(?=(?:[\w-]+\.)+[^\W\d_])', '', str(text)))
+        sites = SITE.findall(bare)
+        for a in WRITTEN.findall(bare):
+            parts = [x for x in a.rstrip('.,;:!?)').split('/') if x]
+            if len(parts) > 1 and '://' not in a and all(SITE.fullmatch(x) and not PAGE.search(x) for x in parts): sites += parts
+        return [a for x in [*addresses_in(text), *addresses_in(bare), *('https://%s/' % s for s in sites)] if (a := self.web.clean(x))]
 
     def adds(self, text):
         """Something the owner says while the task runs, or before it goes on."""

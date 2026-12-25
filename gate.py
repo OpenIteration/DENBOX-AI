@@ -468,7 +468,7 @@ def place(address):
     """(site, path, what is handed over) of an address, however it is written."""
     u = urllib.parse.urlsplit(str(address))
     path = urllib.parse.unquote(u.path); path = posixpath.normpath('/' + path.lstrip('/')) if path.strip('/') else ''   # /a/../b is /b
-    return (u.hostname or '').lower().rstrip('.').removeprefix('www.'), path.rstrip('/').casefold(), frozenset(x for x in re.split('[&;]', u.query) if x)
+    return (u.hostname or '').lower().rstrip('.').removeprefix('www.'), path.rstrip('/').casefold(), frozenset(urllib.parse.unquote_plus(x).casefold() for x in re.split('[&;]', u.query) if x)
 
 
 def without(text, names):
@@ -547,7 +547,7 @@ class Leave:
     def turned_down(self, address, sites=True):
         """sites: also what was declined with a whole site. What stands above an address counts only after a question, not where the owner themselves forbade that one address."""
         host, path, given = place(address)
-        return any((host == h or not p and host.endswith('.' + h)) and (sites or p or g) and (given <= g or g <= given if path == p else (path + '/').startswith(p + '/') and not g or above and (p + '/').startswith(path + '/') and not given)
+        return any((host == h or host.endswith('.' + h) or (p or g) and h.endswith('.' + host)) and (sites or p or g) and (given <= g or g <= given if path == p else (path + '/').startswith(p + '/') and bool(p or not g) or above and host == h and (p + '/').startswith(path + '/') and not given)
                    for all_, above in ((self.no_places, True), (self.no_typed, False)) for h, p, g in all_)
 
     def says(self, text):

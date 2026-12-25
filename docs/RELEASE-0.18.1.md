@@ -39,7 +39,7 @@ The full description, with the measurements: https://github.com/OpenIteration/DE
 - Browse mode reads more of a page, downloads in the agent’s browser replace a file only when complete, and app control leaves more apps, and what shows or copies a password or key, to you.
 - A model download goes on as long as it makes progress, and more local servers and plugins connect as expected.
 - Tasks keep the files their programs make (in a table, a cell that starts like a formula gets an apostrophe in front, and the task says so), take web addresses written with https://, http:// or www. or as a site with a path, and say what they left out.
-- Text files that are not UTF-8, such as older ones from Windows, are read in their own script. When that cannot be told, DENBOX says so and does not guess.
+- Text files that are not UTF-8, such as older ones from Windows, are read in their own script. When none fits, DENBOX says so. A short file can be read in the wrong script, so check accented letters: the note names the one that was used.
 - Asking for an Excel, Word, PowerPoint or PDF file works in more languages than English, and so does “save that as PDF”.
 - A whole legal case can be deleted, under “Documents” in the case. A new case with the name of a stored one says so first. A question about the law that only names a section of the CFR goes to your documents; only a plain lookup goes online, when you have switched that on. If the site cannot be reached, DENBOX no longer says that the section does not exist.
 - When a connected tool was sent something and gave no answer, the report says that it is not known whether it was done, and the next call to that tool asks you again, also after “always”.
