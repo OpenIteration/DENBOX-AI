@@ -90,6 +90,11 @@ def unused(db, table, also=()):
 def _called(name): return ' '.join(str(name).split())[:60]
 
 
+def _gone(name):
+    """Under which key the highest number of a deleted case is remembered, as a number of no case. It does not hold the name, only a mark by which the same name is known again."""
+    return 'numbers ' + hashlib.sha256(_called(name).casefold().encode()).hexdigest()[:24]
+
+
 def case_id(db, name, create=True):
     name = _called(name)
     row = db.execute('select id from cases where name=?', (name,)).fetchone()
@@ -103,6 +108,7 @@ def case_id(db, name, create=True):
     db.execute('insert into cases(id,name,created) values(?,?,?)', (cid, name, time.time()))
     log(db, cid, 'case created', name)
     db.execute("insert or replace into settings(case_id,key,value) values(?,'kinds','2')", (cid,))
+    db.execute("insert into settings(case_id,key,value) select ?,'numbers',value from settings where case_id=0 and key=?", (cid, _gone(name)))   # there was a case of this name, and its chats still name its papers
     db.commit()
     return cid
 
@@ -365,11 +371,13 @@ def held(db, name):
 
 def delete_case(db, name, trash):
     """A whole case leaves this Mac: its papers, their text, its statements, analyses, settings and log. The folder with the app's copies of the originals goes
-    through `trash`; when that refuses, everything stays as it was."""
+    through `trash`; when that refuses, everything stays as it was. Its chats stay, so the highest number of its papers is remembered (`_gone`): in a new case of
+    this name no other paper gets one of the old numbers."""
     row = db.execute('select id from cases where name=?', (_called(name),)).fetchone()
     if not row: raise ValueError('This case is no longer there.')
     cid = row['id']; mine = '(select id from documents where case_id=?)'
     try:
+        if most := _highest(db, cid): db.execute('insert or replace into settings(case_id,key,value) values(0,?,?)', (_gone(name), str(max(most, *(int(r[0]) for r in db.execute('select value from settings where case_id=0 and key=?', (_gone(name),)) if str(r[0]).isdecimal()), 0))))
         db.execute(f"insert into passage_index(passage_index,rowid,text) select 'delete',id,text from passages where doc_id in {mine}", (cid,))
         db.execute(f'delete from passages where doc_id in {mine}', (cid,))
         for table in ('facts', 'analyses', 'settings', 'audit', 'documents'): db.execute(f'delete from {table} where case_id=?', (cid,))

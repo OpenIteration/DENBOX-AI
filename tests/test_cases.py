@@ -63,6 +63,12 @@ with tempfile.TemporaryDirectory() as folder:
         assert auth['handle'](db, rules, q) is None and not asked, (q, asked)
     for q in ('Show 8 CFR 208.13', '8 C.F.R. § 208.13', 'Please show me the current text of 8 CFR 208.13(b)(1).', 'What does 8 CFR 208.13 say?', 'Verify 8 CFR 208.13', 'look up 8 CFR 208.13 please'):
         asked.clear(); said = auth['handle'](db, rules, q); assert asked and 'could not be reached' in said and 'nothing new is known about 8 CFR 208.13' in said, (q, said)
+    for q in ('Please retrieve 8 CFR 208.13 from eCFR', 'Get 8 CFR 208.13 from ecfr.gov', 'Does 8 CFR 208.13 exist?', 'Is 8 CFR 208.13 still valid?', 'Is 8 CFR 208.13 real?', 'Is 8 CFR 208.13 still in force?', 'Verify that 8 CFR 208.13 exists', 'Check whether 8 CFR 208.13 is real', 'Can you check if 8 CFR 208.13 is still in force?', 'Show me 8 CFR 208.13(b) and (c)'):
+        asked.clear(); said = auth['handle'](db, rules, q); assert asked and said.count('nothing new is known about 8 CFR 208.13') == 1, (q, said)
+    for q, other in (('Retrieve 8 CFR 208.13 and 208.16', '208.16'), ('Show 8 CFR 208.13(b), 208.16(c) and 8 CFR 1208.13', '1208.13'), ('Are 8 CFR 208.13 and 208.16 still in force?', '208.16')): said = auth['handle'](db, rules, q); assert 'about 8 CFR 208.13' in said and 'about 8 CFR %s' % other in said, (q, said)
+    asked.clear()
+    for q in ('Is 8 CFR 208.13 met in D1?', 'Is 8 CFR 208.13 still in force for Mira Kestrel?', 'Does 8 CFR 208.13 exist in my statement?', 'Check whether 8 CFR 208.13 is quoted in the letter', 'Verify that 8 CFR 208.13 is satisfied by D2', 'Does 8 CFR 208.13 apply?', 'Show 8 CFR 208.13 and the letter of the pastor', 'Show 8 CFR 208.13 and 14 March 2023'):
+        assert auth['handle'](db, rules, q) is None and not asked, (q, asked)
     said = auth['handle'](db, rules, 'Show 8 CFR 208.13 and 8 CFR 1208.13'); assert '8 CFR 208.13' in said and '8 CFR 1208.13' in said, said
     # only the answer that there is no such section says something about the section
     titles = json.dumps(dict(titles=[dict(number=8, up_to_date_as_of='2026-12-18', reserved=False)])).encode()
@@ -150,5 +156,11 @@ with tempfile.TemporaryDirectory() as folder:
     except OSError: assert cs.held(db, 'Hindi')['docs'] == 1 and first_('घर') == [lines[1]]
     gone = []; others = len(cs.documents(db, cs.case_id(db, 'Test'))); cs.delete_case(db, 'Hindi', lambda p: gone.append(p.name) or (os.chmod(p, 0o700), shutil.rmtree(p)))
     assert gone == [str(hindi)] and cs.held(db, 'Hindi') is None and len(cs.documents(db, cs.case_id(db, 'Test'))) == others and cs.search(db, cs.case_id(db, 'Test'), 'police officer')
-    assert not any(db.execute(f'select count(*) from {t} where case_id=?', (hindi,)).fetchone()[0] for t in ('documents', 'facts', 'analyses', 'settings', 'audit')) and 'चाबी'.encode() not in pathlib.Path('cases/cases.db').read_bytes(); db.close()
+    assert not any(db.execute(f'select count(*) from {t} where case_id=?', (hindi,)).fetchone()[0] for t in ('documents', 'facts', 'analyses', 'settings', 'audit')) and 'चाबी'.encode() not in pathlib.Path('cases/cases.db').read_bytes()
+    # its chats stay and name its papers: in a new case of this name no other paper gets an old number, and the name itself is not kept
+    assert b'Hindi' not in pathlib.Path('cases/cases.db').read_bytes(); forget = lambda p: (os.chmod(p, 0o700), shutil.rmtree(p))
+    for n, name in ((2, 'Hindi'), (3, 'Hindi')):
+        again_ = cs.case_id(db, name); pathlib.Path('rent.txt').write_text('The rent, %d.' % n); row, new = cs.add_document(db, again_, 'rent.txt', 'rent.txt', [['The rent.']]); assert new and row['label'] == 'D%d' % n, (n, row['label']); cs.delete_case(db, name, forget)
+    empty = cs.case_id(db, 'Hindi'); cs.delete_case(db, 'Hindi', forget); assert cs.add_document(db, cs.case_id(db, 'Hindi'), 'rent.txt', 'rent.txt', [['The rent.']])[0]['label'] == 'D4'
+    assert cs.add_document(db, cs.case_id(db, 'Urdu'), 'rent.txt', 'rent.txt', [['The rent.']])[0]['label'] == 'D1'; db.close()
     print('PASS case store, immutable originals, quote matching, search, reports, drafts, detail check, matrix and quotation check')

@@ -921,7 +921,7 @@ def wholecase(op,a):
   try:return cs.held(cdb,str(a.get('name','')))
   finally:cdb.close()
  name=caseenv().get('HARBOR_CASE')
- if not name or name!=a.get('name'):raise Problem('This chat belongs to another case. Nothing was deleted.')
+ if not name or name!=str(a.get('name','')).strip():raise Problem('This chat belongs to another case. Nothing was deleted.')
  if job:raise Problem('Finish or stop the current task first. Nothing was changed.')
  cdb=cs.connect()
  try:

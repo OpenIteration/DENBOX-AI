@@ -143,12 +143,26 @@ def register_search(query, limit=5):
 
 # A lookup is a message that asks for nothing else. A question that only names a section, or the rules in a paper of the case, belongs to the documents.
 _CITE = r'\d{1,2}\s*C\.?\s?F\.?\s?R\.?\s*(?:§+|sections?|sec\.|part)?\s*\d{1,4}\.\d{1,4}[a-z]?(?:\s?\([a-z0-9]{1,4}\))*'
+_CITES = _CITE + r'(?:\s*(?:,\s*(?:and\b)?|;|\band\b|&)\s*(?:' + _CITE + r'|(?:§+\s*)?\d{1,4}\.\d{1,4}[a-z]?(?:\s?\([a-z0-9]{1,4}\))*|(?:\([a-z0-9]{1,4}\)\s?)+))*'   # also “8 CFR 208.13(b) and (c)” and “8 CFR 208.13 and 208.16”
+_HOLDS = r'(?:(?:still|currently|really|actually)\s+)*(?:real|valid|current|in\s+(?:force|effect))'
 _PLEASE = r'\W*(?:(?:please|ok(?:ay)?|now|and)\W+)*(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?'
 SHOW = re.compile(_PLEASE + r'(?:(?:show|retrieve|fetch|get|find|open|display|read|look\s+up|search(?:\s+for)?|verify|check|confirm|validate|cite|give|what\s+(?:is|does)|what[’\']s)\s+)?(?:me\s+)?(?:up\s+)?'
                   r'(?:the\s+)?(?:(?:current|full|exact|whole)\s+)*(?:(?:text|wording|version|regulation|rule)\s+)?(?:(?:of|at|in)\s+)?(?:the\s+)?'
-                  + _CITE + r'(?:\s*(?:,|;|and|&|,\s*and)\s*' + _CITE + r')*(?:\s+(?:says?|states?|provides?|exists?|(?:is|still)\s+(?:in\s+force|valid|current)|for\s+me|again|now|please|online|in\s+(?:the\s+)?ecfr))*\W*', re.I)
+                  + _CITES + r'(?:\s+(?:says?|states?|provides?|exists?|(?:is|still)\s+(?:in\s+force|valid|current)|for\s+me|again|now|please|online|(?:in|from|on|at)\s+(?:the\s+)?ecfr(?:\.gov)?))*\W*'
+                  # whether a section is there at all, or still holds: only eCFR can say that
+                  + '|' + _PLEASE + r'(?:(?:does|do)\s+' + _CITES + r'\s+(?:(?:still|really|actually)\s+)*exist|(?:is|are)\s+' + _CITES + r'\s+' + _HOLDS
+                  + r'|(?:verify|check|confirm|validate|find\s+out|tell\s+me)\s+(?:that|whether|if)\s+' + _CITES + r'\s+(?:(?:still\s+|really\s+|actually\s+)*exists?|(?:is|are)\s+' + _HOLDS + r'))(?:\s+(?:now|today|please|online|(?:in|on|at)\s+(?:the\s+)?ecfr(?:\.gov)?))*\W*', re.I)
 FIND = re.compile(_PLEASE + r'(?:find|search|look\s+up|research)\b(.{0,40}?)\b(?:authorit\w+|regulations?|rules?|cfr|federal register)\b\s*((?:on|about|for|regarding|concerning|governing)\b)?\s*(.{3,160})', re.I | re.S)
 OWN = re.compile(r'\b(?:my|our|his|her|their|your)\b|\bD\s?\d|\b(?:the|this|these|that|those)\s+(?:[\w’\'-]+\s+)?(?:statement|declaration|affidavit|document|paper|case|letter|report|file|exhibit|evidence)s?\b', re.I)
+
+
+def cited(q):
+    """The sections that a lookup names, each with its title: “8 CFR 208.13 and 208.16” names two."""
+    out, title = [], ''
+    for m in re.finditer(CFR.pattern + r'|(?<![\d.])(\d{1,4}\.\d{1,4}[a-z]?)(?![\d.]*\d)', q, re.I):
+        title = m[1] or title
+        if title: out.append('%s CFR %s' % (title, m[2] or m[3]))
+    return list(dict.fromkeys(out))
 
 
 def searched(q):
@@ -189,7 +203,7 @@ def handle(db, cid, question):
     named_cfr = CFR.search(q)
     cite = named_cfr if SHOW.fullmatch(q) else None
     search = None if named_cfr else searched(q)
-    if cite and len(every := list(dict.fromkeys(m[0] for m in CFR.finditer(q)))) > 1:
+    if cite and len(every := cited(q)) > 1:
         return '\n\n---\n\n'.join(handle(db, cid, 'show ' + c) for c in every[:5]) + ('\n\nOnly the first 5 sections were looked up.' if len(every) > 5 else '')
     named = [] if named_cfr or re.search(r'\bquot|\bD\s?\d', q, re.I) else [w for *_, w in cs.laws(q)]
     if named and (re.search(r'\b(verify|check|confirm|validate|real|exists?|valid|good law)\b', q, re.I) or
