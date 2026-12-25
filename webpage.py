@@ -154,8 +154,9 @@ def extract(raw, kind, p=None):
     return ' '.join(p.title.split())[:200], body
 
 
-def bring(url, fetch=request, resolve=socket.getaddrinfo):
-    """One public page by the rules above: (address it was at in the end, host, kind, bytes). For read() and for the agent (publicweb.py)."""
+def bring(url, fetch=request, resolve=socket.getaddrinfo, may=lambda url: None):
+    """One public page by the rules above: (address it was at in the end, host, kind, bytes). For read() and for the agent (publicweb.py). may: is asked about each
+    address that the site sends on to, before it is opened, and raises an error if it must not be."""
     url, first = address(url)
     host = first
     for _ in range(6):
@@ -165,6 +166,7 @@ def bring(url, fetch=request, resolve=socket.getaddrinfo):
             url, host = address(target)
             if not same_site(first, host):
                 raise Refused(f'The page sends you on to a different site, {host}. It was not opened. Read that address yourself if you trust it.')
+            may(url)
             continue
         break
     else:

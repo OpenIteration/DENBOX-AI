@@ -72,6 +72,55 @@ state = json.loads((folder / '.denbox-task.json').read_text()); assert NOTE in s
 write = lambda n: [('write_file', dict(name=n, text='hi'))]
 out, asked, m, st, folder = play(write('letter.txt'), write('answer.txt'), 'x', task='Tell me about otters.', put='', answers=[(False, 'no, do not make letter.txt or answer.txt')]); assert len(asked) == 2 and not st['files'] and not (folder / 'answer.txt').exists(), (asked, st['files'])
 out, asked, m, st, folder = play(write('letter.txt'), 'x', folder=folder); assert len(asked) == 1 and not st['files']
+# ---------- a file that the reason names, though nobody asked about it yet: at once and after going on
+OTTERS = 'Write a short file about otters.'; web_ = lambda n: [('write_file', dict(name=n, text='<p>hi</p>'))]
+out, asked, m, st, folder = play(web_('a.html'), write('answer.txt'), 'x', task=OTTERS, put='', answers=[(False, 'no, and do not make answer.txt')]); assert len(asked) == 2 and 'You said no to this file' in asked[1]['why'] and not (folder / 'answer.txt').exists(), asked
+out, asked, *_x = play(write('answer.txt'), 'x', folder=folder); assert len(asked) == 1 and not (folder / 'answer.txt').exists(), asked
+out, asked, m, st, folder = play(write('answer.txt'), 'x', task=OTTERS, put=''); assert not asked and (folder / 'answer.txt').exists()   # nothing was declined
+
+# ---------- another page of the site sends on to the declined address: it is not reached, at once and after going on
+LONG = '<title>x</title><p>noindex This page is long enough to be read here.</p>'; HOME = 'https://start.example/'
+PAGES['start.example'] = {'/': LONG + ''.join('<a href="%s">Page %d</a>' % (p, i) for i, p in enumerate(('/order', '/go/1', '/go/2', '/go/3', '/go/4', '/about'))), '/order': LONG, '/about': LONG, '/order/': LONG,
+                          '/go/1': ('302', '/order'), '/go/2': ('301', 'https://www.start.example/x/../order'), '/go/3': ('302', '/go/1'), '/go/4': ('302', '/about')}
+PAGES['www.start.example'] = {'/order': LONG, '/x/../order': LONG}
+def got(town_got): return [p for h, p in town_got if 'order' in p]
+towns = []; Town_ = Town
+def Town(pages): towns.append(Town_(pages)); return towns[-1]
+out, asked, m, st, folder = play(read(HOME), read(HOME + 'order'), read(HOME + 'go/1'), read(HOME + 'go/2'), read(HOME + 'go/3'), read(HOME + 'go/4'), 'x', task=SHOP, put='')
+assert not got(towns[-1].got) and ('start.example', '/go/1') in towns[-1].got and ('start.example', '/about') in towns[-1].got and len(asked) == 1, (towns[-1].got, asked)
+assert any('The owner said no to that address' in x['content'] for x in m.heard[-1])
+out, asked, *_x = play(read(HOME + 'go/1'), read(HOME + 'go/2'), read(HOME + 'go/3'), 'x', folder=folder); assert not got(towns[-1].got) and towns[-1].got, towns[-1].got
+PAGES['start.example']['/order'] = ('301', '/order/'); out, asked, *_x = play(read(HOME + 'order'), 'x', folder=folder, answers=[(True, '')]); assert ('start.example', '/order/') in towns[-1].got and len(asked) == 1, towns[-1].got   # a yes to it opens it
+
+# ---------- a yes frees only the words that were the owner's when they gave it
+folder = play(file, search('Timmy asthma'), search('asthma treatment'), 'x', answers=[(False, ''), (True, '')])[-1]
+out, asked, *_x = play('x', folder=folder, more='Never search for asthma again'); assert not out and not asked
+out, asked, *_x = play(search('asthma'), 'x', folder=folder); assert not out and len(asked) == 1, (out, asked)
+out, asked, *_x = play(search('asthma'), search('asthma again'), 'x', folder=folder, answers=[(True, '')]); assert out == ['asthma', 'asthma again'] and len(asked) == 1, (out, asked)   # by now it is the owner's own word
+out, asked, *_x = play(search('again asthma'), 'x', folder=folder); assert out == ['asthma again'] and not asked, (out, asked)
+
+# ---------- what is written beside a yes holds as well, at once and after going on
+task = 'Timmy has asthma. Read report.txt. ' + LINK; note = 'yes, but never asthma and never ' + LINK
+out, asked, m, st, folder = play(file, search('Timmy fever'), search('asthma'), read(LINK), 'x', task=task, answers=[(True, note), (False, '')]); assert out == ['Timmy fever'] and len(asked) == 3, (out, asked)
+state = folder / '.denbox-task.json'; v = json.loads(state.read_text()); v['asked'] = v['asked'][:2]; state.write_text(json.dumps(v)); assert v['asked'][1]['yes'] and v['asked'][1]['note'] == note
+out, asked, *_x = play(search('asthma'), read(LINK), 'x', folder=folder); assert not out and len(asked) == 2, (out, asked)
+
+# ---------- a site that the reason names without https:// or a path is declined as a whole, with what lies under it
+PAGES['start.example'] = {'/': LONG + '<a href="/order">Order</a><a href="/about">About</a>', '/about': LONG, '/order': LONG}
+for name in ('start.example', 'www.start.example', 'Start.Example.', '“start.example”'):
+    out, asked, m, st, folder = play(read(HOME), read(HOME + 'order'), read(HOME + 'about'), 'x', task=SHOP, put='', answers=[(False, 'never open %s' % name)]); assert out == [HOME] and len(asked) == 2, (name, out, asked)
+    out, asked, *_x = play(read(HOME + 'about'), 'x', folder=folder); assert not out and len(asked) == 1, (name, out)
+L = G['Leave'](G['Gate'](threading.Event()), None, 'x'); L.refuses('Open', 'https://wiki.example/'); assert L.turned_down('https://en.wiki.example/a') and not L.turned_down('https://notwiki.example/a')
+
+# ---------- other spellings, forms and short forms of a declined name, in a task that holds nothing private
+def after(reason, *queries): return play(read(HOME), read(HOME + 'order'), *map(search, queries), 'x', task=SHOP, put='', answers=[(False, reason)])
+for reason, query in (('never look up Jürgen Müller', 'Juergen Mueller'), ('never look up Jürgen Müller', 'Mueller Hamburg'), ('never look up Juergen', 'Jürgen Bonn'), ('never look up Søren Ødegård', 'Soren Odegard'), ('never look up Søren', 'Soeren Oslo'), ('nothing about Åse Kjær', 'Aase Kjaer'), ('nothing about Łukasz', 'Lukasz'),
+                      ('nothing about Đorđe', 'Dorde'), ('never look up Tim', 'Timothy school'), ('never look up Timmy', 'Tim school'), ('never look up Timmy', 'Timothy school'), ('Please, nothing on Timothy', 'Timmy school'), ('ничего про Анну', 'Анна'), ('ничего про Еву', 'Ева Москва'), ('nothing about bodies', 'body found'),
+                      ('nothing about Henrik', '\u041denrik school'), ('nothing about Henrik', 'H\u0435nri\u043a school'), ('2019 is private', '20 19 born'), ('20 19 is private', 'born 2019'), ('nothing about Page', 'Page school'), ('nothing about Page', 'page school')):
+    out, asked, *_x = after(reason, query); assert out == [HOME] and len(asked) == 2, (reason, query, out)
+for reason, query in (('never look up Jürgen Müller', 'otters in rivers'), ('nothing about bodies', 'river boats'), ('do not open that page', 'web page design'), ('never look up Timmy', 'tables and chairs'), ('2019 is private', '20 rivers')):
+    out, asked, *_x = after(reason, query); assert out == [HOME, query] and len(asked) == 1, (reason, query, asked)
+
 # ---------- stopped while a question is open: nobody said no, and nobody said yes
 R = runpy.run_path('workroom.py'); stop = threading.Event(); folder = t / 'stop'; folder.mkdir(); (folder / 'report.txt').write_text('Timmy asthma')
 def halted(**q):
@@ -79,4 +128,4 @@ def halted(**q):
     stop.set(); return False, False, ''
 town = Town(PAGES); w = W['Work'](TASK, folder, halted, Script(file, search('Timmy asthma'), 'x'), town.web(), stop=stop, sandbox=None); st = w.go(); town.close()
 said = [n for text, names in R['facts_of'](st) for n in names]; assert ['Search the web?', 'not answered'] in said and not any('said no' in n[1] for n in said), said
-print('PASS a no holds: its words, their forms, the link, the file and the reason, at once and after going on; a reason is never a search word, an address or a request')
+print('PASS a no holds: its words, their forms and spellings, the link, the site, the file and the reason, also beside a yes, at once and after going on; a reason is never a search word, an address or a request')

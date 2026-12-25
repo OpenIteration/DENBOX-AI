@@ -47,8 +47,8 @@ Asked about each time, with the whole address, words or name shown, because the 
 - a search with a word from the name of a file that the person did not type, or with one much like it;
 - once the task holds private text: every search with anything that the person did not type, every link from a page, and every result of a search but the first; after five results every one is asked about. A search with only the person's own words goes out as they typed them, each word once.
 
-- whatever the person said no to before in this task, also after it was taken up again: a search with one of its words or a form of it, the address or one above or below it, the file. The words and addresses in the
-  reason they write count in the same way. That reason is for the model to read; it is never taken for the person's own search words, for an address they gave or for a request. The very same step is not asked about twice in a row, it is refused.
+- whatever the person said no to before in this task, also after it was taken up again: a search with one of its words or a form of it, the address or one above or below it, the file. The words, addresses,
+  sites and names of files in what they write under a question count in the same way, also beside a yes. A page that sends on to a declined address is not followed there: that is refused, not asked. What they write is for the model to read; it is never taken for the person's own search words, for an address they gave or for a request. The very same step is not asked about twice in a row, it is refused.
 
 This goes by the look of an address. A page can do something when it is only opened, and nothing about its address shows that; then nobody is asked.
 

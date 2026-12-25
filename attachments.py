@@ -52,7 +52,10 @@ def kind_of(path, ext):
     if ext in ('.m4a', '.mp4', '.mov') and ftyp[:4] == b'ftyp': return 'sound'
     if ext in TEXT:
         data = pathlib.Path(path).read_bytes()
-        if b'\x00' in data[:65536]: raise Refused('This file is not plain text.')
+        if data[:2] in (b'\xff\xfe', b'\xfe\xff'):   # UTF-16 has a zero in every other byte of plain text
+            text = data.decode('utf-16', 'replace')
+            if '\0' in text or text.count('\ufffd') * 20 > len(text): raise Refused('This file is not plain text.')
+        elif b'\x00' in data[:65536]: raise Refused('This file is not plain text.')
         try: text = data.decode('utf-8-sig')
         except UnicodeDecodeError:
             if ext == '.json': raise Refused('This file is not UTF-8 text.')
@@ -207,7 +210,7 @@ def extracted(p, limit=TEXT_LIMIT, pictured=None):
     first = 'Only the first %s characters of this document were read' % format(limit, ',')
     if ext in TEXT:
         text, table = plain(p.read_bytes()); text = text.replace('\r\n', '\n').replace('\r', '\n')
-        if table: text = '[This file was not UTF-8. It was read as %s, so check accented letters and symbols.]\n' % table + text
+        if table: text = ('[S%s.]\n' % reader()['told'](table)[1:] if table == 'damaged UTF-8' else '[This file was not UTF-8. It was read as %s, so check accented letters and symbols.]\n' % table) + text
         return text[:limit], first + '.' if len(text) > limit else ''
     if ext == '.pdf':
         from pypdf import PdfReader

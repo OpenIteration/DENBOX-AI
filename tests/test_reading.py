@@ -118,6 +118,28 @@ with tempfile.TemporaryDirectory() as tmp:
     for table, said in LONG.items():
         (d / 'old.txt').write_bytes(said.encode(table)); pages, note = R['read_pages'](d / 'old.txt'); assert ' '.join(pages[0]) == said and 'not UTF-8' in note, (table, pages, note)
         card = A['stage'](d / 'old.txt', 'old.txt'); text, cut = A['extracted'](d / 'drafts' / card['file']); assert text.endswith(said) and 'not UTF-8' in text and not cut and (d / 'drafts' / card['file']).read_bytes() == said.encode(table), (table, text)
+    # ---- a few damaged bytes do not make a UTF-8 file one of an older table, nor does a last letter that was cut off
+    BROKEN = dict(fr='Le café était fermé, même la bibliothèque.\n' * 20, ru='Договор аренды квартиры на один год.\n' * 20, zh='租赁合同。承租人应当在每月五日之前支付房租。\n' * 5, ja='賃貸借契約書。賃借人は毎月五日までに支払う。\n' * 5, hi='किरायेदार हर महीने किराया देता है।\n' * 5, en='He said “the café is closed” and left.\n' * 3)
+    for name, said in BROKEN.items():
+        raw = said.encode()
+        for data in (raw[:raw.index(b'\n')] + b'\xff' + raw[raw.index(b'\n'):], raw + 'é界'[name in ('zh', 'ja')].encode()[:-1]):
+            (d / 'bad.txt').write_bytes(data); first = said.split('\n')[0]; pages, note = R['read_pages'](d / 'bad.txt'); text = A['extracted'](d / 'bad.txt')[0]
+            assert text.count(first) >= said.count('\n') and text.count('\ufffd') == 2 and 'could not be read' in text.split('\n')[0] and first in ' '.join(pages[0]) and 'damaged' in note, (name, text[:200], note)
+            assert A['kind_of'](d / 'bad.txt', '.txt') == 'text'
+    # ---- western languages are not taken for a neighbour whose table is nearly the same
+    WEST = ('Il locatore può chiedere il canone più le spese. Il pagamento è dovuto ogni lunedì. Firmato: Sofía Martínez', 'El niño comió. Pregunta: ¿dónde vive el señor? ¿cómo se llama?', 'Verbrauch Januar 12 m³pro Monat', 'Verbrauch 12 m³pro Monat und 3 cm³pro Tag', 'Það er gott að þau koma með okkur við þennan stað',
+            'Você não põe a mão no pão', 'Où est le père de Sofía Martínez ? Il est naïf', 'Per què vols això? Perquè és així, Martí', 'El pingüino es español. ¿quién lo vio? ¿qué hizo?')
+    EAST = dict(cp1250=('Najemca zobowiązuje się płacić czynsz każdego miesiąca.', 'Nájemce je povinen platit nájemné včas, příště hned v neděli.', 'Nájomca je povinný platiť nájomné včas, ďalej každý týždeň v byte číslo päť, deň vopred.', 'A bérlő köteles fizetni, őszintén és időben, a fűtést is.', 'Łódź, młody człowiek mówił, że pójdzie'), cp1254=('İstanbul kira sözleşmesi, ışık ve ağaç', 'Kiracı her ayın beşinci günü ödeme yapar, güneş doğar'))
+    for table, all_ in (('cp1252', WEST), *EAST.items()):
+        for said in all_: assert R['older'](said.encode(table))[0] == said, (table, said, R['older'](said.encode(table)))
+    # ---- UTF-16 is text, a file that only begins like it is not
+    for said in LONG.values():
+        for table in ('utf-16', 'utf-16-be'):
+            (d / 'wide.txt').write_bytes((b'\xfe\xff' if 'be' in table else b'') + said.encode(table)); card = A['stage'](d / 'wide.txt', 'wide.txt'); assert A['extracted'](d / 'drafts' / card['file'])[0] == said, said
+    for data in (b'\xff\xfe' + bytes(2000), b'\xff\xfe' + b'\x00\xd8' * 500, b'abc\x00def'):
+        (d / 'wide.txt').write_bytes(data)
+        try: A['kind_of'](d / 'wide.txt', '.txt'); raise AssertionError('taken')
+        except ValueError as e: assert 'not plain text' in str(e), e
     (d / 'line.txt').write_bytes(b'Total \x97\x97\x97\x97 5 EUR'); assert R['read_pages'](d / 'line.txt')[0] == [['Total ———— 5 EUR']]   # a line of dashes is no foreign writing
     (d / 'odd.txt').write_bytes(bytes(range(0x81, 0xff)) * 3)
     for read in (lambda: R['read_pages'](d / 'odd.txt'), lambda: A['stage'](d / 'odd.txt', 'odd.txt')):   # no gibberish: refused, with what to do

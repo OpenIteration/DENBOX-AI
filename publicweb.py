@@ -79,14 +79,15 @@ class Web:
         if failed and failed == len(self.services): raise Refused('The search did not answer. Check the connection. ' + ' '.join('%s: %s' % l for l in self.last))
         return out
 
-    def read(self, address, stopped=lambda: False):
+    def read(self, address, stopped=lambda: False, may=lambda url: None):
+        """may: raises an error if an address that the site sends on to must not be opened (Leave.read in gate.py)."""
         def fetch(*a):
             if stopped(): raise Refused('Stopped.')
             r = self.fetch(*a)
             codes.append(r[0])
             return r
         codes = []
-        try: url, host, kind, raw = PAGE['bring'](address, fetch, **(dict(resolve=self.resolve) if self.resolve else {}))
+        try: url, host, kind, raw = PAGE['bring'](address, fetch, may=may, **(dict(resolve=self.resolve) if self.resolve else {}))
         except Refused as e:
             e.busy = bool(codes) and codes[-1] in (429, 500, 502, 503, 504) or 'too long to answer' in str(e) or 'could not be reached' in str(e)   # worth a second try
             raise

@@ -147,6 +147,9 @@ def ends(text, room=3000):
 WRITTEN = re.compile(r'''(?i)(?:(?<![a-z0-9_])https?://|(?<![a-z0-9_@./\\-])(?=www\.[\w-])|(?<![\w@./\\-])(?![^\s/]*?[^\x00-\x7f]www\.)(?=(?:[\w-]+\.)+(?!(?:txt|md|py|sh|zip|js)/)[a-z]{2,24}/))[^\s<>"`“”„‟«»‘‚‹›。，、；：！？（）「」『』【】《》]+''')
 
 
+SITE = re.compile(r'(?i)(?<![\w@./\\-])(?:[\w-]+\.)+[^\W\d_]{2,24}(?![\w/@-]|\.\w)')   # a site by its name alone. Only in a reason, where a name too many leads to a question at most
+
+
 def addresses_in(text):
     """The addresses that stand in the owner's words, each with https:// and without the signs that only end the sentence around it."""
     out = []
@@ -314,6 +317,8 @@ def ranks(cells):
     if all(ds := [WEEK.fullmatch(c) for c in cells]): return [next(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].index(g) if g in ('tue', 'wed', 'thu', 'fri', 'sat', 'sun') else ['mon', 'diens', 'mitt', 'donners', 'frei', 'sams', 'sonn'].index(g) for g in map(str.lower, filter(None, m.groups()))) for m in ds]
     if all(PLAIN.fullmatch(c) for c in cells):
         if 0 < sum(bool(FIGURES['POINT'].search(c)) for c in cells) < len(cells): return None   # 1.200 beside 900
+        if any(re.search(r'(?<![\d.,])[1-9]\d{0,2},\d{3}(?![\d.,])', c) for c in cells) and any(re.search(r'\d,\d{1,2}(?!\d)|(?<![\d.,])0,\d', c) for c in cells): return None   # 1,250 beside 2,5
+        if len({SAME_UNIT.get(u, u) for c in cells for u in [re.sub(r"[\d.,\s'+−-]", '', c).lower()]}) > 1: return None   # 900 MB beside 1.5 GB
         return [(FIGURES['numbers'](re.sub(r'(?<=[-+−])\s|[€$£¥]', '', c)) or [FIGURES['Decimal'](0)])[0] for c in cells]
     if any(c[0].isdigit() for c in cells): return [c.lower() for c in cells] if len({re.sub(r'\d', '0', c) for c in cells}) == 1 and re.fullmatch(r'\d{4}-\d{2}|\d{2}:\d{2}', cells[0]) else None
     return [[(0, int(p), '') if p.isdecimal() else (1, 0, p) for p in re.findall(r'\d{1,30}|\D+', c.lower())] for c in cells]
@@ -550,11 +555,16 @@ class Known:
             return m[0].replace('.', '') if m[0] in self.points or (self.points or self.abroad) and self.has(thousand) and not self.has(n) else m[0]
         return FIGURES['POINT'].sub(take, text)
 
-    def learn(self, text):
-        text = apart(text)
-        there = FIGURES['european'](text) or self.abroad
-        self.points |= {m[0] for m in FIGURES['POINT'].finditer(text) if there or re.match(r'\s?(?:€|eur)', text[m.end():m.end() + 5], re.I)}
-        text = self.whole(text)
+    def learn(self, text, printed=False, files=''):
+        """printed: a program wrote this. Programs write 1.375 for a little more than one, unless the text around it is written the other way or the figure stands like that in the `files` it had."""
+        text = apart(text); european = FIGURES['european'](text)
+
+        def thousand(m):
+            euros = re.match(r'\s?(?:€|eur)', text[m.end():m.end() + 5], re.I)
+            if printed and not re.search(r'(?<![\d.,])%s(?!\d)' % re.escape(m[0]), files): return european or m[0] in self.points or euros and m[0].endswith('0')
+            return european or self.abroad or euros
+        self.points |= {m[0] for m in FIGURES['POINT'].finditer(text) if thousand(m)}
+        text = FIGURES['POINT'].sub(lambda m: m[0].replace('.', '') if m[0] in self.points else m[0], text) if printed else self.whole(text)
         self.n |= set(FIGURES['numbers'](text)) | {FIGURES['Decimal'](i) for i, ws in enumerate(NUMBERS) if set(ws.split()) & set(flat(text).split())}
         self.days |= set(full(text))
         self.times |= set(clocks(text))
@@ -606,7 +616,9 @@ class Work:
         for s in self.own(): self.leave.says(s)
         for w in self.st['private']: self.leave.holds(w)
         for s in [self.st['task'], *self.own()]: self.written(s)
-        for q in self.st['asked']: self.leave.agrees(q['title'], q.get('sent', '')) if q['yes'] else self.turned(q['title'], q.get('sent', ''), q.get('note', '')) if q['yes'] is False else None
+        for q in self.st['asked']:   # in their order
+            if q['yes']: self.leave.agrees(q.get('freed', ())); self.turned('', '', q.get('note', ''))
+            elif q['yes'] is False: self.turned(q['title'], q.get('sent', ''), q.get('note', ''))
         for r in self.st['found']: self.leave.knows(r['url'], r['how'], r['title'] if r['how'] == 'page' else '')
         self.leave.lists(self.st.get('names', [])); self.leave.foreign = bool(self.st['found'] or self.st['searched'])
         self.leave.made |= {f['name'] for f in self.st['files'] if self.intact(f)}
@@ -617,7 +629,7 @@ class Work:
         for s in before if isinstance(before, list) else []: self.new.put(str(s))
         self.known.abroad = FIGURES['european'](self.st['task'])
         self.known.learn(day(self.today()) + ' ' + self.today().isoformat())
-        for text in [self.st['task'], *self.st['said'], *(m.get('learn') or m['content'] for m in self.st['talk'] if m.get('read'))]: self.known.learn(text)
+        for text, printed in [(self.st['task'], False), *((s, False) for s in self.st['said']), *((m.get('learn') or m['content'], bool(m.get('printed'))) for m in self.st['talk'] if m.get('read'))]: self.known.learn(text, printed)
         for r in self.st['results']: self.learned(r['value'], r['sure'])
         self.tools = [t for t in TOOLS if sandbox and HELD or t['function']['name'] != 'run_python']
         self.names = [t['function']['name'] for t in self.tools]
@@ -644,10 +656,10 @@ class Work:
         """Everything that is asked of the owner and what came back goes into the record."""
         ok, always, note = self.ask(**shown)
         note = str(note or '')[:2000]
-        self.st['asked'].append(dict({k: shown[k] for k in ('kind', 'kinds', 'title', 'sent', 'where', 'why', 'may', 'search', 'hint') if shown.get(k)}, yes=ok is True or (None if self.stop.is_set() else False), note=note))   # None: stopped before there was an answer
+        self.st['asked'].append(dict({k: shown[k] for k in ('kind', 'kinds', 'title', 'sent', 'where', 'why', 'may', 'search', 'hint') if shown.get(k)}, yes=ok is True or (None if self.stop.is_set() else False), note=note, **(dict(freed=sorted(self.leave.frees(shown.get('title', ''), shown.get('sent', '')))) if ok is True else {})))   # None: stopped before there was an answer. freed: the words this yes frees, by what is the owner's own now, not when the task is taken up again
         if note:   # for the model, and never the owner's own words, addresses or request (Leave.refuses)
             self.st['said'].append(note); self.known.learn(note)
-            if ok is not True: self.turned('', '', note)
+            self.turned('', '', note)
         self.save()
         return ok, always, note
 
@@ -658,7 +670,7 @@ class Work:
 
     def turned(self, title, sent, note):
         self.leave.refuses(title, sent, note)
-        for a in addresses_in(note):
+        for a in addresses_in(note) + ['https://%s/' % s for s in SITE.findall(note)]:
             if a := self.web.clean(a): self.leave.refuses('Open', a)
 
     def adds(self, text):
@@ -875,8 +887,18 @@ class Work:
                     return text, ' '.join(x for x in (note, left) if x)
                 try: self.texts[key] = self.soon(read)
                 except Exception: raise Refused('Stopped.' if self.stop.is_set() else '“%s” cannot be read. It may be damaged or need a password.' % path.name)
-            elif b'\0' in raw[:4000]: raise Refused('“%s” holds no text that can be read here.' % path.name)
-            else: self.texts[key] = raw.decode('utf-8-sig', 'replace'), 'Only the first 4 MB were read.' if at.st_size > len(raw) else ''
+            else:
+                wide = raw[:2] in (b'\xff\xfe', b'\xfe\xff')   # UTF-16
+                if b'\0' in raw[:4000] and not wide: raise Refused('“%s” holds no text that can be read here.' % path.name)
+                if (cut := at.st_size > len(raw)) and not wide: raw = raw[:raw.rfind(b'\n') + 1 or len(raw)]   # not in the middle of a letter
+                note = 'Only the first 4 MB were read.' if cut else ''
+                try: text = raw.decode('utf-16' if wide else 'utf-8-sig')
+                except UnicodeDecodeError:   # an older table, or a few damaged bytes: as the app reads attached ones
+                    how = _of('attachments.py')
+                    try: text, table = how['plain'](raw)
+                    except ValueError as e: raise Refused('“%s”: %s' % (path.name, getattr(e, 'plain', 'it cannot be read.')))
+                    if table: note = (_of('caseingest.py')['told'](table) + '. ' + note).strip(); note = note[0].upper() + note[1:]
+                self.texts[key] = text, note
         return self.texts[key]
 
     def holds(self, what='your files'):
@@ -983,7 +1005,8 @@ class Work:
 
     def learned(self, said, sure):
         if not sure: return
-        self.known.learn(said)
+        if m := re.fullmatch(r'([-+]?\d+(?:\.\d+)?)(?: (?:days|hours))?', said): self.known.n.add(FIGURES['Decimal'](m[1]))   # written by the calculator: a point in it is never one for thousands
+        else: self.known.learn(said)
         self.known.made |= set(FIGURES['numbers'](said)[:1])
 
     def on_run_python(self, code):
@@ -1007,6 +1030,7 @@ class Work:
                 left, behind = made_in(held)
             finally: os.close(held)
             made, kept, worked = [], 0, []
+            read = '\n'.join(d[:200000].decode('utf-8', 'replace') for d in had.values() if b'\0' not in d[:4000])   # its figures mean what they mean in the files
 
             def lost(why, advice=''):   # advice: what the model can do about it, which says nothing to the person
                 made.append(why + advice); self.remark(why.rstrip('.'))
@@ -1019,7 +1043,7 @@ class Work:
                     if text is None and name.lower().endswith(('.csv', '.tsv')): lost('“%s” was not kept: a table has to be UTF-8 text.' % line(name, 80), ' Write it with encoding="utf-8".')
                     elif text is None: made.append(self.keep_bytes(name, data))
                     else:   # figures that a program worked out count, whether it printed them or wrote them into a file
-                        figures = cells(name, text[:CHECKED]); self.known.learn(figures); worked.append(figures); made.append(self.on_write_file(name, text)[0])
+                        figures = cells(name, text[:CHECKED]); self.known.learn(figures, True, read); worked.append(figures); made.append(self.on_write_file(name, text)[0])
                 except (*self.refusals, OSError) as e:
                     if self.stop.is_set() or self.spent(): raise
                     lost('“%s” was not kept: %s' % (line(name, 80), 'it could not be written.' if isinstance(e, OSError) else e))
@@ -1030,7 +1054,8 @@ class Work:
             if 'many' in behind: lost('The program made more files than can be looked at, so not all of them were kept.')
         finally: self.soon(t.cleanup)   # a program can leave very many files: after Stop nobody waits until they are gone
         out = clean(ends(out.strip()), True)[0]
-        self.learnt = '\n'.join([out, *worked])   # not what DENBOX says about the files: that would back the very figures it names as not backed
+        self.known.learn(out, True, read)
+        self.learnt = self.known.whole('\n'.join([out, *worked]))   # not what DENBOX says about the files: that would back the very figures it names as not backed
         return '\n'.join([(FAILED + ':\n' if exit_ != 0 else '') + (out or 'Nothing was printed. Use print() for the result.'), *made]), out[-200:] or 'nothing was printed'
 
     # ---- before an answer goes out
@@ -1068,7 +1093,9 @@ class Work:
             if self.unknown(formula, strange): return
             if same(figure, value):
                 mine = bool(self.known.loose(figure)); new += mine
-                self.result(line(formula, 200), shown, head=line(figure, 60) if mine else ''); self.known.learn(figure)
+                self.result(line(formula, 200), shown, head=line(figure, 60) if mine else '')
+                if isinstance(value, FIGURES['Decimal']): self.known.n |= set(FIGURES['numbers'](figure))   # it is the value that was calculated, so nothing is read into its point
+                else: self.known.learn(figure)
             else: off.append((figure, line(formula, 200), shown))
         done = self.soon(lambda: columns(said, FIGURES['numbers']('\n'.join([self.st['task'], *self.st['said']]))[:20]))[:400]
         for _ in range(3):   # a column can come from another one that was worked out
@@ -1279,7 +1306,8 @@ class Work:
 
     def lead(self):
         """The conversation, until the model has an answer that can go out: (answer, whether it is backed)."""
-        st, broken, part, parts = self.st, 0, '', 0   # part: the beginning of a long answer that comes in several parts
+        st, broken, part, parts = self.st, 0, '', 0   # part: the beginning of a long answer that comes in several parts, with the white space at its end
+        join = lambda a, b: a + (' ' if a and not a[-1:].isspace() and not b[:1].isspace() else '') + b
         while True:
             self.hears()
             for s in st['said'][st['told']:]: self.say(('The person adds: ' if s in self.own() else 'The person writes about a question that DENBOX asked: ') + s)
@@ -1292,13 +1320,13 @@ class Work:
             v = self.turn(last=bool(why))
             said, calls = v['said'].strip(), v.get('calls') or []
             if v.get('cut') and not calls and not v.get('broken') and (part or len(said) > 1500 and not WORKING.search(said)) and said.count(said[-150:]) < 3:
-                part, parts = part + said, parts + 1
+                part, parts = join(part, v['said'] if part else v['said'].lstrip()), parts + 1
                 if parts < 4 and not why:
                     st['talk'].append(dict(role='assistant', content=said))
                     self.say('This was cut off at the limit for one message. Go on exactly where it ends, and repeat nothing.')
                     continue
                 st['open'].append('The answer is too long and is cut off at its end')
-                return part, not self.known.loose(part)
+                return part.strip(), not self.known.loose(part)
             if calls or v.get('broken') or v.get('cut') or not said: part = ''
             if v.get('broken') or v.get('cut') and not calls or not said and not calls:
                 broken += 1
@@ -1307,7 +1335,7 @@ class Work:
                 st['talk'].append(dict(role='assistant', content=said[:1500] or '…'))
                 self.say('That was too long and was cut off. Write only the result itself and one or two sentences why.' if v.get('cut') and not v.get('broken') else 'That could not be read. Send it again, shorter.')
                 continue
-            broken, whole, said, part = 0, bool(part), part + (' ' if part and not part[-1:].isspace() else '') + said, ''
+            broken, whole, said, part = 0, bool(part), join(part, v['said']).strip() if part else said, ''
             if not calls and not why and self.hears():   # written while the model was at its answer: that answer does not know it yet
                 st['talk'].append(dict(role='assistant', content=said))
                 continue
@@ -1321,7 +1349,8 @@ class Work:
                     st['talk'].append(m)
                     if m.get('read'):
                         if self.extra or self.learnt: m['learn'] = self.learnt or got + '\n' + self.extra
-                        self.known.learn(m.get('learn') or got)
+                        if n == 'run_python': m['printed'] = True
+                        self.known.learn(m.get('learn') or got, n == 'run_python')
                         m['step'] = st['steps'][-1]['key'] if st['steps'] else ''
                         if n == 'read_file' and isinstance(a, dict): m['file'] = str(a.get('name', '')).strip()
                     self.save()

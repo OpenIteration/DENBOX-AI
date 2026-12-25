@@ -23,6 +23,14 @@ def part(f):
 
 @part
 def _():
+    "text files in an older table, with a damaged byte or in UTF-16 are read as they stand"
+    said = 'Le café était fermé, même la bibliothèque. Le loyer est de 1200 euros.\n'
+    for data, told in ((said.encode('cp1252'), 'Windows-1252'), (said.encode() * 5 + b'\xff', 'damaged'), (said.encode('utf-16'), '')):
+        r = play(read('a.txt'), 'The rent is 1200 euros.', put={'a.txt': data}); assert said.strip() in r['last'](1) and r['state'] == 'done' and (any(told.lower() in x.lower() for x in r['remarks']) if told else not r['remarks']), (r['last'](1)[:200], r['remarks'])
+    r = play(read('a.txt'), 'x', put={'a.txt': bytes(range(0x81, 0xff)) * 3}); assert 'Save it as UTF-8' in r['last'](1), r['last'](1)
+
+@part
+def _():
     "figures of a table with commas count as read"
     r = play(read('costs.csv'), calc('1200 + 85 + 40'), 'The total is 1325, with 1200 for rent.', put={'costs.csv': 'Category,Amount\nRent,1200\nPower,85\nWater,40\n'}); assert r['state'] == 'done' and 'backs nothing' not in r['last'](), (r['state'], r['open'])
     r = play(read('d.csv'), 'A desk costs 2400 and a chair 900.', put={'d.csv': 'item,cost,n\ndesk,2400,3\n"chair",900,12\n'}); assert r['state'] == 'done', r['open']
@@ -146,6 +154,39 @@ def _():
 
 @part
 def _():
+    "a result of the calculator keeps its decimal point in every language"
+    apples = 'Für 4 kg Äpfel zahle ich 5,50 €. Wie viel kostet das Kilo?'
+    for task in (apples, 'I pay 5,50 € for 4 kg of apples. What is the price of one kilo?'):
+        r = play(calc('5.50 / 4'), 'Ein Kilo kostet 1,38 €.', task=task); assert r['state'] == 'done', (task, r['open'])
+        r = play(calc('5.50 / 4'), 'Ein Kilo kostet 1375 €.', task=task); assert r['state'] != 'done', (task, r['answer'])
+    r = play(calc('11 / 8'), calc('1.375 * 80'), 'Das macht 110 €.', task='Für 8 Stück zahle ich 11,00 €. Was kosten 80 Stück?'); assert r['state'] == 'done' and '110' in r['last'](2), (r['last'](2), r['open'])
+    run, box = [('run_python', dict(code='print(5.5 / 4)'))], lambda out: lambda *a: (0, out)
+    r = play(run, 'Ein Kilo kostet 1,38 €.', task=apples, sandbox=box('1.375\n')); assert r['state'] == 'done', r['open']
+    r = play(run, 'Ein Kilo kostet 1375 €.', task=apples, sandbox=box('1.375\n')); assert r['state'] != 'done', r['answer']
+    k = W['Known'](); k.abroad = True; k.learn('Miete 1.200', True, 'Miete;1.200'); assert not k.loose('1200 €') and k.loose('1,20 €')   # a program that only prints a file
+    k = W['Known'](); k.abroad = True; k.learn('1.375', True); k.learn(k.whole('1.375'), True); assert not k.loose('1.375 kg') and k.loose('1375 kg')
+    r = play(calc('5.50 / 4'), 'Welche Äpfel?', task=apples); r = play('Ein Kilo kostet 1,38 €.', folder=r['folder'], resume=True, more='Die roten'); assert r['state'] == 'done', r['open']   # and after going on
+
+@part
+def _():
+    "an English text stays English with a van, a name in Spanish and a price per day in it, and 0.125 is an eighth"
+    for text in ('Rent the van for $45 per day at www.vans.example.com. The box weighs 1.250 kg.', 'Los Angeles to Las Vegas, one per person, 1.250 kg', 'Die-cast parts, en route via El Paso, Des Moines and Los Alamos: 1.250 kg per box'):
+        assert not F['european'](text), text
+        r = play(read('b.txt'), calc('1.250 * 4'), 'Four boxes weigh 5 kg.', task='Read b.txt. What do 4 boxes weigh?', put={'b.txt': text}); assert r['state'] == 'done', (text, r['open'])
+        r = play(read('b.txt'), calc('1.250 * 4'), 'Four boxes weigh 5000 kg.', task='Read b.txt. What do 4 boxes weigh?', put={'b.txt': text}); assert r['state'] != 'done', text
+    for text in ('Lies die Datei z.csv und rechne aus, wie viel der Satz mal 800 ist.', 'Je paie 1.250 pour la maison et une voiture dans le garage', 'De doos weegt niet veel, het zijn er vier voor een prijs', 'Quanto costa una casa con il giardino che ha 1.250 metri?', 'Una caja cuesta 1.250 por mes, ¿cuánto cuestan dos para el año?'): assert F['european'](text), text
+    r = play(read('z.csv'), calc('0.125 * 800'), 'Das sind 100.', task='Lies die Datei z.csv und rechne aus, wie viel der Satz mal 800 ist.', put={'z.csv': 'name,satz\nA,0.125\nB,0.25'}); assert r['results'] and r['results'][0]['value'] == '100' and r['state'] == 'done', (r['last'](), r['open'])
+
+@part
+def _():
+    "cells with different units, or with commas that can be read in two ways, are left in their order"
+    S = lambda rows: [l.split(';')[1] for l in W['as_asked']('x;amount\n' + ''.join('r;%s\n' % c for c in rows), 'Make a table sorted by amount')[0].strip().split('\n')[1:]]
+    for rows in (['900 MB', '1.5 GB', '2 GB'], ['500 g', '1 kg', '2 kg'], ['30 min', '1 h', '2 h'], ['900 thousand', '1.5 million', '2 million'], ['0,125', '0,5', '1,25'], ['1,250', '2,5', '10,75']): assert S(rows) == rows, (rows, S(rows))
+    for rows, want in ((['2 kg', '1 kg', '3 kg'], ['1 kg', '2 kg', '3 kg']), (['3 days', '1 day', '2 days'], ['1 day', '2 days', '3 days']), (['1,25', '0,5', '0,125'], ['1,25', '0,5', '0,125']), (['0,5', '0,125', '1,25'], ['0,125', '0,5', '1,25']), (['€20', '5 €', '€10'], ['5 €', '€10', '€20'])): assert S(rows) == want, (rows, S(rows))
+    assert 'was not checked' in W['order']('x,size\na,900 MB\na,1.5 GB\na,2 GB\n')
+
+@part
+def _():
     "files can have names in Hindi, Tamil, Bengali, Thai and Arabic"
     for n in ('खरीदारी.txt', 'தகவல்.txt', 'বাজার.txt', 'รายการซื้อของ.txt', 'مُلف.txt', 'cafe\u0301.txt'):
         r = play(write(n, 'x'), 'x', task='Write it to %s' % n); assert len(r['files']) == 1 and len(r['qs']) == 1 and not r['open'], (n, r['steps'], r['open'])
@@ -180,6 +221,8 @@ def _():
     cut = lambda x: dict(said=x, calls=[], tokens=1, cut=True); long_ = ''.join('Sentence %s about otters. ' % ('abcdefghij'[i % 10] + 'klmnopqr'[i // 10]) for i in range(80)).strip() + ' Otters rest at noon and swim again when the evening comes. ' + 'They have a warm coat and strong tails, and their young stay with them for about a year.'
     r = play(cut(long_), 'And that is the end.', task='Write a report about otters.'); assert r['said'] == long_ + ' And that is the end.' and r['state'] == 'done' and r['model'].heard[1][-2]['content'] == long_, r['said'][-100:]
     r = play(cut(long_), task='Write a report about otters.'); assert r['state'] == 'partly' and 'cut off' in r['open'][0], r['open']
+    r = play(cut(long_ + ' The rent is'), cut('1200 euros a month and'), cut('85 euros go\n'), 'to power.', task='Write a report about otters. The rent is 1200 euros and 85 euros go to power.'); assert r['said'].endswith('The rent is 1200 euros a month and 85 euros go\nto power.') and r['state'] == 'done', (r['said'][-90:], r['open'])
+    r = play(cut(long_ + ' The rent is'), cut('1340 euros a month and'), '85 euros go to power.', task='Write a report about otters. 85 euros go to power.'); assert 'nor in anything that was read or calculated: 1340' in r['last'](), r['last']()[:300]   # a figure at such a joint is checked like any other
 
 @part
 def _():

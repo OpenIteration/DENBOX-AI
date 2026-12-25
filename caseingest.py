@@ -512,20 +512,41 @@ def _asian(raw):
     return out
 
 
+DAMAGED = 'damaged UTF-8'
+
+
+def told(table):
+    """What is said of a text file that was no clean UTF-8, by what older() gave for it."""
+    return 'some signs of this file are damaged and could not be read; \ufffd stands in their place' if table == DAMAGED else f'file was not UTF-8; read as {table}. Check accented letters and symbols'
+
+
+def _damaged(raw):
+    """The text of a UTF-8 file in which a few bytes are damaged, or whose last letter was cut off, with \ufffd in the place of each, or ''. A letter of UTF-8 is two to four bytes that fit
+    each other, which text in an older table has by chance only: they have to be many more than the places that do not fit. Three bytes that fit say more than two."""
+    fit = [len(m) for m in re.findall(rb'[\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}|[\xf0-\xf4][\x80-\xbf]{3}', raw)]
+    try: raw.decode('utf-8-sig'); return ''
+    except UnicodeDecodeError as e: cut = e.reason == 'unexpected end of data' and len(raw) - e.start < 4
+    text = raw.decode('utf-8-sig', 'replace'); bad = text.count('\ufffd') - raw.count(b'\xef\xbf\xbd')
+    return text if fit and (cut or sum({2: 1, 3: 4, 4: 8}[n] for n in fit) >= 4 * bad) else ''
+
+
 def _latin(west):
     """The table of a neighbouring language, from what its letters look like in Windows-1252: '¿' for ż and '³' for ł in the middle of words, 'ø', 'ì' and 'è' together for Czech ř, ě and č,
-    'õ' beside 'ö' and 'á' for Hungarian ő, 'þ', 'ý' and 'ð' without the vowels of Icelandic for Turkish ş, ı and ğ."""
+    'õ' beside 'ö' and 'á' for Hungarian ő, 'þ', 'ý' and 'ð' without the vowels of Icelandic for Turkish ş, ı and ğ. What a western language writes too is no sign of another one:
+    'ì', 'ù' and 'è' at the end of Italian words, '¿' before a Spanish question, 'm³' and a figure with '³', and the 'þ' and 'ð' of Icelandic."""
     has = set(west.lower())
-    if len(has & set('ìøùèïò')) > 2 and has & set('áíý') and not has & set('åæàâêô'): return 'cp1250'
-    if len(re.findall(r'[³¹¿¶¼\x9c\x9f](?=[a-zê³¹¿])', west)) + len(re.findall(r'(?<=[a-z])[¿¹³ê](?=[a-z])', west)) > 1 and has & set('³¹¿') and not has & set('áíúàèâîôûäß'): return 'cp1250'
+    if len(has & set('ìøùèïò')) > 2 and has & set('áíý') and not has & set('åæàâêô') and (re.search(r'[øì](?=[^\W\d_])', west.lower()) or has & set('šž') and re.search(r'è(?=[^\W\d_])', west.lower())): return 'cp1250'
+    polish = re.sub(r'(?i)(?<![^\W\d_])[cdkm]?m³|\d[¹³¼]|(?<![^\W\d_³¹])¿', ' ', west)
+    if len(re.findall(r'[³¹¿¶¼\x9c\x9f](?=[a-zê³¹¿])', polish)) + len(re.findall(r'(?<=[a-z])[¿¹³ê](?=[a-z])', polish)) > 1 and has & set('³¹¿') and not has & set('áíúàèâîôûäß'): return 'cp1250'
     if has & set('õû') and has & set('áé') and has & set('öü') and not has & set('ãçàêôîèâñ'): return 'cp1250'
-    if has & set('þýð') and has & set('çöüþ') and not has & set('áéíóúæ'): return 'cp1254'
+    if has & set('þýð') and has & set('çöüþ') and not has & set('áéíóúæ') and (has & set('çü') or re.search(r'þ(?!\w)', west)) and not re.search(r'(?i)\b(?:að|og|það|þú|við|með|því)\b', west): return 'cp1254'
     return ''
 
 
 def older(raw):
     """(text, name of the character table) for a text file that is not Unicode. Raises Unknown when no table fits clearly: gibberish must not pass for the file.
     In Latin writing a letter beyond ASCII stands alone among others; in other scripts they stand in rows."""
+    if text := _damaged(raw): return text, DAMAGED
     part = raw if len(raw) <= 200000 else raw[:raw.rfind(b'\n', 0, 200000) + 1 or 200000]   # enough to tell by
     far = re.findall(rb'[\x80-\xff]+', part); high = sum(map(len, far))
     if sum(len(r) for r in far if len(set(r)) > 2) * 2 > high:   # a line of dashes is no writing
@@ -609,7 +630,7 @@ def read_pages(path):
             text = raw.decode('utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig')
         except UnicodeDecodeError:
             text, table = older(raw) if raw[:2] not in (b'\xff\xfe', b'\xfe\xff') else (raw.decode('utf-16', 'replace'), 'damaged UTF-16')
-            notes.append(f'file was not UTF-8; read as {table}. Check accented letters and symbols')
+            notes.append(told(table))
         if ext == '.csv':   # one passage per row, so that a value stays in one line with its label
             return [[q for row in text.splitlines() if row.strip() for q in paragraphs(row)]], '; '.join(notes)
         return [paragraphs(text)], '; '.join(notes)

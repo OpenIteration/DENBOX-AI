@@ -282,7 +282,8 @@ def serve(model):
             model.cut = False
             calls_, text, broken = turn(model, linked(messages), tools, limit, False)
             got, cut = [list(c) for c in calls_], model.cut   # the engine says whether the limit ended it
-        said = re.sub(r'<\|[\w-]+\|>|</s>', '', text.rpartition('</think>')[2].split('<tool_call>')[0]).strip()
+        said = re.sub(r'<\|[\w-]+\|>|</s>', '', text.rpartition('</think>')[2].split('<tool_call>')[0])
+        if not cut or got or broken: said = said.strip()   # one that goes on in the next message keeps the white space at its end
         emit(said=said, calls=got, broken=broken, tokens=n, context=size, cut=bool(cut))
         signal.alarm(0)
 
