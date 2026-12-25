@@ -369,7 +369,7 @@ class Control(SHARED['Browse']):
             # Any program can call itself by the name of another one: the one that is installed comes first, open or not.
             a = next((x for x in open_ if x['bundle'] == known['bundle']), known) if known else open_[0] if open_ else None
             if not a:
-                raise Trouble('No app with that name was found.')
+                raise Trouble('No app with that name was found. A closed app is found by its English name, for example Calculator, also on a Mac set to another language.')
             why = refusal(a['bundle'], a['name'], a['path'])
             if why:
                 raise Trouble(why)

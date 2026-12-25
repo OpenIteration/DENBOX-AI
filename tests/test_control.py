@@ -22,6 +22,10 @@ for pid, answers, asks, says in ((os.getpid(), (Q, Q, dict(text='here')), 3, '')
     try: got = c.on('read')['text']
     except Trouble as e: got = str(e)
     assert (says.lower() in got.lower() if says else got == 'here') and w.n == asks, (pid, answers, got, w.n)
+# The name on screen can be in another language: what to say instead stands in the answer
+c = C['Control'](Says({}), threading.Event(), None, find=lambda name: None); c.running = lambda: []
+try: c.act('use_app', dict(app='Rechner')); raise SystemExit('found')
+except Trouble as e: assert 'No app' in str(e) and 'English name' in str(e), e
 # A Mac has one front window and one keyboard, and this test uses both. It also finds its app by name.
 # So a second run on this Mac waits here until the first is over.
 turn = open('/tmp/denbox-test-control-%d.lock' % os.getuid(), 'w'); fcntl.flock(turn, fcntl.LOCK_EX)
