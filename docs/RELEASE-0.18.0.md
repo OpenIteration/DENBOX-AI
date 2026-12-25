@@ -28,6 +28,14 @@ The full description, with the measurements: https://github.com/OpenIteration/DE
 - Formulas in answers are drawn as written. A file is made only when a file is what you asked for.
 - The window works better with the keyboard and VoiceOver and when it is small.
 - The question before a command says what the command can read.
+- “Research online” searches the web only with a colon after it (“Research online: …”). Other sentences that begin so go to the model.
+- A chat that had a Knowledge or legal-case file stays on your Mac, also after that message is deleted. Names from a case’s papers and long numbers are kept out of web searches, and more ways of writing a password get their own tick before anything is sent.
+- The app says when it could not do something with a file, and an edit is saved only into the chat that shows the file. A backup can be made after a write of a legal case was cut short.
+- Legal cases, Knowledge, attached files and recordings keep more of what they read, and name what they did not read.
+- The Code page works only with the files of the open project, Undo leaves a file alone that was changed between two of the agent’s edits, and Find and Replace are exact also with letters such as the Turkish İ.
+- Browse mode reads more of a page, downloads in the agent’s browser replace a file only when complete, and app control leaves more apps, and what shows or copies a password or key, to you.
+- A model download goes on as long as it makes progress, and more local servers and plugins connect as expected.
+- Tasks keep the files their programs make exactly, take web addresses however you write them, and say what they left out.
 
 The full list: https://github.com/OpenIteration/DENBOX-AI/blob/v0.18.0/docs/CHANGELOG.md
 

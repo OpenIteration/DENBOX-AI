@@ -6,6 +6,7 @@
 **New**
 
 - **"DENBOX does it alone"**, in the menu of the agent. It searches and reads the web, reads and writes files in the folder of the task, calculates, runs small programs where macOS allows it, and shows the result with its sources. One card says beforehand what it may do. It asks before anything else that matters. It can be paused, stopped, added to and taken up again. A web search service of your own can be entered in Preferences → Privacy.
+- A task keeps the files its programs make, such as an Excel, Word, PDF, ZIP or picture file, exactly as they were made, after asking you, and names what it could not keep. It takes a web address however you write it, also in a later message. It says when a search in your files, a long output or the card before writing a file leaves something out. A program that fails counts as a failed step, and one that takes too much memory is stopped. “1200 + 19%” is 1428. A start that fails leaves the earlier task, its files and notes as they were.
 
 **Privacy and safety**
 
@@ -14,6 +15,13 @@
 - In a legal case, online research is switched on only by that command itself.
 - More names of passwords and keys and long numbers are kept out of web searches, and more apps are left alone by tasks. Commands of the agent and connected programs share one list of secret file names.
 - The question before a command says what the command can read.
+- “Research online” searches the web only with a colon after it (“Research online: …”). Other sentences that begin with these words go to the model.
+- In a legal case, a name from its papers stays out of online searches also when it is part of a mail address or a link. A task does not search for long numbers written with spaces or dashes.
+- More ways of writing a password get their own tick before anything is sent, and are left out of reports.
+- A chat that had a file of Knowledge or of a legal case stays on this Mac, also after that message is deleted or the chat is exported and imported.
+- In browse mode, the name of a site is looked up only after your yes for that site.
+- On the Code page, Git works only with the files of the open project; a setting that puts them elsewhere is named and refused. The privacy text says that in a partial clone, opening a commit or switching branch can fetch missing files.
+- The screens where you review connections, plugins and pasted text write out invisible characters, and a long paste can be confirmed once its end was in sight. A link is drawn without its address only for the exact sites that open.
 
 **Files, pages and answers**
 
@@ -22,6 +30,11 @@
 - Transparent pictures are laid on white, photos of 48 megapixels are taken, and the preview of a large spreadsheet is limited and shows totals.
 - A file is made only when a file is what you asked for. Formulas are drawn as written. Made web pages keep their drawings.
 - In a cloud chat, a sum or a web search is answered by the app, without asking to send anything. A long recording is kept whole, and a part that is left out is said.
+- “Save that as a PDF or Word file” writes the earlier answer itself, and a number of slides, words or pages that you name sets how much is written. A spreadsheet does not count a total row twice. A PDF is made only when its letters can be shown; otherwise Word is offered. A game or quiz becomes a web page only when that is what you asked for.
+- Word forms keep the values of their tables and the state of boxes and lists. What of an Office file was not read is said, also in a chat. Grey pictures with 16 bits keep their picture.
+- Screen recordings show the screen at the time that is printed, and every sound track is transcribed.
+- An answer from Knowledge that writes the word “Sources” stays whole, documents with one name are told apart, and short words such as Q3, HR and EU are searched.
+- In legal cases, Chinese and Japanese questions find the passages. A draft declaration or memorandum marks a statement that may be only the end of a sentence, and names what it leaves out.
 
 **Your work**
 
@@ -29,6 +42,10 @@
 - Editing a message keeps its files, and Regenerate, Try again and Continue use the same skill.
 - A chat does not keep the title of a message that you deleted. A send that fails puts back only words you typed.
 - A lost network during the first download is retried, a slow line shows progress, and a busy service is not reported as a missing connection.
+- The app says what it could not do with a file: moving it to the Trash, a restore, adding it, attaching it, or taking it into a legal case. A message shows when one of its files is in the Trash.
+- An edit of a file is saved only into the chat that shows it. A message that waits for your yes to a cloud model leaves the message box.
+- A backup can be made after a write of a legal case was cut short, and the copy from the first upgrade is kept.
+- On the Code page, Undo leaves a file alone that was changed between two of the agent’s edits, Unstage works in a project without commits, saving keeps Finder tags and the download mark, and Find and Replace are exact also with letters such as the Turkish İ.
 
 **The window**
 
@@ -37,6 +54,20 @@
 - A chat that is answered behind another one can be left. Search names the folders it did not look into. A file that cannot be shown says so.
 - Denbo recognises more plain words of danger and stands still under a waiting question; where its words speak of danger to life, the page says where to get help.
 - The menu bar has Hide and Window menus.
+- The choice of a task ends when you open another chat or edit a message. The card of a task takes less room.
+- The help line appears also for a text about danger to life that is not sent, and for an edit or a new try of an earlier message. Games and slang are left alone.
+- A model that cannot be deleted or discarded, and a file that cannot be moved just now, are said.
+
+**Browse mode and app control**
+
+- More of a page is read: tick boxes and radio buttons that a page draws itself, drop-down lists, panels that scroll by themselves and parts that fade in. Links with the same name that lead to different places are separate steps, and a page inside a one-page site keeps its address. Closing the browser window ends the task.
+- In the agent’s browser, a download takes the place of an older file only when it is complete, the window says how it ended, and closing or quitting during a download asks first. Files that a secure page makes itself can be saved.
+- In app control, the Apple menu stays unavailable, what shows or copies a password or key is left to you, and more AI apps, terminals, editors, password apps and remote-control apps are never used. When an app is not found, the answer says that a closed app is found by its English name.
+
+**Models and connections**
+
+- A download goes on as long as it makes progress, more model files are listed, and the message about memory names the figure it compares.
+- A connection without a token keeps its tools after a restore, a server on ::1 can be connected, the form says when a password has to be entered again, and a plugin whose name differs from an installed one only in capitals is not added.
 
 ## 0.17.1 (developer preview) — 2026-12-24
 
