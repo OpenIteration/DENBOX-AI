@@ -62,12 +62,12 @@ def private_terms(db, cid, query):
     for row in db.execute('select actor,place from facts where case_id=?', (cid,)):
         for w in word.findall(f'{row[0] or ""} {row[1] or ""}'): known |= spellings(w)
     for t in texts:   # a capital inside a sentence, and every word that these documents write with a capital, or in a script without them, and never small
-        links = [m.span() for m in re.finditer(r'(?:https?://|www\.)\S+|(?:[\w-]+\.)+[^\W\d_]{2,}/\S*', t, re.I)]
+        plain = re.sub(r'(?<!\S)[^\s@]*@\S*|(?:https?://|www\.)\S+|(?:[\w-]+\.)+[^\W\d_]{2,}/\S*', lambda m: ' ' * len(m[0]), t, flags=re.I)   # place for place, without mail addresses and links
         for m in word.finditer(t):
             forms = spellings(m[0])
             if m[0][0].islower():   # the small letters of a mail address, a web address, a handle or a file name do not say that a name is an everyday word
                 joined = t[max(0, m.start() - 1):m.start()], t[m.end():m.end() + 80]
-                if '-' not in m[0] and not re.match(r'[\w.@/-]', joined[0]) and not re.match(r'[\w@/-]|\.\w|\s*@', joined[1]) and not any(a <= m.start() < b for a, b in links): small |= forms
+                if '-' not in m[0] and plain[m.start()] != ' ' and not re.match(r'[\w.@/\\#~+-]', joined[0]) and not re.match(r'[\w@/\\~+-]|\.\w|\s*(?:@|[\[({]\s*(?:at|@)\s*[\])}])|\.\s*\n\s*[^\s@]*@', joined[1]): small |= forms
             else:
                 big |= forms
                 if re.search(r'[a-z,;] $', t[max(0, m.start() - 2):m.start()]): known |= forms

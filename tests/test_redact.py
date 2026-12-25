@@ -80,6 +80,9 @@ F = runpy.run_path('redact.py'); key = '9f86d081884c7d65'
 for said, value in [(a % key, key) for a in ('API key: %s', 'secret key: %s', 'api keys = %s', '**API key:** `%s`')] + [('Passcode: 482913', '482913'), ('PIN: 48291', '48291'), ('**PIN:** 48291', '48291'), ('Passwords: hunter22', 'hunter22'), ('**Password:** hunter22', 'hunter22'), ('`password`: hunter22', 'hunter22'), ('password: [Kx9!abcd', '[Kx9!abcd')]:
     assert value not in F['redact'](said) and F['secrets'](said) and value not in str(F['secrets'](said)), (said, F['redact'](said), F['secrets'](said))
     assert F['secrets'](F['redact'](said)) == [], (said, F['secrets'](F['redact'](said)))
+for said, value in (('passphrase: correct horse battery staple', 'correct horse battery staple'), ('seed phrase: "abandon ability able about"', 'abandon ability able about')):   # several words are one secret
+    assert not any(w in F['redact'](said) for w in value.split()) and len(F['secrets'](said)) == 1 and F['secrets'](F['redact'](said)) == [], (F['redact'](said), F['secrets'](said))
+assert F['redact']('mnemonic: apple bee cat\nnext line') == 'mnemonic: [removed]\nnext line'
 for said in ('my api key is ' + key, 'Passwort ist geheim99', 'mein Kennwort lautet geheim99'): assert F['secrets'](said), said
 for said in ('eos_token: </s>', 'run(first_pass=True)', 'pin: left', 'spin: 48291', 'the api key is missing', 'keys: 12345'): assert F['secrets'](said) == [] and F['redact'](said) == said, (said, F['secrets'](said))
 import time; t = time.time(); F['redact']('password:' + ' ' * 50000); F['redact']('api key ' * 20000); F['secrets']('api key is ' + 'a' * 100000 + ' api key is' * 20000); assert time.time() - t < 10

@@ -124,7 +124,7 @@ with tempfile.TemporaryDirectory() as folder:
     form = 'Surname: Brandt\nFirst name: Tomasz\n'
     for text, q in ([('He wrote to me from Tomas.Reller@police.example on that day.', 'Tomas Reller'), ('Reller<t@police.example>', 'Reller'), ('Contact:Reller,phone:none,mail:t@police.example', 'Reller'),
                      ('see https://example.com/Tomas-Reller', 'Tomas Reller'), ('Mr.Reller/Kestrel', 'Reller Kestrel'), ('联系张伟:zw@police.example', '联系张伟')]
-                    + [(form + x, 'Tomasz Brandt') for x in ('Website: tomasz-brandt.com', '@tomasz.brandt', 'tomasz-brandt-passport.pdf', 'tomasz.brandt @example.com', 'tomasz.brandt\n@example.com', 'brandt.example.com and tomasz_brandt', 'tomasz/brandt', 'call brandt.')]):
+                    + [(form + x, 'Tomasz Brandt') for x in ('Website: tomasz-brandt.com', '@tomasz.brandt', 'tomasz-brandt-passport.pdf', 'tomasz.brandt @example.com', 'tomasz.brandt\n@example.com', 'brandt.example.com and tomasz_brandt', 'tomasz/brandt', 'tomasz+brandt@example.com', 'tomasz&brandt@example.com', 'x@example.com?u=tomasz&n=brandt', 'tomasz.brandt [at] example.com', '#tomasz #brandt', 'call brandt.')]):
         mem = sqlite3.connect(':memory:'); mem.executescript('create table documents(id integer,case_id integer,category text); create table passages(doc_id integer,text text); create table facts(case_id integer,actor text,place text);')
         mem.execute("insert into documents values(1,1,'Uncategorized')"); mem.execute('insert into passages values(1,?)', (text,))
         want = [] if text.endswith('call brandt.') else q.lower().split()
