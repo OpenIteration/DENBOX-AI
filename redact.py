@@ -32,9 +32,9 @@ _QUERY = re.compile(r'(?i)([?&](?:token|access_token|api_key|apikey|key|sig|sign
 # kinds, so that the settings of a language model (eos_token) are not taken for secrets. A value in quotes goes up to its closing quote.
 # PASS and PW count only in capitals behind another word (DB_PASS, DB_PW), so that first_pass=True in a program does not.
 # A name starts where no earlier word is joined to it: tried at every joint, a long line of joined words would take minutes.
-_NAMED = re.compile(r'(?i)(?<![A-Za-z0-9])(?<![A-Za-z0-9][_-])((?:(?:[A-Za-z0-9]+[_-])*(?:[A-Za-z]*(?:password|passwd|passphrase|passwort|kennwort|secret|api[_-]?key|access[_-]?key|account[_-]?key|secret[_-]?key|private[_-]?key)|[A-Za-z]*pwd|(?-i:(?<=[A-Z0-9][_-])(?:PASS|PW))|(?:access|auth|refresh|api|github|gitlab|session|bot|npm|hf)[_-]?token|seed[_-]?phrase|mnemonic)'
-                    r'|(?<!_)token)["\']?\s*[=:]\s*)(["\']?)(?:(?<=")[^"\n]{4,}(?=")|(?<=\')[^\'\n]{4,}(?=\')|[^\s"\',;}]{4,})')
-_SAID = re.compile(r'(?i)\b(password|passcode|passphrase|pin)\s+(?:is|was)\s+["\'“]?([^\s"\'”,;]{4,})')   # only for secrets(): reports hold no such sentences
+_NAMED = re.compile(r'(?i)(?<![A-Za-z0-9])(?<![A-Za-z0-9][_-])((?:(?:[A-Za-z0-9]+[_-])*(?:[A-Za-z]*(?:passwords?|passwd|passcodes?|passphrases?|passw(?:ort|\u00f6rter)|kennwort|secret|(?:api|access|account|secret|private)[ _-]?keys?)|[A-Za-z]*pwd|(?-i:(?<=[A-Z0-9][_-])(?:PASS|PW))|(?:access|auth|refresh|api|github|gitlab|session|bot|npm|hf)[_-]?token|seed[ _-]?phrase|mnemonic)'
+                    r'|(?<!_)token|pin(?=["\'*`]{0,3}\s*[=:][\s*`"\']{0,6}\d))["\'*`]{0,3}\s*[=:]\s*(?:[*`]{1,3}\s*)?)(["\']?)(?:(?<=")[^"\n]{4,}(?=")|(?<=\')[^\'\n]{4,}(?=\')|[^\s"\',;}]{4,})')
+_SAID = re.compile(r'(?i)\b(password|passcode|passphrase|pin|passwort|kennwort|(?:api|secret|access|private)[ _-]?key(?=\s+\w+\s+\S{0,200}\d))\s+(?:is|was|ist|war|lautet)\s+["\'“]?([^\s"\'”,;]{4,})')   # only for secrets(): reports hold no such sentences
 _EMAIL = re.compile(r'(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}')
 _USERS = re.compile(r'/Users/(?!Shared/)[^/\s:"\']+')
 _TEMP = re.compile(r'/(?:private/)?var/folders/[^/\s]+/[^/\s]+')
@@ -72,6 +72,6 @@ def secrets(text):
     found += [('password', m.group(2)) for m in _SAID.finditer(s)]
     for kind, value in found:
         value = value.rstrip('.')
-        if value.startswith('[') or any(value in known for known in out): continue   # our own marks; part of one already named
+        if value.startswith(MARK) or value == '[e-mail' or any(value in known for known in out): continue   # our own marks; part of one already named
         out[value] = dict(id=hashlib.sha256(value.encode()).hexdigest()[:24], kind=kind, hint='%d characters, starting with “%s”' % (len(value), value[:2]))
     return list(out.values())

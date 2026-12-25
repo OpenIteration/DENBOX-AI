@@ -75,6 +75,15 @@ for text in KEEP:
 print('ok   checksums, model names, speeds, versions, ordinary addresses and shared paths are kept')
 assert R(R(SECRETS[0][0], HOME), HOME) == R(SECRETS[0][0], HOME)
 print('ok   redacting twice changes nothing more')
+# the ways in which people write one down
+F = runpy.run_path('redact.py'); key = '9f86d081884c7d65'
+for said, value in [(a % key, key) for a in ('API key: %s', 'secret key: %s', 'api keys = %s', '**API key:** `%s`')] + [('Passcode: 482913', '482913'), ('PIN: 48291', '48291'), ('**PIN:** 48291', '48291'), ('Passwords: hunter22', 'hunter22'), ('**Password:** hunter22', 'hunter22'), ('`password`: hunter22', 'hunter22'), ('password: [Kx9!abcd', '[Kx9!abcd')]:
+    assert value not in F['redact'](said) and F['secrets'](said) and value not in str(F['secrets'](said)), (said, F['redact'](said), F['secrets'](said))
+    assert F['secrets'](F['redact'](said)) == [], (said, F['secrets'](F['redact'](said)))
+for said in ('my api key is ' + key, 'Passwort ist geheim99', 'mein Kennwort lautet geheim99'): assert F['secrets'](said), said
+for said in ('eos_token: </s>', 'run(first_pass=True)', 'pin: left', 'spin: 48291', 'the api key is missing', 'keys: 12345'): assert F['secrets'](said) == [] and F['redact'](said) == said, (said, F['secrets'](said))
+import time; t = time.time(); F['redact']('password:' + ' ' * 50000); F['redact']('api key ' * 20000); F['secrets']('api key is ' + 'a' * 100000 + ' api key is' * 20000); assert time.time() - t < 10
+print('ok   common ways to write down a key or a password are found')
 
 # The diagnostic report and the event journal use it
 with tempfile.TemporaryDirectory() as d:
