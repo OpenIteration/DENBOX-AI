@@ -1784,13 +1784,12 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    except pages_['Refused'] as e:return send({'notice':str(e)})
    i=store.insert('Read web page '+url,kind='import',typed=False);history();launch('webpage.py',i,[i,url],dict(os.environ))
   elif action=='trashFile':
-   if not idle():return send({'notice':'Wait until the answer is finished, then move the file to the Trash.'})
+   if not idle():return send({'notice':'The file was not moved. Wait for the answer or task to finish, then move the file to the Trash.'})
    f=artifact(x['name'])
    if f:
     try:trash(f)
     except Problem as e:return send({'notice':str(e)})
     store.unlist(x['name']);history();send({'library':store.library()});send({'notice':'Moved to the macOS Trash'})
-  elif action=='trashFile':send({'notice':'The file was not moved. Wait for the answer or task to finish, then try again.'})
   elif action in ('show','preview','export'):
    n=x['name']
    f=artifact(n)
