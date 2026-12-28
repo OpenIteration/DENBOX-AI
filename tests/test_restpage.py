@@ -5,7 +5,7 @@ sys.dont_write_bytecode = True; HERE = pathlib.Path(__file__).resolve().parents[
 def check(name, ok, detail=''): print(('ok   ' if ok else 'FAIL ') + name, '' if ok else '| %s' % (detail,)); ok or wrong.append(name)
 T = tempfile.TemporaryDirectory(); os.chdir(T.name); S = runpy.run_path(str(HERE / 'store.py'))['Store'](); os.chdir(HERE); STATE = json.loads(json.dumps(S.packet()))
 # Reduce Motion is switched on in the Macs of GitHub, so what the page asks about it is answered here
-p = Page(None, STATE, first="window.still_=false;{let real=matchMedia.bind(window);window.matchMedia=q=>/reduced-motion/.test(q)?{matches:still_,media:q,addEventListener(){},removeEventListener(){}}:real(q)}window.active_=true;document.hasFocus=()=>active_;Object.defineProperty(document,'hidden',{get:()=>false})")
+p = Page(None, STATE, first="window.still_=false;{let real=matchMedia.bind(window);window.matchMedia_=q=>real(q).matches;window.matchMedia=q=>/reduced-motion/.test(q)?{matches:still_,media:q,addEventListener(){},removeEventListener(){}}:real(q)}window.active_=true;document.hasFocus=()=>active_;Object.defineProperty(document,'hidden',{get:()=>false})")
 
 # ---- icons
 p.js("window.old_=document.querySelector('#side svg');icons();1"); check('an icon that is drawn stays the same when others are drawn', p.js('!!old_&&old_.isConnected'))
@@ -13,6 +13,8 @@ check('a new one is drawn', p.js("(()=>{let b=btn(document.body,'plus','x',()=>{
 check('none is left out', not p.js("document.querySelectorAll('i[data-lucide]').length"), p.js("[...document.querySelectorAll('i[data-lucide]')].map(i=>i.dataset.lucide).join()"))
 
 # ---- the button for support
+# The looks ask for Reduce Motion themselves, and cannot be answered as above: where the Mac has it on, those rules are taken out for the part in which things move
+p.js("""{let out=l=>{for(let i=l.cssRules.length-1;i>=0;i--){let r=l.cssRules[i];if(r.media&&/reduced-motion/.test(r.media.mediaText)){if(matchMedia_(r.media.mediaText))l.deleteRule(i)}else if(r.cssRules)out(r)}};for(let s of document.styleSheets)out(s)};1""")
 RUNS = "[...document.querySelectorAll('.treat *')].map(e=>getComputedStyle(e)).filter(s=>s.animationName!=='none').map(s=>s.animationName+' '+s.animationIterationCount)"
 for n, name in enumerate(('beer', 'cookie', 'coffee')):
     p.js('showTreat(%d);1' % n); runs = list(p.js(RUNS)); check('the %s moves, and comes to rest' % name, runs and not [r for r in runs if 'infinite' in r], runs)
