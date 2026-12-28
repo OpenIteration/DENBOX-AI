@@ -32,6 +32,7 @@ def reopen(note,undo,done):
  except OSError:send({'notice':'DENBOX AI stays open, but the request could not be taken back. Close other programs that use the DENBOX folder and take it back under Preferences, Diagnostics.'})
 fixes=runpy.run_path('repairs.py');mended=fixes['recover']()   # a repair that was cut off is put back before anything reads the folder
 hadmodels=os.path.exists('models/registry.json');removed=backup.apply_removal(startup_trash)   # data the owner chose to remove, moved before any database is opened
+removed=backup.sweep(removed,backup.shaders(),startup_trash)   # and what the GGUF engine compiled for the models, which macOS keeps outside the data folder
 restored=backup.apply_pending()   # a restore the owner confirmed, put in place before any database is opened
 backup.folders()   # a removal or a restore above may have taken away the folders for files
 halfbackup=backup.unfinished()
@@ -306,7 +307,7 @@ def pair(keys,quick,stop):
     return dict(bench.chosen(k,e,gb*2**30,T['version'](e),T['_files'](e),hub.config_of(e),window),who=who,known=not who.startswith(hub.UNKNOWN))
    models=[one(k) for k in keys];now=perf.measure()
    if None in (now['total'],now['memory']):raise bench.BenchError('The free memory of this Mac could not be read, so nothing was loaded.')
-   v=bench.measure(models,bench.machine(VERSION,modenow()['mode']),bench.QUICK if quick else bench.FULL,hub.room(mb),now['total']-now['memory'],perf.measure,tell,RUNTIME,stop=stop,admit=admit,**(dict(pause=2,patience=20) if quick else {}))
+   v=bench.measure(models,bench.machine(VERSION,modenow()['mode']),bench.QUICK if quick else bench.FULL,hub.room(mb),now['total']-now['memory'],perf.measure,tell,RUNTIME,stop=stop,admit=admit,cite=True,**(dict(pause=2,patience=20) if quick else {}))
   bench.keep(v);end=dict(done=True)
  except Exception as e:end=dict(error=str(e) if isinstance(e,bench.BenchError) else 'The measurement ended early (%s). Nothing was kept.'%type(e).__name__)
  finally:
@@ -463,7 +464,7 @@ def offered(skip=()):
  try:free=shutil.disk_usage(hub.ROOT if hub.ROOT.exists() else '.').free
  except OSError:free=None
  o=firstrun.easy(hub.RECOMMENDED,dict(chip,memory=memory,room=room,free=free),hub.registry(),skip)
- return dict(o,about=auto['larger'][o['repo']],auto=False) if o and o['repo'] in auto['larger'] else o
+ return dict(o,about=auto['larger'][o['repo']],auto=False,soon=False) if o and o['repo'] in auto['larger'] else o
 # The model comes by itself once a message was sent that nothing can answer. The line above the message box says so before (firstrun.js, autoSay).
 auto=dict(busy=False,lost=False,error='',larger={},skip=[],turn=1,key=None)   # lost: there is no connection, or the sentence why there is none. turn: goes up when a start is called off, so that an answer still under way does nothing. key: what it began. larger: repository -> its real size, when that is more than was said
 def usable():return any(v.get('state') in ('READY','INSTALLED','LOADING','SMOKE TEST') for v in hub.installed().values())
@@ -748,7 +749,7 @@ def modelhub(x):
     reply(dict(notice='Report saved. It names files only inside the model folder and holds no chats, paths or tokens.'))
    elif op=='token':
     t=str(x.get('token','')).strip()
-    if not t:hubvault.drop('huggingface');return reply(listing())
+    if not t:hubvault.drop('huggingface');onmain(lambda:store.setting('cloud.consent','0'));return reply(listing())   # an answer that is running sends nothing more (outgoing.py, gate)
     if not re.fullmatch(r'hf_[A-Za-z0-9]{20,80}',t):return fail('That does not look like a Hugging Face access token (it starts with hf_).')
     try:who=json.load(hub._get(hub.HUB+'/api/whoami-v2',t))
     except hub.HubError as e:return fail(str(e))
@@ -756,12 +757,14 @@ def modelhub(x):
    elif op=='cloudmodels':
     q=urllib.parse.urlencode(dict(inference_provider='all',pipeline_tag='text-generation',sort='trendingScore',limit='30',search=str(x.get('text',''))[:80]))
     reply(dict(rows=[dict(repo=d.get('id'),downloads=d.get('downloads'),likes=d.get('likes')) for d in hub._json(hub.HUB+'/api/models?'+q,token())]))
+   elif op=='cloudproviders':reply(dict(providers=hub.providers(str(x.get('model','')),token())))
    elif op=='usecloud':
     if not token():return fail('Add your Hugging Face token first.')
     if store.prefs.get('cloud.consent')!='1':return fail('Confirm how cloud answers work first.')
     if job or talk or agent.busy():return fail('Something is being answered with the model on this Mac. Wait for it or stop it, then choose a cloud model.')
     m=str(x.get('model',''))
     if not re.fullmatch(r'[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(:[a-z0-9-]+)?',m):return fail('Not a model name.')
+    if outgoing.unnamed(dict(runtime='cloud',model=m)):return fail('Choose which company runs this model. The text would go there.')
     hub.set_active(cloud=dict(model=m,provider='Hugging Face Inference Providers'));onmain(cool);reply(listing())
    elif op=='serverconnect':   # only after the owner pressed Connect, and only the address they typed
     kind=str(x.get('kind'))
@@ -962,6 +965,16 @@ def knowledge(x):
    try:f=know.original(kdb,a['doc'])   # refused when the copy is missing or was replaced
    finally:kdb.close()
    A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.fileURLWithPath_(str(f.resolve())));return True
+  if op=='cited':
+   kdb=know.connect()
+   try:return know.still(kdb,a.get('sha256'))
+   finally:kdb.close()
+  if op=='page':   # a page of a PDF as a picture, because macOS opens a file at its beginning only
+   kdb=know.connect()
+   try:f=know.original(kdb,a['doc'])
+   finally:kdb.close()
+   if f.suffix!='.pdf':raise Problem('This file has no pages.')
+   return 'data:image/png;base64,'+base64.b64encode(runpy.run_path('caseingest.py')['page_picture'](f,int(a['page'])-1)).decode()
   if op=='search':
    kdb=know.connect()
    try:return [dict(name=r['name'],where=know.place(r)+know.marked(r),text=r['text'][:600],words=r['words'],close=r['close'],doc=r['doc']) for r in know.search(kdb,str(a.get('text',''))[:500])]
@@ -981,9 +994,11 @@ def tools(x):
  except Exception as e:traceback.print_exc();db.rollback();emit({'dev':{'id':x.get('id'),'error':'That did not work (%s).'%type(e).__name__}})
 def agentdone(run,answer,state,again=False):
  """A task has ended. One that was started in a chat leaves its report there. A report that the disk has no room for is tried again until it is saved."""
+ answer=agents['sound'](answer)
  try:agent.finish(run,answer,state)
- except store.Error as e:
-  traceback.print_exc();AppHelper.callLater(5,agentdone,run,answer,state,True)
+ except Exception as e:   # anything else than the disk would fail again: then the chat still gets its answer below
+  traceback.print_exc()
+  if isinstance(e,store.Error):AppHelper.callLater(5,agentdone,run,answer,state,True)
   if not again and not run.get('turn'):send({'notice':'The report of this task is not saved yet. '+(store.FULL if store.diskfull(e) else 'The chat database cannot be written.')})
  finally:
   if run.get('turn') and not again:
@@ -1071,7 +1086,7 @@ def perform(task,early=False):
  background=(room,title)
  model=route['model'] or {}
  env={**os.environ,**tuned(),**limited(model),'HARBOR_MEMORY':json.dumps(store.notes(room)),**routes.env(route)};env.pop('HARBOR_CASE',None)
- answered_by[i]=route['name']   # nobody can say yes here, so only a program on this Mac gets what it needs to answer
+ answered_by[i]=route['name'],route.get('key')   # nobody can say yes here, so only a program on this Mac gets what it needs to answer
  launch('coordinator.py',i,[i,prompt,past],env,given(model) if outgoing.program(model) and not outgoing.asks(model) else None,model);history();send({'schedules':routes.planned(plans.view(),hub.active()),'notice':'“%s” started in its own chat'%title})
 def answerwaiting():
  """Asks the question that was sent before there was a model, once. By itself it goes only to a model that DENBOX runs on this Mac. The chat it
@@ -1214,7 +1229,9 @@ def talkheard(session,v):
   spoken=TASK.match(text)
   if spoken:
    # An explicit call ("Computer, ...") is a task for the agent. Voice ends first: both need the model. Every step is still asked on screen.
-   auto=store.prefs.get('talksend')!='Let me check first';talkstop('task')
+   auto=store.prefs.get('talksend')!='Let me check first'
+   if not auto:store.keep_local('voice');heard.append(spoken[2].strip())   # the words go into the message box, and from there they could be sent as a message
+   talkstop('task')
    return send({'talk':{'task':{'mode':'Browse' if spoken[1].lower() in ('browser','web') else 'Computer','text':spoken[2].strip(),'send':auto}}})
   if store.prefs.get('talksend')=='Let me check first':store.keep_local('voice');heard.append(text.strip());send({'talk':{'draft':text}});return talkstate('listening')
   talk['hold']=True;talkstate('thinking');delegate.act({'action':'ask','q':text,'style':'Spoken'})
@@ -1363,7 +1380,7 @@ def keepanswers(again=True):
   if again:AppHelper.callLater(5,keepanswers)
   return history()
  send({'notice':'There is room again. The answer is saved now.','stay':'answer'});history()
-answered_by={}   # turn → the model asked for it, recorded with its answer
+answered_by={}   # turn → the model asked for it, its name and its key, recorded with its answer
 stayed={}   # turn → what a cloud model or another program was not given, said below its answer
 def finish(p,i,result):
  global job,background
@@ -1383,9 +1400,9 @@ def finish(p,i,result):
  kept=[a['file'] for a in json.loads(had or '[]')]
  used=json.loads(was).get('skill') if was and was.startswith('{"skill"') else None
  result['answer']=store.plain(result['answer'])
- by=answered_by.pop(i,'')
- if by and isinstance(result.get('stats'),dict):result['stats']['model']=by   # which model wrote it, for versions and side by side
- elif by and not result.get('stats'):result['stats']=dict(model=by)
+ by=answered_by.pop(i,'');by=dict(model=by) if isinstance(by,str) else dict(model=by[0],**({'key':by[1]} if by[1] else {}))   # two models can have one name
+ if by['model'] and isinstance(result.get('stats'),dict):result['stats'].update(by)   # which model wrote it, for versions and side by side
+ elif by['model'] and not result.get('stats'):result['stats']=by
  left=stayed.pop(i,None)
  if used:result['stats']=dict(result.get('stats') or {},skill=used)
  if left is not None:
@@ -1481,9 +1498,10 @@ def staging(paths,room,tokens):
   finally:
    if temp:pathlib.Path(source).unlink(missing_ok=True)
 linking=[None]   # the project that is being started, until its files are read and the model, if any, has answered
-def linkedfile(path,name,sha256=''):
- """The text of a prepared attachment, read as for a message. Refused when only a part can be read: a cost that was left out would be missing from every sum."""
- try:text,cut=attachments.extracted(path)
+def linkedfile(path,name,sha256='',going=lambda:None):
+ """The text of a prepared attachment, read as for a message. Refused when only a part can be read: a cost that was left out would be missing from every sum. going: asked before each page; it raises when nobody waits for the text any more."""
+ going()
+ try:text,cut=attachments.extracted(path,going=going)
  except ValueError:raise ValueError('“%s” has no text that can be read.'%name) from None
  if cut:raise ValueError('“%s” could not be read whole, so nothing was made from it. %s'%(name,cut))
  return dict(name=name,ext=path.suffix.lower(),text=text,sha256=sha256)
@@ -1550,9 +1568,14 @@ def linkedstart(room,data):
  if linkedroute(room)[1] and linkedbusy():return linkederror(linkedbusy())
  mine=linking[0]=dict(room=room,cards=[cards[i] for i in ids])
  send({'linked':{'busy':'Reading your files'}})
+ def going():
+  if linking[0] is not mine:raise InterruptedError
  def reading():
   made=None;why=''
-  try:made=LINKED['begin']([linkedfile(attachments.DRAFTS/pathlib.Path(c['file']).name,c['name'],c.get('sha256','')) for c in mine['cards']],request)
+  try:
+   files=[linkedfile(attachments.DRAFTS/pathlib.Path(c['file']).name,c['name'],c.get('sha256',''),going) for c in mine['cards']]
+   going();made=LINKED['begin'](files,request)
+  except InterruptedError:return   # stopped
   except ValueError as e:why=str(e)
   except Exception:traceback.print_exc();why='These files could not be read.'
   AppHelper.callAfter(linkedmodel,mine,made,why)
@@ -1584,7 +1607,8 @@ def linkedrun(mine,made,p):
    try:v=json.loads(line)
    except ValueError:continue
    if not isinstance(v,dict):continue
-   if isinstance(v.get('outputs'),dict):outputs=v['outputs'];why=''
+   if isinstance(v.get('outputs'),dict):   # one reply after the other: those that came are used, also when the model breaks off later
+    outputs.update(v['outputs']);why='' if all(q['name'] in outputs for q in made['prompts']) else 'The model ended before it had answered everything.'
    elif isinstance(v.get('error'),str):why=v['error']
    elif isinstance(v.get('status'),str):AppHelper.callAfter(send,{'linked':{'busy':v['status']}})
   p.wait(timeout=10)
@@ -1600,7 +1624,7 @@ def linkedended(mine,made,p,outputs,why):
   stopped.discard(p);linking[0]=None;send({'linked':{'busy':None}})   # stopped: nothing is made
  elif linking[0] is mine:
   linkedmade(mine,made,outputs)
-  if why:send({'notice':'The files were read without the model. '+why})
+  if why:send({'notice':('The model helped only in part. ' if outputs else 'The files were read without the model. ')+why})
  AppHelper.callAfter(answerwaiting)
 def linkedmade(mine,made,outputs):
  linking[0]=None;room=mine['room'];send({'linked':{'busy':None}})
@@ -1703,9 +1727,10 @@ def sceneended(mine,p,reply,why):
   for v in [{'scene':{'reply':reply,'id':mine['id']}}] if reply else SCENE['failed'](store.db,mine['room'],mine['id'],ValueError(why),'ask'):send(v)
  AppHelper.callAfter(answerwaiting)
 def run(p,i,payload,grant=None):
- result=cutshort('');partial='';complete=False;code=None
+ result=cutshort('');partial='';complete=False;code=None;taken=True
  try:
-  p.stdin.write(json.dumps(payload[:3]+([grant] if grant else []))+'\n');p.stdin.close()   # the key for a cloud model or another program goes only through this pipe
+  try:p.stdin.write(json.dumps(payload[:3]+([grant] if grant else []))+'\n');p.stdin.close()   # the key for a cloud model or another program goes only through this pipe
+  except OSError:taken=False   # it ended before it had read a long request. How it ended is read below, as for a short one
   next_save=0
   for line in p.stdout:
    lastline[0]=time.monotonic()
@@ -1736,6 +1761,7 @@ def run(p,i,payload,grant=None):
    # Its output has ended but the process has not. What it said is kept, and it is not left holding the model.
    try:os.killpg(p.pid,signal.SIGKILL);p.wait(timeout=5)
    except (OSError,subprocess.TimeoutExpired):pass
+  if not (taken or complete or partial or p in stopped):result={'answer':'Worker failed. Retry with a shorter request.'}   # a signal has its own words below
   if isinstance(payload[1],str) and len(payload)>3 and payload[3]=='temp':pathlib.Path(payload[1]).unlink(missing_ok=True)
  except Exception:
   if not complete:result=cutshort(partial) if p in stopped else {'answer':'Worker failed. Retry with a shorter request.'}   # Stop also breaks the pipe that a long request is still going through
@@ -1850,7 +1876,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
   elif action=='agent':dev.answer(x.get('id'),lambda:agentask(x),{})
   elif action=='tools':tools(x)
   elif action=='knowledge':
-   if x.get('op')=='search':threading.Thread(target=dev.answer,args=(x.get('id'),lambda:knowledge(x),{}),daemon=True).start()
+   if x.get('op') in ('search','page'):threading.Thread(target=dev.answer,args=(x.get('id'),lambda:knowledge(x),{}),daemon=True).start()
    else:dev.answer(x.get('id'),lambda:knowledge(x),{})
   elif action=='hands':hands(x)
   elif action=='close':window.performClose_(None)
@@ -1938,7 +1964,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    except OSError:return send({'notice':'The checked backup is no longer there. Choose it again. Nothing was changed.'})
    reopen('The backup is ready. Quit DENBOX AI and open it again to finish restoring.',backup.give_up,'Nothing was restored.')
   elif action=='restoreCancel':backup.discard();send({'notice':'Restore cancelled. Nothing was changed.'})
-  elif action=='removeInfo':send({'removeInfo':backup.removable()})
+  elif action=='removeInfo':send({'removeInfo':backup.removable(backup.shaders())})
   elif action=='removeConfirm':
    if job:return send({'notice':'Finish or stop the current task first. Nothing was removed.'})
    if copies('Nothing was removed.'):return
@@ -2170,6 +2196,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if why:return retry(why,**(dict(allow=store.current) if why.startswith(outgoing.LOCAL['mended']) else {}))
    if away and x.get('replace') and store.older(int(x['replace'])):return retry('This message was not sent. An older version of DENBOX AI wrote it, so it could hold private text. To ask this model, write a new message, or choose a model on this Mac in Preferences, Models.')
    if cloud and (store.prefs.get('cloud.consent')!='1' or not hubvault.get('huggingface')):return retry('Cloud answers are not set up. Open Preferences, Models.',needModel=1)
+   if cloud and (why:=outgoing.unnamed(model)):return retry(why,needModel=1)
    skill=''
    if x.get('skill'):
     try:skill=extend.skill(x['skill'])['text']
@@ -2243,7 +2270,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    env=caseenv({**tuned(),**({} if caseenv().get('HARBOR_CASE') else limited(model)),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,'HARBOR_ATTACHED_BEFORE':json.dumps(store.attached_names()),**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**({'HARBOR_LEFT':str(left)} if left else {}),**routes.env(route)})
    # Only the message box names its chat: then its text has been sent. Anything else leaves what is typed there alone.
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin,typed=not waited and type(x.get('room')) is int,waited=bool(waited))
-   answered_by[i]=route['name']
+   answered_by[i]=route['name'],route.get('key')
    if skill:db.execute('update turns set stats=? where id=?',(json.dumps(dict(skill=x['skill'])),i));db.commit()   # asking it again uses the same one
    if asks and yes:outgoing.agree(store.current,model,i,q,earlier,yes['block'],**told)
    if away:stayed[i]=outgoing.stays(kept)

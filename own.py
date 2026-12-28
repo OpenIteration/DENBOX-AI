@@ -111,6 +111,7 @@ CREATE TRIGGER erase_prompt_revisions after delete on prompts begin delete from 
 CREATE TRIGGER local_new after insert on rooms when new.project like 'Case: %' begin update rooms set local='case' where id=new.id; end
 CREATE TRIGGER local_case after update of project on rooms when new.project like 'Case: %' begin update rooms set local='case' where id=new.id; end
 CREATE TRIGGER local_agent after insert on turns when new.kind='agent' begin update rooms set local='agent' where id=new.room and local=''; end
+CREATE TRIGGER local_agent_mended after insert on turns when new.kind='agent' begin update rooms set local='mended agent' where id=new.room and local='mended'; end
 CREATE TRIGGER local_branch after insert on rooms when new.parent is not null and new.local='' begin update rooms set local=coalesce((select local from rooms where id=new.parent),'') where id=new.id; end
 
 CREATE TABLE cases(id integer primary key, name text unique not null, created real)
@@ -128,7 +129,9 @@ CREATE TABLE 'passage_index_docsize'(id INTEGER PRIMARY KEY, sz BLOB)
 CREATE TABLE 'passage_index_config'(k PRIMARY KEY, v) WITHOUT ROWID
 
 CREATE TABLE docs(id integer primary key, name text, sha256 text unique, bytes integer, ext text, pages integer, passages integer, added real, stored text, note text default '', meaning integer default 1)
++ same integer
 CREATE TABLE chunks(id integer primary key, doc integer, page integer, n integer, text text)
+CREATE TABLE places(chunk integer primary key, line integer)
 CREATE TABLE sentences(chunk integer, vec blob)
 CREATE TABLE settings(k text primary key, v blob)
 CREATE INDEX sentences_by_chunk on sentences(chunk)

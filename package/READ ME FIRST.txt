@@ -14,11 +14,22 @@ After that, answers are made on this Mac and work without an internet connection
 your own account; you see every text before it is sent.
 The model is small. It can be wrong and sound certain, so check what matters.
 
-SIGNING
+SIGNING (unsigned)
 This build is not signed with an Apple Developer ID and not notarized. On another Mac, macOS will
 refuse to open it the first time. To open it anyway, go to System Settings, Privacy & Security, and
 choose Open Anyway. Only do that if you trust where this disk image came from. Do not turn
 Gatekeeper off.
+
+SIGNING (signed)
+This app is signed with an Apple Developer ID, but not notarized: Apple has not checked it. On another
+Mac, macOS will refuse to open it the first time. To open it anyway, go to System Settings, Privacy &
+Security, and choose Open Anyway. Only do that if you trust where this disk image came from. Do not
+turn Gatekeeper off.
+
+SIGNING (notarized)
+This app is signed with an Apple Developer ID and notarized by Apple. The first time, macOS may ask
+whether you want to open an app that was downloaded. If macOS refuses to open it or says that it is
+damaged, do not go around that: delete this copy and download it again. Do not turn Gatekeeper off.
 
 YOUR DATA
 Chats, files, settings and downloaded models are kept in ~/Library/Application Support/DENBOX AI.

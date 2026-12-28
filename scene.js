@@ -159,7 +159,8 @@ const sceneUI=(()=>{
   if(!shown){shown=true;from=document.activeElement;box.hidden=box.inert=false;box.style.display='';for(let p of behind())p.inert=true;box.replaceChildren();ground();el(box,'p','Opening the 3D workspace…','fl-said').setAttribute('role','status');let mine=room;grown=flow.grow(box,{from:door,paper:sheet});if(!await grown.done||room!==mine){opening=false;return}}   // drawn first: the first start takes a moment
   try{let mine=room;await load();if(room!==mine||!shown)return;await work()}catch(e){message(e.message);if(!ui)close()}finally{opening=false}
  }
- const DETAIL=['auto','high','light','still'],detail=()=>document.body.classList.contains('reduce')?'still':DETAIL.includes(prefs['scene.quality'])?prefs['scene.quality']:'auto'
+ const DETAIL=['auto','high','light','still'],detail=()=>calm()?'still':DETAIL.includes(prefs['scene.quality'])?prefs['scene.quality']:'auto'
+ matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',()=>ui?.setQuality(detail()))
  // Where the picture will be lies its own ground, in the colour of paper: the page of the project comes to lie on it, and the first picture appears there
  const ground=()=>{let n=el(box,'div','','fl-ground');n.setAttribute('aria-hidden','true');return n}
  function show(scene,mine=none()){
@@ -204,7 +205,8 @@ const sceneUI=(()=>{
   let old=ui,g=grown,gone=()=>{box.hidden=true;box.style.display='';box.replaceChildren();g?.tidy()};ui=grown=at=null;shown=false;note=''
   // For the page it is closed at once; its picture still goes back to where it came from
   if(g&&back){box.hidden=true;box.style.setProperty('display','flex','important');box.inert=true;g.back().then(ok=>{old?.close();if(ok)gone()})}else{old?.close();gone()}
-  for(let p of behind())p.inert=false;fileTold();if(back)(from?.isConnected?from:q).focus()
+  for(let p of behind())p.inert=false;fileTold();
+  if(back)[from,$('sceneopen'),q].find(n=>n?.isConnected&&n!==document.body&&!n.closest('[hidden],[inert]'))?.focus()   // the button that opened it can be gone with its page
  }
  function top(){
   let head=box.querySelector('header');if(!head)return

@@ -507,6 +507,21 @@ def relocate(ref, old_text, new_text):
     return 'stale', ref
 
 
+def _keep_lines(fields, key, text):
+    """Keeps with each quote from this source the whole line it stands in, so a change to it is seen, also when another file comes after a removal."""
+    old = _lines(text)
+    for f in fields.values():
+        for ref in [f.get('ref'), (f.get('original') or {}).get('ref'), *(x['ref'] for x in f.get('candidates') or [])]:
+            if ref and ref['source'] == key and 'text' not in ref:
+                n = ref.get('line') or 0
+                if 0 < n <= len(old) and _holds(ref, old[n - 1]): ref['text'] = old[n - 1]
+
+
+def quoted(state, key, text):
+    """The state with the whole quoted lines of a source that was removed before they were kept. text: what that source said."""
+    state = copy.deepcopy(state); _keep_lines(state['fields'], key, text); return state
+
+
 def status(state, sources):
     """{field id: ok, missing, conflict, source_missing, stale, moved or error}, worked out from what is there now."""
     texts = _texts(state, sources); out = {}

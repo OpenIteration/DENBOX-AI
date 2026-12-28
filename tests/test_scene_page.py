@@ -22,7 +22,9 @@ def app(page, x):
     if op == 'stop': return page.say({'scene': {'busy': None}})
     if op == 'ask': assert 'You change a 3D scene' in C['ask_of'](x['data']); page.say({'scene': {'busy': 'Waiting for the model'}}); page.say({'scene': {'busy': None}}); return page.say({'scene': {'reply': reply[0], 'id': sid}})
     for v in C['handle'](S.db, room, op, x.get('data'), x.get('base'), sid): page.say(v)
-p = Page(app, STATE, size=(1280, 820))
+# Reduce Motion of the Mac cannot be switched here, so what the page asks about it is answered by a stand-in
+QUIET = "window.scenequiet={matches:false,tell:[],addEventListener(n,f){this.tell.push(f)},removeEventListener(n,f){this.tell=this.tell.filter(g=>g!==f)}};{let real=matchMedia.bind(window);window.matchMedia=q=>/reduced-motion/.test(q)?scenequiet:real(q)}"
+p = Page(app, STATE, size=(1280, 820), first=QUIET)
 # A page without a window counts as hidden, and then neither draws nor gets frames. These three stand in for a window; everything else is as in the app.
 p.js("""Object.defineProperty(document,'hidden',{get:()=>false});window.requestAnimationFrame=f=>setTimeout(()=>f(performance.now()),16);window.cancelAnimationFrame=clearTimeout
 window.IntersectionObserver=class{constructor(f){this.f=f}observe(e){setTimeout(()=>this.f([{target:e,isIntersecting:true,intersectionRatio:1}]))}unobserve(){}disconnect(){}}
@@ -179,6 +181,17 @@ save(); check('saved, the app is told so', told[-1] == 0, told); start_new('Empt
 project = there('select id from linked'); n = len(head()); click('#linkedopen'); p.turn(.3); pressl('tabBudget'); pressl('in3d'); ready(); p.js("(i=>{i.value='Costs';i.dispatchEvent(new Event('change',{bubbles:true}))})(document.querySelector('.sc-right [data-k=namescene]'));1"); p.turn(.2); elsewhere()
 for v in L['handle'](S.db, room, 'delete', None, None, project): p.say(v)
 p.turn(.3); check('the project is gone', there('select count(*) from linked') == 0); save(); check('a scene made from it can still be saved', len(head()) == n + 1 and there('select project from scenes order by id desc limit 1') is None and head()[-1]['title'] == 'Costs', head()); press('close')
+
+# ---- the keyboard after the costs of a project were shown, and Reduce Motion of the Mac
+for v in L['finish'](S.db, room, L['begin']([dict(name=n, ext=pathlib.Path(n).suffix, text=(HERE / 'tests/linked/a' / n).read_text(), sha256='') for n in ('brief.txt', 'costs.csv')], 'Make an invitation, a budget and slides'), {}): p.say(v)
+p.turn(.4); pressl('tabBudget'); pressl('in3d'); ready(); check('the keyboard is in the picture of the costs', p.js('scene.contains(document.activeElement)')); press('close')
+if p.js("!!document.querySelector('.sc-dialog')"): named('.sc-dialog button', 'Close without saving')
+p.turn(.3); check('closed again, the keyboard is at the button that opened it, or at the one of the workspace, not lost', p.js("scene.hidden&&(n=>(['sceneopen','q'].includes(n.id)||n.dataset.k==='in3d')&&n.checkVisibility()&&!n.closest('[inert],[hidden]'))(document.activeElement)"), p.js("document.activeElement.outerHTML.slice(0,200)"))
+still = lambda: p.js("document.querySelector('.sc-root').classList.contains('sc-still')")
+p.js("scenequiet.matches=true;1"); sent.clear(); click('#sceneopen'); p.turn(.1); p.js("document.querySelector('#menu button')?.click();1"); ready(); check('Reduce Motion of the Mac counts in the workspace', p.js('calm()') and still())
+press('view'); check('and its menu says so', p.js("document.querySelector('[name=sc-quality]:checked')?.value") == 'still'); key('Escape')
+p.js("scenequiet.matches=false;scenequiet.tell.forEach(f=>f());1"); p.turn(.2); check('switched off while it is open, it moves again', not still()); p.js("scenequiet.matches=true;scenequiet.tell.forEach(f=>f());1"); p.turn(.2)
+check('and the other way round', still()); check('which is not kept as a choice', S.prefs.get('scene.quality') in (None, '', 'auto'), S.prefs.get('scene.quality')); p.js("scenequiet.matches=false;scenequiet.tell.forEach(f=>f());1"); press('close'); p.turn(.2)
 
 # ---- a chat with a scene that is not saved is erased
 click('#sceneopen'); p.turn(.1); named('#menu button', 'New 3D scene'); ready(); start_new('Empty scene'); p.say(away); p.turn(.4); check('the scene waits in its chat', note() and told[-1] == 1, told)

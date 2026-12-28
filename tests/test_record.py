@@ -25,9 +25,30 @@ for c in ('pytest', 'python3 -m pytest -q', '/usr/bin/python3 check.py', 'python
 for c in ('echo pytest', 'echo "all tests passed"', 'ls tests', 'cat test_a.py', 'python3 main.py', 'grep test a.py', 'pytest --version', 'pytest --collect-only', 'python3 -c "print(\'test\')"', 'git commit -m test', "echo 'python3 check.py'", 'true'): assert test(c) == 'No test command was seen', c
 for c in ('pytest | tail -3', 'pytest || true', 'pytest; true', 'python3 check.py &', 'echo $(pytest)', 'pytest\ntrue', '! pytest', '(pytest); echo ok', 'if pytest; then echo; fi'): assert test(c) == 'A test may have run, but the exit code of the command does not show its result', c
 assert test('pytest', 0, after=['edit_file']) == 'A test command was seen: exit code 0. Files were changed after it' and test('pytest', 0, after=['read_file']) == 'A test command was seen: exit code 0'
+for c in ('make -n test', 'make -kn check', 'make --just-print test', 'make --recon test', 'rake -n test', 'cargo test --no-run', 'go test -list .', 'go test -list=. ./...', 'go test -c', 'pytest --fixtures', 'jest --showConfig', 'ctest -N'): assert test(c) == 'No test command was seen', c   # nothing was tested
+for c in ('make -j4 test', 'make -k test', 'make -C native test', 'rake -t test', 'go test -run A ./...', 'exec pytest', 'pytest && exit 0'): assert test(c) == 'A test command was seen: exit code 0', c
+for c in ('exit 0 && pytest', 'return 0 && pytest', 'exec true && pytest', 'cd src && exit && make test'): assert test(c) == 'A test may have run, but the exit code of the command does not show its result', c   # it can end before the test
 assert test('pytest', None) == 'A test command was seen: it did not finish'
 two = noted('Agent', 'done', ran('pytest', 1) + ran('ls'), []); assert 'Last command: exit code 0' in texts(two) and 'A test command was seen: exit code 1' in texts(two)
 f = noted('Agent', 'done', ran('pytest', 0, state='declined'), []); assert 'No command was run, so no test was seen' in texts(f) and '1 step was declined' in texts(f), f   # asked for, and refused by the owner
+# only a command that was started counts. A step says so itself; one from an earlier version by its result
+said = lambda detail, state='failed', **k: noted('Agent', 'done', [dict(n=1, name='run_command', target='pytest -q', state=state, detail=detail, **k)], [])
+for detail in ('That command holds invisible characters, so it was not shown and not run.', 'That is not allowed in Ask mode.', 'Send one command of at most 2,000 characters.', 'The model process ended, so nothing was done.'):
+    for k in ({}, dict(ran=False)): f = texts(said(detail, **k)); assert f[:2] == ['No file was changed', 'No command was run, so no test was seen'] and '1 step failed' in f, f
+for k in ({}, dict(ran=True)): assert 'Last command: it did not finish' in texts(said('Did not finish.\n', **k)) and 'Last command: it is not known how it ended' in texts(said('', 'working', **k)), k
+assert 'No command was run, so no test was seen' in texts(said('', 'working', ran=False))   # the app was closed while the question was open
+with tempfile.TemporaryDirectory() as t:
+    t = P(t).resolve(); (t / 'app').mkdir(); (t / 'proj').mkdir(); os.chdir(t / 'app'); D = runpy.run_path(str(here / 'devspace.py')); db = sqlite3.connect('h.db', check_same_thread=False); dev = D['Dev'](db, lambda v: None, None); dev.open(str(t / 'proj')); a = M['Agent'](db, dev, lambda v: None, D['Problem'])
+    def step(command, mode='Agent', yes=True):
+        run = dict(id=1, root=dev.root, mode=mode, steps=[], saved=[], allowed={command} if yes else set(), refused=[] if yes else [command], tools={}, status='', stream='', waiting=None); got = a.perform(run, dict(name='run_command', args=dict(command=command))); return got, run['steps'][0], texts(noted(mode, 'done', run['steps'], []))
+    for args in (('pytest\u200b -q',), ('pytest', 'Ask'), ('x' * 2001,)): got, s_, f = step(*args); assert got.startswith('Refused') and s_['undone'] and not s_['ran'] and 'No command was run, so no test was seen' in f, (args, s_, f)
+    got, s_, f = step('false'); assert s_['ran'] and 'undone' not in s_ and 'Last command: exit code 1' in f and json.loads(P('checkpoints/1/steps.json').read_text())[0]['ran'], (got, s_)
+    got, s_, f = step('true', yes=False); assert s_['state'] == 'declined' and not s_['ran'] and 'undone' not in s_, s_
+    real = os.access; os.access = lambda p, m: False if 'sandbox' in str(p) else real(p, m)
+    try: got, s_, f = step('true')
+    finally: os.access = real
+    assert not s_['ran'] and s_['undone'] and 'No command was run, so no test was seen' in f, s_
+    os.chdir(here)
 # ---- files: written back to what they were is no change; new, undone; what else could have changed files is said
 s = lambda **k: dict(dict(path='a.py', copy='000', existed=True, before='1', after='2'), **k); edit = [dict(n=1, name='edit_file', target='a.py', state='done', detail='')]
 assert texts(noted('Edit', 'done', edit, [s()]))[0] == '1 file changed' and noted('Edit', 'done', edit, [s(existed=False, before=None)])[0]['names'] == [['a.py', 'new']] and noted('Edit', 'done', edit, [s(undone=True)])[0] == dict(text='1 file changed', names=[['a.py', 'undone since']])

@@ -1,6 +1,7 @@
 """Measures two models on this Mac in the same way: the same question, the same limits, and each begins every other round. The numbers
 follow the rules both apps share (shared/perf, docs/PERFORMANCE_PROTOCOL.md): each model gets a record with all its runs, also the
-disturbed ones, and check.py says which of them count. It measures speed and memory. It does not judge the answers and ranks nothing.
+disturbed ones, and check.py says which of them count. It measures speed and memory, and in one
+more question whether statements stand with the right passage. It does not judge the answers otherwise and ranks nothing.
 
 `bench.py worker` runs one model in a process of its own: it loads the model and answers at once, then again for each line it is given."""
 import datetime, hashlib, json, os, pathlib, re, runpy, signal, statistics, subprocess, sys, threading, time
@@ -30,15 +31,17 @@ def rules():
 def visible(text):
     """The part of an answer a person sees: reasoning that the model writes as text is not it."""
     t = text.lstrip()
-    if t.startswith('<think>'): return t.partition('</think>')[2]
-    return '' if '<think>'.startswith(t) else t
+    if '</think>' in t: return t.split('</think>')[-1]   # as worker4.py: the start mark can stand in the prompt
+    return '' if t.startswith('<think>') or '<think>'.startswith(t) else t
 
 
 def answer(m, message, sent, load):
     """Asks once. All times are milliseconds since `sent`, by a clock that never goes back."""
-    first = shown = last = None; text, made, thought, prompt, cached, cut = '', 0, 0, 0, 0, False
-    for r in m.stream([dict(role='user', content=message)], LIMIT, 0.0, False):
+    first = shown = last = None; made, thought, prompt, cached, cut, ends = 0, 0, 0, 0, False, 0; run = m.stream([dict(role='user', content=message)], LIMIT, 0.0, False)
+    text = '<think>' if getattr(m, 'inside', False) else ''   # begun by the chat template (mlxengine.py)
+    for r in run:
         now = time.monotonic(); first = first or now; prompt = r.prompt_tokens or prompt; cached = max(cached, getattr(r, 'cached', 0)); cut = cut or r.cut; text += r.text; seen = visible(text).strip()
+        if text.count('</think>') > ends: ends = text.count('</think>'); shown = None; thought = max(thought, r.count - 1)   # all before it was reasoning
         if getattr(r, 'thought', False) or not seen and text.strip(): thought = r.count
         if seen and shown is None: shown = now
         if r.text: made, last = r.count, now
@@ -63,13 +66,13 @@ def worker():
         load = max(1, round((time.monotonic() - started) * 1000))
     except Exception as x: return say(dict(error=plain(x), loading=True))
     try:
-        sent = job['at']
+        sent, message = job['at'], job['message']
         while True:
-            try: v = answer(m, job['message'], sent, load)
+            try: v = answer(m, message, sent, load)
             except Exception as x: v = dict(error=plain(x))
             say(dict(v, layers=layers, context=context, footprint=L['footprint'](pid))); load = 0
-            if not sys.stdin.readline(): return
-            sent = time.monotonic()
+            if not (line := sys.stdin.readline()): return
+            sent = time.monotonic(); message = json.loads(line).get('message') or job['message']
     finally: m.close()
 
 
@@ -83,8 +86,9 @@ class Engine:
         try: self.p.stdin.write(json.dumps(v) + '\n'); self.p.stdin.flush()
         except OSError: pass   # it is gone: ask() says so
 
-    def ask(self):
-        if not self.fresh: self._write({})
+    def ask(self, message=None):
+        """message: another question than the one of the measurement, never the first."""
+        if not self.fresh: self._write(dict(message=message) if message else {})
         self.fresh = False; late = []; clock = threading.Timer(900, lambda: (late.append(1), self.kill())); clock.start()
         try:
             for line in iter(self.p.stdout.readline, ''):
@@ -140,14 +144,43 @@ def together(models, room, free):
     return 'they need about %s together, and DENBOX plans with %s' % (g(both), g(room)) if both > room else 'they need about %s together, and %s are free now' % (g(both), g(free)) if both > free else ''
 
 
-def measure(models, mac, rounds, room, free, sample, tell, python, pause=30, settle=5, patience=300, stop=None, admit=lambda who, gb: None):
+# ---------- answering from given passages: made-up text, so that no model knows the answers, and it is known which passage holds each
+SOURCED = dict(name='regatta-notes.txt', ask='Answer these five questions about the regatta in one short sentence each: How many boats may start? From what age may somebody row? How long is the course in metres? What does it cost to enter this year, in dollars? How many minutes before the start must a crew be at the pier?',
+               passages=('The harbour master of Tarnwick allows 18 boats to start in the autumn regatta. Any others wait for the next race.', 'A rower must be at least 14 years old. A younger child may come along only as cox, with a parent on the shore.',
+                         'The course leads from the old pier around the bell buoy and back. It is 1250 metres long.', 'Last year entering cost 28 dollars, and the prize was a copper lantern that weighs 6 kilograms.',
+                         'This year a crew pays 35 dollars to enter. The money goes to the lifeboat.', 'Every crew has to be at the pier 40 minutes before the start, because the boats are weighed there.'),
+               facts={'18': 1, '14': 2, '1250': 3, '35': 5, '40': 6})   # number: its passage. Number 4 is a trap: last year
+
+
+def knowledge(): return runpy.run_path(str(HERE / 'knowledge.py'))   # its own check of citations
+
+
+def passages(): return [dict(name=SOURCED['name'], ext='.txt', page=1, n=n, line=n, text=t, doc=0, sha256='') for n, t in enumerate(SOURCED['passages'], 1)]
+
+
+def sourced():
+    """The question with its passages, in the words that Knowledge uses for them."""
+    K = knowledge(); return K['RULE'] + '\n\n' + SOURCED['ask'] + '\n\n' + K['block'](passages())
+
+
+def coverage(text):
+    """How many of the asked numbers an answer gives with just the passage that holds them (right), with another one or none (wrong), or not at all."""
+    K = knowledge(); found = passages(); answer = K['bare'](text, found); good, unknown = K['cites'](answer, found)
+    said = {}
+    for t, beside in K['credited'](answer, found, good): said.setdefault(t.replace(',', ''), []).append(list(beside) if good else [])
+    right = [t for t, n in SOURCED['facts'].items() if [n] in said.get(t, [])]; wrong = [t for t in SOURCED['facts'] if t in said and t not in right]
+    return dict(of=len(SOURCED['facts']), right=len(right), wrong=len(wrong), left=len(SOURCED['facts']) - len(right) - len(wrong), unknown=len(unknown))
+
+
+def measure(models, mac, rounds, room, free, sample, tell, python, pause=30, settle=5, patience=300, stop=None, admit=lambda who, gb: None, cite=False):
     """models: two dicts (name, repository, revision, format, quantization, files, version, runtime, need in bytes or None, entry;
     who, known: how need() names it, and whether it knew). admit: the safety limit of resources.py, asked before every load: also beside the first model.
+    cite: each model also answers once from given passages, after its first question and before the rounds, and what it cites is checked.
     mac: what the record says about this Mac and the app. room, free: bytes a model may use, and bytes free now. sample: perf.measure.
     Waits up to `patience` seconds for a quiet Mac before each run, reads the load again `settle` seconds after it, then rests `pause` seconds."""
     stop = stop or threading.Event(); C = rules(); asked = next(p for p in C['load']('prompts.json')['prompts'] if p['id'] == 'short'); message = C['message'](asked)
     why = together(models, room, free); mode = 'sequential' if why else 'together'; context = min([CONTEXT] + [m['entry']['context'] for m in models if m['entry'].get('context')]) // 256 * 256   # what both can take
-    at = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%MZ'); runs, order, facts, texts, readings, live, began, n = [[], []], [], [None, None], ['', ''], [], {}, [], 0; warmup = []
+    at = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%MZ'); runs, order, facts, texts, readings, live, began, n = [[], []], [], [None, None], ['', ''], [], {}, [], 0; warmup = []; given = [None, None]
 
     def halt():
         if stop.is_set(): raise BenchError('Stopped. Nothing was kept.')
@@ -198,6 +231,11 @@ def measure(models, mac, rounds, room, free, sample, tell, python, pause=30, set
         if v.get('loading'): raise bad(i, v)
         one(i, 'kept'); close(i)
 
+    def digest(x):   # in pieces, because one file can be 40 GB and Stop must not wait for it
+        h = hashlib.sha256()
+        while piece := x.read(2 ** 24): h.update(piece); halt()
+        return h.hexdigest()
+
     watch = threading.Event()
     def watcher():   # Stop must not wait for an answer that is being written
         while not watch.wait(.1):
@@ -209,11 +247,15 @@ def measure(models, mac, rounds, room, free, sample, tell, python, pause=30, set
             tell('Working out the checksums of ' + m['name']); rows = []
             for f in m['files']:
                 halt()
-                with open(f, 'rb') as x: rows.append(dict(name=pathlib.Path(f).name[:120], bytes=f.stat().st_size, sha256=hashlib.file_digest(x, 'sha256').hexdigest()))
+                with open(f, 'rb') as x: rows.append(dict(name=pathlib.Path(f).name[:120], bytes=f.stat().st_size, sha256=digest(x)))
             files.append(rows)
         def warm(i, m):
             tell('Loading %s once before the first round' % m['name']); v = load(i) or live[i].ask(); halt()
-            if not v.get('error'): checked(i, v); warmup.append(dict(load=v['ms']['load'], total=v['ms']['total']))
+            if not v.get('error'):
+                checked(i, v); warmup.append(dict(load=v['ms']['load'], total=v['ms']['total']))
+                if cite:
+                    tell('%s answers from given passages' % m['name']); s = live[i].ask(sourced()); halt()
+                    given[i] = dict(error=s['error'][:200]) if s.get('error') else dict(coverage(s['text']), first_text=s['ms']['first_text'], write=s['write'], tokens=s['tokens']['answer'], memory=s['footprint'], cut=s['cut'], text=s['text'])
             return v
 
         def must(i, v):
@@ -248,9 +290,10 @@ def measure(models, mac, rounds, room, free, sample, tell, python, pause=30, set
                  runtime=dict(name=m['runtime'], version=m['version'] and (m['version'].split(', ')[0] if m['version'].startswith('llama.cpp ') else m['version'])[:120], backend='metal' if a else 'cpu', layers_on_gpu=on),
                  settings=dict(context_tokens=context, answer_limit_tokens=LIMIT, temperature=0, reasoning=False), prompt=dict(id='short', sha256=asked['sha256'], tokens=facts[i]['prompt']), runs=runs[i])
         records.append(dict(r, summary=C['summary'](r), verdict=C['verdict'](r)))
+    if odd := [p for r in records for p in C['problems'](r)]: raise BenchError('The measurement came to its end, but its record is not in order, so nothing was kept: %s.' % odd[0])
     return dict(v=1, at=at, rounds=rounds, began=began, order=order, warmup=warmup, mode=mode, mode_why=why, question=message, same=records[0]['settings'] == records[1]['settings'] and all(r['prompt']['sha256'] == asked['sha256'] for r in records),
                 keys=[m['key'] for m in models], records=records, versions=[m['version'] for m in models], comparable=comparable(records),
-                memory=[dict(process=facts[i]['footprint'], file=m['entry']['size'] if m['entry']['runtime'] == 'llama' else 0) for i, m in enumerate(models)], texts=texts)
+                memory=[dict(process=facts[i]['footprint'], file=m['entry']['size'] if m['entry']['runtime'] == 'llama' else 0) for i, m in enumerate(models)], texts=texts, given=given if cite else None)
 
 
 def comparable(records):
@@ -288,7 +331,9 @@ UNFIT = dict(saving_power='it ran on battery or in Low Power Mode', too_few='the
 
 def view(v):
     """A result in words and rows for the page. The middle values are only there if they can be compared."""
-    a, b = v['records']; names = [r['model']['name'] for r in (a, b)]; names = [n + ' (%s)' % 'AB'[i] for i, n in enumerate(names)] if names[0] == names[1] else names
+    a, b = v['records']; names = [r['model']['name'] for r in (a, b)]; whose = [r['model']['repository'] for r in (a, b)]
+    if names[0] == names[1] and None not in whose and whose[0] != whose[1]: names = [n + ' · ' + w.split('/')[0] for n, w in zip(names, whose)]   # two publishers
+    names = [n + ' (%s)' % 'AB'[i] for i, n in enumerate(names)] if names[0] == names[1] else names
     every = [(i, v['records'][i]['runs'][n - 1]) for i, n in v['order']]; odd = [r for _, r in every if r['why']]; s = a['settings']; m = a['machine']; g = lambda n: '%.1f GB' % (n / GB); sec = lambda n: ('%.3f s' if n < 100 else '%.2f s') % (n / 1000)
     lines = ['Measured %s UTC on this Mac: %s, %d GB of memory, %s %s (%s). DENBOX AI %s, mode %s.' % (v['at'].replace('T', ' ')[:-1], m['processor'], round(m['memory']['value']), a['os']['name'], a['os']['version'], a['os']['build'], a['app']['version'], a['power']['app_mode'])]
     for n, r in zip(names, (a, b)): lines.append('%s: %s, %s, run by %s%s.' % (n, r['model']['format'].upper(), r['model']['quantization'], r['runtime']['version'] or r['runtime']['name'], '' if r['runtime']['layers_on_gpu'] == 'all' else ', not wholly on the graphics chip'))
@@ -315,7 +360,18 @@ def view(v):
     runs = [dict(name=names[i], kind='first answer after loading' if r['kind'] == 'warm' else 'following answer', numbers='' if r['error'] else ' · '.join((['loaded in ' + sec(r['ms']['load'])] if r['kind'] == 'warm' else []) + ['first word after ' + sec(r['ms']['first_text']), 'end after ' + sec(r['ms']['total']), '%d tokens' % (r['tokens']['answer'] + r['tokens']['reasoning']), '%s per second' % r['tokens_per_s']['write']]),
                  marks='. '.join(MARK[w] + (': ' + r['error'].rstrip('.') if w == 'failed' and r['error'] else '') for w in r['why'])) for i, r in every]
     verdict = 'The two can be compared on this Mac.' if v['comparable']['ok'] else 'The numbers are not comparable: ' + '; '.join(UNFIT.get(w, w) for w in v['comparable']['why']) + '. The single runs are listed as they were.'
-    return dict(at=v['at'], names=names, lines=lines, verdict=verdict, ok=v['comparable']['ok'], table=table, runs=runs, texts=v['texts'])
+    return dict(at=v['at'], names=names, lines=lines, verdict=verdict, ok=v['comparable']['ok'], table=table, runs=runs, texts=v['texts'], given=cited(v, g, sec))
+
+
+def cited(v, g, sec):
+    """The answer from given passages: rows of its own, because it is one answer of each model and no middle value."""
+    if not v.get('given') or None in v['given']: return None
+    both = v['given']; row = lambda label, get: [label] + [get(x) if not x.get('error') else 'It did not work: ' + x['error'].rstrip('.') for x in both]
+    size = [m['file'] for m in v['memory']]
+    return dict(table=[row('Statements with the right passage', lambda x: '%d of %d' % (x['right'], x['of'])), row('With a wrong passage or none', lambda x: str(x['wrong'])), row('Not answered', lambda x: str(x['left']))] + (
+                    [row('Until the first word', lambda x: sec(x['first_text'])), row('Writing', lambda x: '%s tokens per second' % x['write'] if x['write'] else 'not measured'),
+                     ['Highest memory use until then'] + [g(x['memory'] + n) if not x.get('error') else 'not measured' for x, n in zip(both, size)]]),
+                texts=[x.get('text', '') for x in both], about='Each model answered five questions once from the same six made-up passages. Counted is whether each number stands with just the passage that holds it. It is one answer of each: a sign, no proof, and not a part of the middle values.')
 
 
 def machine(version, app_mode, ask=None):

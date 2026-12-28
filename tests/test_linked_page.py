@@ -21,7 +21,9 @@ def app(page, x):
         for v in L['finish'](S.db, room, job, {}): page.say(v)
     elif op != 'stop':
         for v in L['handle'](S.db, room, op, x.get('data'), x.get('base'), x.get('id')): page.say(v)
-p = Page(app, STATE)
+# A page without a window is not told of new widths, so the test tells it
+WIDTHS = "window.widths_=[];window.ResizeObserver=class{constructor(f){this.f=f;this.on=new Set;widths_.push(this)}observe(e){this.on.add(e)}unobserve(e){this.on.delete(e)}disconnect(){this.on.clear()}}"
+p = Page(app, STATE, first=WIDTHS)
 def click(sel): p.js("document.querySelector(%s).click();1" % json.dumps(sel)); p.turn(.15)
 def press(k): click('#linked [data-k="%s"]' % k)
 def tab(name): press('tab' + name)
@@ -40,7 +42,8 @@ p.type('Make an invitation and a budget'); sent.clear(); click('#linkedmake'); p
 first = sent[0]; check('start sends the request and the attached files', first['op'] == 'start' and json.loads(first['data']) == {'request': 'Make an invitation and a budget', 'staged': ['c0', 'c1']}, first)
 check('the typed words stay', p.js('q.value') == 'Make an invitation and a budget', p.js('q.value'))
 check('the workspace opens', p.js('!linked.hidden') and p.js("document.querySelector('main').inert"))
-check('with five tabs', p.js("[...linked.querySelectorAll('[role=tab]')].map(b=>b.innerText).join()") == 'Sources,Invitation,Budget,Slides,History')
+TABS = "[...linked.querySelectorAll('[role=tab]')].map(b=>b.innerText.trim()).join()"; p.until("linked.querySelectorAll('[role=tab]').length>4", 'the tabs')
+check('with five tabs', p.js(TABS) == 'Sources,Invitation,Budget,Slides,History', (p.js(TABS), p.js("[...linked.querySelectorAll('[role=tab]')].map(b=>b.textContent).join()")))
 check('the invitation is shown', 'Come hungry. Stay for the stars.' in text() and '$18' in text(), text())
 check('the keyboard is in the workspace', p.js('linked.contains(document.activeElement)'))
 check('a chat with a project has its button', 'Project' in text('#linkedbar'), text('#linkedbar'))
@@ -268,6 +271,50 @@ p.view.setFrameSize_((720, 430)); p.turn(.4); check('the chat behind stays out o
 press('tabBudget'); p.js("linked.querySelector('.lbudget .lchip[data-field=\"%s\"]').click();1" % fid('surplus')); p.turn(.4)
 check('the value stays in view beside its evidence', p.js("{let c=linked.querySelector('.lbudget .lchip[data-field=\"%s\"]'),r=c.getBoundingClientRect();c.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))&&!!linked.querySelector('.lproof')}" % fid('surplus'))); press('proofclose')
 check('look and saving are in one row', p.js("!!linked.querySelector('[data-k=looks]')&&!linked.querySelector('.lstyle')")); press('looks'); check('the look unfolds', p.js("!!linked.querySelector('.lstyle')")); press('looks')
+def look(k):   # the looks are folded away until they are asked for
+    if not p.js("!!document.querySelector('#linked [data-k=%s]')" % k): press('looks')
+    press(k)
+# ---- the pages at every size of the window's text, what is missing on them, and where the keyboard is
+job = L['begin']([dict(name=n, ext=pathlib.Path(n).suffix, text=read(n), sha256='') for n in ('brief.txt', 'costs.csv')], 'Make an invitation, a budget and slides')
+for v in L['finish'](S.db, room, job, {}): p.say(v)
+p.turn(.4); SIZES = """JSON.stringify([...linked.querySelectorAll('.llook')].map(s=>{let slide=s.classList.contains('lslide'),unit=s.clientWidth/(slide?960:595),style=getComputedStyle(s),title=s.querySelector('.lline.title,.lline.heading'),body=s.querySelector('.lwords .lline'),size=e=>parseFloat(getComputedStyle(e).fontSize),box=e=>e.getBoundingClientRect()
+return{title:size(title)/(unit*style.getPropertyValue('--title')),body:body?size(body)/(unit*style.getPropertyValue('--body')):1,clear:!body||box(title).bottom<=box(body).top+1}}))"""
+def fits(): return [s for s in json.loads(p.js(SIZES)) if abs(s['title'] - 1) > .01 or abs(s['body'] - 1) > .01 or not s['clear']]
+p.view.setFrameSize_((1100, 900)); p.turn(.3); bad = {}
+for face in ('serif', 'sans'):
+    tab('Invitation'); look('look' + face)
+    for zoom in (1, 1.25, 1.5, 2):
+        p.view.setPageZoom_(zoom); p.turn(.3)
+        for name in ('Invitation', 'Slides'):
+            tab(name); assert p.js("linked.querySelectorAll('.llook').length") == (1 if name == 'Invitation' else 3)
+            if wrongs := fits(): bad[face, zoom, name] = wrongs
+check('titles and lines have the size of the file, and do not overlap, also at 125, 150 and 200 %', not bad, bad)
+p.view.setPageZoom_(1); p.turn(.3); p.turn(.5)
+wide, point = json.loads(p.js("(s=>{s.style.width='400px';for(let w of widths_)if(w.on.has(s))w.f([{target:s}],w);return JSON.stringify([s.clientWidth/960,parseFloat(s.style.getPropertyValue('--pt'))])})(linked.querySelector('.lslide'))"))   # in one step: the page draws itself again after a new size
+check('a page that changes its width is measured again', .3 < wide < .5 and abs(point - wide) < .001, (wide, point))
+
+job = L['begin']([dict(name='brief.txt', ext='.txt', text='Moonrise Supper\nDate: not decided yet\nCome hungry. Stay for the stars.\n', sha256='')], 'Make an invitation, a budget and slides')
+for v in L['finish'](S.db, room, job, {}): p.say(v)
+p.turn(.4); p.js("prefs.motion='Reduced';applyPrefs();1")
+FAINT = """JSON.stringify((()=>{const c=document.createElement('canvas').getContext('2d',{willReadFrequently:true}),px=v=>{c.clearRect(0,0,1,1);c.fillStyle=v;c.fillRect(0,0,1,1);let d=c.getImageData(0,0,1,1).data;return[d[0],d[1],d[2],d[3]/255]},over=(a,b)=>[0,1,2].map(i=>a[i]*a[3]+b[i]*(1-a[3])).concat(1)
+const lum=a=>{let f=v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4;return .2126*f(a[0])+.7152*f(a[1])+.0722*f(a[2])},ratio=(a,b)=>{let x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)},back=e=>{let l=[],r=[255,255,255,1];for(;e;e=e.parentElement)l.unshift(getComputedStyle(e).backgroundColor);for(let v of l)r=over(px(v),r);return r},out=[]
+for(let e of linked.querySelectorAll('.lchip.gap')){let b=back(e),r=ratio(px(getComputedStyle(e).color),b);seenGaps++;if(r<4.5)out.push(['gap',e.innerText,+r.toFixed(2)])}
+for(let e of linked.querySelectorAll('.lbody .lchip,.lbody .lline[contenteditable]')){let was=e.style.color;e.style.color='var(--focus)';let r=ratio(px(getComputedStyle(e).color),back(e.parentElement));e.style.color=was;seenRings++;if(r<3)out.push(['ring',e.className,+r.toFixed(2)])}
+return out})())"""
+p.js('window.seenGaps=window.seenRings=0;1'); faint = {}
+for theme in ('DENBOX Light', 'DENBOX Dark', 'Lighthouse Dark', 'Dark', 'Deep Forest', 'Dusk', 'High Contrast'):
+    p.js("prefs.theme=%s;applyPrefs();1" % json.dumps(theme))
+    for face in ('sans', 'serif'):
+        tab('Invitation'); look('look' + face)
+        for accent in ('7a3b2e', 'f5b81f', '2e6b4f', '0f5c66', '1f4fd8', '5b2e7a', 'a01830', '222222') if theme.startswith('DENBOX') else ('1f4fd8',):
+            tab('Invitation'); look('accent' + accent)
+            for name in ('Invitation', 'Budget', 'Slides'):
+                tab(name)
+                if low := json.loads(p.js(FAINT)): faint[theme, face, accent, name] = low
+check('what is missing can be read on every page, in every look and colour', p.js('seenGaps') > 100 and not [x for l in faint.values() for x in l if x[0] == 'gap'], (p.js('seenGaps'), {k: [x for x in l if x[0] == 'gap'] for k, l in list(faint.items())[:12]}))
+check('and the ring of the keyboard can be seen there', p.js('seenRings') > 100 and not [x for l in faint.values() for x in l if x[0] == 'ring'], (p.js('seenRings'), {k: [x for x in l if x[0] == 'ring'][:2] for k, l in list(faint.items())[:12]}))
+p.js("prefs.motion='';prefs.theme='DENBOX Light';applyPrefs();1"); tab('Budget')
+
 p.view.setFrameSize_((380, 600)); p.turn(.4)
 put('fact' + fid('count'), '11')
 check('the buttons of the edit bar stay in a small window', p.js("{let r=linked.querySelector('[data-k=review]').getBoundingClientRect();r.top>=0&&r.bottom<=innerHeight+1}"))

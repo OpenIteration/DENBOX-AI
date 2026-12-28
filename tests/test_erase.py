@@ -126,6 +126,38 @@ with tempfile.TemporaryDirectory() as t:
         exec(compile(ast.Module(part, []), f, 'exec'), space); assert space['removed'] and all(os.path.isdir(d) for d in ('artifacts', 'hf-local')), (f, space['removed'])
     ok('after a removal the folders for files are made again before the chats are opened')
 
+    # the record of the chosen model goes with what it names: a connection with the connections, a downloaded model with the models
+    os.path.islink('models') and os.unlink('models'); record = pathlib.Path('active-model.json')
+    for text, groups, stays in (('{"runtime":"cloud","key":"cloud:a/b"}', ['chats'], False), ('{"runtime":"ollama","key":"ollama:x"}', ['chats'], False), ('{"runtime":"lmstudio","key":"lmstudio:x"}', ['chats'], False),
+                                ('{"runtime":"cloud","key":"cloud:a/b"}', ['models', 'logs', 'backups'], True), ('{"runtime":"llama","key":"a@1"}', ['models'], False), ('{"runtime":"bundled","key":"a@1"}', ['chats', 'logs'], True),
+                                ('{"runtime":"none","key":null}', ['chats'], False), ('damaged', ['models'], False), ('{"runtime":"omlx","key":"local:a"}', ['chats', 'models'], True)):
+        record.write_text(text); B['schedule_removal'](groups); r = B['apply_removal'](mover(bin_)); assert record.exists() == stays and ('active-model.json' in r['moved']) != stays, (text, groups, r)
+    record.unlink(); ok('the choice of a model goes with the connection or the downloaded model that it names, and stays with a linked engine')
+
+    # everything the app writes at the top of its folder is gone after all four groups, but for what belongs to no data
+    M = runpy.run_path(str(here / 'models.py')); H = runpy.run_path(str(here / 'health.py')); R = runpy.run_path(str(here / 'repairs.py'))
+    KEPT = {'instance', 'gpu.lock', 'safe-mode'}; folders = ('artifacts', 'drafts', 'imports', 'cases', 'knowledge', 'agent-journal', 'checkpoints', 'skills', 'plugins', 'tooldata', 'repair-holding', 'models', 'hf-local', 'Backups')
+    M['set_active'](cloud=dict(model='org/some-cloud-model'))
+    for d in folders: pathlib.Path(d).mkdir(exist_ok=True); pathlib.Path(d, 'x').write_text('x')
+    for f in (*KEPT, 'history.db', 'servers.json', 'app.log', 'resources.jsonl', 'speed.json', H['SESSION'], R['LAST']): pathlib.Path(f).write_text('{}')
+    B['schedule_removal'](list(B['_GROUP'])); r = B['apply_removal'](mover(bin_)); left = {n for n in os.listdir('.') if not os.path.islink(n)}
+    assert left == KEPT and not r['failed'] and M['active']() is None and M['trouble']() == '', (left - KEPT, r, M['trouble']())
+    for n in KEPT: os.unlink(n)
+    ok('nothing the app wrote is left after all four groups, and no model is chosen')
+
+    # what the engine for GGUF models compiled lies outside the data folder, and goes with the models (here a stand-in, never that of this Mac)
+    cache = pathlib.Path(t, 'cache', B['SHADERS']); assert B['SHADERS'] == runpy.run_path(str(here / 'llamacpp.py'))['CACHE']; own = B['shaders'].__globals__['os']
+    B['shaders'].__globals__['os'] = types.SimpleNamespace(confstr=lambda n: str(cache.parent)); cache.parent.mkdir(); assert B['shaders']() is None
+    os.symlink(pathlib.Path(t, 'engines').resolve(), cache); assert B['shaders']() is None; cache.unlink(); cache.mkdir(); (cache / 'libraries.data').write_text('c' * 700); assert B['shaders']() == cache.resolve()
+    B['shaders'].__globals__['os'] = types.SimpleNamespace(); assert B['shaders']() is None; B['shaders'].__globals__['os'] = own   # no such place on this system
+    info = {g['group']: g for g in B['removable'](cache)}; assert info['models']['items'] == [cache.name] and info['models']['bytes'] == 700 and cache.name not in info['chats']['items'], info
+    B['schedule_removal'](['chats', 'logs']); r = B['sweep'](B['apply_removal'](mover(bin_)), cache, mover(bin_)); assert cache.is_dir() and not r['moved'], r
+    B['schedule_removal'](['models']); r = B['sweep'](B['apply_removal'](mover(bin_)), cache, mover(bin_)); assert not cache.exists() and r['moved'] == [cache.name] and r['bytes'] == 700 and not r['failed'], r
+    assert B['sweep'](None, cache, None) is None and B['sweep'](dict(error='x'), cache, None) == dict(error='x')
+    cache.mkdir(); B['schedule_removal'](['models']); r = B['sweep'](B['apply_removal'](mover(bin_)), cache, None); assert r['failed'] == [cache.name] and cache.is_dir(), r
+    for f in ('studio.py', 'release.py'): s = (here / f).read_text(); assert s.index('backup.apply_removal(') < s.index('removed=backup.sweep(removed,backup.shaders(),startup_trash)') < s.index('backup.apply_pending()') and 'backup.removable(backup.shaders())' in s
+    ok('the compiled code of the GGUF engine is counted with the models and goes with them')
+
     # nothing outside the data folder was ever touched
     assert sorted(os.listdir(pathlib.Path(t, 'engines'))) == ['Qwen4', 'models']
     ok('nothing outside the data folder was touched')

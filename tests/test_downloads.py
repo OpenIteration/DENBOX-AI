@@ -1,6 +1,6 @@
 """Downloads of GGUF variants, and what holds for every format: only files that are the published ones are installed, and a download goes on
 only with the revision and the files it began with. A stand-in for Hugging Face answers from memory (.engineering/tests/download/fakehub.py)."""
-import contextlib, errno, hashlib, http.client, io, json, os, pathlib, socket, struct, sys, tempfile, threading, time, types, urllib.error
+import contextlib, errno, hashlib, http.client, io, json, os, pathlib, re, socket, struct, sys, tempfile, threading, time, types, urllib.error
 sys.dont_write_bytecode = True; here = pathlib.Path.cwd(); P = pathlib.Path; sys.path.insert(0, str(here / '.engineering/tests/download'))
 import fakehub
 from fakehub import COMMIT, MIB
@@ -105,6 +105,7 @@ with tempfile.TemporaryDirectory(prefix='downloads-') as base:
 
     # ---- the disk
     w = World(FILES); w.free = 2 * GB; r = w.go('Q4_0'); assert r.state == 'FAILED' and 'Not enough free disk space' in r.message and not r.requests
+    w = World(FILES); w.free = w.m.KEEP + 1; r = w.go('Q4_0'); need, free = map(float, re.findall(r'([\d.]+) GB (?:needed|are free)', r.message)); assert r.state == 'FAILED' and free < need, r.message   # what is free never reads as enough
     w = World(FILES); w.hub.plan[Q4] = [('ok', MIB, lambda: setattr(w, 'free', GB // 2))]; r = w.go('Q4_0')
     assert r.state == 'FAILED' and r.message == w.m.FULL and 0 < (r.d.stage / Q4).stat().st_size < len(BIG), (r.state, r.message); no_trace(w, r); w.free = 500 * GB; have = (r.d.stage / Q4).stat().st_size
     assert w.go('Q4_0', COMMIT).state == 'INSTALLED' and w.hub.asked(Q4)[-1] == 'bytes=%d-' % have

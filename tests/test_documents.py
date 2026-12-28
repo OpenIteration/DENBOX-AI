@@ -152,9 +152,9 @@ with tempfile.TemporaryDirectory() as folder:
     for fact, n in FACTS: check('Knowledge cites “%s” as yard.pdf, page %d' % (fact, n), lambda: cites(fact, fact, 'yard.pdf, page %d' % n))
     for n, made in SHOWN.items(): check('Knowledge cites slide %d of the presentation' % n, lambda: cites('harbour topic %s number %d' % ('ABCDEFGHIJKL'[made - 1], made), 'made as number %d about' % made, 'talk.pptx, slide %d' % n))
     check('Knowledge cites the third sheet', lambda: cites('Ilse Brandt', 'Ilse Brandt | night', 'rates.xlsx, sheet 3'))
-    check('Knowledge cites the Word file without a made-up page', lambda: cites('Granite quay', 'Granite quay closes', 'quay.docx'))
-    check('Knowledge keeps the rows of a CSV file apart', lambda: cites('Quist', 'North,"Quist, Ada",14\nSouth,Ravel,9', 'berths.csv'))
-    check('Knowledge reads UTF-16 text', lambda: cites('Żółkiewska', 'West;Żółkiewska', 'utf16.csv'))
+    check('Knowledge cites the Word file without a made-up page', lambda: cites('Granite quay', 'Granite quay closes', 'quay.docx, paragraph 1'))
+    check('Knowledge keeps the rows of a CSV file apart', lambda: cites('Quist', 'North,"Quist, Ada",14\nSouth,Ravel,9', 'berths.csv, line 1'))
+    check('Knowledge reads UTF-16 text', lambda: cites('Żółkiewska', 'West;Żółkiewska', 'utf16.csv, line 1'))
     check('Knowledge reads text that starts with a byte mark', lambda: '﻿' not in db.execute("select text from chunks where text like '%Oona Falk%'").fetchone()[0])
 
     # ---- quotations: from the passage cited beside them, or it is said where they are

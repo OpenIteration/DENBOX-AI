@@ -119,6 +119,8 @@ const linkedUI=(()=>{
  }
  function key(node,k){node.dataset.k=k;return node}
  let drawnWide=null
+ // One point of the file, in pixels of the page as it is shown. It is measured, because WebKit counts the zoom of the window twice in a font size that is made from cqw.
+ const measure=page=>{if(page.clientWidth)page.style.setProperty('--pt',page.clientWidth/(page.classList.contains('lslide')?960:595)+'px')},widths=new ResizeObserver(list=>{for(let {target} of list)if(target.isConnected)measure(target);else widths.unobserve(target)})
  function render(){
   if(!shown||!v)return
   drawnWide=roomy()
@@ -147,7 +149,7 @@ const linkedUI=(()=>{
    if(tab==='Sources')sourcesTab(body);else if(tab==='History')historyTab(body);else documentTab(body,v.artifacts.find(a=>NAMES[a.kind]===tab))}
   if(proof)proofPanel(mid)
   if(!review&&!compared&&tab!=='History')editBar(roomy()&&barOpen&&!proof?mid:box)
-  mid.classList.toggle('proofed',!!proof);icons();body.scrollTop=scrolled[seat()]||0
+  mid.classList.toggle('proofed',!!proof);icons();for(let page of box.querySelectorAll('.llook')){measure(page);widths.observe(page)}body.scrollTop=scrolled[seat()]||0
   if(line){let fresh=box.querySelector('[data-k="'+held+'"]');if(fresh){fresh.replaceWith(line);line.focus();line.onblur=blur;if(sel)getSelection().setBaseAndExtent(...sel)}}
   else if(held){let again=box.querySelector('[data-k="'+held+'"]');if(again&&!again.disabled){again.focus();if(caret)again.setSelectionRange(...caret);if(place&&again.isContentEditable)caretTo(again,place)}else box.querySelector('[role=tab][aria-selected=true]')?.focus()}
   else if(!modal.open&&document.activeElement===document.body)box.querySelector('[role=tab][aria-selected=true]')?.focus()

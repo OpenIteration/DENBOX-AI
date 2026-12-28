@@ -4,7 +4,7 @@ Runs under the app interpreter (pypdf, python-docx, PyObjC available). Unlike th
 ordinary chat import, nothing is cut off at 18,000 characters: the whole document is
 stored page by page so later analysis can retrieve any part of it.
 """
-import re, runpy, time, types, zipfile
+import bisect, re, runpy, time, types, zipfile
 from pathlib import Path
 
 cs = types.SimpleNamespace(**runpy.run_path(str(Path(__file__).with_name('casestore.py'))))
@@ -51,16 +51,24 @@ def paragraphs(text, limit=1400):
 _reader = []   # ocr.py, once for all pages: it remembers when macOS refuses, so that a long scan does not wait at every page
 
 
-def _ocr_pdf_page(path, index):
-    """The picture of the page stays in memory. A file with it would be left behind when this is ended half way."""
+def page_picture(path, index, size=(1400, 1900)):
+    """One page of a PDF as a PNG that fits into `size`, in memory only. ValueError when the file has no such page."""
     import AppKit as A, Quartz as Q, objc
-    if not _reader:
-        _reader.append(runpy.run_path('ocr.py')['reading'])
     with objc.autorelease_pool():   # without it macOS keeps about 40 MB for each page until the program ends
         doc = Q.PDFDocument.alloc().initWithURL_(A.NSURL.fileURLWithPath_(str(path.absolute())))
-        image = doc.pageAtIndex_(index).thumbnailOfSize_forBox_((1400, 1900), 0)
+        if doc is None or not 0 <= index < doc.pageCount(): raise ValueError('There is no such page.')
+        image = doc.pageAtIndex_(index).thumbnailOfSize_forBox_(size, 0)
         rep = A.NSBitmapImageRep.imageRepWithData_(image.TIFFRepresentation())
-        page = bytes(rep.representationUsingType_properties_(A.NSBitmapImageFileTypePNG, {}))
+        return bytes(rep.representationUsingType_properties_(A.NSBitmapImageFileTypePNG, {}))
+
+
+def _ocr_pdf_page(path, index):
+    """The picture of the page stays in memory. A file with it would be left behind when this is ended half way."""
+    import objc
+    if not _reader:
+        _reader.append(runpy.run_path('ocr.py')['reading'])
+    with objc.autorelease_pool():
+        page = page_picture(path, index)
         began = time.monotonic()
         try:
             return _reader[0](page, max(0, PATIENCE - spent[0]))
@@ -588,6 +596,28 @@ def older(raw):
         return raw.decode('latin-1'), 'Latin-1'
 
 
+def decoded(path):
+    """(text of a plain file, the older table of letters it had to be read with, or '')"""
+    raw = path.read_bytes()
+    try: return raw.decode('utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig'), ''
+    except UnicodeDecodeError: return older(raw) if raw[:2] not in (b'\xff\xfe', b'\xfe\xff') else (raw.decode('utf-16', 'replace'), 'damaged UTF-16')
+
+
+def starts(path, pieces):
+    """Where in a file without pages each of these pieces begins: the line of a text, Markdown or CSV file, the paragraph or table row of a Word file, counted
+    from 1. pieces: all the text read_pages() gave, in order, cut anywhere. Only spaces and line ends differ from the file, so the other characters are counted.
+    None for other kinds of files, and when the pieces are not the whole text."""
+    path, ext = Path(path), Path(path).suffix.lower()
+    if ext == '.docx': units = word(path)
+    elif ext in ('.txt', '.md', '.csv'): units = re.split(r'\r\n|\n|\r', decoded(path)[0])
+    else: return None
+    solid, ends, at, out = lambda s: len(''.join(s.split())), [], 0, []
+    for u in units: at += solid(u); ends.append(at)
+    whole, at = at, 0
+    for p in pieces: out.append(bisect.bisect_right(ends, at) + 1); at += solid(p)
+    return out if at == whole else None
+
+
 def read_pages(path):
     """Return (pages, note). pages is a list of pages; each page is a list of paragraphs."""
     path = Path(path)
@@ -632,12 +662,8 @@ def read_pages(path):
     if ext == '.docx':
         return [[q for item in word(path) for q in paragraphs(item)]], '; '.join(filter(None, ('Word files have no fixed pages; all text is page 1', not_read(path))))
     if ext in ('.txt', '.md', '.csv'):
-        raw = path.read_bytes()
-        try:
-            text = raw.decode('utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig')
-        except UnicodeDecodeError:
-            text, table = older(raw) if raw[:2] not in (b'\xff\xfe', b'\xfe\xff') else (raw.decode('utf-16', 'replace'), 'damaged UTF-16')
-            notes.append(told(table))
+        text, table = decoded(path)
+        if table: notes.append(told(table))
         if ext == '.csv':   # one passage per row, so that a value stays in one line with its label
             return [[q for row in text.splitlines() if row.strip() for q in paragraphs(row)]], '; '.join(notes)
         return [paragraphs(text)], '; '.join(notes)

@@ -119,7 +119,11 @@ if [[ -n "${DENBOX_SIGN_ID:-}" && -n "${DENBOX_NOTARY_PROFILE:-}" ]]; then
   spctl -a -t exec -vv "$A" || { echo "RELEASE BLOCKER: Gatekeeper does not accept the app"; exit 4 }
 fi
 D="dist/DENBOX-AI-$V-macOS-arm64.dmg"
-sed "s/VERSION/$V/" "package/READ ME FIRST.txt" >"$T/READ ME FIRST.txt"
+# What the read-me says about the signature follows the same conditions as the signing above. The finished image is compared with it below.
+SIGNED=unsigned
+[[ -z "${DENBOX_SIGN_ID:-}" ]] || SIGNED=signed
+[[ -z "${DENBOX_SIGN_ID:-}" || -z "${DENBOX_NOTARY_PROFILE:-}" ]] || SIGNED=notarized
+"$PY" -I package/readme.py write "$V" "$SIGNED" "$T/READ ME FIRST.txt"
 "$PY" -I package/background.py "$V" "$T"
 # The disk image layout (window, background, icon places) is written by dmgbuild, a build-only tool kept out of the app.
 TOOLS="$PWD/build/tools"
@@ -130,8 +134,9 @@ hdiutil verify -quiet "$D"
 # Check the app as a customer gets it: copied out of the image, then verified strictly (no Finder flags or other detritus).
 CHECK="$T/check"; mkdir "$CHECK"; MNT="$T/mnt"; mkdir "$MNT"
 hdiutil attach -quiet -nobrowse -readonly -mountpoint "$MNT" "$D"
-ditto "$MNT/DENBOX AI.app" "$CHECK/DENBOX AI.app"; hdiutil detach -quiet "$MNT"
+ditto "$MNT/DENBOX AI.app" "$CHECK/DENBOX AI.app"; cp "$MNT/READ ME FIRST.txt" "$CHECK/"; hdiutil detach -quiet "$MNT"
 codesign --verify --strict --deep "$CHECK/DENBOX AI.app" || { echo "The app copied out of the disk image fails signature checks"; rm -f "$D"; exit 1 }
+"$PY" -I package/readme.py check "$V" "$CHECK/DENBOX AI.app" "$CHECK/READ ME FIRST.txt" || { echo "The read-me in the disk image does not fit the app's signature (above)"; rm -f "$D"; exit 1 }
 if [[ -n "${DENBOX_SIGN_ID:-}" && -n "${DENBOX_NOTARY_PROFILE:-}" ]]; then
   codesign --sign "$DENBOX_SIGN_ID" --timestamp "$D"
   # Only Apple's explicit "Accepted" counts.

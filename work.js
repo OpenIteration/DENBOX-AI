@@ -24,10 +24,11 @@ workAround('agentSend',was=>async()=>{
 })
 // No model yet: the line above the message box says that sending starts the download, so it does for a task too. The task stays in the box; nothing of it is sent anywhere.
 // The connection may have changed since the line was drawn: what speaks against a download is read again first, and the app looks once more itself.
-async function workModel(){
+// starts: false for a task in Mac apps or on the web. The line says that only the button starts a download for it, because the models that come by themselves did not pass our test for such tasks.
+async function workModel(starts=true){
  if(hubState&&!hubState.active)try{await hubRefresh()}catch{}
  let s=easyNow();if(!s&&!(hubState&&!hubState.active&&firstNow()))return false
- if(s?.get&&!s.lost&&hubState.auto&&!hubState.auto.why&&!hubState.auto.busy&&!easyAsks)await easyGo(s.get,s.get.about,{task:true})
+ if(starts&&s?.get&&!s.lost&&hubState.auto&&!hubState.auto.why&&!hubState.auto.busy&&!easyAsks)await easyGo(s.get,s.get.about,{task:true})
  if(firstNow())message('Your task stays here. Send it when the AI model is ready.');else{message('DENBOX needs an AI model for this. The line above the message box shows the way to one.');easyShow()}
  return true
 }

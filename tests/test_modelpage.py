@@ -8,9 +8,9 @@ def check(name, ok, detail=''): print(('ok   ' if ok else 'FAIL ') + name, '' if
 
 
 class App:
-    def __init__(self): self.installed, self.paused, self.answer, self.details, self.free = [], [], {}, {}, 100e9
+    def __init__(self): self.companies, self.cloud = [], {}; self.installed, self.paused, self.answer, self.details, self.free = [], [], {}, {}, 100e9
     def listing(self):
-        return dict(chip='made up', architecture='arm64', installed=self.installed, active=None, trouble='', route=None, downloads=[], memory=8, free=100, first=None, easy=None, bare=True, short={}, dear='', auto=dict(why='', lost=False, busy=False, error=''), servers=[], recommended=[], paused=self.paused)
+        return dict(chip='made up', architecture='arm64', installed=self.installed, active=None, trouble='', route=None, downloads=[], memory=8, free=100, first=None, easy=None, bare=True, short={}, dear='', auto=dict(why='', lost=False, busy=False, error=''), servers=[], recommended=[], paused=self.paused, **self.cloud)
     def __call__(self, page, x):
         if x['action'] != 'models': return
         ok = lambda v: page.say(dict(dev=dict(id=x['id'], ok=v)))
@@ -18,7 +18,9 @@ class App:
         elif x['op'] == 'firstrun': ok(dict(self.listing(), available=self.free, purposes=F['choices'](M['RECOMMENDED'], 24, 19 * 2**30, self.free, lambda *a: None, [m['repo'] for m in self.installed if m['state'] != 'FAILED'])))
         elif x['op'] == 'download': ok(self.answer)
         elif x['op'] == 'details': ok(self.details)
-        elif x['op'] in ('use', 'check'): ok(self.listing())
+        elif x['op'] in ('use', 'check', 'usecloud'): ok(self.listing())
+        elif x['op'] == 'cloudmodels': ok(dict(rows=[dict(repo='made-up/hosted')]))
+        elif x['op'] == 'cloudproviders' and self.companies: ok(dict(providers=self.companies))
         else: page.say(dict(dev=dict(id=x['id'], error='not made up here')))
 
 
@@ -69,5 +71,25 @@ a.installed, a.paused = [row('READY')], [dict(key='half', state='PAUSED', size=2
 for name, op in (('Delete', 'remove'), ('Discard', 'discard')):
     p.js("modal.open&&modal.close();noticeKept.clear();noticeRest();message('');1"); p.heard.clear(); p.js("settings('Model');1"); p.until("[...modal.querySelectorAll('button')].some(b=>b.innerText.trim()==='%s')" % name, 'the model page'); press(name); p.turn(.2); press(name); p.turn(.5)
     s = p.js("notice.hidden?'':notice.innerText"); check('%s that is refused: it is said' % name, len(sent(op)) == 1 and not p.js('modal.open') and 'not made up here' in s, (s, p.heard[-3:]))
+
+# ---- a cloud model is chosen together with the company that runs it
+a.installed, a.paused, a.cloud = [], [], dict(token=True, consent=True); p.js("modal.open&&modal.close();1"); p.heard.clear(); p.js("settings('Model');1"); p.until("[...modal.querySelectorAll('button')].some(b=>b.innerText.trim()==='Find')", 'the search for cloud models')
+press('Find'); p.until("modal.innerText.includes('made-up/hosted')", 'the cloud model'); press('Use in the cloud'); p.turn(.3); check('nobody runs it: that is said, and nothing is chosen', 'not made up here' in p.js('modal.innerText') and 'Use in the cloud' in buttons() and not sent('usecloud'), buttons())
+a.companies = ['first-host', 'second-host']; press('Use in the cloud'); p.until("modal.innerText.includes('Which company')", 'the companies'); check('the companies are offered, and still nothing is chosen', {'first-host', 'second-host'} <= set(buttons()) and not sent('usecloud'), buttons())
+press('second-host'); p.turn(.3); check('the model goes with the name of the company', [x['model'] for x in sent('usecloud')] == ['made-up/hosted:second-host'], sent('usecloud'))
+
+# ---- LM Studio asks for a key after it was connected: the card takes it, for the same address
+class Asks(App):
+    key = ''; SAYS = 'LM Studio asks for a key (API token). Make one in LM Studio, Developer, Server Settings, and enter it in Preferences, Models.'
+    def listing(self): return dict(super().listing(), servers=[dict(kind='lmstudio', name='LM Studio', port=1234, about='', key=True, address='http://127.0.0.1:1234', local=True, token=bool(self.key))])
+    def __call__(self, page, x):
+        if x.get('op') == 'servermodels': page.say(dict(dev=dict(id=x['id'], **(dict(ok=dict(version=None, models=[dict(model='m', size=None, label='', why='')])) if self.key == 'lm-good' else dict(error=self.SAYS)))))
+        elif x.get('op') == 'serverconnect': self.key = x['token']; page.say(dict(dev=dict(id=x['id'], ok={})))
+        else: super().__call__(page, x)
+p.app = Asks(); p.js("modal.open&&modal.close();1"); p.heard.clear(); p.js("settings('Model');1"); CARD = "modal.querySelector('.servercard')"; p.until('!!' + CARD + "?.querySelector('[role=alert]:not([hidden])')", 'the program refuses')
+check('a field for the key stands on the connected card', p.js(CARD + ".querySelectorAll('input[type=password]').length") == 1 and 'Save key' in buttons(CARD) and 'Disconnect' in buttons(CARD), buttons(CARD))
+if 'Save key' in buttons(CARD):
+    p.js(CARD + ".querySelector('input').value='lm-good';1"); press('Save key', CARD); p.until(CARD + "?.innerText.includes('Use this model')", 'its models')
+    check('it is saved for the same address, and nothing was disconnected', [(x['address'], x['token']) for x in sent('serverconnect')] == [('http://127.0.0.1:1234', 'lm-good')] and not sent('serverforget') and not p.js(CARD + ".querySelectorAll('input').length"), sent('serverconnect'))
 
 T.cleanup(); print('PASS getting a model on the page' if not wrong else '%d FAILED' % len(wrong)); sys.exit(bool(wrong))

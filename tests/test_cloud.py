@@ -12,7 +12,7 @@ sys.path.insert(0, str(here / '.engineering/tests/composer'))
 import rig                                                            # noqa: E402
 sys.path.insert(0, str(here / 'tests')); from fakeserver import Fake    # noqa: E402
 TOKEN = 'hf_' + 'MadeUpTokenForThisTest0123456789'
-MODEL = 'made-up/hosted-model'
+MODEL = 'made-up/hosted-model:made-up-host'   # with the company that runs it
 CLOUD = dict(runtime='cloud', key='cloud:' + MODEL, model=MODEL, provider='Hugging Face Inference Providers')
 
 
@@ -153,11 +153,12 @@ def _(d):
     d.turn('An earlier question', 'An earlier answer'); view = d.ask()
     assert view and not Service.seen and not d.envs, 'sent or started without a question'
     shown = '\n'.join(p['text'] for p in view['parts'])
-    assert view['model'] == MODEL and 'Hugging Face' in view['provider'] and all(t in shown for t in ('What is a tide?', 'An earlier question', 'An earlier answer', 'Answer like a sailor.', 'Likes boats.')), view
+    assert MODEL == view['model'] + ':made-up-host' and 'Hugging Face' in view['provider'] and 'passes it to made-up-host' in view['provider'] and all(t in shown for t in ('What is a tide?', 'An earlier question', 'An earlier answer', 'Answer like a sailor.', 'Likes boats.')), view
     assert d.yes(view) is None and len(Service.seen) == 1 and d.last() == 'A made-up cloud answer.', (Service.seen, d.answers)
     got = Service.seen[0]; assert got['body']['model'] == MODEL and [m['content'] for m in got['body']['messages'][1:]] == ['An earlier question', 'An earlier answer', 'What is a tide?'], got['body']
     # Everything that is not DENBOX's own wording was on the screen.
     own = got['body']['messages'][0]['content']; assert own.index('Answer like a sailor.') < own.index('Likes boats.')
+    assert 'running on this Mac' not in own and 'You yourself run at an online provider or in another program' in own and 'load' not in d.stats, (own, d.stats)   # nothing false about where it runs, and no time to load that nobody measured
     view = d.ask('And the next one?'); assert view and len(Service.seen) == 1, 'a second answer needs its own yes'
 
 
@@ -166,7 +167,7 @@ def _(d):
     view = d.ask(); d.yes(dict(view, mark='0' * 64)); assert not Service.seen and 'nothing was sent' in d.told().lower(), d.told()
     view = d.ask(); d.b.handle(dict(action='cloudNo', mark=view['mark'])); d.yes(view); assert not Service.seen, 'sent after a no'
     view = d.ask(); d.turn('Something new', 'that was not shown'); again = d.yes(view); assert not Service.seen and again and again['mark'] != view['mark'], 'other text went out under an old yes'
-    d.choose(dict(CLOUD, model='made-up/other', key='cloud:made-up/other')); d.yes(again); assert not Service.seen, 'another model received it'
+    d.choose(dict(CLOUD, model='made-up/other:made-up-host', key='cloud:made-up/other:made-up-host')); d.yes(again); assert not Service.seen, 'another model received it'
     d.choose(CLOUD); view = d.ask(); d.store.setting('cloud.consent', '0'); d.yes(view); assert not Service.seen, 'sent after consent was taken back'
     d.store.setting('cloud.consent', '1'); view = d.ask(); d.store.manage(dict(action='new')); d.yes(view); assert not Service.seen, 'sent from another chat'
     view = d.ask(); d.yes(view); n = len(Service.seen); d.yes(view); assert n == 1 and len(Service.seen) == 1, 'one yes was used twice'
@@ -250,6 +251,16 @@ def _(d):
     d.turn('Asked on this Mac', 'ANSWER-OF-THIS-MAC'); view = d.ask('Third question?'); assert 'ANSWER-OF-THIS-MAC' in fresh(view) and 'Asked on this Mac' in fresh(view) and 'First question?' in folded(view) and 'First question?' not in fresh(view), view['parts']
     d.yes(view); view = d.ask('Fourth question?'); assert fresh(view) == 'Fourth question?' and 'ANSWER-OF-THIS-MAC' in folded(view), view['parts']
     d.store.manage(dict(action='memoryAdd', text='I live in Example Town.')); view = d.ask('Fourth question?'); assert 'Example Town' in fresh(view), view['parts']
+
+
+@case('words that only occur in a text agreed to before are new')
+def _(d):
+    d.yes(d.ask('Which of these could it be: flu, cancer or a cold?')); d.turn('Read my lab result. What is it?', 'cancer'); view = d.ask('Thanks')
+    assert 'Answer: cancer' in fresh(view) and 'Answer: cancer' not in folded(view) and 'flu, cancer or a cold?' in folded(view), view['parts']
+    G = d.g['outgoing']; words = lambda n: ' '.join('word%d' % k for k in range(n)); long = words(4000); cut = G.ends(long, 2000)
+    assert G.known(cut, [long]) and G.known(G.ends(long, 1000), [cut]) and not G.known(cut, ['x ' + long]) and not G.known(cut, [long + ' x']) and not G.known(cut, [long[:5000], long[-5000:]]) and not G.known('word7', [long])
+    files = '[Attachment 1: a.txt]\n' + words(3000) + '\n[Attachment 2: b.txt]\n' + words(2500); assert G.known(G.shared(files, 6200), [files]) and G.known(G.shared(files, 6200), ['Hi' + G.FILED + files]) is False
+    d.store.db.execute('update rooms set instructions=? where id=?', ('Be kind. ' * 900, d.store.current)); d.store.db.commit(); d.yes(d.ask('And now?')); assert 'Be kind.' in folded(d.ask('Next?'))   # cut to the same length as when it was agreed to
 
 
 @case('another model, provider or chat: everything is new again, also on the way back')
@@ -364,6 +375,42 @@ def _(d): d.turn('Read my mail', 'AGENT-REPORT', kind='agent'); stays(d, says='a
 def _(d):
     stays(d, says='spoken', x=dict(style='Spoken')); d.g['talk'] = dict(room=1); stays(d, says='spoken'); d.g['talk'] = None
     d.choose(dict(runtime='bundled', key='x', path='nowhere', kind='text')); d.ask('Said aloud', style='Spoken'); d.choose(CLOUD); stays(d, says='spoken')
+
+
+@case('a spoken task that waits in the message box stays here, as every spoken word does')
+def _(d):
+    tree = ast.parse((here / 'release.py').read_text()); g = d.g
+    for n in tree.body:
+        if isinstance(n, ast.FunctionDef) and n.name == 'talkheard' or isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') in ('TASK', 'heard'): exec(compile(ast.Module(body=[n], type_ignores=[]), 'release.py', 'exec'), g)
+    session = g['talk'] = dict(room=d.store.current); g.update(talkstop=lambda why: g.update(talk=None), talkstate=lambda s: None); d.b.sent.clear()
+    d.store.setting('talksend', 'Let me check first'); g['talkheard'](session, dict(heard='Computer, write to Doctor Example about my test result'))
+    task = next(m['talk']['task'] for m in d.b.sent if 'task' in (m.get('talk') or {})); assert task == dict(mode='Computer', text='write to Doctor Example about my test result', send=False) and g['talk'] is None, d.b.sent
+    stays(d, says='spoken', x=dict(q=task['text'])); d.store.manage(dict(action='new')); stays(d, says='spoken', x=dict(q=task['text'])); assert d.ask('Something typed') is not None   # in another chat too
+
+
+@case('a cloud model goes with the name of the company that runs it, and without one nothing is sent')
+def _(d):
+    for model in ('made-up/hosted-model', 'made-up/hosted-model:fastest', 'made-up/hosted-model:'):
+        d.choose(dict(CLOUD, model=model, key='cloud:' + model)); stays(d, says='which company')
+        i = d.turn('q', 'a'); grant = dict(runtime='cloud', address='', token=TOKEN, model=model, mark='m', secrets=[], block='')
+        try: d.g['outgoing'].gate(dict(CLOUD, model=model), grant, i, 'm'); raise AssertionError('the worker would send to ' + model)
+        except ValueError as e: assert 'which company' in str(e), e
+    M = runpy.run_path(str(here / 'models.py')); live = dict(status='live', task='conversational'); asked = []
+    def names(found): M['providers'].__globals__['_json'] = lambda url, token=None: (asked.append(url), dict(inferenceProviderMapping=found))[1]; return M['providers']('made-up/hosted-model')
+    assert names(dict(b=live, a=live, c=dict(live, status='staging'), d=dict(live, task='text-generation'), **{'x y': live})) == names([dict(live, provider='b'), dict(live, provider='a'), 'odd']) == ['a', 'b'] and asked[0].startswith('https://huggingface.co/api/models/made-up/hosted-model?')
+    for none in ({}, None, [], dict(a=dict(live, status='error'))):
+        try: names(none); raise AssertionError('a model that nobody runs was offered')
+        except M['HubError']: pass
+    text = (here / 'release.py').read_text(); use = text[text.index("op=='usecloud'"):]; assert 'outgoing.unnamed(' in use[:use.index('hub.set_active(')]
+
+
+@case('what the agent read stays here also when the chat came from a damaged history, its message was deleted and the chat was allowed')
+def _(d):
+    mark = lambda: d.store.db.execute('select local from rooms where id=?', (d.store.current,)).fetchone()[0]
+    d.store.db.execute("update rooms set local='mended'"); d.store.db.commit(); i = d.turn('Read my mail', 'AGENT-REPORT', kind='agent'); d.turn('Sum it up', 'ANSWER-FROM-AGENT-REPORT')
+    d.store.manage(dict(action='deleteMessage', id=i)); assert mark() == 'mended agent', mark(); d.store.allow(d.store.current); assert mark() == 'agent', mark(); stays(d, says='agent')
+    d.store.manage(dict(action='new')); d.turn('Read my mail', 'AGENT-REPORT', kind='agent'); d.store.db.execute("update rooms set local='mended' where id=?", (d.store.current,)); d.store.db.commit()   # as rescue.py leaves one whose mark was lost
+    again = runpy.run_path(str(here / 'store.py'))['Store'](); assert again.db.execute('select local from rooms where id=?', (d.store.current,)).fetchone()[0] == 'mended agent'; again.db.close()
 
 
 @case('a case document, a Knowledge document or a file made in a case is not taken as an attachment')
@@ -622,6 +669,17 @@ def _(d):
         if kind == 'cloud': assert view and any('TEXT-OF-ANOTHER-MESSAGE' in p['text'] for p in view['parts']); d.yes(view); assert len(Service.seen) == 1, d.answers
         else: assert len(d.got()) == 1 and 'TEXT-OF-ANOTHER-MESSAGE' in d.got()[0], d.answers
         s.db.execute("update rooms set local=''"); s.db.commit(); v = press('exportChats'); assert 'left out' not in v[-1]['notice']; out.unlink(); Service.seen.clear()
+
+
+@case('cloud answers that are switched off during an answer: the next request of that answer is not made')
+def _(d):
+    def off():
+        with contextlib.closing(sqlite3.connect('history.db')) as db: db.execute("update settings set v='0' where k='cloud.consent'"); db.commit()
+    real = Service.do_POST; Service.do_POST = lambda s: (off(), real(s))
+    try: d.yes(d.ask('Create a pdf about tides'))
+    finally: Service.do_POST = real
+    assert len(Service.seen) == 1 and 'Cloud answers were switched off' in d.last(), (len(Service.seen), d.last())
+    text = (here / 'release.py').read_text(); drop = text[text.index("hubvault.drop('huggingface')"):]; assert "store.setting('cloud.consent','0')" in drop.split('\n')[0]   # without a key they are off as well
 
 
 @case('a chat that becomes private during an answer: the next request of that answer is not made')

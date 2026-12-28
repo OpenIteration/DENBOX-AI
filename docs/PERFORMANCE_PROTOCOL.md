@@ -107,6 +107,7 @@ Preferences → Models → **Measure two models…** (`bench.py`) writes one rec
   The engine process returns the SHA-256 of the message and the context it used. If they differ from the plan, the measurement ends without a result.
 - 6 rounds. In each round every model gives one `warm` and one `kept` answer. The model that begins changes with every round. A quick look has 2 rounds and always says `too_few`.
 - Warm-up: before round 1 each model is loaded and asked once, both beside each other if the rounds are like that. This is no run and not in the record. The pair keeps its times (`warmup`) and the page shows them. With llama.cpp the first load after its cache was emptied, or the first one beside another engine, took 4.8 to 5.2 s here, the next ones mostly 0.3 s. The cause was not looked into.
+- After that warm-up each model answers one more question, from given passages, to see what it cites. It is no run and not in the record; the pair keeps it (`given`).
 - `cold` is not offered, because it needs a restart. The files are read for their checksums before the first run, so every first answer is `warm`.
 - llama.cpp gets `cache_prompt: false`, so a following answer reads the question again. If it reports a cached prompt, the measurement ends.
 - `layers_on_gpu` comes from llama-server's own line "offloaded n/m layers to GPU". For MLX it is the default device MLX reports.

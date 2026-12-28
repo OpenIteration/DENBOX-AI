@@ -64,8 +64,9 @@ with tempfile.TemporaryDirectory() as t:
         P('limit').unlink(missing_ok=True); out, _, err = run('bench.py', kind, json.dumps(dict(entry=dict(runtime='bundled', path=str(d), kind=kind), message='Hello', context=4096, at=0)) + '\n', ['worker']); assert P('limit').exists() and P('limit').read_text() == str(128 * 2**20), (kind, out, err)
     # Text: the messages go through the template once, as token ids; the most likely word unless another answer is wanted
     out, calls, err = run('worker4.py', 'text', ask); v = last(out); assert [c[0] for c in calls] == ['load lm', 'template', 'lm'], (calls, out, err)
-    assert v['answer'] == 'Hello ready' and v['stats'] == dict(tokens=4, speed=50.0, read=9, load=v['stats']['load'], cut=False), v
+    assert v['answer'] == 'Hello ready' and v['stats'] == dict(tokens=4, speed=50.0, read=9, load=v['stats']['load'], cut=False, first=v['stats']['first'], memory=v['stats']['memory']) and 0 <= v['stats']['first'] < 30 and 0 <= v['stats']['memory'] < 20, v
     messages, how = calls[1][1:]; assert [m['role'] for m in messages] == ['system', 'user', 'assistant', 'user'] and messages[-1]['content'] == 'What colours are there?' and how == dict(tokenize=True, add_generation_prompt=True, enable_thinking=False)
+    assert messages[0]['content'].startswith('You are DENBOX AI, a private assistant running on this Mac.')
     assert json.loads(calls[2][2]) == [m['content'] for m in messages] and calls[2][3] == dict(max_tokens=3072, sampler=['sampler', dict(temp=0.0)])
     out, calls, _ = run('worker4.py', 'text', ask, HARBOR_VARY='1', HARBOR_DEPTH='Deep'); assert calls[1][2]['enable_thinking'] is True and calls[2][3] == dict(max_tokens=8192, sampler=['sampler', dict(temp=0.9)])
     out, calls, _ = run('worker4.py', 'text', ask, HARBOR_BENCH_LIMIT='50'); assert 'too long' in last(out)['answer'] and calls[-1][0] == 'template'   # nothing reaches the model

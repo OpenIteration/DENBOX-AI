@@ -216,6 +216,8 @@ class Store:
         begin update rooms set local='case' where id=new.id; end;
         create trigger if not exists local_agent after insert on turns when new.kind='agent'
         begin update rooms set local='agent' where id=new.room and local=''; end;
+        create trigger if not exists local_agent_mended after insert on turns when new.kind='agent'
+        begin update rooms set local='mended agent' where id=new.room and local='mended'; end;
         create trigger if not exists local_branch after insert on rooms when new.parent is not null and new.local=''
         begin update rooms set local=coalesce((select local from rooms where id=new.parent),'') where id=new.id; end;
         create index if not exists by_room on turns(room,id);
@@ -233,7 +235,7 @@ class Store:
         for table in ('rooms', 'assistants', 'schedules'): OWN['highest'](db, table)   # also what only a task or a chat still names: 0.16 gave such numbers out again
         # Messages since the last start are looked at again: 0.16.0 can have written them, and it knows no marks.
         seen = 0 if unmarked else whole(self.prefs.get('local.seen'), 0)
-        rooms = [r for r, in db.execute('select distinct room from turns where id>?', (seen,))]; self.mark_local(None if not seen else rooms)
+        rooms = [r for r, in db.execute('select distinct room from turns where id>?', (seen,))]; self.mark_local(None if not seen else rooms + self.held())
         self.distrust(None if not seen else rooms)
         self.setting('local.seen', db.execute('select coalesce(max(id),0) from turns where id<?', (OWN['LIMIT'],)).fetchone()[0])
         self.current = whole(self.prefs.get('current'), 1)   # a damaged setting must not stop the app from opening
@@ -553,12 +555,12 @@ class Store:
         self.db.execute("update rooms set local=ltrim(substr(local,7)) where id=? and local like 'mended%'", (room,)); self.mark_local([room]); self.db.commit()
 
     def mark_local(self, rooms=None):
-        """Marks chats that carry no mark yet by what is in them: all, or the given ones (imported, or written to since the last start)."""
+        """Marks chats that carry no mark yet by what is in them: all, or the given ones (imported, written to since the last start, or read out of a damaged history)."""
         turn = 'exists(select 1 from turns t where t.room=rooms.id and (%s))'
         for why, test in (('case', "project like 'Case: %' or " + turn % "t.response like 'Added to case “%' or t.response like 'Already in case “%'"),
                           ('knowledge', turn % "t.extract like '%Numbered passages from the owner''s own documents%' or t.response like '%**Sources**%- [%' or t.response like '%*This answer cites no passage.%'"),
                           ('agent', turn % "t.kind='agent'")):
-            self.db.execute("update rooms set local=? where local='' and (%s)%s" % (test, '' if rooms is None else ' and id in (%s)' % ','.join(map(str, rooms))), (why,))
+            self.db.execute("update rooms set local=ltrim(local||' '||?) where local in ('','mended') and (%s)%s" % (test, '' if rooms is None else ' and id in (%s)' % ','.join(map(str, rooms))), (why,))
 
     def distrust(self, rooms=None):
         """What a version before 0.17.0 worked out in a legal case called dates, quotations and decisions checked that it had not compared. Its results say so, once,

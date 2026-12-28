@@ -307,7 +307,12 @@ def worker(runtime='bundled'):
 
 
 assert worker() == dict(outputs=dict(wording='HELLO')) and 'error' in worker('ollama')
-(w / 'full').touch(); assert worker() == dict(error='No room.')
+# two questions, and the model breaks off in the second: the reply to the first is there already
+(w / 'runtime').write_text('bundled')
+(w / 'qwen.py').write_text((w / 'qwen.py').read_text().replace('        for t in', '        if messages[0]["content"] == "second": raise ValueError("The engine stopped.")\n        for t in'))
+r = subprocess.run([sys.executable, '-B', 'linkedworker.py'], cwd=w, input=json.dumps(dict(prompts=[dict(name='extract', text='first', limit=5), dict(name='wording', text='second', limit=5)])) + '\n', capture_output=True, text=True, timeout=60)
+got = [json.loads(l) for l in r.stdout.splitlines()]; assert got[-2:] == [dict(outputs=dict(extract='FIRST')), dict(error='The engine stopped.')], got
+(w / 'full').touch(); assert worker('bundled') == dict(error='No room.')
 print('PASS the worker answers each prompt once, with a model of this computer only, and after the memory check')
 
 # ---- the app's message handling, cut out of release.py ----
@@ -378,6 +383,25 @@ sent.clear(); g['linkedact']('linked', dict(op='start', data=json.dumps(dict(req
 assert g['job'] is not None and g['background'][0] == room
 g['linkedact']('linked', dict(op='stop')); pump()
 assert g['job'] is None and g['linking'] == [None] and len(L['S']['projects'](s.db, room)) == 2 and len(s.staged()) == 2
+# the model answers one of two questions and breaks off: the reply that came is used, and the reason is said
+class Half(Worker):
+    ends = [dict(error='The engine stopped.')]
+    def __init__(self, *a, **k): super().__init__(*a, **k); self.stdout = [json.dumps(v) + '\n' for v in (dict(outputs=dict(first=usable)), *self.ends)]
+got_, real_ = [], L['finish']; g['LINKED'] = dict(L, begin=lambda *a: dict(L['begin'](*a), prompts=[dict(name='first', text='a', limit=9), dict(name='second', text='b', limit=9)]), finish=lambda db, room, made, outputs: (got_.append(outputs), real_(db, room, dict(made), {}))[1])
+for ends_, why_ in (([dict(error='The engine stopped.')], 'The engine stopped.'), ([], 'before it had answered everything'), ([dict(outputs=dict(second='x'))], '')):
+    Half.ends = ends_; g['subprocess'] = ns(Popen=Half); s.db.execute('delete from staged'); send('start', dict(request=REQUEST, staged=attach())); told = ' '.join(m.get('notice', '') for m in sent)
+    assert got_[-1].get('first') == usable and ('second' in got_[-1]) == (not why_) and (why_ in told if why_ else 'model' not in told) and 'read without the model' not in told, (ends_, got_[-1].keys(), told)
+g['subprocess'] = ns(Popen=Worker); g['LINKED'] = L; route['model'] = None
+# Stop while the files are read: the reading ends before the next page, and nothing comes of it
+from pypdf import PdfWriter
+book = PdfWriter(); [book.add_blank_page(200, 200) for _ in range(6)]; book.write(str(app / 'six.pdf')); pages_ = []
+def paged(p, **k):
+    asked = k['going']; k['going'] = lambda: (pages_.append(1), len(pages_) == 3 and g['linkedact']('linked', dict(op='stop')), asked())
+    return attachments['extracted'](p, **k)
+card = attachments['stage'](str(app / 'six.pdf'), 'six.pdf'); s.stage(room, card); g['attachments'] = ns(**dict(attachments, extracted=paged)); had = len(L['S']['projects'](s.db, room))
+sent.clear(); g['linkedact']('linked', dict(op='start', data=json.dumps(dict(request='', staged=[card['id']])))); threads.pop(0).run()
+assert len(pages_) == 3 and not later and g['linking'] == [None] and len(L['S']['projects'](s.db, room)) == had and sent[-1] == {'linked': {'busy': None}}, (len(pages_), later, sent)
+s.unstage(card['id'], room); g['attachments'] = ns(**attachments); route['model'] = dict(runtime='bundled', key='k'); view = send('start', dict(request=REQUEST, staged=attach()))[-1]['view']; attach()
 panel['path'] = str(app / 'out.xlsx'); send(None, action='linkedSave', id=view['project'], base=view['rev'], format='budget.xlsx')
 assert panel['name'] == 'Budget.xlsx' and (app / 'out.xlsx').read_bytes()[:2] == b'PK' and sent == [dict(notice='Saved')]
 assert send(None, action='linkedSave', id=view['project'], base=view['rev'] + 99, format='budget.xlsx')[0]['error']['kind'] == 'conflict'
@@ -465,6 +489,18 @@ for head in ('eur', 'CAD'):
     out = swapped(v, 'item,basis,%s\nHall,once,90\n' % head)
     assert 'currency' in out['error']['message'] and op('open', project=v['project'], chat=v['room'])['view']['rev'] == v['rev'], out
 print('PASS a line added in a replaced sheet is asked about, and another currency is refused in words')
+
+# a source that an earlier version removed without keeping its lines: its text in the history shows that the line reads otherwise now
+v = put(project(BRIEF), BRIEF); v = op('removeSource', dict(key='s1'), v['rev'], v['project'], v['room'])['view']
+for i, text in s.db.execute('select id,state from linked_revisions where project=?', (v['project'],)).fetchall():
+    old = json.loads(text)
+    for f in old['fields'].values():
+        for ref in [f.get('ref'), (f.get('original') or {}).get('ref'), *(c['ref'] for c in f.get('candidates') or [])]: (ref or {}).pop('text', None)
+    s.db.execute('update linked_revisions set state=? where id=?', (json.dumps(old), i))
+s.db.commit(); line = next(l for l in BRIEF.splitlines() if '$' in l or 'guests' in l.lower())
+v = put(v, BRIEF.replace(line, line + ' was the old plan'))
+assert 'stale' in [f['status'] for f in v['fields'] if f['role'] in ('count', 'price')], [(f['role'], f['status'], f['ref']) for f in v['fields']]
+print('PASS a source removed by an earlier version and replaced now: a line that reads otherwise is marked')
 
 s.db.close(); os.chdir('/'); shutil.rmtree(tmp)
 print('PASS the app reads the attachments, asks only a model of this computer, stops cleanly, and saves and replaces through its own file windows')

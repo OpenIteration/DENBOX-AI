@@ -52,7 +52,7 @@ def main(base):
         w = streaming('UserWarning: a library printed this on the worker\'s output', '', {'answer': FULL, 'stats': {'tokens': 12}})
         i = b.ask(QUESTION, w)
         settled(b, i, FULL, b.work())
-        assert b.breaker == dict(worked=1, failed=0) and b.turn(i)['stats'] == '{"tokens": 12, "model": "mock"}', (b.breaker, b.turn(i)['stats'])   # 0.14: the answering model is stored with the statistics
+        assert b.breaker == dict(worked=1, failed=0) and b.turn(i)['stats'] == '{"tokens": 12, "model": "mock", "key": "mock"}', (b.breaker, b.turn(i)['stats'])   # 0.14: the answering model is stored with the statistics
 
     def string_line(b):
         w = streaming('"a JSON string that happens to contain the word answer"')        # and then the worker ends
@@ -198,6 +198,13 @@ def main(base):
         j = b.ask(QUESTION, FakeWorker([{'answer': FULL}]), replace=i)
         settled(b, j, FULL, b.work())
 
+    def ended_before_reading(b):
+        w = FakeWorker([], broken_stdin=True, rc=-9)                  # a long request is still going through its pipe when the worker is killed
+        i = b.ask(QUESTION, w); b.work(); said = b.turn(i)['response']
+        assert said.startswith('Could not finish: ') and 'shorter request' not in said, said
+        w = FakeWorker([], broken_stdin=True, rc=-15); j = b.ask(QUESTION, w, replace=i); b.press_stop()
+        settled(b, j, 'Stopped or interrupted.', b.work())
+
     def quit_mid_stream(b):
         i = b.ask(QUESTION, streaming())
         b.close()                                                     # the app ends without the worker's thread ever finishing
@@ -273,6 +280,7 @@ def main(base):
     case('P8 a late or repeated result from an earlier worker: ignored, the current worker and stored answers are untouched', stale_finish)
     case('P9 the worker dies mid-answer: partial text kept, counted as a failure', crash_with_partial)
     case('P10 the worker cannot be started properly: stored as failed, backend free, Try again works', crash_at_start)
+    case('the worker ends before it has read a long request: the reason or the Stop is said', ended_before_reading)
     case('P11 the app ends before the first token; the message is marked interrupted and is not busy', quit_mid_stream)
     case('P12 Stop lands just after the complete answer arrived: the complete answer is kept', answer_after_stop)
 

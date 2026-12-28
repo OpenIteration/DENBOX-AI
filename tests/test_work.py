@@ -232,6 +232,17 @@ r = play('busy bee', lambda m: search('tea %d' % len(m)), limits=dict(actions=3)
 class Dead(Script):
     def ask(self, *a, **k): raise W['Gone']('The model has closed.')
 r = W['run']('Hello', folder=t / 'dead', model=Dead(''), sandbox=None); assert r['state'] == 'failed' and 'model has closed' in r['answer']
+# a long answer in several parts that breaks off: the parts that are there are kept, checked like any answer, and go on afterwards
+long = ' '.join('The keeper of lighthouse %s lived beside the sea with a lamp and a dog.' % c for c in 'abcdefghijklmnopqrstuvwxyzabcdefghij'); cut = dict(said=long, calls=[], cut=True, tokens=2000)
+def gone(messages): raise W['Gone']('The model process ended before it answered.')
+r = play('parts', cut, gone, task='Write a long essay about keepers'); kept = json.loads((r['folder'] / '.denbox-task.json').read_text())
+assert r['state'] == 'failed' and kept['text'] == long and long in r['answer'] and any('before it was complete' in o for o in r['open']), (r['state'], r['answer'][:200], r['open'])
+m = Script(' And that was the end of it.'); again = W['run']('', folder=r['folder'], model=m, sandbox=None, resume=True); assert again['said'] == long + ' And that was the end of it.' and again['state'] == 'done', (again['state'], again['answer'][-300:])
+halt = threading.Event()
+def pressed(messages): halt.set(); raise W['Refused']('Stopped.')
+r = play('partsstop', cut, pressed, task='Write a long essay about keepers', stop=halt); assert r['state'] == 'stopped' and long in r['answer'] and 'Nothing was finished' not in r['answer'], (r['state'], r['answer'][:200])
+m = Script('A short one about dogs.'); again = W['run']('', folder=r['folder'], model=m, sandbox=None, resume=True, more='Make it short.'); assert again['said'] == 'A short one about dogs.' and 'again from its beginning' in json.dumps(m.heard[0][0]), again['answer'][-300:]
+r = play('partsloose', dict(cut, said=long + ' It cost 48,213 euros.'), gone, task='Write a long essay about keepers'); assert '48,213' not in r['answer'].split('Not settled')[0], r['answer'][:300]
 class Small(Script):   # a working memory that is soon full
     def ask(self, messages, limit, tools=None): return dict(said=None, why='long') if sum(len(m['content']) for m in messages) > 2600 else super().ask(messages, limit, tools)
 big = {'quill.example': {'/tea': '<title>Tea at Quill</title><p>Smoky tea costs €27.00 a tin.</p>' + '<p>More words about the leaves of tea.</p>' * 40}}; town = Town(big); m = Small(read(tea), read(tea + '?page=2'), 'It costs €27.00.'); r = W['run']('What does %s cost? See also %s' % (tea, tea + '?page=2'), folder=t / 'small', answers=START, web=town.web(), model=m, sandbox=None); town.close()
@@ -572,6 +583,14 @@ r = play('failed', run_, 'It did not work.', task='Count them.', sandbox=made({}
 r = play('long output', run_, 'x', task='Count them.', sandbox=made({}, out='\n'.join('invoice %03d is 12 euros' % n for n in range(1, 301)))); got = r['heard'][1][0][-1]['content']; assert got.startswith('invoice 001 ') and got.endswith('invoice 300 is 12 euros') and 'characters left out here' in got and len(got) < 3200 and all(l.startswith('invoice') and l.endswith('euros') or l.startswith('[') for l in got.split('\n')), got
 mark_ = '\n[25000 characters left out]\n'; long_ = 'a\n' * 3000 + mark_ + 'c\n' * 3000; got = W['ends'](long_); head_, note_, tail_ = got.partition('\n['); tail_ = tail_.split(']\n', 1)[1]
 assert int(note_ and got.split('\n[')[1].split(' ')[0].replace(',', '')) == len(long_) - len(head_) - len(tail_) - len(mark_) + 25000, got[:80]   # what was left out before is counted too
+
+# ---------- a no of the owner is known as one, and not by a word in the name of a file; half a character from the model ends nothing
+for name in ('claims.csv', 'declined claims.csv', 'The owner declined this.csv'):
+    r = play('own ' + name[:9], [('write_file', dict(name=name, text='a,b\n'))], 'Finished.', task='Make the list.', put={name: 'mine'}); assert r['state'] == 'partly' and len(r['open']) == 1 and 'was not written' in r['open'][0] and R['steps_of'](r)[0]['state'] == 'failed' and len(r['qs']) == 1, (name, r['state'], r['open'])
+page_of = lambda q: q['kind'] == 'start'; write_ = [('write_file', dict(name='list.html', text='<p>otters</p>'))]
+r = play('said no', write_, write_, 'It was not written.', task='Make a page.', yes=page_of); assert [s['state'] for s in R['steps_of'](r)] == ['declined'] * 2 and not any('was not written' in x for x in r['open']) and all(s['declined'] for s in r['steps']), (r['steps'], r['open'])
+old_ = lambda came: R['steps_of'](dict(steps=[dict(do='write_file', what='x.html', state='open', tries=[dict(came=came)])]))[0]['state']; assert [old_(c) for c in ('Not done: The owner declined this.', 'Not done: The owner already declined this and was not asked again.', 'Not done: There is already a file “declined.csv”.')] == ['declined', 'declined', 'failed']   # a state of an earlier version
+r = play('half', [('write_file', dict(name='a.txt', text='tea \ud83d'))], 'Done \ud83d', task='Write a note.'); assert r['state'] == 'done' and (r['folder'] / 'a.txt').read_text() == 'tea \ufffd' and 'Done \ufffd' in r['answer'], (r['state'], r['answer'])
 
 # ---------- searching the files says what it left out
 find = lambda w: [('search_files', dict(words=w))]

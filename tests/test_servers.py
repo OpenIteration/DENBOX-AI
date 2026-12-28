@@ -27,6 +27,7 @@ try:
     for text in ('localhost', ' 127.0.0.1 ', 'http://localhost:11434/', '[::ffff:127.0.0.1]'): assert A(text) == ('http://127.0.0.1:11434', True), text
     assert A('[::1]:99') == ('http://[::1]:99', True) and A('127.8.8.8:1') == ('http://127.8.8.8:1', True)
     for text in ('192.168.1.5', 'https://box.example:8443', 'http://localhost.evil.example', 'my-mac.local:1'): assert A(text)[1] is False, text
+    assert A('https://box.example') == ('https://box.example:443', False) and A('https://localhost/') == ('https://127.0.0.1:443', True) and A('http://box.example')[0] == 'http://box.example:11434' and A('https://box.example:11434')[0] == 'https://box.example:11434'   # https without a port is 443, as in a browser
     for text in ('', None, '0.0.0.0', '[::]', '224.0.0.1', '2130706433', '0x7f000001', 'http://a@127.0.0.1', 'http://evil.example#@127.0.0.1', '127.0.0.1/v1', '127.0.0.1?x=1', 'ftp://127.0.0.1', 'file:///etc/passwd', '127.0.0.1:0', '127.0.0.1:70000', 'a b', '-x', '[fe80::1%25en0]'): refused('not an address', A, text)
     f = Fake('ollama'); real = S.link; S.connect.__globals__['link'] = lambda *a: (_ for _ in ()).throw(AssertionError('contacted before it was confirmed'))
     e = refused('is not this Mac', S.connect, 'ollama', '192.0.2.7:11434'); assert isinstance(e, S.Elsewhere) and 'without encryption' in str(e) and not S.connections()
@@ -70,6 +71,26 @@ try:
     f.rows = [TAGS[1]]; before = len(f.seen); refused('no longer has', S.Model, r); assert '/api/chat' not in [p for _, p, _, _ in f.seen[before:]]; f.rows = None
     print('ok   streaming, numbers, reasoning, context, cut-off, errors, a lost connection and cancel; the model is looked up before anything is sent')
 
+    # ---- what went wrong, told apart: no encryption there, and a program that is there but slow
+    e = str(refused('No encrypted connection answers at ' + f.at, S.connect, 'ollama', 'https://' + f.at)); assert 'http://' in e and 'certificate' not in e, e
+    real = S.Link._open
+    def quick(s, method, path, body=None, wait=15):   # the wait for the first step is minutes: here a second, with nothing else changed
+        make = S.http.client.HTTPConnection
+        class Short(make):
+            def connect(c): super().connect(); sock = c.sock; c.sock = type('Sock', (), dict(settimeout=lambda x, n: sock.settimeout(1 if n in (15, 460) else n), __getattr__=lambda x, k: getattr(sock, k)))()
+        S.http.client.HTTPConnection = Short
+        try: return real(s, method, path, body, wait)
+        finally: S.http.client.HTTPConnection = make
+    S.Link._open = quick; f.mode = 'slow'; l = S.link('ollama', 'http://' + f.at)
+    e = str(refused('took too long to begin its answer', lambda: list(l.steps(r, ask('x'), 100, 0.0, False)))); assert 'loading the model' in e and 'Start Ollama' not in e and 'does not answer' not in e, e
+    e = refused('answers too slowly', l.models); assert isinstance(e, S.Gone) and 'Start Ollama' not in str(e), e
+    f.mode = ''; S.Link._open = real
+    # With Deep thinking an empty reply is called empty; the budget is named only where something was reasoned
+    S.allow(given(think), fine); n = S.Model(think); steps = n.link.steps; n.link.steps = lambda *a: iter_([('', '', 'stop', {})]); iter_ = lambda v: (x for x in v)
+    refused('sent an empty answer', lambda: list(n.stream(ask('x'), 3072, 0.0, True))); n.link.steps = lambda *a: iter_([('', '\n', 'stop', {})]); refused('sent an empty answer', lambda: list(n.stream(ask('x'), 3072, 0.0, True)))
+    n.link.steps = lambda *a: iter_([('Let me see.', '', 'length', {})]); assert text(n.stream(ask('x'), 3072, 0.0, True)) == 'Let me see.'; n.link.steps = steps; S.allow(given(r), fine)
+    print('ok   no encryption, a slow program and an empty answer are each called what they are')
+
     # ---- redirects: refused, and the target sees nothing
     trap = Fake('ollama'); f.mode = 'redirect http://%s' % trap.at; refused('points to another address', S.Model, r); f.mode = ''; m2 = S.Model(r); f.mode = 'redirect http://%s' % trap.at
     refused('points to another address', lambda: list(m2.stream(ask('PRIVATE'), 100))); assert not trap.seen; f.mode = ''; trap.close()
@@ -95,8 +116,9 @@ try:
     def start(q):
         p = subprocess.Popen([sys.executable, '-I', 'coordinator.py'], stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, text=True, start_new_session=True, env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'}); procs.append(p)
         p.stdin.write(json.dumps([5, q, [], given(r)]) + '\n'); p.stdin.close(); return p
-    p = start('Hello?'); lines = [json.loads(l) for l in p.stdout]; assert lines[-1]['answer'] == 'Made-up test answer.' and lines[-1]['stats'] | dict(load=0) == dict(tokens=12, speed=60.0, read=26, load=0, cut=False) and dict(status='Waiting for Ollama') in lines, lines
+    p = start('Hello?'); lines = [json.loads(l) for l in p.stdout]; assert lines[-1]['answer'] == 'Made-up test answer.' and lines[-1]['stats'] == dict(tokens=12, speed=60.0, read=26, cut=False, first=lines[-1]['stats']['first']) and 0 <= lines[-1]['stats']['first'] < 30 and dict(status='Waiting for Ollama') in lines, lines
     f.gone.clear(); p = start('forever'); next(l for l in p.stdout if 'stream' in json.loads(l)); began = time.time(); os.killpg(p.pid, signal.SIGTERM); p.wait(2); assert f.gone.wait(3) and time.time() - began < 3
+    os.environ['HARBOR_DEPTH'] = 'Deep'; p = start('empty'); last = [json.loads(l) for l in p.stdout][-1]['answer']; del os.environ['HARBOR_DEPTH']; assert 'Ollama sent an empty answer' in last and 'budget' not in last, last
     p = start('lost'); assert 'Could not finish: The connection to Ollama was lost' in [json.loads(l) for l in p.stdout][-1]['answer']
     f.close(); p = start('Hello?'); last = [json.loads(l) for l in p.stdout][-1]['answer']; assert 'Ollama does not answer at ' + f.at in last and 'Start Ollama' in last, last
     assert json.loads(P('active-model.json').read_text()) == r   # still the owner's choice
@@ -113,6 +135,7 @@ try:
     f.mode = ''; f.rows = [dict(key='a', type='llm', quantization='x', loaded_instances=[1, dict(config=5), dict(config=dict(context_length='x'))], max_context_length=-4), 5, dict(key='b\n')]; assert S.choose('lmstudio', 'a')['context'] is None; f.rows = None
     # A key, if LM Studio wants one: only for this address, never in an error or a file
     f.token = 'lm-SECRET-1'; refused('asks for a key', S.connect, 'lmstudio', f.at); e = refused('did not accept the key', S.connect, 'lmstudio', f.at, False, 'lm-WRONG'); assert 'WRONG' not in str(e); refused('look like a key', S.connect, 'lmstudio', f.at, False, 'a\r\nX: y')
+    for k in ('', 'lm-WRONG'): e = str(refused('key', S.connect, 'lmstudio', f.at, False, k)); assert 'Preferences, Models' in e and ' here' not in e, e   # it is also read in a chat, where there is no field for it
     S.connect('lmstudio', f.at, False, 'lm-SECRET-1'); assert 'SECRET' not in P('servers.json').read_text(); os.environ['HARBOR_SERVER_TOKEN'] = 'lm-SECRET-1'; S.allow(given(r), fine); refused('asks for a key', S.Model, r); del os.environ['HARBOR_SERVER_TOKEN']   # an environment is not where a key comes from
     S.allow(dict(given(r), token='lm-SECRET-1'), fine); m = S.Model(r)
     x = say('PRIVATE'); assert text(x) == 'Made-up test answer.' and (x[-1].count, x[-1].prompt_tokens, x[-1].cut) == (12, 26, False) and x[-1].generation_tps > 0; body = f.seen[-1][2]

@@ -75,6 +75,7 @@ vision tests/test_documents.py
 "$P" -I tests/qualify_mlx.py --quick
 "$P" -I tests/test_probes.py
 "$P" -I tests/test_bench.py
+"$P" -I tests/test_benchcases.py
 "$P" -I tests/test_catalog.py
 "$P" -I tests/test_variants.py
 "$P" -I tests/test_downloads.py
@@ -100,6 +101,7 @@ vision tests/test_documents.py
 "$P" -I tests/test_gpl.py
 "$P" -I tests/test_origins.py
 "$P" -I tests/test_licences.py
+"$P" -I tests/test_readme.py
 "$P" -I tests/test_sources.py
 vision tests/test_cases.py
 "$P" -I tests/test_case_checks.py
@@ -107,11 +109,13 @@ vision tests/test_cases.py
 "$P" -I tests/test_kept_whole.py
 vision tests/test_scans.py
 vision tests/test_knowledge.py
+"$P" -I tests/test_citations.py
 vision tests/test_assistants.py
 "$P" -I tests/test_characters.py
 "$P" -I tests/test_icon.py
 "$P" -I tests/test_alive.py
 "$P" -I tests/test_waitfigure.py
+"$P" -I tests/test_restpage.py
 "$P" -I tests/test_voiceover.py
 "$P" -I tests/test_codekeys.py
 "$P" -I tests/test_focus.py
@@ -125,6 +129,7 @@ vision tests/test_assistants.py
 "$P" -I tests/test_devspace.py
 "$P" -I tests/test_agent.py
 "$P" -I tests/test_textagent.py
+"$P" -I tests/test_steady.py
 "$P" -I tests/test_record.py
 "$P" -I tests/test_gate.py
 part tests/test_work.py
@@ -148,6 +153,7 @@ part tests/test_video.py
 "$P" -I tests/test_firstrun.py
 "$P" -I tests/test_cancelpage.py
 "$P" -I tests/test_modelpage.py
+"$P" -I tests/test_firstpage.py
 "$P" -I tests/test_newchatpage.py
 "$P" -I tests/test_pagemessages.py
 "$P" -I tests/test_codepage.py

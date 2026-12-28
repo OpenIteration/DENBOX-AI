@@ -187,9 +187,10 @@ Limitations:
 - Later questions about an attached file use only the first 6,000 characters of all files of that message together, and only the AI model is told. Attach the file again.
 - While Knowledge is on, a file attached to the message is not used properly: the answer comes from the documents in Knowledge, or says that nothing was found. Switch Knowledge off below the message box for such a question.
 - "Continue" under an answer from Knowledge searches your documents for the words of the button. Ask the question again instead.
-- An answer from Knowledge that puts several numbers into one pair of brackets, like [1, 3], is reported as citing no passage, although it does.
+- (Corrected after 0.18.1) An answer from Knowledge that puts several numbers into one pair of brackets, like [1, 3], is reported as citing no passage, although it does.
 - The headings of a long table are given only once, so a value far down can be read under the wrong heading. Compare values from tables with the file.
 - A file that was read with "Read file or transcribe" before version 0.18.1 is not recognised as a legal-case or Knowledge document. Start a new chat before you ask a cloud model or another program about such things.
+- Answers from Knowledge written before the version after 0.18.1 do not open their passages. Documents added before it name the number of the passage instead of the line or paragraph, until they are removed and added again. “Open the file” starts a PDF at its first page; the cited page is shown in DENBOX. Files of one name keep their numbers, but when all of them are removed, the next one gets the name without a number again.
 - After a document is removed from Knowledge, single words of it can stay in the search file of DENBOX on this Mac. Nothing in the app shows them.
 - A file whose name has more than 160 characters is refused with a wrong reason. Give it a shorter name.
 - At most 40 slides, or about 3,000 words (7 pages), are written in one go. Ask for longer files in parts. Some ways of naming a length are not understood, such as “it should have 12 slides”; “with 12 slides” is.

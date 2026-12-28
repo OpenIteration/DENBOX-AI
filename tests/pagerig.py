@@ -10,11 +10,12 @@ class Bridge(AppKit.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHand
 
 
 class Page:
-    def __init__(self, app, state, size=(1100, 760), made=None):
-        """state: what the app sends after 'load', usually Store().packet(). made: what serves the pages made in a chat (Pages in studio.py)."""
+    def __init__(self, app, state, size=(1100, 760), made=None, first=''):
+        """state: what the app sends after 'load', usually Store().packet(). made: what serves the pages made in a chat (Pages in studio.py). first: a script that runs before those of the page."""
         self.app, self.state, self.late, self.queue, self.heard = app, state, 0, [], []
         config = WebKit.WKWebViewConfiguration.new(); b = Bridge.alloc().init(); b.page = self; config.userContentController().addScriptMessageHandler_name_(b, 'bridge')
         if made: config.setURLSchemeHandler_forURLScheme_(made, 'denbox-page')
+        if first: config.userContentController().addUserScript_(WebKit.WKUserScript.alloc().initWithSource_injectionTime_forMainFrameOnly_(first, WebKit.WKUserScriptInjectionTimeAtDocumentStart, True))
         self.view = WebKit.WKWebView.alloc().initWithFrame_configuration_(AppKit.NSMakeRect(0, 0, *size), config); self.view.loadHTMLString_baseURL_((HERE / 'built.html').read_text(), None)
         self.until("typeof q==='object'&&typeof all==='object'&&all.length>0", 'the page', 20); self.turn(.2)
     def say(self, data): self.view.evaluateJavaScript_completionHandler_('receive(' + json.dumps(data) + ')', None)

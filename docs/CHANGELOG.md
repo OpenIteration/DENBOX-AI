@@ -11,8 +11,14 @@
 
 **Corrected**
 
-- Checking and downloading models, the compatibility doctor, saving of chats and drafts, going back in a temporary chat, and waiting messages: faults found in a review of the whole app.
-- Escape closes a menu wherever the keyboard focus is.
+- **Cloud models: choose yours again once.** The app now names the company that receives your text and stores it with your choice, so a choice from before no longer counts. Consent is checked before every request, and removing the key withdraws it.
+- Knowledge: sources can be opened from an answer and say where the passage is, [1, 2] counts as two sources, and a number credited to the wrong passage is noticed.
+- Models: downloads can be paused and stopped at once, also when the line stalls; a file in two forms is counted once; the memory limits of the hub, the import and the compatibility doctor agree; a damaged list of models or a damaged oMLX model no longer hides the others.
+- Answers: a model that is still writing is no longer ended after five minutes in a task; the finished parts of a long answer are kept; Stop works while files are read and while a large file is checked.
+- Chats: regenerating or editing an earlier message in a temporary chat asks before it erases the later ones; a waiting message is not lost; a chat that cannot be saved for want of space says so and goes on.
+- Tasks: a command that was refused is never recorded as run, a test that did not run is not counted as passed, and "Undo these changes" also takes back the first of several changes to one file.
+- Repair and backup: a repaired history keeps its projects, and names that a backup cannot hold are reported.
+- Escape closes a menu wherever the keyboard focus is, and panels, colours and letters were corrected in several themes.
 
 What is still wrong or untested: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 

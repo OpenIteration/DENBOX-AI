@@ -149,7 +149,7 @@ jobs:
           trap 'hdiutil detach "$M" -quiet || true' EXIT
           python3 -I .release-tools/package/scan_release.py "$M" | tee "$RUNNER_TEMP/scan-app.log"
           codesign --verify --deep --strict "$M/DENBOX AI.app"
-          codesign -dv "$M/DENBOX AI.app" > "$RUNNER_TEMP/codesign.txt" 2>&1
+          codesign -dvv "$M/DENBOX AI.app" > "$RUNNER_TEMP/codesign.txt" 2>&1
           (spctl -a -vv "$M/DENBOX AI.app" 2>&1 || true) > "$RUNNER_TEMP/gatekeeper.txt"
           (xcrun stapler validate "$M/DENBOX AI.app" 2>&1 || true) > "$RUNNER_TEMP/stapler.txt"
       # The engine for GGUF models that customers get is the one in this image, so this one is asked, not another build of the same source.

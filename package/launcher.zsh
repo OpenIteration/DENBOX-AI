@@ -30,8 +30,11 @@ end run
 EOF
 }
 
-mkdir -p "$DATA" || exit 1
-chmod 700 "$DATA" || exit 1
+# From Finder nobody sees what mkdir and chmod print, so the reason is said in a message.
+mkdir -p "$DATA" && chmod 700 "$DATA" || {
+  ask "DENBOX AI cannot prepare its data folder: $DATA. Check the permissions of this folder and of the folder it is in, and the free space on the disk. Then start DENBOX AI again." "OK"
+  exit 1
+}
 # Check before the first note or redirect. A linked log could modify an unrelated file.
 if [[ -L "$DATA/app.log" || ( -e "$DATA/app.log" && ! -f "$DATA/app.log" ) ]]; then
   ask "DENBOX AI cannot write its log safely. Move the unexpected app.log out of the data folder and retry. It was left untouched." "OK"

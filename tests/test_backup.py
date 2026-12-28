@@ -230,6 +230,13 @@ with tempfile.TemporaryDirectory() as t:
     try: sqlite3.connect('file:cases/cases.db?mode=ro', uri=True).execute('select count(*) from audit'); raise SystemExit('this journal asks for nothing')
     except sqlite3.OperationalError as e: assert 'readonly' in str(e), e
     s = B['make']('cut.zip', 'x'); assert not s['without'] and 'cases/cases.db' in {f['name'] for f in s['files']}, s
+    # A file of the owner can end like a side file of a database. One that a backup cannot hold is named, and nothing is left out without a word.
+    P_ = pathlib.Path; P_('skills/diary').mkdir(parents=True); [P_('skills/diary', n).write_text(n) for n in ('SKILL.md', 'daily-journal', 'Trip-WAL', 'notes.db-shm')]; mine = {'skills/diary/' + n for n in ('SKILL.md', 'daily-journal', 'Trip-WAL', 'notes.db-shm')}
+    P_('cases/cases.db-shm').write_bytes(b''); s = B['make']('named.zip', 'x'); got = {f['name'] for f in s['files']}; assert mine <= got and not any(n.startswith(('cases/cases.db-', 'history.db-')) for n in got) and not s['without'] and s['format'] == 3, (got, s['without'], s['format'])
+    B['inspect']('named.zip'); assert all(B['_safe_name'](n) for n in mine) and not any(B['_safe_name'](d + x) for d in B['DATABASES'] for x in B['SIDE']); P_('cases/cases.db-shm').unlink()
+    shutil.rmtree('skills'); B['stage']('named.zip'); B['confirm'](); B['apply_pending'](); assert {n for n in mine if P_(n).is_file()} == mine
+    P_('skills/diary/back\\slash.md').write_text('x'); [P_('skills/diary', n).unlink() for n in ('daily-journal', 'Trip-WAL', 'notes.db-shm')]; s = B['make']('slash.zip', 'x'); assert 'back\\slash.md' in s['without'] and s['format'] == 2 and 'skills/diary/SKILL.md' in {f['name'] for f in s['files']}, s['without']
+    print('ok  a name that ends like a side file is kept, and one that a backup cannot hold is said')
     print('ok  a write that was cut short does not stand in the way of a backup')
     os.chdir(here)
 print('backup: all checks passed')

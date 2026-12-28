@@ -63,6 +63,9 @@ class Gone(Exception):
     """The model cannot run. The text is for the owner."""
 
 
+GO_ON = 'This was cut off at the limit for one message. Go on exactly where it ends, and repeat nothing.'
+
+
 class NotStarted(Exception):
     """The owner did not say yes to the card at the start."""
 
@@ -166,6 +169,15 @@ def addresses_in(text):
         if a: out.append(re.sub(r'(?i)^(https?://)?', 'https://', a))
     return out
 
+
+
+def sound(v):
+    """The same text, list or dict with every half of a character replaced: a model or a page can hold one, and no file can. As sound() in agent.py."""
+    if isinstance(v, str):
+        try: v.encode()
+        except UnicodeEncodeError: return v.encode('utf-16-le', 'surrogatepass').decode('utf-16-le', 'replace')
+        return v
+    return {sound(k): sound(x) for k, x in v.items()} if isinstance(v, dict) else [sound(x) for x in v] if isinstance(v, list) else v
 
 
 def line(text, most=120):
@@ -638,7 +650,7 @@ class Work:
         self.gate = gate or GATE['Gate'](self.stop, journal, run, hold, limits.get('actions', ACTIONS), limits.get('seconds', SECONDS), engine='DENBOX')
         self.turns = limits.get('turns', TURNS)
         self.st = state or dict(v=2, task=str(task).strip()[:6000], began=time.time(), said=[], talk=[], found=[], sources=[], results=[], files=[], steps=[], asked=[], open=[], remarks=[], sent=[], searched=[], slips=[], held=[],
-                                given=[str(P(f).resolve()) for f in files], back=0, looked=False, offered=False, head=0, short='', texts=[], doubt=None, other=None, repeats=0, again=0, told=0, private=[], calls=0, tokens=0, model_s=0, answer='', state='running')
+                                given=[str(P(f).resolve()) for f in files], back=0, looked=False, offered=False, head=0, short='', texts=[], doubt=None, other=None, repeats=0, again=0, told=0, private=[], calls=0, tokens=0, model_s=0, answer='', part='', state='running')
         self.leave, self.resumed = GATE['Leave'](self.gate, self.question, self.st['task'], self.folder, secrets or _of('redact.py')['secrets']), state is not None
         for s in self.own(): self.leave.says(s)
         for w in self.st['private']: self.leave.holds(w)
@@ -678,7 +690,7 @@ class Work:
         # results of a service that does not allow storing them stay in memory; of a page that was read itself, the address stays
         found = [r if r.get('keep', True) else dict(r, title=r['url'], text='') for r in self.st['found'] if r.get('keep', True) or r['read']]
         talk = [dict({k: v for k, v in m.items() if k != 'kept'}, content=m['kept']) if 'kept' in m else m for m in self.st['talk']]
-        new.write_text(json.dumps(dict(self.st, found=found, talk=talk), ensure_ascii=False), encoding='utf-8')
+        new.write_text(json.dumps(sound(dict(self.st, found=found, talk=talk)), ensure_ascii=False), encoding='utf-8')
         os.replace(new, self.keep)
 
     def tell(self, doing): self.tell_(step=len(self.st['steps']), of=0, doing=doing, steps=[dict(what=s['what'], do=s['do'], state=s['state']) for s in self.st['steps']])
@@ -800,7 +812,7 @@ class Work:
             if m.get('step'):
                 self.st['cut'] = [*self.st.get('cut', []), m['step']]
                 if m.get('file'): self.remark(SHORTENED % m['file'])
-        self.spend(v, began)
+        self.spend(v, began); v = sound(v)
         self.pause(limits=False)   # paused while it was thinking: what it wants or says waits too. An answer that came is not thrown away for the time it took
         return v
 
@@ -811,7 +823,7 @@ class Work:
         began = time.monotonic()
         v = self.model.ask([dict(role='system', content=CHECKER), dict(role='user', content=prompt)], limit)
         self.spend(v, began)
-        try: r = json.loads(re.search(r'\{.*\}', v['said'] or '', re.S)[0])
+        try: r = sound(json.loads(re.search(r'\{.*\}', v['said'] or '', re.S)[0]))
         except (TypeError, ValueError, RecursionError): return {}
         return r if isinstance(r, dict) else {}
 
@@ -830,10 +842,12 @@ class Work:
         try: got, came = getattr(self, 'on_' + name)(**given)
         except NotStarted: step['state'] = 'open'; raise
         except (*self.refusals, Unfit, OSError) as e:
+            if getattr(e, 'declined', False): step['declined'] = True
             if self.stop.is_set() or self.spent():
                 step['state'] = 'waiting'
                 raise
             got = came = 'Not done: %s' % ('the file cannot be used.' if isinstance(e, OSError) else e)
+        got, came = sound(got), sound(came)
         step.update(state='open' if got.startswith(('Not done', FAILED) if name == 'run_python' else 'Not done') else 'done', digest=hashlib.sha256(got.encode()).hexdigest())
         step['tries'].append(dict(did=line(name.replace('_', ' ') + ': ' + step['what'], 200), came=line(came, 300)))
         if key in self.st.get('cut', []) and step['state'] == 'done':   # its first result was shortened: this is no repetition
@@ -1347,7 +1361,7 @@ class Work:
 
     def lead(self):
         """The conversation, until the model has an answer that can go out: (answer, whether it is backed)."""
-        st, broken, part, parts = self.st, 0, '', 0   # part: the beginning of a long answer that comes in several parts, with the white space at its end
+        st, broken, part, parts = self.st, 0, self.st.get('part', ''), 0   # part: the beginning of a long answer that comes in several parts, with the white space at its end. It is kept, so that it is not lost when the next part does not come
         join = lambda a, b: a + (' ' if a and not a[-1:].isspace() and not b[:1].isspace() else '') + b
         while True:
             self.hears()
@@ -1361,13 +1375,16 @@ class Work:
             v = self.turn(last=bool(why))
             said, calls = v['said'].strip(), v.get('calls') or []
             if v.get('cut') and not calls and not v.get('broken') and (part or len(said) > 1500 and not WORKING.search(said)) and said.count(said[-150:]) < 3:
-                part, parts = join(part, v['said'] if part else v['said'].lstrip()), parts + 1
+                st['part'] = part = join(part, v['said'] if part else v['said'].lstrip()); parts += 1
                 if parts < 4 and not why:
                     st['talk'].append(dict(role='assistant', content=said))
-                    self.say('This was cut off at the limit for one message. Go on exactly where it ends, and repeat nothing.')
+                    self.say(GO_ON)
+                    self.save()
                     continue
                 st['open'].append('The answer is too long and is cut off at its end')
+                st['part'] = ''
                 return part.strip(), not self.known.loose(part)
+            st['part'] = ''
             if calls or v.get('broken') or v.get('cut') or not said: part = ''
             if v.get('broken') or v.get('cut') and not calls or not said and not calls:
                 broken += 1
@@ -1448,6 +1465,9 @@ class Work:
         """Makes a conversation that was cut short whole again: every call has a result, and the last word is not the model's."""
         talk = self.st['talk']
         talk[0]['content'] = SYSTEM % day(self.today())
+        if self.st.get('part') and (talk[-1]['content'] != GO_ON or self.st['told'] < len(self.st['said'])):   # the person said something new, so the answer begins anew
+            self.st['part'] = ''
+            if talk[-1]['content'] == GO_ON: talk[-1]['content'] = 'This was cut off and will not go on. Write the complete answer again from its beginning, with what the person says now.'
         at = next((i for i in range(len(talk) - 1, 0, -1) if talk[i]['role'] == 'assistant'), 0)
         for _ in range(len(talk[at].get('tool_calls') or []) - (len(talk) - 1 - at)): talk.append(dict(role='tool', content='Not done: the work was cut short before this came back. Do it again if you still need it.'))
         if talk[-1]['role'] == 'assistant' and self.st['told'] >= len(self.st['said']): self.say('Go on with the task where it was cut short.')
@@ -1467,11 +1487,15 @@ class Work:
             st['state'] = 'stopped' if self.stop.is_set() else 'failed'
         except Gone as e: st['state'] = 'failed'; st['open'].append(str(e))
         finally: self.model.close()
+        begun = not said and st.get('part', '').strip()
+        if begun:   # the parts of a long answer that were there before it broke off
+            said, backed = begun, not self.known.loose(begun)
+            st['open'].append('The answer ended here before it was complete')
         for s in st['steps']: s['state'] = 'waiting' if s['state'] == 'working' else s['state']
         web = [s for s in st['steps'] if s['do'] in ('web_search', 'read_page')]
         if st['state'] == 'done' and web and all(NOLINE.search((s['tries'] or [{}])[-1].get('came', '')) for s in web):
             st['state'] = 'partly'; st['open'].append('Nothing could be looked up on the web, because no answer came. The answer rests on what the AI model knows by itself')
-        if st['state'] == 'done' and not st['files'] and (lost := next((s for s in st['steps'] if s['do'] == 'write_file' and s['state'] == 'open' and 'declined' not in s['tries'][-1]['came']), None)):
+        if st['state'] == 'done' and not st['files'] and (lost := next((s for s in st['steps'] if s['do'] == 'write_file' and s['state'] == 'open' and not turned_down(s)), None)):
             st['state'] = 'partly'; st['open'].append('The file “%s” was not written. %s' % (lost['what'].split('\n')[0], lost['tries'][-1]['came'].removeprefix('Not done: ').rstrip('.')))
         late = self.hears()
         with self.adding: self.closed = True
@@ -1482,9 +1506,14 @@ class Work:
         st['claimed'] = said if backed else ''
         text = said if backed else self.withheld(said)
         st['text'], st['answer'] = text, self.report(text)
-        if said and st['state'] != 'failed': st['talk'].append(dict(role='assistant', content=said))   # for going on: an answer to a question needs the question
+        if said and not begun and st['state'] != 'failed': st['talk'].append(dict(role='assistant', content=said))   # for going on: an answer to a question needs the question
         self.save()
         return st
+
+
+def turned_down(step):
+    """Whether the owner said no to this step. A state from an earlier version has only the sentence, which is compared as a whole: a reason can also hold the name of a file."""
+    return bool(step.get('declined')) or bool(step['tries']) and step['tries'][-1]['came'] in ('Not done: ' + GATE['NO'], 'Not done: ' + GATE['ALREADY'])
 
 
 def taken_up(state):

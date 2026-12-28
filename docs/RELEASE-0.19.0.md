@@ -56,6 +56,7 @@ trust the source and have compared the checksum.
 
 ## If you update
 
+- **If you use a cloud model, choose it again once.** The app now names the company that receives your text, and a choice from before does not count any more.
 - Replacing the app does not touch your data. A backup beforehand is still wise.
 - If you go back to an older version, it leaves projects out of the backups it makes. Make your backup with this version first.
 - From 0.17.1 or older: read also "If you update" in the notes of 0.18.1: https://github.com/OpenIteration/DENBOX-AI/blob/v0.19.0/docs/RELEASE-0.18.1.md

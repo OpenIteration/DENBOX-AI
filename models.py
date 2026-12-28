@@ -356,6 +356,16 @@ def details(repo, revision='main', token=None):
     return info
 
 
+def providers(repo, token=None):
+    """The companies that run this model for Hugging Face Inference Providers now, by the name that goes behind the model name."""
+    if not REPO.match(repo or ''): raise HubError('That is not a Hugging Face model name (owner/name).')
+    d = _json('%s/api/models/%s?expand=inferenceProviderMapping' % (HUB, repo), token); found = d.get('inferenceProviderMapping') if isinstance(d, dict) else None
+    rows = [dict(v, provider=k) for k, v in found.items() if isinstance(v, dict)] if isinstance(found, dict) else [v for v in found if isinstance(v, dict)] if isinstance(found, list) else []
+    names = sorted({v['provider'] for v in rows if v.get('status') == 'live' and v.get('task') == 'conversational' and re.fullmatch('[a-z0-9-]{1,40}', str(v.get('provider')))})
+    if not names: raise HubError('No company runs this model for Hugging Face at the moment. Choose another one.')
+    return names
+
+
 def loads(name, vision):
     """Whether the built-in runtime reads this weight file: from the top of the model folder only, model*.safetensors for text, and for pictures
     any .safetensors but the second copy that some publishers add as consolidated.safetensors."""
@@ -762,13 +772,15 @@ def local_entries(omlx_python=ENGINE['OMLX']):
     It keeps running through their oMLX exactly as before; it is never downloaded or offered to others."""
     try:
         m = json.loads(pathlib.Path('q4.json').read_text()); path = pathlib.Path(m['id'].split('/')[-1])
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return {}
     if not ((path / 'config.json').exists() and pathlib.Path(omlx_python).exists()): return {}
-    cfg = json.loads((path / 'config.json').read_text())
+    try: cfg = json.loads((path / 'config.json').read_text())
+    except (OSError, ValueError, RecursionError): cfg = None
+    bad = {} if isinstance(cfg, dict) else dict(state='FAILED', error='The file config.json in the folder of this model is damaged, so the model is not used. Put a sound copy of it there.')   # the other models still work
     size = sum(s.get('size') or 0 for s in m.get('siblings', []))
-    return {'local:' + m['id']: dict(repo=m['id'], commit=m.get('sha'), path=str(path), runtime='omlx', kind='vision' if 'vision_config' in cfg else 'text',
-                                    size=size, state='READY', license=(m.get('cardData') or {}).get('license'), note='Your installed checkpoint, run by oMLX')}
+    return {'local:' + m['id']: dict(dict(repo=m['id'], commit=m.get('sha'), path=str(path), runtime='omlx', kind='vision' if 'vision_config' in (cfg or {}) else 'text',
+                                         size=size, state='READY', license=(m.get('cardData') or {}).get('license'), note='Your installed checkpoint, run by oMLX'), **bad)}
 
 
 def installed():
@@ -787,7 +799,8 @@ def _adopt():
     """Migration: an installation from before the hub has the owner's checkpoint and no record of a choice. The choice is written
     down once, by name, so no worker has to guess. A record that is there but damaged is never replaced."""
     if ACTIVE.exists() or ACTIVE.is_symlink(): return
-    for k, e in local_entries().items(): return _write_active(_record(k, e))
+    for k, e in local_entries().items():
+        if e['state'] == 'READY': return _write_active(_record(k, e))   # damaged now: chosen as soon as it can be read
 
 
 RECORD = ('runtime', 'path', 'kind', 'repo', 'commit', 'blind', 'file', 'size', 'context', 'kv', 'mmproj', 'variant')   # the last six are for GGUF models
@@ -811,7 +824,9 @@ def _choice():
     if a['runtime'] in SERVER['KINDS']:
         bad = SERVER['trouble'](a) or ('' if isinstance(a.get('model'), str) and a['model'] else ENGINE['DAMAGED']); return (None, bad) if bad else (a, '')
     e = installed().get(a.get('key')) if isinstance(a.get('key'), str) else None
+    if not e and a['runtime'] == 'omlx' and not ENGINE['present']('omlx'): return None, ENGINE['NO_OMLX']   # the program is missing, whatever became of the files
     if not e: return None, 'The model that was chosen is no longer on this Mac.' + ENGINE['REPAIR']
+    if e.get('runtime') == 'omlx' and e.get('state') == 'FAILED': return None, e['error']   # it is in no registry, so no check could repair it
     if e.get('runtime') != a['runtime']: return None, ENGINE['DAMAGED']   # the workers read this file, so it must agree with the list
     return dict(e, key=a['key']), ''
 
@@ -968,7 +983,7 @@ class Download:
             free = shutil.disk_usage(ROOT).free
             have = sum((self.stage / f['name']).stat().st_size for f in self.info['download'] if (self.stage / f['name']).exists())
             space = download_space(self.total, free, have)
-            if space['shortfall']: raise HubError('Not enough free disk space: %.1f GB needed, with %d GB in reserve, and %.1f GB are free.' % (space['required'] / 1e9, KEEP / 1e9, free / 1e9))   # disk sizes as macOS writes them
+            if space['shortfall']: raise HubError('Not enough free disk space: %.1f GB needed, with %d GB in reserve, and %.1f GB are free.' % (space['required'] / 1e9, KEEP / 1e9, max(0, min(free // 1e8 / 10, round(space['required'] / 1e9, 1) - .1))))   # disk sizes as macOS writes them; what is free never reads as enough
             update(self.key, repo=self.info['repo'], commit=self.info['commit'], state='DOWNLOADING', size=self.total, license=self.info.get('license'),
                    runtime='llama' if self.info.get('variant') else 'bundled', kind=self.info.get('kind', 'text'), variant=self.info.get('variant'), label=self.info.get('label'), want=want,
                    source=self.info.get('source'), path=str(self.final), ends=self.reason == 'canceled' or None)

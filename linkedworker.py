@@ -1,6 +1,6 @@
 """The model half of Linked Artifacts on the Mac: one job in, one answer out, then it ends. It runs through ./q4run with the interpreter the engine
-needs, and only with a model that DENBOX runs itself. It reads {prompts: [{name, text, limit}]} and writes {status} lines and then {outputs: {name: reply}}
-or {error}. It holds no tools and reads no file of the owner: linked_extract.py checks what comes back."""
+needs, and only with a model that DENBOX runs itself. It reads {prompts: [{name, text, limit}]} and writes {status} lines, {outputs: {name: reply}} for each reply
+as soon as it is complete, and {error} if it could not go on. It holds no tools and reads no file of the owner: linked_extract.py checks what comes back."""
 import fcntl, json, os, runpy, signal, sys, traceback
 os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1')
 
@@ -33,7 +33,7 @@ def main():
         from qwen import load4
         model, _ = load4()
         emit(status='Reading your files')
-        emit(outputs={p['name']: ask(model, p['text'], p['limit']) for p in job['prompts']})
+        for p in job['prompts']: emit(outputs={p['name']: ask(model, p['text'], p['limit'])})
     except (ValueError, RuntimeError) as e: emit(error=str(e))   # these are written for the owner
     except Exception as e:
         traceback.print_exc()

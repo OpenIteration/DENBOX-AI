@@ -208,6 +208,33 @@ def main(base):
         assert n['exit'] == 1 and n['stderr'] == 'This copy of DENBOX AI is incomplete. Download it again.\n', n
         assert n['log'] is None and n['tree'] == {'.': 'dir 700'}, n['tree']
 
+    def t_data_folder():
+        def says(n):
+            assert n['exit'] == 1 and n['stdout'] == '' and n['log'] is None, n
+            said = n['stderr'].split('\n')[-2]                      # the lines before it are those of mkdir or chmod
+            assert said.startswith('DENBOX AI cannot prepare its data folder: <ROOT>/home/data.') and 'permissions' in said and 'free space' in said, n
+
+        def closed(w):
+            w.home.chmod(0o555)
+            try:
+                return w.outcome()
+            finally:
+                w.home.chmod(0o755)
+        n = same(both(base, act=closed))
+        says(n)
+        assert n['tree'] is None, n['tree']
+
+        def fixed(w):                                            # the folder is there, but its permissions cannot be set
+            w.data.mkdir()
+            os.chflags(w.data, stat.UF_IMMUTABLE)
+            try:
+                return w.outcome()
+            finally:
+                os.chflags(w.data, 0)
+        n = same(both(base, act=fixed))
+        says(n)
+        assert list(n['tree']) == ['.'], n['tree']
+
     def t_runtime_not_executable():
         def prepare(w):
             (w.app / 'Contents' / 'Resources' / 'runtime' / 'bin' / 'python3').chmod(0o644)
@@ -386,6 +413,7 @@ def main(base):
     case('second run: unrelated dangling link kept, stale runtime removed, matches the reference', t_second_run)
     case('optional extras and the shared GPU lock are linked as in the reference', t_extras)
     case('incomplete copy: same message, exit 1, nothing started', t_incomplete)
+    case('data folder cannot be made or its permissions not set: a message names it, exit 1, nothing started', t_data_folder)
     case('runtime not executable: same refusal as the reference', t_runtime_not_executable)
     case('unexpected real file in the data folder: exit 3, file untouched, runtime not started', t_unexpected_file)
     case('log over 5 MB is rotated as in the reference', t_log_rotation)

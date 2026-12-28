@@ -19,8 +19,10 @@ It never starts by itself, and the line says why:
 | A model is here and only needs to be chosen or tried | The button uses that one |
 | Another download is running, or one was paused | That one goes on, or waits for Go on |
 | Expensive connection or Low Data Mode, also when it comes while huggingface.co is asked | The size, and one press. On another network it starts by itself |
-| Too little storage or memory for `pick()` | The reason; a press is still possible where the model may fit |
-| A temporary chat | Nothing of it is written down for the wait: the text stays in the message box |
+| Too little memory for `pick()` | The reason; a press is still possible where the model may fit |
+| Too little storage | What is needed and what is free. The question waits; once there is enough room the download starts by itself, and the line says so before, with the model and its size, also the larger one that is taken if there is room for it |
+| A task in Mac apps or on the web | The line says that only the button starts a download. The task stays in the message box |
+| A temporary chat | Nothing of it is written down for the wait: the text stays in the message box, and the line says before that only the button starts a download |
 | The person deleted the only model, in Preferences or with "Remove data from this Mac" | One sentence that no model is there any more, and the button. This counts like Cancel, until the button is pressed |
 | A model was chosen and is not there now: its disk is not connected, its folder vanished, its record cannot be read, or its program was disconnected | The reason and the button. A cloud model or another program that cannot be reached is still the chosen model: nothing starts |
 | The real size is more than a fifth larger than the figure shown | The real size, and one press |

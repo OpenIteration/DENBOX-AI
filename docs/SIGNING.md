@@ -26,6 +26,8 @@ The script, in order:
   in `dist/notary-app*.json`, staples the ticket to the app and runs Gatekeeper's assessment (`spctl -a -t exec`);
 - builds the disk image, checks the app copied out of it, signs the image, notarizes it the same way
   (`dist/notary-disk-image*.json`), staples and validates the ticket and runs `spctl -a -t open`.
+The read-me in the image has one of three texts about the signature: unsigned, signed, or signed and notarized
+(`package/readme.py`). The build compares it with the signature of the app copied out of the image and stops if they differ.
 Any refusal stops the build with a RELEASE BLOCKER line; a rejected image is deleted.
 
 ## Evidence so far (without a certificate)

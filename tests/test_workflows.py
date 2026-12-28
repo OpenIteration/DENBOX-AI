@@ -136,6 +136,13 @@ for odd in ('a: &x 1', 'a: *x', 'a: 1\na: 2', 'a:\n  b: 1\n c: 2', 'a: {b: 1}', 
     except AssertionError: continue
     raise SystemExit('read without understanding it: ' + odd)
 
+# ---- release.yml: who signed the app is read from an answer that says it. codesign names no authority with less than -dvv.
+def told(text):
+    steps = [s.get('run', '') for j in yaml(text)['jobs'].values() for s in j.get('steps', [])]; asked = [l for r in steps for l in r.splitlines() if re.search(r'\bcodesign\b.*> "\$RUNNER_TEMP/codesign\.txt"', l)]
+    assert any("grep -q '^Authority=Developer ID Application' \"$RUNNER_TEMP/codesign.txt\"" in r for r in steps) and len(asked) == 1, asked
+    return bool(re.search(r'\bcodesign -d(?:vv+|v* --verbose=[2-9]) ', asked[0]))
+assert told(release) and not told(release.replace('codesign -dvv ', 'codesign -dv '))
+
 # ---- check.yml: everything is run, and only documents that no test reads start nothing
 w = yaml(check); on, steps = w['on'], w['jobs']['check']['steps']; paths = on['push']['paths']
 assert set(on) == {'push', 'pull_request', 'workflow_dispatch'} and paths == on['pull_request']['paths'] and set(on['pull_request']) == {'paths'} and list(w['jobs']) == ['check']

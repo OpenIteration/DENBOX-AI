@@ -26,7 +26,7 @@ def steps_of(st):
     out = []
     for s in st['steps']:
         came = s['tries'][-1]['came'] if s['tries'] else ''
-        state = {'working': 'working', 'done': 'done', 'waiting': 'skipped'}.get(s['state'], 'declined' if 'declined' in came and s['do'] != 'run_python' else 'failed')
+        state = {'working': 'working', 'done': 'done', 'waiting': 'skipped'}.get(s['state'], 'declined' if s['do'] != 'run_python' and WORK['turned_down'](s) else 'failed')
         out.append(dict(n=len(out) + 1, name=NAMES[s['do']], target=target(s), body=s.get('body', ''), said='', state=state, detail=came.replace('The owner', 'You').replace('the owner', 'you')))
     return out
 

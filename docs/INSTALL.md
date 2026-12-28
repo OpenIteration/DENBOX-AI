@@ -31,8 +31,12 @@ Versions before 0.17.0 are no longer offered for download, and a version with a 
 
 ## Remove
 - **The app only:** quit DENBOX AI and drag it from Applications to the Trash. Your chats, files, cases, settings and models stay in the data folder, and a reinstalled DENBOX AI opens them again.
-- **Your data:** Preferences → Privacy → **Remove data from this Mac…** moves what you tick to the macOS Trash: chats, files, legal cases, knowledge, skills, plugins, connections, agent undo copies and settings; downloaded models and the model cache; logs; data set aside by earlier restores. Nothing is ticked at first. It happens when DENBOX AI opens again, before anything is in use. Until you empty the Trash you can put it back. Back up first if you may want it again.
-- **Left by both:** two folders that macOS makes for the window, `~/Library/WebKit/python3` and `~/Library/Caches/python3`. They hold no chats. Another program that runs in Python may use the same ones.
+- **Your data:** Preferences → Privacy → **Remove data from this Mac…** moves what you tick to the macOS Trash: chats, files, legal cases, knowledge, skills, plugins, connections, agent undo copies and settings; downloaded models, the model cache and what the engine for GGUF models compiled for them (it lies outside the data folder and can be hundreds of MB); logs; data set aside by earlier restores. Nothing is ticked at first. It happens when DENBOX AI opens again, before anything is in use. Until you empty the Trash you can put it back. Back up first if you may want it again.
+- **Left by both:** small files that macOS makes for the programs of DENBOX AI. They hold no chats. You can put them in the Trash yourself when DENBOX AI is closed. Not every Mac has all of them:
+  - for the window: `~/Library/WebKit/python3`, `~/Library/Caches/python3` and `~/Library/Preferences/python3.plist` (where the window was). Another program that runs in Python may use the same ones.
+  - for DENBOX Browser: `~/Library/WebKit/local.denbox.browser` and `~/Library/Preferences/local.denbox.browser.plist`.
+  - for DENBOX Control: `~/Library/Caches/local.denbox.control`.
+  - `local.denbox.browser` and `local.denbox.control` in the cache folder that macOS keeps for your account. `getconf DARWIN_USER_CACHE_DIR` in Terminal says where it is. If you removed the app without ticking the models, `com.denbox.ai.llama` is there too: it is the compiled code for GGUF models, the only one that can be large.
 - **Never touched by either:** AI engines and models linked from elsewhere on this Mac, passwords and tokens in the Keychain (remove them in Keychain Access, service names "DENBOX AI connection" and, if you stored one, "HarborCourtListener").
 - A single model can also be removed in Preferences, Models.
 

@@ -16,6 +16,7 @@ own = types.SimpleNamespace(**runpy.run_path(str(pathlib.Path(__file__).with_nam
 
 FORMAT = 1
 FULL = 2                                           # the format of a backup that also has EXTRA folders: 0.16.0 refuses it instead of dropping them
+NAMED = 3                                          # the format of a backup with a file that ends like one of SIDE and is none: earlier versions refuse such a name, and this makes them say that a newer version made the backup
 FILES = ('history.db', 'session.json')            # single files at the top of the data folder
 EXTRA = ('drafts', 'skills')                       # only exchanged when the backup has them: older backups do not say anything about them
 DIRS = ('artifacts', 'cases', 'knowledge') + EXTRA  # folders copied whole
@@ -43,12 +44,17 @@ def _sha(path):
     return h.hexdigest()
 
 
+def _side(name):
+    """Whether this is a side file of one of the databases. Any other file may end like that."""
+    return any(name.lower() == d + s for d in DATABASES for s in SIDE)
+
+
 def _safe_name(name):
     """A member name a backup may contain: relative, no '..', inside the known files and folders."""
     parts = name.split('/')
     if not name or name.startswith('/') or any(p in ('', '.', '..') or not PART.match(p) for p in parts): return False
     if name in FILES: return True
-    return len(parts) > 1 and parts[0] in DIRS and not name.lower().endswith(SIDE)
+    return len(parts) > 1 and parts[0] in DIRS and not _side(name)
 
 
 def _left(name):
@@ -149,6 +155,7 @@ def _rescue(old, path):
             for row in _rows(old, label, both): new.execute('insert or ignore into %s(%s) values(%s)' % (label, ','.join(both), ','.join('?' * len(both))), row[1:])
         has = lambda t: {c[1] for c in new.execute('pragma table_info(%s)' % t)}
         if 'room' in has('turns') and has('rooms'): new.execute("insert into rooms(id,title,local) select distinct room,?,'lost' from turns where room is not null and room not in (select id from rooms)", (NAMELESS,))
+        if 'local' in has('rooms'): runpy.run_path(str(pathlib.Path(__file__).with_name('rescue.py')))['projects'](new)
         if has('rooms'): new.execute("update rooms set local=trim('mended '||coalesce(local,'')) where coalesce(local,'') not like 'mended%'")   # a text can stand in the wrong message, or be back after it was deleted: the owner looks first (Store.allow)
         if 'chat' in has('agent_runs') and {'kind', 'stats'} <= has('turns'):   # a task whose message is lost is no longer erased with it
             named = [(own.read(s, dict).get('run'),) for s, in new.execute("select stats from turns where kind='agent'")]
@@ -272,7 +279,10 @@ def contents(left=None, unread=None):
             for f in sorted(files):
                 p = pathlib.Path(folder) / f
                 name = p.as_posix()
-                if p.is_symlink() or not p.is_file() or name.endswith(SIDE) or not _safe_name(name) or _left(name): continue
+                if p.is_symlink() or not p.is_file() or _side(name) or _left(name): continue
+                if not _safe_name(name):                  # such as one with a backslash, which other systems take for a folder
+                    if unread is not None: unread.append(name)
+                    continue
                 out.append((name, p))
     return out
 
@@ -337,7 +347,7 @@ def make(dest, version, history=None, progress=None, since=None):
                     with contextlib.closing(sqlite3.connect(copy)) as c: without += ['nameless'] * c.execute('select exists(select 1 from rooms where title=?)', (NAMELESS,)).fetchone()[0]
             snap[name] = copy; odd += new
         if 'history.db' not in snap: raise BackupError('There is no chat history to back up yet.')
-        summary = dict(format=FULL if any(n.split('/')[0] in EXTRA for n, _ in items) else FORMAT, app='DENBOX AI', version=version, created=datetime.datetime.now().astimezone().isoformat(timespec='seconds'), **_counts(snap['history.db']))
+        summary = dict(format=NAMED if any(n.lower().endswith(SIDE) for n, _ in items) else FULL if any(n.split('/')[0] in EXTRA for n, _ in items) else FORMAT, app='DENBOX AI', version=version, created=datetime.datetime.now().astimezone().isoformat(timespec='seconds'), **_counts(snap['history.db']))
         files = []
         with zipfile.ZipFile(partial, 'w', allowZip64=True) as z:
             for i, (name, path) in enumerate(items):
@@ -404,7 +414,7 @@ def inspect(path):
             raise BackupError('The backup list cannot be read. Nothing was changed.')
         if not isinstance(m, dict) or m.get('app') != 'DENBOX AI' or not isinstance(m.get('files'), list):
             raise BackupError('This .zip file is not a DENBOX AI backup. Nothing was changed.')
-        if m.get('format') not in (FORMAT, FULL):
+        if m.get('format') not in (FORMAT, FULL, NAMED):
             raise BackupError('This backup was made by a newer version of DENBOX AI (format %s). Update the app first. Nothing was changed.' % m.get('format'))
         listed = {}
         for f in m['files']:
@@ -717,17 +727,50 @@ def _size(path):
 
 def _kept(group):
     """What belongs to a group: its names, and with the chats every damaged history that was kept (store.py opened()). The time stands in the name of those."""
-    return (*_GROUP[group][1], *(sorted(f.name for f in pathlib.Path('.').glob('history.damaged-*')) if group == 'chats' else ()))
+    return (*_GROUP[group][1], *(sorted(f.name for f in pathlib.Path('.').glob('history.damaged-*')) if group == 'chats' else ()), *((CHOICE,) if _choice_of() == group else ()))
 
 
-def removable():
-    """What each group holds now: real items only, with their size. Links are listed apart, as never touched."""
+CHOICE = 'active-model.json'                       # which model answers (ACTIVE in models.py)
+
+
+def _choice_of():
+    """The group that the record of the chosen model goes with: the connections if one of them answers, else the models. None if there is no record,
+    or if it can name an engine or a model that is linked from elsewhere on this Mac: those are never removed, so the choice of them stays."""
+    if not os.path.lexists(CHOICE): return None
+    try: runtime = json.loads(pathlib.Path(CHOICE).read_text()).get('runtime')
+    except (OSError, ValueError, AttributeError, RecursionError): runtime = None
+    if runtime in ('cloud', 'ollama', 'lmstudio', 'none'): return 'chats'
+    return None if runtime == 'omlx' or os.path.islink('models') else 'models'
+
+
+SHADERS = 'com.denbox.ai.llama'                    # CACHE in llamacpp.py
+
+
+def shaders():
+    """The folder outside the data folder where macOS keeps the compiled Metal code of the GGUF engine, or None. Only a real folder with this one name."""
+    try: p = pathlib.Path(os.confstr(65538)).resolve() / SHADERS   # _CS_DARWIN_USER_CACHE_DIR
+    except (AttributeError, OSError, TypeError, ValueError): return None
+    return p if p.is_dir() and not p.is_symlink() else None
+
+
+def sweep(removed, cache, trash):
+    """After apply_removal(): with the models goes what the GGUF engine compiled for them. Changes and returns what apply_removal() said."""
+    if cache and _GROUP['models'][0] in (removed or {}).get('groups', ()):
+        size = _size(cache)
+        try: trash(cache); removed['moved'].append(cache.name); removed['bytes'] += size
+        except Exception: removed['failed'].append(cache.name)
+    return removed
+
+
+def removable(cache=None):
+    """What each group holds now: real items only, with their size. Links are listed apart, as never touched. cache: from shaders(), counted with the models."""
     out = []
     for g, label, _ in GROUPS:
         names = _kept(g); real = [n for n in names if os.path.lexists(n) and not pathlib.Path(n).is_symlink()]
         linked = [n for n in names if pathlib.Path(n).is_symlink()]
         out.append(dict(group=g, label=label, items=real, linked=linked,
                         bytes=sum(_size(pathlib.Path(n)) for n in real)))
+        if g == 'models' and cache: out[-1]['items'].append(cache.name); out[-1]['bytes'] += _size(cache)
     return out
 
 

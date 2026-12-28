@@ -24,6 +24,16 @@ class Refused(Exception):
     """The step was not sent."""
 
 
+NO, ALREADY = 'The owner declined this.', 'The owner already declined this and was not asked again.'
+
+
+def refusal(says):
+    """The owner's own no. It is marked as one, because the words of any other reason can hold the name of a file or a page."""
+    e = Refused(says)
+    e.declined = True
+    return e
+
+
 def nothing(says):
     e = Refused(says)
     e.nothing = True
@@ -675,7 +685,7 @@ class Leave:
         while True:
             try:
                 self.gate.check()
-                if this in self.refused: raise Refused('The owner already declined this and was not asked again.')
+                if this in self.refused: raise refusal(ALREADY)
                 if why:
                     ok, reason = self._ask(kind='step', title=title + '?', where=where, sent=sent, why=why, note=note)
                     if ok:
@@ -684,7 +694,7 @@ class Leave:
                     else:
                         self.refused.add(this); self.refuses(title, sent, reason)
                         self.gate.declined(title, where)
-                        raise Refused('The owner declined this.')
+                        raise refusal(NO)
                 self.gate.permit(op, title, where, risk='asked' if why else 'covered', what=sent)
                 failed = []
 

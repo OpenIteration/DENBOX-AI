@@ -54,8 +54,8 @@ async function elsewhere({kind,name,at,model,key}){
  await hubAsk('serverforget',{kind});await hubRefresh()
 }
 async function cloud(){
- post('new');await wait(600);await hubAsk('consent',{on:true});await hubAsk('usecloud',{model:'made-up/hosted-model'});await hubRefresh()
- await asked('cloud','Send this to the cloud?','Send to the cloud','Cloud no','Cloud yes',['made-up/hosted-model','Hugging Face'],'question-cloud','A made-up cloud answer.')
+ post('new');await wait(600);await hubAsk('consent',{on:true});await hubAsk('usecloud',{model:'made-up/hosted-model:made-up-host'});await hubRefresh()
+ await asked('cloud','Send this to the cloud?','Send to the cloud','Cloud no','Cloud yes',['made-up/hosted-model','Hugging Face','made-up-host'],'question-cloud','A made-up cloud answer.')
 }
 async function tested(){
  settings('Model');let row=n=>[...modal.querySelectorAll('.check.model')].find(r=>r.textContent.includes(n)),line=n=>row(n)?.querySelector('[data-tested]'),again=n=>[...row(n).querySelectorAll('button')].find(b=>b.textContent.trim()==='Test on this Mac')

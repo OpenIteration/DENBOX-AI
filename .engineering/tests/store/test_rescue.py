@@ -332,6 +332,81 @@ def _():
     assert got == ids, 'lost %d of %d' % (len(ids - got), len(ids))
 
 
+def works():
+    """A chat with messages that holds a linked project and a scene, and one without messages that holds only a scene. Every state is long and different. Returns {(table, number): state}."""
+    L, C = load('linked_store.py'), load('scene_store.py'); s, _ = begin(); db = s.db; i = s.insert('Make it'); db.execute("update turns set response='Here' where id=?", (i,)); db.commit(); room = s.current; long_ = lambda *who: ' '.join('.'.join(map(str, (*who, k))) for k in range(700))
+    state = lambda n: dict(schema=1, recipe='priced_gathering', sources={}, fields={}, artifacts={}, next=dict(s=1, f=1, b=1), note=long_('L', n)); scene = lambda *n: json.dumps(dict(schema=1, name=long_('S', *n), objects={}, materials={}, lights={}, camera={}, anim={}))
+    pid = L.create(db, room, 'Party', state(0)); rev = L.load(db, pid)[1]['head']
+    for n in range(1, 6): rev = L.commit(db, pid, rev, state(n), 'edit')
+    make = lambda room, title, k: C.create(db, room, title, json.loads(scene(k, 0))); a = make(room, 'House', 1); head = lambda i: db.execute('select head from scenes where id=?', (i,)).fetchone()[0]
+    for n in range(1, 9): C.save(db, room, a, head(a), json.loads(scene(1, n)), 'edit')
+    db.executemany('insert into scene_assets(scene,sha256,size,bytes,added) values(?,?,?,?,?)', [(a, hashlib.sha256(b'%d' % n).hexdigest(), 3000, 'QUJD' * 1000, 1.5) for n in range(3)])
+    s.manage(dict(action='new')); b = make(s.current, 'Garden', 2); db.commit(); db.execute('pragma wal_checkpoint(truncate)'); db.close(); return states()
+
+
+def states(path='history.db'):
+    c = sqlite3.connect(path); out = {(t, i): x for t, what in (('linked_revisions', 'state'), ('scene_revisions', 'state'), ('scene_assets', 'bytes||sha256')) for i, x in c.execute('select id,%s from %s' % (what, t))}; c.close(); return out
+
+
+def opens(s, name):
+    """Everything that has a revision left can be opened in its chat, and every step back leads somewhere. Returns how many projects and scenes there are."""
+    L, C = load('linked_store.py'), load('scene_store.py'); db = s.db; rooms = {r[0] for r in s.packet()['rooms']}; ids = lambda t, own: [i for i, in db.execute('select id from %s where id in (select %s from %s_revisions)' % (t, own, t.rstrip('s')))]
+    for p in ids('linked', 'project'):
+        project, branch, state, _ = L.load(db, p); assert project['room'] in rooms and state['note'], name
+        assert branch['head'] == db.execute('select max(id) from linked_revisions where project=?', (p,)).fetchone()[0], (name, branch); steps = 1
+        while (h := L.undo(db, p, branch['head'])): branch['head'] = h; steps += 1; L.load(db, p)
+        assert steps == db.execute('select count(*) from linked_revisions where project=?', (p,)).fetchone()[0], (name, steps)
+        while (h := L.redo(db, p, branch['head'])): branch['head'] = h
+    for i in ids('scenes', 'scene'): room = db.execute('select room from scenes where id=?', (i,)).fetchone()[0]; assert room in rooms and C.view(db, room, i)['state']['name'], name
+    return len(ids('linked', 'project')), len(ids('scenes', 'scene'))
+
+
+@case('linked projects and scenes: every page is lost once; what can be read stays and opens, nothing is in the wrong list, and what is missing is said')
+def _():
+    was = works(); raw = P('history.db').read_bytes(); lost_ = 0
+    for page_ in range(1, len(raw) // 4096 + 1):
+        clear(); P('history.db').write_bytes(hurt(raw, page_, 'zero'))
+        if S.sound('history.db'): continue
+        there = R.mend('history.db', 'new.db') and states('new.db'); s, aside = begin(); assert aside is None and s.mended, page_; now = states()
+        assert now == there and all(was.get(k) == x for k, x in now.items()), (page_, [k for k, x in now.items() if was.get(k) != x][:3], len(there), len(now))
+        gone = was.keys() - now.keys(); lost_ += bool(gone); assert len(gone) < 7, (page_, len(gone))
+        for t, word in (('linked_revisions', 'linked documents'), ('scene_revisions', '3D scenes'), ('scene_assets', '3D scenes')): assert not any(k[0] == t for k in gone) or word in s.mended and 'nothing is missing' not in s.mended, (page_, gone, s.mended)
+        many = opens(s, 'page %d' % page_); assert many == (1, 2) or gone or 'nothing is missing' not in s.mended, (page_, many, s.mended); s.db.close(); s, _ = begin(); opens(s, 'page %d, the next start' % page_); s.db.close()
+    assert lost_ > 5, lost_; return '%d pages held a state' % lost_
+
+
+@case('the lists of linked projects, scenes or chats are lost: their contents get new ones, also in a chat without messages')
+def _():
+    was = works(); raw = P('history.db').read_bytes(); pages = {t: page(t) for t in ('linked', 'linked_branches', 'scenes', 'rooms')}
+    for lost in (*((t,) for t in pages), tuple(pages)):
+        clear(); P('history.db').write_bytes(raw); lose(*(pages[t] for t in lost)); s, aside = begin(); assert aside is None and states() == was and opens(s, str(lost)) == (1, 2), lost
+        assert 'nothing is missing' not in s.mended and all(w in s.mended for t, w in (('linked', 'linked documents'), ('linked_branches', 'linked documents'), ('scenes', '3D scenes'), ('rooms', 'lost their names')) if t in lost), (lost, s.mended); assert not leaves(s), lost; s.db.close()
+    clear(); P('history.db').write_bytes(raw); c = sqlite3.connect('history.db'); c.execute('delete from rooms where id not in (select room from turns)'); c.commit(); c.close(); lose(page('settings')); s, _ = begin(); assert s.mended and opens(s, 'erased') == (1, 1); s.db.close()   # an earlier version erased this chat, and the list of chats is whole: what is left of it goes
+
+
+@case('the parts of the file that name these lists are lost: a state is told from another by what it says, and one that says nothing is in neither list')
+def _():
+    was = works(); assert [R.says((1, 1, None, 1.5, 'edit', '', 0, x)) for x in ('{"schema":1,"fields":{}}', '{"schema":1,"objects":{},"materials":{},"lights":{},"camera":{},"anim":{}}', '{"schema":1,"objects":{}}', '[]', '{', None)] == ['linked_revisions', 'scene_revisions', None, None, None, None]
+    c = sqlite3.connect('history.db'); c.execute('pragma writable_schema=on'); c.execute("delete from sqlite_master where name like 'linked%' or name like 'scene%'"); c.commit(); c.close(); lose(page('settings'))
+    s, _ = begin(); assert states() == was and opens(s, 'names') == (1, 2), (len(states()), len(was)); s.db.close()
+    assert R.says((1, 1, 'a' * 64, 5, 'QUJD', 1.5)) == 'scene_assets' and R.says((1, 1, 'a' * 64, 5, '[]', None)) == 'linked_branches' and R.says((1, 1, 'Main', 5, [40], None)) is None
+
+
+@case('two branches of a project: a lost end goes back to a state of its own branch')
+def _():
+    db = sqlite3.connect(':memory:'); [db.execute(OWN.PARTS[0]['table', t][0]) for t in ('rooms', 'linked', 'linked_branches', 'linked_revisions', 'scenes', 'scene_revisions')]; db.execute("insert into rooms(id,title) values(1,'A')"); db.execute("insert into linked values(1,1,1,'P',1,5)")
+    db.executemany("insert into linked_revisions(id,project,parent,at,kind,state) values(?,1,?,1,'edit','{}')", [(1, None), (2, 1), (3, 2), (4, 2), (5, 4), (6, 3)]); db.executemany('insert into linked_branches values(?,1,?,?,?,?)', [(1, 'Main', 7, '[6, 9]', None), (2, 'Other', 5, '[]', 2)])
+    assert R.projects(db) == 0 and db.execute('select id,head,redo from linked_branches').fetchall() == [(1, 3, '[6]'), (2, 5, '[]')], db.execute('select id,head,redo from linked_branches').fetchall()
+
+
+@case('a copy for a backup keeps the projects and scenes of a damaged history')
+def _():
+    was = works(); raw = P('history.db').read_bytes(); B = load('backup.py')
+    for t in ('linked', 'scenes', 'rooms'):
+        clear(); P('history.db').write_bytes(raw); lose(page(t)); c = sqlite3.connect('history.db'); B._rescue(c, 'copy.db'); c.close(); assert states('copy.db') == was, t
+        c = sqlite3.connect('copy.db'); assert all(c.execute('select count(*) from %s where %s not in (select id from %s)' % x).fetchone()[0] == 0 for x in (('linked', 'room', 'rooms'), ('scenes', 'room', 'rooms'), ('linked_revisions', 'project', 'linked'), ('scene_revisions', 'scene', 'scenes'))), t; c.close()
+
+
 @case('one letter that is not text does not hide a chat')
 def _():
     fill(); s, _ = begin(); s.db.execute("update turns set question=cast(x'61ff62' as text) where id=3"); s.db.commit(); room = s.db.execute('select room from turns where id=3').fetchone()[0]; s.go(room); assert any(r[1] == 'a\ufffdb' for r in s.packet()['rows'])

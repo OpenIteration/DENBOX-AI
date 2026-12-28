@@ -418,6 +418,7 @@ def replace_source(db, room, project, base, key, file):
         _whole_file(file)
         added, filled, said = [], [], {}
         if key in state['sources']:
+            if key not in sources and (was := S['before'](db, project, key)) is not None: state = C['quoted'](state, key, was)   # removed by a version that did not keep the lines
             source = {'key': key, 'name': file['name'], 'ext': file['ext'].lower(), 'text': file['text']}
             if X['other_currency'](source, state['currency']):
                 raise Refused('The new file uses another currency than this project (%s). Nothing was changed. Start a new project for it.' % (state['currency']['code'] or state['currency']['sign'].strip()))

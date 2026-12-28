@@ -9,6 +9,7 @@ assert not {'edit_file', 'create_file', 'run_command'} & {t['function']['name'] 
 assert 'run_command' not in {t['function']['name'] for t in W['MODES']['Edit'][0]}
 for s in ('.env', 'a/.env.local', 'id_rsa', 'k/server.pem', '.ENV', 'secrets.yml'): assert M['secret'](s), s
 for s in ('.env.example', 'environment.py', 'keyboard.js', 'src/a.py'): assert not M['secret'](s), s
+for s in ('\u017fecrets.json', 'credential\u017f', '.\uff45nv', 'server.\u212aey', '\u017fecrets.json/x'): assert M['secret'](s), s   # other letters that a disk takes for the same ones
 # one list of names for the agent and for connected programs; a Git folder's settings can hold an address with a password
 MORE = ('.git-credentials', '.git/config', 'sub/.git/config', 'service-account-7.json', 'serviceAccountKey.json', 'secrets-prod.env', 'secrets_prod.yml', 'credentials-prod.json', 'release.keystore', 'android/app.jks', 'known_hosts')
 for s in MORE: assert M['secret'](s), s
@@ -58,6 +59,41 @@ with tempfile.TemporaryDirectory() as t:
         r, asked, run = play(mode, bad + [['list_files', dict(path='.')], ['read_file', dict(path='src/a.py')], ['search', dict(text='y = ')]])
         assert all(x.startswith('Refused') for x in r[:4]) and not asked and 'src/' in r[4] and r[5] == 'x = 1\ny = 2\n' and r[6] == 'src/a.py:2: y = 2', r
         assert run['state'] == 'done' and not run['saved'] and sorted(os.listdir(root)) == ['.env', 'notes.txt', 'src', 'win.txt']
+
+    # the same file under another spelling is the same file: for what is closed, and for Undo
+    kept = {n: 'a made-up value' for n in ('secrets.json', 'credentials')}; [(root / n).write_text(x) for n, x in kept.items()]; (root / 'a.txt').write_text('one\ntwo\n'); other = ('\u017fecrets.json', 'SECRETS.json', 'credential\u017f')
+    r, _, run = play('Agent', [[tool, dict(path=n, old='made-up', new='x', content='x')] for n in other for tool in ('read_file', 'edit_file', 'create_file')])
+    assert all(x.startswith('Refused') and 'made-up' not in x for x in r) and all((root / n).read_text() == x for n, x in kept.items()) and not run['saved'], r
+    assert M['closed'](root, root / 'secrets.json') and not M['closed'](root, root / 'a.txt')
+    if (root / 'A.txt').exists():   # a disk that takes both for one name
+        r, _, run = play('Agent', [['edit_file', dict(path='a.txt', old='one', new='ONE')], ['edit_file', dict(path='A.txt', old='two', new='TWO')]]); assert (root / 'a.txt').read_text() == 'ONE\nTWO\n' and len(run['saved']) == 1, (r, run['saved'])
+        u = agent.undo(run['id']); assert u['done'] == ['a.txt'] and not u['kept'] and (root / 'a.txt').read_text() == 'one\ntwo\n', (u['done'], u['kept'], (root / 'a.txt').read_text())
+        # a record of an earlier version, with one entry for each spelling
+        sha = lambda x: __import__('hashlib').sha256(x.encode()).hexdigest(); texts = ('one\ntwo\n', 'ONE\ntwo\n', 'ONE\nTWO\n'); P('checkpoints/%d' % run['id'], '001').write_text(texts[1]); (root / 'a.txt').write_text(texts[2])
+        db.execute('update agent_runs set saved=? where id=?', (json.dumps([dict(path=n, copy='00%d' % i, existed=True, before=sha(texts[i]), after=sha(texts[i + 1])) for i, n in enumerate(('a.txt', 'A.txt'))]), run['id']))
+        u = agent.undo(run['id']); assert u['done'] == ['a.txt', 'A.txt'] and not u['kept'] and (root / 'a.txt').read_text() == texts[0], (u['done'], u['kept'])
+    [(root / n).unlink() for n in (*kept, 'a.txt')]
+
+    # half a character from the model: the task ends like any other, in the record and in the chat that waits for it
+    import ast, types; half = json.loads('"All done \\ud83d"'); said = []; cut = [n for n in ast.parse((P(here) / 'release.py').read_text()).body if isinstance(n, ast.FunctionDef) and n.name == 'agentdone']; assert len(cut) == 1
+    db.execute('create table turns(id integer primary key,response text,files text,stats text)'); db.execute('insert into turns(id) values(1)'); db.commit()
+    def putanswer(i, *row): db.execute('update turns set response=?,files=?,stats=? where id=?', (*row, i)); db.commit()
+    env = dict(agent=agent, agents=M, db=db, json=json, store=types.SimpleNamespace(Error=sqlite3.Error, diskfull=lambda e: False, FULL=''), traceback=types.SimpleNamespace(print_exc=lambda: None), AppHelper=types.SimpleNamespace(callLater=lambda *a: said.append('later')), send=said.append, history=lambda: said.append('history'), keepanswer=putanswer)
+    exec(compile(ast.Module(cut, []), 'release.py', 'exec'), env)
+    def ends_with(answer):
+        P('fake.py').write_text(FAKE.replace('answer="finished"', 'answer=json.loads(%r)' % json.dumps(answer))); P('script.json').write_text(json.dumps([['read_file', dict(path='src/' + half)]])); agent.start('a task', 'Ask'); agent.run['turn'] = 1
+        while 'ended' not in (v := out.get(timeout=30).get('agent', {})): pass
+        assert M['sound'](v['ended'][1]) == v['ended'][1] and all(M['sound'](x) == x for x in v['ended'][0]['steps']), v['ended']   # already in the task itself
+        env['agentdone'](*v['ended']); P('fake.py').write_text(FAKE); more = [out.get(timeout=5) for _ in range(out.qsize())]; assert any('done' in v.get('agent', {}) for v in more), more; return v['ended'][0]['id']
+    n = ends_with(half); assert db.execute('select state,answer from agent_runs where id=?', (n,)).fetchone() == ('done', 'All done \ufffd') and db.execute('select response from turns').fetchone() == ('All done \ufffd',) and said == ['history'], said
+    db.execute('update turns set response=null'); ends_with('Two halves: \ud83d\ude00'); assert db.execute('select response from turns').fetchone()[0] == 'Two halves: \U0001f600' and M['sound']({'\ud83d': ['a\ude00', 5, None]}) == {'\ufffd': ['a\ufffd', 5, None]}
+    # whatever goes wrong while the record is saved, the page is told that the task is over, and the chat gets its answer
+    db.execute('update turns set response=null'); db.commit()
+    run = dict(id=n, saved=[], steps=[dict(n=1, name='x', target='', state='done')], mode='Ask', turn=1); agent.run = run; said.clear(); M['Agent'].finish.__globals__['json'] = types.SimpleNamespace(dumps=lambda *a, **k: (_ for _ in ()).throw(TypeError('made up')), loads=json.loads)
+    try: env['agentdone'](run, 'An answer', 'done')
+    finally: M['Agent'].finish.__globals__['json'] = json
+    assert not agent.busy() and out.get(timeout=5)['agent']['done'] == n and db.execute('select response from turns').fetchone() == ('An answer',) and 'later' not in said, said
+    db.execute('drop table turns'); db.execute('delete from agent_runs'); db.commit()
 
     # a model may write a value as a number, as text or as null; what the owner reads is what was done, not another input that came with it
     r, _, run = play('Ask', [['read_file', dict(path='src/a.py', start=v)] for v in (None, 2, '2', 2.0, 'two', '')] + [['list_files', dict(path=None)], ['search', dict(text='y = ', path='elsewhere')]])

@@ -66,4 +66,10 @@ with tempfile.TemporaryDirectory() as d:
     assert run(dict(HARBOR_MODEL=json.dumps(dict(runtime='omlx')))) == 'omlx' and run({}) == 'bundled'
     assert run(dict(HARBOR_MODEL='not json')) == 'bundled'   # unreadable: DENBOX's own runtime, which loads nothing and says so (test_runtimes.py)
     os.chdir(source)
+# The line of figures below an answer: a time to load only where it was measured
+line = next(l for l in (source / 'sidebyside.js').read_text().split('\n') if l.startswith('const statLine='))
+with tempfile.TemporaryDirectory() as t:
+    (js := pathlib.Path(t) / 'line.js').write_text(line + "\nfor(let s of [{tokens:300,speed:40},{tokens:300,speed:40,load:0},{tokens:300,speed:40,load:7.5}])print(statLine(s))\n")
+    said = subprocess.run(['/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc', str(js)], stdout=-1, text=True).stdout.splitlines()
+assert said == ['300 tokens · 40 per second'] * 2 + ['300 tokens · 40 per second · model loaded in 7.5 s'], said
 print('PASS compare')

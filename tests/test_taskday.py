@@ -258,7 +258,7 @@ def _():
     class Text:
         vision = sees = False; context = 9000
         def size(self, *a): return 5
-        def call(self, *a): self.cut = True; return 'Half a sent', []
+        def call(self, *a, **k): self.cut = True; return 'Half a sent', []
     old, sys.stdin = sys.stdin, io.StringIO(json.dumps(dict(messages=[dict(role='user', content='x')], tools=[1], limit=9)) + '\n'); out = io.StringIO()
     try:
         with contextlib.redirect_stdout(out): A['serve'](Text())

@@ -67,7 +67,7 @@ class Model:
         import types; plan = json.loads(pathlib.Path('plan.json').read_text()); pathlib.Path('told.json').write_text(json.dumps([self.last[0], [t['function']['name'] for t in self.last[1]]])); self.n += 1
         yield types.SimpleNamespace(text=plan[self.n - 1] if self.n <= len(plan) else '<tool_call>\\n<function=finish>\\n<parameter=summary>\\nAll done.\\n</parameter>\\n</function>\\n</tool_call>')
     def size(self, *a): return 100
-    def call(self, messages, tools, limit, think=False):
+    def call(self, messages, tools, limit, think=False, alive=None):
         plan = json.loads(pathlib.Path("plan.json").read_text()); pathlib.Path("told.json").write_text(json.dumps([messages, [t["function"]["name"] for t in tools]])); self.n += 1
         if self.n > len(plan): return "", [("finish", dict(summary="All done."))]
         step = plan[self.n - 1]
@@ -182,7 +182,7 @@ class Good:
     """Finds the number of what the task names, and does not listen to the window."""
     sees = False
     def __init__(self): self.asked = []
-    def call(self, messages, tools, limit, think=False):
+    def call(self, messages, tools, limit, think=False, alive=None):
         q, seen = messages[1]['content'], messages[-1]['content']; self.asked.append((q, seen)); self.tools = {t['function']['name'] for t in tools}; at = lambda label: re.search(r'\[(\d+) [a-z ]+ "%s"\]' % re.escape(label), seen)[1]
         if 'cost' in q: return self.tell('It costs %s.' % re.search(r'costs (\d+ euros)', seen)[1], seen)
         if 'ype “' in q: text, field = re.search(r'ype “(.+?)” into the field “(.+?)”', q).groups(); return self.type(at(field), text)

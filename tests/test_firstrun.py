@@ -15,6 +15,13 @@ tiers = lambda memory, **k: {i: p['options'][0]['tier'] for i, p in ask(memory, 
 assert tiers(48) == tiers(24) == dict(everyday='compact', documents='balanced', coding='compact'), tiers(48)
 assert tiers(16) == dict(everyday='compact', documents='compact', coding='compact') and tiers(8) == dict(everyday='small', documents='small', coding='small')
 assert tiers(48, room=4)['everyday'] == 'small'                                          # a lower limit from PerfLimiter counts, not only the size of the Mac
+for repo, f in F['FACTS'].items():   # a little too little never reads as enough
+    for lack in (1e3, 3e7, 6e7, 9e7, 2e8):
+        o = next(o for o in ask(48, (f['about'] + F['KEEP'] - lack) / GB)['everyday']['options'] if o['repo'] == repo); need, free = map(float, re.findall(r'([\d.]+) GB (?:free,|are free)', o['doubt'])); assert o['short'] and free < need and free * 1e9 <= f['about'] + F['KEEP'] - lack, o['doubt']
+low = lambda free=5e9, bad=(), **k: F['easy'](M['RECOMMENDED'], dict(dict(memory=48, limit=36.0, room=38.0, cores=40, system=27, free=free), **k), {}, bad)   # only the storage is short: which model comes by itself later
+o = low(); assert o['say'] == 'Qwen3 1.7B' and o['short'] and o['soon'] and o['larger'] == dict(say='Qwen3-VL 4B', about=3.1e9), o
+o = low(memory=8, limit=6.0, room=6.0); assert o['soon'] and o['larger'] is None, o
+assert not low(memory=3, limit=2.0, room=2.0)['soon'] and not low(cores=1)['soon'] and not low(500e9)['soon'] and low(500e9)['larger'] is None
 assert tiers(48, free=7)['documents'] == 'small' and tiers(48, free=9)['documents'] == 'compact'   # what does not fit on the disk is not suggested first
 assert F['KEEP'] == M['KEEP'] and all(o['short'] > 0 and 'with 6 GB in reserve' in o['doubt'] for o in ask(16, free=6.5)['everyday']['options']) and not ask(16, free=6.6)['everyday']['options'][0]['short']   # with less no model could be started after its download
 assert ask(24, free=4, here=[VLM])['everyday']['options'][0]['repo'] == VLM and not ask(24, free=4, here=[VLM])['everyday']['options'][0]['short']   # what is here needs no room for a download

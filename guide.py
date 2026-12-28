@@ -33,13 +33,14 @@ WRONG = dict(os='This version of macOS is too old.', chip='This Mac has no Apple
 def look(f):
     """The rows of "What DENBOX sees now", worst first. f holds what the app read about itself:
     checks (health.check, by key), model (the chosen one or None), trouble (why none can be used), broken (how many models failed),
-    paused (how many downloads stopped), engine (state of the breaker), engine_there (None: not DENBOX's engine), servers, answers (ask()),
+    paused (how many downloads stopped), engine (state of the breaker), engine_there (None: not DENBOX's engine, or not known which), servers, answers (ask()),
     link (the view of PerfLimiter), mic (what macOS said last time), restore and removal (waiting for the next start), safe."""
     rows, c = [], f['checks']
     def row(key, name, state, text, article=None): rows.append(dict(key=key, name=name, state=state, text=text, article=article))
     m, own = f['model'], f['engine_there'] is not None
     # Why nothing answers, the most basic reason first.
-    if f['trouble']: row('model', 'AI model', 'problem', 'The chosen model is no longer there, or the note about it is damaged.', 'model-record')
+    if f['trouble'] and f['engine_there'] is False: row('model', 'AI model', 'unknown', 'A model is chosen. It cannot be used or checked without its engine.', 'engine-missing')
+    elif f['trouble']: row('model', 'AI model', 'problem', 'The chosen model is no longer there, or the note about it is damaged.', 'model-record')
     elif not m: row('model', 'AI model', 'problem', 'No model is chosen, so DENBOX cannot answer yet.', 'no-model')
     elif (c.get('model') or {}).get('status') == 'FAIL': row('model', 'AI model', 'problem', 'Files of the chosen model are missing or have the wrong size, or their list cannot be read.', 'model-damaged')
     else: row('model', 'AI model', 'ok', 'A model is chosen.' + (' Its files are all there, with the right size.' if own else ''))
@@ -142,13 +143,13 @@ def page(version, f):
 
 def facts(version, health, hub, backup, link, engine, safe, mic, token, perf, context=None):
     """What the app reads about itself, for page(). Takes a few seconds at most, so never on the main thread."""
-    m, mac = hub.active(), {}
+    m, mac, trouble = hub.active(), {}, hub.trouble()
     def measure():
         try: mac.update(perf.measure())
         except Exception: pass   # nothing read: everything from it is not known
     beside = threading.Thread(target=measure, daemon=True); beside.start()
     servers = [hub.SERVER['state'](k) for k in hub.SERVER['KINDS']]; link.refresh(5); own = bool(m) and hub.ENGINE['own'](m['runtime'])
-    v = dict(checks={c['key']: c for c in health.check(version, context, link.mb())}, model=m, trouble=hub.trouble(), engine=engine, safe=safe, mic=mic, engine_there=hub.ENGINE['present'](m['runtime']) if own else None,
+    v = dict(checks={c['key']: c for c in health.check(version, context, link.mb())}, model=m, trouble=trouble, engine=engine, safe=safe, mic=mic, engine_there=hub.ENGINE['present'](m['runtime']) if own else False if trouble == hub.ENGINE['NO_OMLX'] else None,
              broken=sum(e['state'] == 'FAILED' for e in hub.installed().values()), paused=sum(isinstance(e, dict) and e.get('state') in ('PAUSED', 'FAILED') and not (hub._folder(e) and hub._folder(e).is_dir()) for e in hub.registry().values()),
              servers=servers, answers=ask(servers, lambda kind, address: hub.SERVER['link'](kind, address, token(kind)).models()), restore=backup.pending() is not None, removal=backup.REMOVE.exists(), speeds=perf.speeds()[-1:],
              fit=hub.fits(int(context) if str(context).isdecimal() else None, link.mb()).get(m['key']) if own else None, tested=hub.TESTED['look'](m['key'], m) if own else None)

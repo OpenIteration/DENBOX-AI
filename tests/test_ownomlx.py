@@ -60,5 +60,25 @@ with tempfile.TemporaryDirectory(prefix='ownomlx-') as t:
     P('oMLX.app/Contents/Info.plist').write_text('junk'); assert 'version' in test(KEY); release('1.4'); assert 'Preferences' in test('other')
     def short(*a): raise RuntimeError('It needs more memory.')
     app['admit'] = short; release('1.7'); assert 'needs more memory' in test(KEY) and look()['can'] == dict(controls=None) and starts() == n; release('1.4')
+    # its config.json is damaged: this model says so, and every other one works as before
+    sound = P('Big-35B/config.json').read_bytes(); P('models/other').mkdir(parents=True, exist_ok=True); hub.update('other@1', path='models/other', runtime='bundled', state='READY', kind='text', repo='a/other', commit='1')
+    for broken in (b'{"vision_config":', b'[]', b'\xff\xfe', b'[' * 100000):
+        hub.ACTIVE.unlink(missing_ok=True); P('Big-35B/config.json').write_bytes(broken); assert own()['state'] == 'FAILED' and 'config.json' in own()['error'] and hub.active() is None and not hub.ACTIVE.exists(), own()   # not chosen by itself while it cannot answer
+        hub.set_active('other@1'); assert hub.active()['key'] == 'other@1' and hub.trouble() == '' and hub.installed()['other@1']['state'] == 'READY'
+        try: hub.set_active(KEY); raise AssertionError('chosen')
+        except hub.HubError: pass
+        hub._write_active(hub._record(KEY, own())); assert hub.active() is None and 'config.json' in hub.trouble(), hub.trouble()
+        P('Big-35B/config.json').write_bytes(sound); assert own()['state'] == 'READY' and hub.active()['key'] == KEY
+    q4 = P('q4.json').read_bytes(); P('q4.json').write_text('[]'); assert KEY not in hub.installed(); P('q4.json').write_bytes(q4)
+    # oMLX is not there now, and the files of the model are: said as it is, the same everywhere, and Help leads to the article about it
+    N = types.SimpleNamespace; G = runpy.run_path('guide.py')
+    def helps():
+        f = G['facts']('1', N(check=lambda *a: []), hub, N(pending=lambda: None, REMOVE=P('no')), N(refresh=lambda s: None, mb=lambda: None, view=lambda: dict(on=False, state='off')), 'HEALTHY', False, 'granted', lambda k: '', N(measure=dict, speeds=list)); return {r['key']: (r['state'], r['article']) for r in G['look'](f)}
+    assert hub.active() and helps()['model'][0] == 'ok'; exe.rename('put-aside'); why = 'This model runs with your own oMLX, which is not on this Mac now.'
+    assert hub.active() is None and hub.trouble().startswith(why) and 'Preferences, Models' in hub.trouble() and hub.ACTIVE.exists(), hub.trouble()
+    try: hub.ENGINE['chosen'](); raise AssertionError('chosen')
+    except hub.ENGINE['EngineError'] as e: assert str(e) == hub.trouble()
+    assert why in runpy.run_path('health.py')['model_quick']()['detail']; v = helps(); assert v['engine'] == ('problem', 'engine-missing') and v['model'] == ('unknown', 'engine-missing'), v
+    P('put-aside').rename(exe); P('Big-35B').rename('put-aside'); assert 'no longer on this Mac' in hub.trouble() and helps()['model'] == ('problem', 'model-record'); P('put-aside').rename('Big-35B'); assert hub.active()['key'] == KEY and not hub.trouble()
     assert all(p.read_bytes() == b for p, b in before.items()), 'something of the owner was changed'; os.chdir(here)
 print('PASS the model in the owner\'s oMLX: starts as before with a mark, tested only by a press, nothing of theirs changed')

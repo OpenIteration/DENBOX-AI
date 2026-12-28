@@ -72,8 +72,12 @@ class Model:
             prompt = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, enable_thinking=think)
             return self._steps(_told(mlx_vlm.stream_generate(self.model, self.processor, prompt, image=list(images), max_tokens=limit, temperature=temperature)), limit, think)
         ids = self.ids(messages, think)
-        self._fits(ids)
+        self._fits(ids); self.inside = self._inside(ids)
         return self._steps(self.run(ids, limit, temperature), limit, think)
+
+    def _inside(self, ids):
+        """Whether the chat template has begun the reasoning itself: then the model writes only its end mark (read by bench.py)."""
+        decode = getattr(self.tokenizer, 'decode', None); return bool(decode) and str(decode(ids[-8:])).rstrip().endswith('<think>')
 
     def _fits(self, ids):
         if len(ids) > int(os.environ.get('HARBOR_BENCH_LIMIT', LONGEST)): raise ValueError('This is too long for this AI model to read at once. Send a shorter message or fewer files, or ask about one part at a time.')

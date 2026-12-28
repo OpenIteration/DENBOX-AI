@@ -143,7 +143,7 @@ let agentFor=''
 const AGENT_FOR={Computer:['app-window','Task for the agent in Mac apps','What should it do in an app?','It asks before each app, press and text.'],Browse:['globe','Task for the agent on the web','What should it do on the web?','It uses its own browser window and asks before each new site, typing and buttons.']},CHAT_HINT=$('q').placeholder
 function pickAgent(mode){
  if(mode&&busy)return message('Finish or stop the current task first');if(mode&&editing)return message('Finish or cancel the edit first')
- if(mode)pickSkill('');agentFor=mode;routeShow();let a=$('agentfor');a.hidden=!mode;a.replaceChildren();$('q').placeholder=mode?AGENT_FOR[mode][2]:CHAT_HINT;$('agentuse').setAttribute('aria-pressed',!!mode);if(!mode)return
+ if(mode)pickSkill('');agentFor=mode;routeShow();setupBar();let a=$('agentfor');a.hidden=!mode;a.replaceChildren();$('q').placeholder=mode?AGENT_FOR[mode][2]:CHAT_HINT;$('agentuse').setAttribute('aria-pressed',!!mode);if(!mode)return
  icon(a,AGENT_FOR[mode][0]);let t=el(a,'span');el(t,'b',AGENT_FOR[mode][1]+'. ');t.append(AGENT_FOR[mode][3]);let r=route?.coding,note=r?.why||r?.outside?r.name+' cannot do this now: '+(r.why||r.outside):farNote(r);if(note)el(t,'span',' '+note,'farnote');if(r?.unproven&&!r.why)controlTest(a,r.key,()=>agentLoad().then(()=>agentFor&&pickAgent(agentFor)));btn(a,'x','Remove',()=>{pickAgent('');$('q').focus()});icons();$('q').focus()
 }
 function agentMenu(e){menu(e,[['message-square','Normal message',()=>{pickAgent('');$('q').focus()}],['app-window','Task in Mac apps',()=>pickAgent('Computer')],['globe','Task on the web',()=>pickAgent('Browse')],...(agentUI.repeats.length?['-',...agentUI.repeats.map(r=>['play','Repeat “'+r.name+'”, no AI model needed',()=>agentStart('repeat',{kept:r.id})])]:[])])}
@@ -153,7 +153,8 @@ async function agentStart(op,args){
 }
 async function agentSend(){
  if(staged.length)return message('The agent cannot use attached files. Remove them, or send this as a normal message.')
- let text=q.value.trim(),mode=agentFor;if(await agentStart('start',{task:text,mode,think:prefs.depth==='Deep'})){clearTimeout(draftTimer);draftSave=null;pickAgent('');if(q.value.trim()===text){q.value='';q.style.height='auto'}composer()}
+ let text=q.value.trim(),mode=agentFor;if(text&&await workModel(false))return
+ if(await agentStart('start',{task:text,mode,think:prefs.depth==='Deep'})){clearTimeout(draftTimer);draftSave=null;pickAgent('');if(q.value.trim()===text){q.value='';q.style.height='auto'}composer()}
 }
 function chatLive(){let box=$('agentchat'),v=agentUI.live;if(!box||!v?.turn||box.parentElement.id!=='t'+v.turn)return;liveInto(box,$('chat'));$('statusText').textContent=v.paused?'Paused':v.status}
 function chatKeep(){let k=agentUI.keep;for(let a of document.querySelectorAll('#thread .tools[data-run]'))if(k&&+a.dataset.run===k.run&&!a.querySelector('.keepsteps')){agentKeep(a);a.lastChild.classList.add('keepsteps');icons()}else if(!k||+a.dataset.run!==k.run)a.querySelector('.keepsteps')?.remove()}

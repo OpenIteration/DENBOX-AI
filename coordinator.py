@@ -118,7 +118,7 @@ with subprocess.Popen(['./q4run','worker4.py'],stdin=-1,stdout=-1,text=True) as 
   except ValueError:continue
   signal.alarm(720);last=v
   if 'plan' in v:plan=v['plan']
-  elif (covered or found) and 'answer' in v and not str(v['answer']).startswith('Could not finish'):print(json.dumps(dict(v,answer=(know['finished'](str(v['answer']),found) if found else v['answer'])+covered)),flush=True)
+  elif (covered or found) and 'answer' in v and not str(v['answer']).startswith('Could not finish'):print(json.dumps(dict(v,answer=(know['finished'](str(v['answer']),found) if found else v['answer'])+covered,**(dict(stats=dict(v.get('stats') or {},**know['sources'](str(v['answer']),found))) if found else {}))),flush=True)
   else:print(line.strip(),flush=True)
 if p.returncode<0 and 'answer' not in last:print(json.dumps(dict(died=p.returncode)),flush=True)   # ended by a signal; studio.py says what that means
 if plan and p.returncode==0:
@@ -135,8 +135,9 @@ if plan and p.returncode==0:
   files=runpy.run_path('render.py')['render'](i,tools,data)
   resources['sample']('after rendering')
   answer='\n\n'.join(([data['title']] if data['title'] else [])+data['paragraphs'])
+  used=dict(stats=know['sources'](answer,found)) if found else {}   # what its citations stand for, kept with it
   answer=(know['finished'](answer,found) if found else answer)+covered
   if 'mp4' in tools and not data.get('_video'):answer+='\n\nVideo format: LTX 2.3 · 49 frames at 24 fps.'
   if 'music' in tools:answer+='\n\nAudio format: synthesized instrumental melody.'
-  print(json.dumps(dict(answer=answer,files=files)),flush=True)
+  print(json.dumps(dict(answer=answer,files=files,**used)),flush=True)
  except Exception as e:print(json.dumps(dict(answer='Render failed: '+(str(e) if isinstance(e,RuntimeError) else type(e).__name__+'. Check the requested formats.'))))

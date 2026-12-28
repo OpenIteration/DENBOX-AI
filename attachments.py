@@ -201,9 +201,10 @@ def copy(src, dst):
         raise
 
 
-def extracted(p, limit=TEXT_LIMIT, pictured=None):
+def extracted(p, limit=TEXT_LIMIT, pictured=None, going=lambda: None):
     """Text of a prepared document for the model, and a sentence saying how much was left out ('' when all was read).
-    `pictured`, if given, receives the numbers of the pages whose text was read from a picture. Raises ValueError when there is no text."""
+    `pictured`, if given, receives the numbers of the pages whose text was read from a picture. `going` is called before each page of a PDF and may raise to
+    end the reading. Raises ValueError when there is no text."""
     p = pathlib.Path(p)
     if not p.is_file() or p.is_symlink() or p.stat().st_size > MAX_BYTES: raise ValueError('missing')
     ext = p.suffix.lower()
@@ -219,6 +220,7 @@ def extracted(p, limit=TEXT_LIMIT, pictured=None):
         if book.is_encrypted: book.decrypt('')   # a PDF with restrictions but no opening password
         total, seen = len(book.pages), 0
         for j, page in enumerate(book.pages[:40]):
+            going()
             text, how = page_text(p, j, page, looked < SCANS)
             looked += 'ocr' in how or 'looked' in how or not text.strip()
             if how == 'left': left.append(j + 1)

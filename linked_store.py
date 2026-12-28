@@ -147,6 +147,15 @@ def next_field(db, pid):
     return row[0] if type(row[0]) is int else 1
 
 
+def before(db, pid, key):
+    """The text a source had before it was removed on the current branch, or None."""
+    rev = _head(db, pid)[1]['head']
+    while rev is not None:
+        _, rev, _, text = _revision(db, pid, rev)
+        row = (_state(text).get('sources', {}).get(key) or {}).get('row')
+        if row: found = db.execute('select body from linked_sources where id=? and project=? and key=?', (row, pid, key)).fetchone(); return found and found[0]
+
+
 def past(db, pid, most):
     """The states that the current branch went through, newest first, each with its sources and when it differs from the one after it: at most `most` of the last 400 changes.
     (rev, kind, at, label, state, sources). Only reads."""

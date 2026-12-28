@@ -56,8 +56,10 @@ for name, yellow, hover in (('warmdark', sun[1], roles('.sunny.warmdark')['accen
     for bg in ('bg', 'side', 'card'):
         for fg in ('live', 'ok', 'wait', 'problem'): check('%s: %s on %s' % (name, fg, bg), ratio(r[fg], t[bg]), 4.5)
         for fg in ('focus', 'accent-edge'): check('%s: %s ring or edge on %s' % (name, fg, bg), ratio(r[fg], t[bg]), 3)
-for fg in re.findall(r'\.warm \.hljs-[a-z_,. -]*?\{color:(#[0-9a-f]{6})\}', css.replace('.warm .hljs-built_in', '.hljs-built_in').replace('.warm .hljs-number', '.hljs-number')):
-    check('warm: code colour %s on side' % fg, ratio(fg, themes['warm']['side']), 4.5)
+code = css + (ROOT / 'workspace.css').read_text(); shades = lambda dark: re.findall(r'(?:^|[},])' + ('\\.dark ' if dark else '') + r'\.hljs-(?:built_in|number)\{color:(#[0-9a-f]{6})\}', code, re.M); assert len(shades(False)) == len(shades(True)) == 2, (shades(False), shades(True))
+assert not re.search(r'\.(?:warm|lamp) \.hljs-', code), 'a look with code colours of its own has to be checked here'
+for name, t in themes.items():
+    for fg in shades(name not in ('light', 'lamp', 'warm')): check('%s: code colour %s on side' % (name, fg), ratio(fg, t['side']), 4.5)
 for bg in ('line',):   # in High Contrast a line colour is also a solid background
     for fg in ('text', 'muted'): check('contrast: %s on %s' % (fg, bg), ratio(themes['contrast'][fg], themes['contrast'][bg]), 4.5)
 print('\ncontrast: %d passed, %d failed, %d total; accents checked: %s' % (n - bad, bad, n, ', '.join(accents)))

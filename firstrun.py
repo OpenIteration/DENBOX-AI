@@ -45,7 +45,8 @@ def choices(models, memory, room, free, proof, here=()):
         options = []
         for m in sorted((m for m in models if m['tier'] in order), key=lambda m: order.index(m['tier'])):
             f = FACTS[m['repo']]; name = m['repo'].split('/')[-1]; short = 0 if m['repo'] in here else max(0, f['about'] + KEEP - free)
-            doubt = ('It does not fit on the disk: the download needs %.1f GB free, with %d GB in reserve, and %.1f GB are free.' % ((f['about'] + KEEP) / 1e9, KEEP / 1e9, free / 1e9) if short else
+            # What is free never reads as enough: 6.97 GB is not written as 7.0 where 7.0 is needed
+            doubt = ('It does not fit on the disk: the download needs %.1f GB free, with %d GB in reserve, and %.1f GB are free.' % ((f['about'] + KEEP) / 1e9, KEEP / 1e9, max(0, min(free // 1e8 / 10, round((f['about'] + KEEP) / 1e9, 1) - .1))) if short else
                      'Meant for Macs with %d GB of memory or more.' % m['min_gb'] if memory < m['min_gb'] else 'May not fit: DENBOX AI plans with %.1f GB for a model now.' % (room / GB) if f['need'] * GB > room else '')
             options.append(dict(repo=m['repo'], name=name, tier=m['tier'], about=f['about'], need=f['need'], kind=f['kind'], licence=f['licence'], short=short, doubt=doubt, why=f['why'][i], tested=_tested(proof(name, f['kind'])),
                                 memory='Your Mac has %d GB of memory. This model needs about %.1f GB of it while answering (estimate).' % (round(memory), f['need'])))
@@ -91,15 +92,17 @@ CAREFUL = dict(disk='A download that starts by itself leaves %d GB of storage fr
 def easy(models, mac, registry, skip=()):
     """The one model behind the big button, or None. auto: pick() chose it, so it may also come by itself after a message. Otherwise it is the first
     suggestion for everyday questions, and only a press starts it. After a model failed its test on this Mac only smaller ones are offered.
-    skip: repositories that turned out not to fit when they were looked up."""
+    skip: repositories that turned out not to fit when they were looked up. soon: only the storage is short, so with a question that waits this model comes by
+    itself once there is enough. larger: the name and the bytes of the larger one that comes instead if there is room for it by then."""
     memory, room, free = mac.get('memory') or 8, (mac.get('room') or 6) * GB, 1e12 if mac.get('free') is None else mac['free']   # unknown storage: the download itself looks again
     bad = set(skip) | {v.get('repo') for v in registry.values() if isinstance(v, dict) and v.get('state') == 'FAILED' and v.get('installed')}
     most = min((FACTS[r]['need'] for r in bad if r in FACTS), default=1e9)
-    best = pick(mac, {m['repo']: m['min_gb'] for m in models}, bad)
+    least = {m['repo']: m['min_gb'] for m in models}; best = pick(mac, least, bad)
     for o in sorted(choices(models, memory, room, free, lambda *a: None)[0]['options'], key=lambda o: o['repo'] != best['repo']):
         if o['repo'] not in bad and o['need'] < most:
-            f = FACTS[o['repo']]
-            return dict(repo=o['repo'], say=f['say'], licence=f['licence'], about=o['about'], doubt=o['doubt'], short=o['short'], smaller=bool(bad), auto=o['repo'] == best['repo'], because=best.get('because', ''), careful=CAREFUL.get(best.get('why'), ''))
+            f = FACTS[o['repo']]; later = lambda free: pick(dict(mac, free=free), least, bad)['repo'] if o['short'] else None; large = later(1e15)
+            return dict(repo=o['repo'], say=f['say'], licence=f['licence'], about=o['about'], doubt=o['doubt'], short=o['short'], smaller=bool(bad), auto=o['repo'] == best['repo'], soon=later(o['about'] + KEEP) == o['repo'],
+                        larger={k: FACTS[large][k] for k in ('say', 'about')} if large and large != o['repo'] else None, because=best.get('because', ''), careful=CAREFUL.get(best.get('why'), ''))
     return None
 
 

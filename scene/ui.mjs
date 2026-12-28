@@ -411,7 +411,7 @@ export function openScene(root, host = {}) {
       h('div', {class: 'sc-actions'}, button({icon: 'roll', name: 'Roll left', boxed: true}, () => view.roll(-.1)), button({icon: 'zoom', name: 'Closer', boxed: true}, () => view.zoom(.85)), button({icon: 'zoom-out', name: 'Further', boxed: true}, () => view.zoom(1.18)), button({word: 'Light and lens', boxed: true}, () => { shut(false); openTools('light'); }), mode.phone && button({icon: 'help', word: 'Help', boxed: true}, () => { shut(false); helpBox(); }))];
     popover(from, body, {label: 'View'});
   }
-  function setQuality(q) { view.set({quality: q, trace: q === 'high' && !view.flat, target: '16f'}); box.classList.toggle('sc-still', q === 'still'); drawHud(); drawTime(); host.onQuality?.(q); }
+  function setQuality(q, tell = true) { view.set({quality: q, trace: q === 'high' && !view.flat, target: '16f'}); box.classList.toggle('sc-still', q === 'still'); drawHud(); drawTime(); if (tell) host.onQuality?.(q); }
   function drawHud(t) {
     const lines = []; if (view.flat) lines.push('Simple picture: ' + (view.why || 'WebGL is off') + ' Everything can still be edited.'); const as = MODES.find((m) => m[0] === view.options.mode); if (as && as[0] !== 'solid') lines.push(as[1]);
     if (view.options.trace && !view.flat) { const x = t || view.stats().trace || {}; lines.push(x.state === 'unsupported' ? 'Ray tracing is not possible here: ' + x.reason : x.state === 'quiet' || x.state === 'full' ? `Ray traced, ${x.samples} samples` : x.samples ? `Ray tracing, ${x.samples} of 512 samples${view.capabilities().software ? '. This is very slow on this computer' : ''}` : 'Ray tracing…'); }
@@ -978,6 +978,7 @@ export function openScene(root, host = {}) {
   foldCuts(); if (now().anim.tracks.length) time = Math.min(now().anim.length, host.time ?? now().anim.length); mark(); refresh(); fitUnit(); measure(); drawTop(); drawTree(); drawPanel(); drawFloat(); drawTime(); drawHud(); if (view.options.quality === 'still') box.classList.add('sc-still'); if (['high', 'light'].includes(host.quality)) view.set({quality: host.quality, trace: host.quality === 'high' && !view.flat});
   return {
     getScene: withView, unsaved, save: keep, setScene: (scene, at) => { replaceScene(scene, at); waited = true; }, select, focus: () => view.canvas.focus(), setTime, view, key: keyDown_,
+    setQuality(q) { setQuality(q, false); if (playing) play(playing); },   // from outside, so it is not told back as a choice
     refreshArtifacts(names) { refreshPages(names); },
     close() { if (closed) return; letGo(); touring?.run.take(); touring = null; closed = true; doc.removeEventListener('visibilitychange', rested); askAbort?.abort(); cancelAnimationFrame(playRaf); clearTimeout(playWait); clearTimeout(settleTimer); clearTimeout(toastTimer); doc.removeEventListener('pointerdown', outside, true); doc.removeEventListener('keydown', stray); clearTimeout(arrived); doc.removeEventListener('pointerdown', pressed_, true); for (const n of ['pointerup', 'pointercancel']) doc.removeEventListener(n, let_, true); sizes.disconnect(); looks.disconnect(); scheme.removeEventListener('change', theme); view.close(); box.remove(); },
   };

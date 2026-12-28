@@ -7,7 +7,7 @@ import rig
 
 A, B, V, GONE = 'org__Alpha-8B@aaaaaaaaaaaa', 'org__Beta-4B@bbbbbbbbbbbb', 'org__Vista-4B@cccccccccccc', 'org__Gone-1B@dddddddddddd'
 LOCAL = lambda key, repo, kind='text': dict(key=key, repo=repo, runtime='bundled', path='models/' + key, kind=kind, state='READY', commit='1' * 40)
-CLOUD = dict(runtime='cloud', key='cloud:org/Sky', model='org/Sky', provider='Hugging Face Inference Providers')
+CLOUD = dict(runtime='cloud', key='cloud:org/Sky:made-up-host', model='org/Sky:made-up-host', provider='Hugging Face Inference Providers')
 FAR = dict(runtime='ollama', key='ollama:x', model='llama3.2:latest', address='http://192.0.2.7:11434', digest=None, context=None)
 NEAR = dict(FAR, address='http://127.0.0.1:11434')
 SRC = ast.parse((here / 'release.py').read_text())
@@ -220,8 +220,8 @@ def _(d):
 
 @case('only models that DENBOX runs itself can be chosen: no cloud model, no other program, nothing unknown', active=CLOUD)
 def _(d):
-    d.b.installed['cloud:org/Sky'] = dict(CLOUD, state='READY'); d.b.installed['ollama:x'] = dict(NEAR, state='READY'); d.b.installed['odd'] = dict(runtime='odd', state='READY')
-    for key in ('cloud:org/Sky', 'ollama:x', 'odd', GONE, '../x'):
+    d.b.installed['cloud:org/Sky:made-up-host'] = dict(CLOUD, state='READY'); d.b.installed['ollama:x'] = dict(NEAR, state='READY'); d.b.installed['odd'] = dict(runtime='odd', state='READY')
+    for key in ('cloud:org/Sky:made-up-host', 'ollama:x', 'odd', GONE, '../x'):
         try: d.routes.set('', 'chat', key); raise AssertionError('accepted ' + key)
         except ValueError: pass
         for x in (dict(model=key), dict(model=key, shown=key)):
@@ -241,8 +241,8 @@ def ways(d):
     yield 'edit', lambda: d.do(replace=turn, edit=1, room=d.store.current, **q)
     yield 'style', lambda: d.do(replace=turn, style='Shorter', **q)
     yield 'usual again', lambda: d.do(replace=turn, model='', **q)
-    yield 'tampered', lambda: (d.store.db.execute("update turns set pick='cloud:org/Sky' where id=?", (turn,)), d.do(replace=turn, **q), d.store.db.execute("update turns set pick=''"))
-    yield 'tampered table', lambda: (d.store.db.execute("insert or replace into routes values('','chat','cloud:org/Sky','Sky')"), d.do(room=d.store.current, **q), d.store.db.execute('delete from routes'))
+    yield 'tampered', lambda: (d.store.db.execute("update turns set pick='cloud:org/Sky:made-up-host' where id=?", (turn,)), d.do(replace=turn, **q), d.store.db.execute("update turns set pick=''"))
+    yield 'tampered table', lambda: (d.store.db.execute("insert or replace into routes values('','chat','cloud:org/Sky:made-up-host','Sky')"), d.do(room=d.store.current, **q), d.store.db.execute('delete from routes'))
 
 
 for title, model in (('a cloud model', CLOUD), ('a program on another computer', FAR)):

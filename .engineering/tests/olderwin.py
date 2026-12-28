@@ -5,7 +5,7 @@ for k, v in (('setup.done', '1'), ('cloud.consent', '1')): s.setting(k, v)
 for q, a, st in (('What did the witness say?', 'PRIVATE', {}), ('CLOUD-Q', 'CLOUD-A\n\n*Stayed on this Mac: 1 earlier message of this chat. A cloud model gets only what it was asked itself.*', dict(cloud=1))):
     i = s.next_turn(); s.db.execute('insert into turns(id,question,response,files,room,slot,active,stats) values(?,?,?,?,?,?,1,?)', (i, q, a, '[]', s.current, i, json.dumps(dict(st, model='mock'))))
 s.db.commit(); s.db.close()
-P('active-model.json').write_text(json.dumps(dict(runtime='cloud', key='cloud:a/Made-Up', model='a/Made-Up', provider='Hugging Face Inference Providers')))
+P('active-model.json').write_text(json.dumps(dict(runtime='cloud', key='cloud:a/Made-Up:made-up-host', model='a/Made-Up:made-up-host', provider='Hugging Face Inference Providers')))
 P('coordinator.py').write_text("import json,time\ntime.sleep(.4);i,q,past=json.loads(input())[:3];print(json.dumps(dict(answer='Given '+' '.join(p[0]+'='+p[1] for p in past))),flush=True)\n")
 app = P('stageapp.py').read_text()
 for a, b in (("hubvault=extends['Vault']()", "hubvault=type('V',(),dict(get=lambda s,k:'hf_madeup',put=lambda s,k,v:None,drop=lambda s,k:None))()"),

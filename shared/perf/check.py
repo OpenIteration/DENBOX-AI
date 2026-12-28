@@ -70,8 +70,8 @@ def problems(x):
     if known.get(x['prompt']['id']) != x['prompt']['sha256']: out.append('the prompt is none of prompts.json')
     if any((r['tokens_per_s']['read'] is not None) and x['prompt']['tokens'] < READ_FROM for r in x['runs']): out.append('a reading speed from a prompt under %d tokens' % READ_FROM)
     if x['data'] == 'example' and not x['note'].startswith('EXAMPLE'): out.append('example data has to say so at the start of its note')
-    text = str(x)
-    if re.search(r'/Users/|/home/|[A-Za-z]:\\+Users|@[\w-]+\.\w', text): out.append('it names a person or a private folder')
+    text = str(x); spoken = str(dict(x, model=dict(x['model'], files=[])))   # a file name such as logo@2x.png is no address
+    if re.search(r'/Users/|/home/|[A-Za-z]:\\+Users', text) or re.search(r'@[\w-]+\.\w', spoken): out.append('it names a person or a private folder')
     return out
 
 
