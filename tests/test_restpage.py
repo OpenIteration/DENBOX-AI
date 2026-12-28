@@ -4,7 +4,8 @@ import json, os, pathlib, re, runpy, sys, tempfile
 sys.dont_write_bytecode = True; HERE = pathlib.Path(__file__).resolve().parents[1]; os.chdir(HERE); Page = runpy.run_path('tests/pagerig.py')['Page']; wrong = []
 def check(name, ok, detail=''): print(('ok   ' if ok else 'FAIL ') + name, '' if ok else '| %s' % (detail,)); ok or wrong.append(name)
 T = tempfile.TemporaryDirectory(); os.chdir(T.name); S = runpy.run_path(str(HERE / 'store.py'))['Store'](); os.chdir(HERE); STATE = json.loads(json.dumps(S.packet()))
-p = Page(None, STATE, first="window.active_=true;document.hasFocus=()=>active_;Object.defineProperty(document,'hidden',{get:()=>false})")
+# Reduce Motion is switched on in the Macs of GitHub, so what the page asks about it is answered here
+p = Page(None, STATE, first="window.still_=false;{let real=matchMedia.bind(window);window.matchMedia=q=>/reduced-motion/.test(q)?{matches:still_,media:q,addEventListener(){},removeEventListener(){}}:real(q)}window.active_=true;document.hasFocus=()=>active_;Object.defineProperty(document,'hidden',{get:()=>false})")
 
 # ---- icons
 p.js("window.old_=document.querySelector('#side svg');icons();1"); check('an icon that is drawn stays the same when others are drawn', p.js('!!old_&&old_.isConnected'))
@@ -18,6 +19,7 @@ for n, name in enumerate(('beer', 'cookie', 'coffee')):
 p.js('active_=false;showTreat(0);1'); check('in a window without the keyboard it only changes', list(p.js(RUNS)) == [] and p.js("document.querySelector('.treat .beer').classList.contains('on')"), list(p.js(RUNS)))
 timer = next(l for l in (HERE / 'studio.html').read_text().splitlines() if l.startswith('setInterval(') and 'showTreat' in l); body = timer[len('setInterval('):timer.rindex(',12000)')]
 p.js('(%s)();1' % body); check('and does not take turns there', p.js('treatAt') == 0, p.js('treatAt')); p.js('active_=true;(%s)();1' % body); check('but does with it', p.js('treatAt') == 1, p.js('treatAt'))
+p.js('still_=true;(%s)();1' % body); check('with Reduce Motion the first one stands still', p.js('treatAt') == 0 and list(p.js(RUNS)) == [], (p.js('treatAt'), list(p.js(RUNS)))); p.js('still_=false;1')
 
 # ---- Memory for answers
 NOW = "{model:'Made up',own:true,known:true,at:0,room:26e9,loaded:false,linked:false,smaller:null,steps:[{tokens:4096,gb:4,state:'fits'},{tokens:null,gb:6,state:'fits'}],now:{memory:%d,total:32*2**30,spare:8e9,at:Date.now()/1000}}"
