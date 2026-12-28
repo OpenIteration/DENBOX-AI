@@ -1,5 +1,5 @@
 # Changelog
-## 0.19.0 (developer preview) — 2026-12-27
+## 0.19.0 (developer preview) — 2026-12-28
 
 **In short.** DENBOX can make an invitation, a budget and slides from your files, which share the same facts, and it has a 3D workspace. Chats, files, models and settings stay as they are.
 

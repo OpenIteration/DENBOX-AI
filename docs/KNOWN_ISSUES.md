@@ -83,7 +83,7 @@ Limitations:
 - The `away` suite needs an unlocked screen (it passes when unlocked).
 
 
-## 2026-12-27 · the 3D workspace (new in 0.19.0)
+## 2026-12-28 · the 3D workspace (new in 0.19.0)
 - It was tested by programs in a page without a window and in Chrome, on one Mac. Nobody has yet used it for a day's work, with VoiceOver, or on other Macs.
 - The fast picture and the traced one (quality “High”) are not the same. They differ most in the garden scene: its fast trees cast no shadow on the table, and its points are flat.
 - “High” traces light in ordinary graphics programs, not with ray tracing hardware. On a busy or slower Mac it takes longer to become clean.
@@ -92,7 +92,7 @@ Limitations:
 - Choosing New Chat in the menu bar with the mouse works while the workspace is open, and leaves it.
 - A legal case and a temporary chat cannot hold a scene.
 
-## 2026-12-27 · linked documents (“Make something”, new in 0.19.0)
+## 2026-12-28 · linked documents (“Make something”, new in 0.19.0)
 - One kind of project only: a gathering with a price per person. There is no place field, so without wording from a model a place in the brief is not in the invitation.
 - Only .csv and .tsv are read as cost tables; an .xlsx cost sheet is read as plain text and usually ends in the form. A file that can only be read in part is refused.
 - It was tried with one real model only, a small one of 4 billion parameters, on four made-up briefs. Much of its wording was refused by the checks, and the plain text was used instead. The exported files were read by test libraries only, not opened in Office, Keynote, LibreOffice or a browser. The window itself was not tried: no typing, VoiceOver or file panels.
