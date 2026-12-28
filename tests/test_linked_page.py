@@ -38,6 +38,11 @@ def ops(): return [x.get('op', x['action']) for x in sent]
 check('a chat is asked for its projects', ops() == ['list'], ops())
 check('nothing is offered without files', p.js("linkedbar.hidden"))
 p.say({'staged': CARDS}); p.turn(.2); check('text files bring Make something', 'Make something' in text('#linkedbar'), text('#linkedbar'))
+# ---- the second file is still being read: nothing is made without it
+p.say({'staged': CARDS[:1]}); p.js("receive({preparing:[['t1','costs.csv',current]]});1"); p.turn(.1); sent.clear(); click('#linkedmake')
+check('while a file is read, nothing is made without it', p.js("linkedmake.disabled&&linkedmake.title.includes('every file')") and not sent, (p.js('linkedmake.title'), sent))
+p.js("receive({prepareFailed:'t1',error:'It could not be read.'});1"); p.turn(.1); check('nor when one could not be read', p.js("linkedmake.disabled&&linkedmake.title.includes('Remove or retry')"), p.js('linkedmake.title'))
+p.js("preparing[0].error='';1"); p.say({'prepared': 't1', 'staged': CARDS}); p.turn(.1); check('when all are read it can be pressed', not p.js('linkedmake.disabled'), p.js('linkedmake.title'))
 p.type('Make an invitation and a budget'); sent.clear(); click('#linkedmake'); p.turn(.4)
 first = sent[0]; check('start sends the request and the attached files', first['op'] == 'start' and json.loads(first['data']) == {'request': 'Make an invitation and a budget', 'staged': ['c0', 'c1']}, first)
 check('the typed words stay', p.js('q.value') == 'Make an invitation and a budget', p.js('q.value'))
