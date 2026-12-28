@@ -80,6 +80,8 @@ with tempfile.TemporaryDirectory() as t:
     one = [['Read this. ' + 'word ' * 2300, 'I read it.', '[]']]; out, calls, _ = run('worker4.py', 'text', json.dumps([1, 'And now?', one]) + '\n'); v, sent = last(out), calls[-1][2]
     assert v['answer'] == 'Hello ready' and v['stats']['older'] is True and 'Read this.' in sent and 'I read it.' in sent and 'characters in the middle of this message are left out here' in sent and len(sent) + calls[-1][3]['max_tokens'] <= 8192, (v, len(sent))
     P('config.json').unlink(); out, calls, _ = run('worker4.py', 'text', json.dumps([1, 'And now?', one]) + '\n'); assert one[0][0] in calls[-1][2] and 'older' not in last(out)['stats']   # nothing is missing, nothing is said
+    # Messages that were left out before the worker got the chat are missing as well (Store.beyond)
+    for script, line, env in (('worker4.py', json.dumps([1, 'And now?', one]) + '\n', dict(HARBOR_LEFT='12')), ('talkworker.py', json.dumps(dict(q='And now?', past=one, left=12)) + '\n', {})): assert last(run(script, 'text', line, **env)[0])['stats']['older'] is True, script
     # A length the owner chose is named; one that comes from the memory that is free now is not called their choice
     much = json.dumps([1, 'Sum it up', [], 'number ' * 900]) + '\n'
     for more, words in (({}, 'too long for the 4,096 tokens you allow'), (dict(HARBOR_HELD='1'), 'too long for this AI model')): out, calls, _ = run('worker4.py', 'text', much, HARBOR_CONTEXT='4096', **more); assert words in last(out)['answer'], last(out)

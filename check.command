@@ -38,6 +38,22 @@ part() {
 }
 "$P" -I tests/test_names.py
 "$P" -I tests/test_store.py
+"$P" -I tests/test_linked_core.py
+"$P" -I tests/test_linked_extract.py
+"$P" -I tests/test_linked_store.py
+"$P" -I tests/test_linked_cases.py
+"$P" -I tests/test_linked_export.py
+"$P" -I tests/test_linked.py
+"$P" -I tests/test_linked_page.py
+"$P" -I tests/test_flow_page.py
+"$P" -I tests/test_scene_store.py
+"$P" -I tests/test_scene.py
+"$P" -I tests/test_scene_page.py
+# The modules of the 3D workspace on their own. They need Node.js 20 or later, which the app itself does not: without it they are named at the end, and the page above was still tested.
+NONODE=()
+for t in tests/scene/*.test.mjs; do
+  if command -v node >/dev/null && (( $(node -p 'process.versions.node.split(".")[0]') >= 20 )); then node "$t"; else NONODE+=("$t"); fi
+done
 "$P" -I tests/test_numbers.py
 "$P" -I tests/test_longchat.py
 vision tests/test_attachments.py
@@ -202,6 +218,7 @@ vision tests/test_shared.py
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc outgoing.js tests/test_outgoing.js
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc tests/test_answer_style.js
 "$P" -I bundle.py
+(( ! $#NONODE )) || echo "NOT CHECKED, because Node.js 20 or later is not on this computer: $NONODE. The app does not need it."
 (( ! $#PARTLY )) || echo "NOT CHECKED in full: $PARTLY ran only in part (see PARTIAL or SKIPPED above)."
 if (( $#REFUSED )); then echo "NOT CHECKED, macOS refused to read pictures: $#REFUSED of the tests ($REFUSED). Everything else passed. This is no pass: run check.command again later."; exit 75; fi
 if (( $#PARTLY )) && [[ -z "${DENBOX_PARTIAL_OK:-}" ]]; then echo "This is no pass. To go on without these parts, set DENBOX_PARTIAL_OK=1."; exit 75; fi

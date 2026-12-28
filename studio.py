@@ -76,7 +76,7 @@ toldpower=[False]
 store.cannot=sorted(runpy.run_path('registry.py')['missing'])   # pictures and videos need engines that not every copy has
 def history():
  v=store.packet()
- if unsaved:v['rows']=[(r[0],r[1],unsaved[r[0]][0],r[3] if unsaved[r[0]][1] is None else json.loads(unsaved[r[0]][1]),*r[4:8],unsaved[r[0]][2],*r[9:]) if r[0] in unsaved else r for r in v['rows']]
+ if unsaved:v['rows']=[(r[0],r[1],unsaved[r[0]][0],r[3] if unsaved[r[0]][1] is None else unsaved[r[0]][1],*r[4:8],unsaved[r[0]][2],*r[9:]) if r[0] in unsaved else r for r in v['rows']]
  send(v)
 def artifact(n):
  """The file behind a name shown in a chat, or nothing."""
@@ -123,6 +123,8 @@ perf=__import__('types').SimpleNamespace(**runpy.run_path('perf.py'));gate=runpy
 budget=__import__('types').SimpleNamespace(**runpy.run_path('budget.py'))   # how long a conversation the model may hold (the memory control at the message box)
 companion_perf=runpy.run_path('companion_perf.py');link=companion_perf['Link'](store.prefs.get('perflimiter')=='1')   # PerfLimiter, only if the owner connected it
 guide=runpy.run_path('guide.py')   # what Help sees: fixed texts, no model
+LINKED=runpy.run_path('linked.py')   # projects with linked documents (Make something)
+SCENE=runpy.run_path('scene_store.py')   # 3D scenes
 policy=perf.Policy(store.prefs.get('adaptive')=='1',store.prefs.get('adaptive.hold')=='1')   # DENBOX adapts to this Mac; off until the owner turns it on
 def outsidenews(e):
  if e=='stop' or e=='closed' and (agent.run or {}).get('mode')=='Browse':agent.stopping.set();AppHelper.callAfter(agent.stop)   # refused from this moment, even if the window is busy
@@ -558,7 +560,7 @@ def modelhub(x):
   return now,mb
  def judge(i,cfg):
   """Whether a model can be used here, with the memory limit that applies now. Its size and config are kept for the estimate."""
-  hub.look(i,cfg);return hub.compatibility(i,supported(),cfg,link.mb())
+  i.update(hub.trim(i,cfg));hub.look(i,cfg);return hub.compatibility(i,supported(),cfg,link.mb())
  def start_download(place):   # place: what is reserved in `downloads` for it
   repo=str(x.get('repo',''));say=(firstrun.FACTS.get(repo) or {}).get('say') or 'this model'
   phone=not (x.get('auto') or x.get('goon') or x.get('task')) and costly()   # pressed while on a phone: then that is what was wanted. A task that was sent is no such press # works
@@ -716,7 +718,7 @@ def modelhub(x):
     folder=doctorlast[1] if x.get('again') else testpick() if TEST_FOLDERS else onmain(pick)   # again: the folder of the report, not one the page names
     if not folder:return reply(listing())
     doctorlast[1]=folder
-    try:key=hub.import_folder(folder,supported())
+    try:key=hub.import_folder(folder,supported(),link.mb())
     except hub.DoctorBlocked as e:
      doctorlast[0]=e.report;return reply(dict(listing(),doctor=dict(e.report,adding=True)))
     except OSError as e:return fail('The model could not be added: %s Nothing in its folder was changed.'%('this Mac has no free space left. Free some, then try again.' if store.diskfull(e) else (e.strerror or 'its record could not be written')+'.'))
@@ -732,7 +734,7 @@ def modelhub(x):
      return str(panel.URL().path()) if panel.runModal()==A.NSModalResponseOK else None
     folder=doctorlast[1] if x.get('again') else testpick() if TEST_FOLDERS else onmain(pick)
     if not folder:return reply({})
-    doctorlast[1]=folder;doctorlast[0]=hub.doctor()['inspect'](folder,supported(),hub.memory_gb(),shutil.disk_usage('.').free);reply(dict(doctor=doctorlast[0]))
+    doctorlast[1]=folder;doctorlast[0]=hub.doctor()['inspect'](folder,supported(),hub.memory_gb(),shutil.disk_usage('.').free,hub.room(link.mb())/2**30);reply(dict(doctor=doctorlast[0]))
    elif op=='doctorSave':
     if not doctorlast[0]:return fail('Check a model folder first.')
     text=hub.doctor()['markdown'](doctorlast[0])
@@ -787,7 +789,7 @@ def modelhub(x):
    elif op=='consent':onmain(lambda:store.setting('cloud.consent','1' if x.get('on') else '0'));reply(listing())
    else:fail('Unknown request')
   except (hub.HubError,hub.SERVER['ServerError'],bench.BenchError) as e:
-   gone=getattr(e,'retry',False) and (str(e) if str(e)==hub.UNSAFE or getattr(e,'status',None) else True)   # busy or broken is an answer: there is a connection
+   gone=getattr(e,'retry',False) and (str(e) if getattr(e,'there',False) else True)   # busy or broken is an answer: there is a connection
    if x.get('auto'):return ended(lost=gone,error='' if gone else str(e))
    if x.get('goon') and getattr(e,'status',None)==429:return AppHelper.callAfter(lost,str(x['key']),max(x['goon'],min(getattr(e,'wait',None) or 60,3600)),str(e))   # too many requests: later, and not sooner than it says
    if gone and (x.get('goon') or x.get('row')):   # no connection: it goes on when there is one, also after a press
@@ -1478,6 +1480,228 @@ def staging(paths,room,tokens):
    AppHelper.callAfter(lambda token=token,message=message:send({'prepareFailed':token,'error':message}))
   finally:
    if temp:pathlib.Path(source).unlink(missing_ok=True)
+linking=[None]   # the project that is being started, until its files are read and the model, if any, has answered
+def linkedfile(path,name,sha256=''):
+ """The text of a prepared attachment, read as for a message. Refused when only a part can be read: a cost that was left out would be missing from every sum."""
+ try:text,cut=attachments.extracted(path)
+ except ValueError:raise ValueError('“%s” has no text that can be read.'%name) from None
+ if cut:raise ValueError('“%s” could not be read whole, so nothing was made from it. %s'%(name,cut))
+ return dict(name=name,ext=path.suffix.lower(),text=text,sha256=sha256)
+def linkederror(message):send({'linked':{'error':{'kind':'refused','message':message}}})
+def linkedact(action,x):
+ room,op,data,base,pid=store.current,x.get('op'),x.get('data'),x.get('base'),x.get('id')
+ try:
+  if action=='linked':
+   if op=='start':return linkedstart(room,data)
+   if op=='stop':
+    mine,linking[0]=linking[0],None
+    if mine and job and job is mine.get('job'):stopped.add(job);quell(job)
+    return send({'linked':{'busy':None}})
+   for v in LINKED['handle'](store.db,room,op,data,base,pid):send(v)
+   return
+  if type(base) is not int:raise ValueError('This request does not say what it was made for.')
+  LINKED['check'](store.db,room,pid,base)
+  if action=='linkedSave':
+   name,raw=LINKED['export_bytes'](store.db,pid,x.get('format'))
+   panel=A.NSSavePanel.savePanel();panel.setNameFieldStringValue_(name)
+   if panel.runModal()!=A.NSModalResponseOK:return
+   part=None
+   try:   # the chosen file is replaced only by a whole one
+    target=pathlib.Path(panel.URL().path())
+    with tempfile.NamedTemporaryFile(dir=target.parent,delete=False) as f:part=pathlib.Path(f.name);f.write(raw);f.flush();os.fsync(f.fileno())
+    os.replace(part,target)
+   except OSError:
+    if part:part.unlink(missing_ok=True)
+    return linkederror('Could not save the file. Check free space and choose a writable folder.')
+   return send({'notice':'Saved'})
+  panel=A.NSOpenPanel.openPanel();panel.setAllowedFileTypes_(['txt','md','csv','tsv','pdf','docx','xlsx','pptx'])
+  if panel.runModal()!=A.NSModalResponseOK:return
+  chosen=pathlib.Path(panel.URL().path());key=x.get('key')
+  def reading():
+   card=file=None;why=''
+   try:
+    card=attachments.stage(chosen,chosen.name);file=linkedfile(attachments.DRAFTS/card['file'],card['name'],card['sha256'])
+   except ValueError as e:why=str(e)
+   except Exception:traceback.print_exc();why='This file could not be read.'
+   finally:
+    if card:(attachments.DRAFTS/card['file']).unlink(missing_ok=True)
+   def done():
+    if why:return linkederror(why)
+    try:pages=LINKED['replace_source'](store.db,room,pid,base,key,file)
+    except Exception as e:pages=LINKED['failed'](store.db,room,pid,e)
+    for v in pages:
+     if store.current==room:send(v)
+   AppHelper.callAfter(done)
+  threading.Thread(target=reading,daemon=True).start()
+ except Exception as e:
+  for v in LINKED['failed'](store.db,room,pid,e):send(v)
+def linkedroute(room):
+ """The model that reads the files of a new project: only one that DENBOX runs on this Mac, or none."""
+ route=routes.decide(room,'documents',hub.active(),anyway=True);m=route['model']
+ return (route,m) if m and not route['why'] and hub.ENGINE['own'](m['runtime']) else (route,None)
+def linkedbusy():return 'The model is busy. Wait until it has finished, or stop it.' if job or agent.busy() or measuring else 'End voice chat first. Both use the same model.' if talk else ''
+def linkedstart(room,data):
+ request,ids=LINKED['request_of'](data)
+ if linking[0]:return linkederror('A project is being made already.')
+ if caseenv().get('HARBOR_CASE'):return linkederror('This is not available in a legal case.')
+ if db.execute('select temp from rooms where id=?',(room,)).fetchone()[0]:return linkederror('A temporary chat cannot hold a project.')
+ cards={c['id']:c for c in store.staged(room)}
+ if any(i not in cards for i in ids):return linkederror('An attachment is no longer there. Check the files and try again.')
+ if linkedroute(room)[1] and linkedbusy():return linkederror(linkedbusy())
+ mine=linking[0]=dict(room=room,cards=[cards[i] for i in ids])
+ send({'linked':{'busy':'Reading your files'}})
+ def reading():
+  made=None;why=''
+  try:made=LINKED['begin']([linkedfile(attachments.DRAFTS/pathlib.Path(c['file']).name,c['name'],c.get('sha256','')) for c in mine['cards']],request)
+  except ValueError as e:why=str(e)
+  except Exception:traceback.print_exc();why='These files could not be read.'
+  AppHelper.callAfter(linkedmodel,mine,made,why)
+ threading.Thread(target=reading,daemon=True).start()
+def linkedmodel(mine,made,why):
+ """The files are read. With a model on this Mac its worker is asked, under the one gate for the model; without one the project is made at once."""
+ global job,background
+ if linking[0] is not mine:return   # stopped
+ try:
+  if why:raise ValueError(why)
+  route,model=linkedroute(mine['room'])
+  if not model:return linkedmade(mine,made,{})
+  if linkedbusy():raise ValueError(linkedbusy())
+  cool();giveway()
+  p=job=mine['job']=subprocess.Popen(['./q4run','linkedworker.py'],env={**os.environ,**tuned(),**routes.env(route)},stdin=-1,stdout=-1,text=True,start_new_session=True)
+  background=(mine['room'],'Make something')   # no message waits for this worker, so the chats stay usable
+  if ours(model):link.born('answer',job)
+  threading.Thread(target=linkedrun,args=(mine,made,p),daemon=True).start()
+ except Exception as e:
+  linking[0]=None;send({'linked':{'busy':None}})
+  if not isinstance(e,ValueError):traceback.print_exc()
+  linkederror(str(e) if isinstance(e,ValueError) else 'The project could not be made.')
+def linkedrun(mine,made,p):
+ outputs={};why='The model ended without an answer.'
+ try:
+  p.stdin.write(json.dumps(dict(prompts=made['prompts']))+'\n');p.stdin.close()
+  for line in p.stdout:
+   lastline[0]=time.monotonic()
+   try:v=json.loads(line)
+   except ValueError:continue
+   if not isinstance(v,dict):continue
+   if isinstance(v.get('outputs'),dict):outputs=v['outputs'];why=''
+   elif isinstance(v.get('error'),str):why=v['error']
+   elif isinstance(v.get('status'),str):AppHelper.callAfter(send,{'linked':{'busy':v['status']}})
+  p.wait(timeout=10)
+ except Exception:
+  traceback.print_exc();quell(p)
+ AppHelper.callAfter(linkedended,mine,made,p,outputs,why)
+def linkedended(mine,made,p,outputs,why):
+ global job,background
+ if job is not p:return
+ job=None;background=None
+ if talk:heat()
+ if p in stopped:
+  stopped.discard(p);linking[0]=None;send({'linked':{'busy':None}})   # stopped: nothing is made
+ elif linking[0] is mine:
+  linkedmade(mine,made,outputs)
+  if why:send({'notice':'The files were read without the model. '+why})
+ AppHelper.callAfter(answerwaiting)
+def linkedmade(mine,made,outputs):
+ linking[0]=None;room=mine['room'];send({'linked':{'busy':None}})
+ try:pages=LINKED['finish'](store.db,room,made,outputs)
+ except Exception as e:
+  traceback.print_exc();return linkederror('The project could not be saved. '+(store.FULL if store.diskfull(e) else 'Your files are still attached.'))
+ project=pages[0]['linked'].get('view')
+ if project:   # the project has its own copy of the text, so the files leave the message box
+  for c in mine['cards']:
+   if store.unstage(c['id'],room):(attachments.DRAFTS/pathlib.Path(c['file']).name).unlink(missing_ok=True)
+  if not db.execute('select 1 from turns where room=?',(room,)).fetchone():db.execute("update rooms set title=? where id=? and title in ('New chat','First conversation')",(project['title'],room));db.commit()
+  history()
+ if store.current==room:
+  for v in pages:send(v)
+ else:send({'notice':'Your project is ready in its chat.' if project else pages[0]['linked']['error']['message']})
+sceneasking=[None]   # the question about a 3D scene that the model on this Mac is answering
+def sceneact(action,x):
+ room,op,data,base,sid=store.current,x.get('op'),x.get('data'),x.get('base'),x.get('id')
+ if action!='scene':op=action
+ try:
+  if action=='scene':
+   if op=='stop':
+    mine,sceneasking[0]=sceneasking[0],None
+    if mine and job and job is mine.get('job'):stopped.add(job);quell(job)
+    return send({'scene':{'busy':None}})
+   if op in ('ask','create') and caseenv().get('HARBOR_CASE'):raise ValueError('This is not available in a legal case.')
+   if op=='ask':return sceneask(room,sid,SCENE['ask_of'](data))
+   for v in SCENE['handle'](store.db,room,op,data,base,sid):send(v)
+   return
+  if action=='sceneSave':
+   name,raw=SCENE['export_bytes'](store.db,room,sid,x.get('format'),data)
+   panel=A.NSSavePanel.savePanel();panel.setNameFieldStringValue_(name)
+   if panel.runModal()!=A.NSModalResponseOK:return send({'scene':{'saved':{'id':sid,'format':x['format'],'cancelled':True}}})
+   part=None
+   try:   # the chosen file is replaced only by a whole one
+    target=pathlib.Path(panel.URL().path())
+    with tempfile.NamedTemporaryFile(dir=target.parent,delete=False) as f:part=pathlib.Path(f.name);f.write(raw);f.flush();os.fsync(f.fileno())
+    os.replace(part,target)
+   except OSError:
+    if part:part.unlink(missing_ok=True)
+    raise ValueError('Could not save the file. Check free space and choose a writable folder.') from None
+   return send({'scene':{'saved':{'id':sid,'format':x['format'],'file':target.name}}})
+  SCENE['check'](store.db,room,sid)
+  panel=A.NSOpenPanel.openPanel();panel.setAllowedFileTypes_(list(SCENE['IMPORTS']))
+  if panel.runModal()!=A.NSModalResponseOK:return send({'scene':{'imported':{'id':sid,'cancelled':True}}})
+  chosen=pathlib.Path(panel.URL().path())
+  def reading():
+   try:
+    if not chosen.is_file():raise ValueError('This file could not be read.')
+    with chosen.open('rb') as f:raw=f.read(SCENE['WHOLE']+1)
+    pages=[SCENE['imported'](sid,chosen.name,raw)]
+   except OSError:pages=SCENE['failed'](None,room,sid,ValueError('This file could not be read.'),action)
+   except Exception as e:pages=SCENE['failed'](None,room,sid,e,action)
+   def done():
+    for v in pages:
+     if store.current==room:send(v)
+   AppHelper.callAfter(done)
+  threading.Thread(target=reading,daemon=True).start()
+ except Exception as e:
+  for v in SCENE['failed'](store.db,room,sid,e,op):send(v)
+def sceneask(room,sid,text):
+ """Asks the model for changes of a scene, with the worker and under the gate of “Make something”: only a model that DENBOX runs on this Mac, never another one. The page checks the reply."""
+ global job,background
+ SCENE['check'](store.db,room,sid);route,model=linkedroute(room)
+ if not model:raise ValueError('No model that DENBOX runs on this Mac can be used in this chat now. You can change everything with the controls beside the scene.')
+ if linkedbusy():raise ValueError(linkedbusy())
+ cool();giveway()
+ p=job=subprocess.Popen(['./q4run','linkedworker.py'],env={**os.environ,**tuned(),**routes.env(route)},stdin=-1,stdout=-1,text=True,start_new_session=True)
+ mine=sceneasking[0]=dict(room=room,id=sid,job=p)
+ background=(room,'3D workspace')   # no message waits for this worker, so the chats stay usable
+ if ours(model):link.born('answer',job)
+ send({'scene':{'busy':'Waiting for the model'}})
+ threading.Thread(target=scenerun,args=(mine,text,p),daemon=True).start()
+def scenerun(mine,text,p):
+ reply=None;why='The model ended without an answer.'
+ try:
+  p.stdin.write(json.dumps(dict(prompts=[dict(name='scene',text=text,limit=1500)]))+'\n');p.stdin.close()
+  for line in p.stdout:
+   lastline[0]=time.monotonic()
+   try:v=json.loads(line)
+   except ValueError:continue
+   if not isinstance(v,dict):continue
+   if isinstance(v.get('outputs'),dict):
+    if isinstance(v['outputs'].get('scene'),str):reply=v['outputs']['scene'][:100000]
+   elif isinstance(v.get('error'),str):why=v['error']
+   elif isinstance(v.get('status'),str):AppHelper.callAfter(send,{'scene':{'busy':'Working out the change' if v['status']=='Reading your files' else v['status']}})
+  p.wait(timeout=10)
+ except Exception:
+  traceback.print_exc();quell(p)
+ AppHelper.callAfter(sceneended,mine,p,reply,why)
+def sceneended(mine,p,reply,why):
+ global job,background
+ if job is not p:return
+ job=None;background=None
+ if talk:heat()
+ halted=p in stopped;stopped.discard(p)
+ if sceneasking[0] in (mine,None):sceneasking[0]=None
+ send({'scene':{'busy':None}})
+ if not halted and store.current==mine['room']:
+  for v in [{'scene':{'reply':reply,'id':mine['id']}}] if reply else SCENE['failed'](store.db,mine['room'],mine['id'],ValueError(why),'ask'):send(v)
+ AppHelper.callAfter(answerwaiting)
 def run(p,i,payload,grant=None):
  result=cutshort('');partial='';complete=False;code=None
  try:
@@ -1514,7 +1738,7 @@ def run(p,i,payload,grant=None):
    except (OSError,subprocess.TimeoutExpired):pass
   if isinstance(payload[1],str) and len(payload)>3 and payload[3]=='temp':pathlib.Path(payload[1]).unlink(missing_ok=True)
  except Exception:
-  if not complete:result={'answer':'Worker failed. Retry with a shorter request.'}
+  if not complete:result=cutshort(partial) if p in stopped else {'answer':'Worker failed. Retry with a shorter request.'}   # Stop also breaks the pipe that a long request is still going through
  if partial or not complete and (code or 0)<0 and p not in stopped:result=cutshort(partial,None if p in stopped else code)
  result['_rc']=p.returncode if code is None else code
  AppHelper.callAfter(finish,p,i,result)
@@ -2013,10 +2237,10 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
      threading.Thread(target=reading,daemon=True).start();return
    slot=store.replacing(x['replace']) if x.get('replace') else None
    if not asks:earlier,kept=store.past_away(slot) if away else (store.past(slot),0)
-   past=earlier
+   past=earlier;left=store.beyond(slot,away=away)   # said below the answer (worker4.py)
    instructions,companion=guide(slot)   # the place in the chat that is open now: a branch of an earlier message has its own
    if companion:send({'companion':dict(room=store.current,**companion)})
-   env=caseenv({**tuned(),**({} if caseenv().get('HARBOR_CASE') else limited(model)),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,'HARBOR_ATTACHED_BEFORE':json.dumps(store.attached_names()),**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**routes.env(route)})
+   env=caseenv({**tuned(),**({} if caseenv().get('HARBOR_CASE') else limited(model)),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,'HARBOR_ATTACHED_BEFORE':json.dumps(store.attached_names()),**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**({'HARBOR_LEFT':str(left)} if left else {}),**routes.env(route)})
    # Only the message box names its chat: then its text has been sent. Anything else leaves what is typed there alone.
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin,typed=not waited and type(x.get('room')) is int,waited=bool(waited))
    answered_by[i]=route['name']
@@ -2035,13 +2259,15 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    same=not talk or talk.get('key')==route['key']
    if talk:talk.update(key=route['key'],env=routes.env(route))
    if talk and same and not attached and not useknow and warm and warm.poll() is None and x.get('style')=='Spoken' and not skill and not caseenv().get('HARBOR_CASE') and speech['plain'](q):
-    job=warm;threading.Thread(target=converse,args=(job,i,dict(q=q,past=past,instructions=instructions,notes=store.notes())),daemon=True).start();return
+    job=warm;threading.Thread(target=converse,args=(job,i,dict(q=q,past=past,left=left,instructions=instructions,notes=store.notes())),daemon=True).start();return
    cool()
    job=subprocess.Popen([sys.executable,'-I','coordinator.py'],env=env,stdin=-1,stdout=-1,text=True,start_new_session=True)
    threading.Thread(target=giveway,daemon=True).start()   # the answer waits for the engine either way, the window for nothing
    if ours(model):link.born('answer',job)
    if env['HARBOR_POWER']=='Maximum performance':perf.awake(job.pid)
    threading.Thread(target=run,args=(job,i,[i,q,past],*([grant] if grant else [])),daemon=True).start()
+  elif action in ('linked','linkedSource','linkedSave'):linkedact(action,x)
+  elif action in ('scene','sceneImport','sceneSave'):sceneact(action,x)
   elif idle() or action in ('pref','find','draft','memory','memoryAdd','memoryUpdate','memoryDelete','library','prompts','promptSave','promptDelete','promptHistory','promptRestore','feedback','assistantSave','assistantDelete','versions','characterReset','memoryClear'):
    if action=='promptSave' and x.get('id') and not db.execute('select 1 from prompts where id=?',(x['id'],)).fetchone():
     return send({'promptResult':x.get('request'),'promptError':'This prompt was removed. Save again to make a new copy.','missingPrompt':True})

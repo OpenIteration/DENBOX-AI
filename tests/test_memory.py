@@ -127,10 +127,11 @@ os.chdir(here)
 for f in sorted(here.glob('*.py')):
     for n, args in enumerate(re.findall(r"admit'?\]?\)?\(([^\n]*)", f.read_text())): assert not re.search(r"Qwen4|'this model'", args), (f.name, args[:80])
 # Whatever loads a model asks first
-for f in ('worker4.py', 'talkworker.py', 'agentworker.py', 'legalworker.py', 'visual.py'): assert 'load4()' in (here / f).read_text(), f
+for f in ('worker4.py', 'talkworker.py', 'agentworker.py', 'legalworker.py', 'visual.py', 'linkedworker.py'): assert 'load4()' in (here / f).read_text(), f
+worker = (here / 'linkedworker.py').read_text(); assert worker.index("['admit'](*") < worker.index('load4()')   # it asks before it loads
 for f in ('coordinator.py', 'talkworker.py', 'agentworker.py', 'legalflow.py', 'visual.py'): assert re.search(r"\['admit'\]\(\*", (here / f).read_text()), f
 assert {p.name for p in here.glob('*.py') if re.search(r'mlx_(lm|vlm)\.load\(', p.read_text())} == {'mlxengine.py'}               # one place loads a language model, and it sets MLX's limit
 assert not {p.name for p in here.glob('*.py') if re.search(r'load4\(\)', p.read_text())} - {'worker4.py', 'talkworker.py', 'agentworker.py', 'legalworker.py', 'visual.py', 'qwen.py',
-    'modelcheck.py'}   # the test of the model in the owner's oMLX; probe() in studio.py asks first, tests/test_ownomlx.py checks that nothing starts without room
+    'modelcheck.py', 'linkedworker.py'}   # the test of the model in the owner's oMLX; probe() in studio.py asks first, tests/test_ownomlx.py checks that nothing starts without room
 studio = (here / 'studio.py').read_text(); assert studio.count("admit(*hub.ENGINE['need']") == 1 and studio.count('stop=stop,admit=admit') == 1   # a model test, and each load of a comparison
 start.cleanup(); print('PASS memory rule: five sizes of Mac, three models, idle and busy; one figure for page and check; unknown counts as large; pressure, disk and the part of macOS still refuse')

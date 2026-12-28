@@ -1,4 +1,21 @@
 # Changelog
+## 0.19.0 (developer preview) — 2026-12-27
+
+**In short.** DENBOX can make an invitation, a budget and slides from your files, which share the same facts, and it has a 3D workspace. Chats, files, models and settings stay as they are.
+
+**New**
+
+- **"Make something"** at the message box, for a gathering with a price per person. It reads a brief and a cost table, asks for what it cannot find, and makes an invitation, a budget and slides. A marked value shows its source. A fact is changed once, and you see beforehand what would change and choose what to apply. History keeps checkpoints, and "What if" tries other values beside the first ones. Files are saved as Word, Excel, PowerPoint, PDF or web page, without your source files or their names.
+- **3D workspace**, on the page of a new chat. It opens with a desk lamp, and the list for a new scene holds 18. Turn the view, change finishes, sizes, places and light, cut things open, move through time, and undo. Graphs, budgets and pages of a project can lie in the scene. A model that runs on this Mac can suggest changes, and you decide which to keep; cloud models are not used for this. GLB, PLY, XYZ, PNG and JPG files can be imported, and pictures, GLB models, frames and whole scenes exported.
+- Panels, dialogs, sources and changes move calmly from where they come from. With Reduce Motion or Quiet mode they appear at once.
+
+**Corrected**
+
+- Checking and downloading models, the compatibility doctor, saving of chats and drafts, going back in a temporary chat, and waiting messages: faults found in a review of the whole app.
+- Escape closes a menu wherever the keyboard focus is.
+
+What is still wrong or untested: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
 ## 0.18.1 (developer preview) — 2026-12-25
 
 **In short.** DENBOX can now work through a task by itself, and many faults of 0.17.1 are corrected. If you use 0.17.1 or older, please update. The task can be wrong: in our tests with the small model it was right about half to two thirds of the time, it was no better than the model alone on several kinds of task, and it does not reliably notice false information on pages ([AGENT.md](AGENT.md)). There was no release 0.18.0: its tag is public, but the release was stopped before any download of it was published. How to install, in plain words: [RELEASE-0.18.1.md](RELEASE-0.18.1.md).

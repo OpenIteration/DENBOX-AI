@@ -1,7 +1,17 @@
 """The name of the robot: it has one place in the code, nothing is left of a working name, and a history with the key of an earlier copy still opens.
 Made-up data only."""
-import os, pathlib, re, runpy, sqlite3, subprocess, tempfile, types
+import base64, os, pathlib, re, runpy, sqlite3, subprocess, tempfile, types, zlib
 ROOT = pathlib.Path.cwd(); C = types.SimpleNamespace(**runpy.run_path('characters.py')); GONE = re.compile('ri' + 'vet', re.I); OLD = re.compile('|'.join(C.OLD_KEYS), re.I)
+
+def unpacked(m):
+    """What a packed part (base64, perhaps compressed) really says: its letters mean nothing, and what is inside must be looked at too."""
+    raw = base64.b64decode(m[0] + '=' * (-len(m[0]) % 4))
+    try: raw = zlib.decompress(raw)
+    except zlib.error: pass
+    return ' ' + raw.decode('utf-8', 'ignore') + ' '
+def words(text): return re.sub(r'[A-Za-z0-9+/]{400,}={0,2}', lambda m: unpacked(m) if len(m[0].rstrip('=')) % 4 != 1 else m[0], text)
+hidden = base64.b64encode(zlib.compress((' '.join(map(str, range(999))) + ' ' + C.OLD_KEYS[0]).encode())).decode()
+assert not OLD.search(hidden) and OLD.search(words(hidden)), 'an old key in a packed part is found'
 
 # 1. No file, no file name and no part of the built page has the working name. Texts and pages of others (vendor, licences) and the runtime are not ours.
 skip = {'.git', 'build', 'dist', 'vendor', '__pycache__', 'node_modules'}; left, seen = [], 0
@@ -11,7 +21,7 @@ for at, folders, files in os.walk(ROOT):
         p = pathlib.Path(at, f); name = str(p.relative_to(ROOT)); seen += 1
         if GONE.search(name): left.append(name + ' (the name of the file)')
         if p.is_file() and not (at == str(ROOT) and f == '.git'):
-            text = p.read_bytes().decode('utf-8', 'ignore'); left += ['%s:%d' % (name, text.count('\n', 0, m.start()) + 1) for m in GONE.finditer(text)]
+            text = p.read_bytes().decode('utf-8', 'ignore'); text = words(text) if f == 'built.html' else text; left += ['%s:%d' % (name, text.count('\n', 0, m.start()) + 1) for m in GONE.finditer(text)]
             if OLD.search(text) and name not in ('characters.py', 'tests/test_name.py'): left.append(name + ' (an old key)')
 assert not left and seen > 300, left
 

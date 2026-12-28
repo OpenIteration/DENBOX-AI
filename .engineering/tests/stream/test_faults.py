@@ -59,6 +59,19 @@ def engine():
     check('the coordinator reports that the engine was killed', lambda: (lambda v: v[-1] == {'died': -9} or v)(coordinate('print(json.dumps(dict(stream="The tide")),flush=True);os.kill(os.getpid(),9)\n')))
     check('also when it had just finished planning a file, which is then not made', lambda: (lambda v: v[-1] == {'died': -9} or v)(coordinate('print(json.dumps(dict(plan=[["txt"],{}])),flush=True);os.kill(os.getpid(),9)\n')))
     check('and does not after an answer', lambda: (lambda v: v[-1] == {'answer': 'x'} or v)(coordinate('print(json.dumps(dict(answer="x")),flush=True);os.kill(os.getpid(),9)\n')))
+    # another task has the model: that is said at once, also for a request that is longer than a pipe holds
+    def waits():
+        import fcntl, threading
+        with open(d / 'gpu.lock', 'w') as held:
+            fcntl.flock(held, fcntl.LOCK_EX); (d / 'q4run').write_text('#!%s -I\nimport sys\nsys.stdin.read();print(\'{"answer":"x"}\')\n' % sys.executable); (d / 'q4run').chmod(0o755)
+            p = subprocess.Popen([sys.executable, '-I', 'coordinator.py'], stdin=-1, stdout=-1, text=True, env=clean()); heard = []; end = threading.Timer(10, p.kill); end.start()
+            try:
+                try: p.stdin.write(json.dumps([7, QUESTION, [['Read this', 'x' * 30000, '[]']] * 8]) + '\n'); p.stdin.close()
+                except BrokenPipeError: return 'the request was not read while the model was taken'
+                heard.append(json.loads(p.stdout.readline())); fcntl.flock(held, fcntl.LOCK_UN); heard += [json.loads(l) for l in p.stdout]; p.wait(10)
+            finally: end.cancel(); p.poll() is None and p.kill()
+        return heard[0].get('status', '').startswith('Waiting until the model is free') and heard[-1] == {'answer': 'x'} or heard
+    check('a long request while another task has the model: the wait is said, and it is answered afterwards', waits)
     # a picture is read: the engine that describes it is killed
     (d / 'artifacts').mkdir(); (d / 'ocr.py').write_text('def reading(p):return "WORDS IN IT",False\n'); from PIL import Image; Image.new('RGB', (40, 40)).save(d / 'a.png')
     (d / 'q4run').write_text('#!/bin/sh\nkill -9 $$\n')

@@ -1,6 +1,6 @@
 # Known issues and release blockers
 
-**Status: previews only.** 0.16.0 to 0.18.1 are developer previews, neither signed nor notarized. Not ready for a stable release.
+**Status: previews only.** 0.16.0 to 0.19.0 are developer previews, neither signed nor notarized. Not ready for a stable release.
 
 Blockers (need the owner; the older record is RELEASE_BLOCKERS.md): signing and notarization, other Macs, cloud token, payment
 links, oMLX permission for Qwen4, licence acceptance, hosting. The app carries its own runtime
@@ -82,6 +82,26 @@ Limitations:
 - Pre-existing: the compare feature logs a traceback when called without a file name (more suite still passes).
 - The `away` suite needs an unlocked screen (it passes when unlocked).
 
+
+## 2026-12-27 · the 3D workspace (new in 0.19.0)
+- It was tested by programs in a page without a window and in Chrome, on one Mac. Nobody has yet used it for a day's work, with VoiceOver, or on other Macs.
+- The fast picture and the traced one (quality “High”) are not the same. They differ most in the garden scene: its fast trees cast no shadow on the table, and its points are flat.
+- “High” traces light in ordinary graphics programs, not with ray tracing hardware. On a busy or slower Mac it takes longer to become clean.
+- Very large pictures with depth of field are put together from many parts. Their time and memory were not measured.
+- Suggestions from a small model can be wrong or miss what you meant. Nothing changes until you choose it.
+- Choosing New Chat in the menu bar with the mouse works while the workspace is open, and leaves it.
+- A legal case and a temporary chat cannot hold a scene.
+
+## 2026-12-27 · linked documents (“Make something”, new in 0.19.0)
+- One kind of project only: a gathering with a price per person. There is no place field, so without wording from a model a place in the brief is not in the invitation.
+- Only .csv and .tsv are read as cost tables; an .xlsx cost sheet is read as plain text and usually ends in the form. A file that can only be read in part is refused.
+- It was tried with one real model only, a small one of 4 billion parameters, on four made-up briefs. Much of its wording was refused by the checks, and the plain text was used instead. The exported files were read by test libraries only, not opened in Office, Keynote, LibreOffice or a browser. The window itself was not tried: no typing, VoiceOver or file panels.
+- In a cost sheet with a quantity column, a line with a quantity other than 1 is not multiplied; its total is asked for, unless the amounts are under a “total” column.
+- A price written as “$X each” is taken only when its sentence reads as what a person pays to come; otherwise it is asked for.
+- A chat erased by an older version loses its projects at the next start of this one. If the older version has meanwhile given the chat's number to a new chat, they are not recognised as orphans.
+- A removed or replaced source stays in the history of the project until the project or its chat is deleted.
+- A version of DENBOX AI from before this one keeps projects in the history but leaves them out of the backups it makes.
+- “Export chats” does not hold projects.
 
 ## 2026-12-23 · answers and files (still so in 0.18.1)
 - When you ask for a file (Word, PDF, slides, a table, a text file or a page), the instructions of an assistant, your notes and a chosen skill are not used for it, and the model is not told to keep to the documents. Write in the message what the file should keep to.

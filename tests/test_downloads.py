@@ -1,6 +1,6 @@
 """Downloads of GGUF variants, and what holds for every format: only files that are the published ones are installed, and a download goes on
 only with the revision and the files it began with. A stand-in for Hugging Face answers from memory (.engineering/tests/download/fakehub.py)."""
-import errno, hashlib, io, json, os, pathlib, struct, sys, tempfile, types
+import contextlib, errno, hashlib, http.client, io, json, os, pathlib, socket, struct, sys, tempfile, threading, time, types, urllib.error
 sys.dont_write_bytecode = True; here = pathlib.Path.cwd(); P = pathlib.Path; sys.path.insert(0, str(here / '.engineering/tests/download'))
 import fakehub
 from fakehub import COMMIT, MIB
@@ -131,5 +131,97 @@ with tempfile.TemporaryDirectory(prefix='downloads-') as base:
     w.files = MLX; w.hub.plan[name] = [('size', len(MLX[name]) + 1)]; r = mlx().go(); assert r.state == 'FAILED' and r.message == w.m.CHANGED; no_trace(w, r)
     r = mlx().go(); assert r.state == 'INSTALLED' and w.row(r)['runtime'] == 'bundled' and not w.row(r)['variant'] and w.hub.asked(name)[-1] == 'bytes=%d-' % MIB
     print('ok   MLX downloads keep to their revision and files in the same way')
+
+    # ---- a second copy of the weights, which the runtime does not load, is neither downloaded nor counted
+    two = dict(MLX, **{'consolidated.safetensors': MLX[name], 'original/model.safetensors': MLX[name], 'config.json': json.dumps(dict(model_type='qwen3')).encode()}); w = World(two, None); cfg = dict(model_type='qwen3')
+    i = w.m.details(REPO, COMMIT); all_of = i['size']; t = w.m.trim(i, cfg); assert {f['name'] for f in t['download']} == {'config.json', name, 'tokenizer.json'} and t['size'] == all_of - 2 * len(MLX[name]) == sum(f['size'] for f in t['download'])
+    assert w.m.trim(i, None) is i and w.m.trim(i, dict(cfg, vision_config={}))['size'] == t['size'] and w.m.trim(dict(i, download=[f for f in i['download'] if f['name'] != name]), cfg)['size'] == all_of   # nothing that is loaded would be left
+    r = mlx(dict(i, kind='text')); w.hub.plan[name] = [('ok', MIB, lambda: r.d.pause('paused'))]; assert r.go().state == 'PAUSED'; r = mlx(dict(t, kind='text')).go()   # begun by a version that asked for all of them
+    assert r.state == 'INSTALLED' and w.row(r)['size'] == t['size'] and not (r.d.final / 'consolidated.safetensors').exists() and w.hub.asked(name)[-1] == 'bytes=%d-' % MIB, r.message
+    large = lambda *names: dict(files=[dict(name=n, size=int(14.5e9)) for n in names], size=int(14.5e9) * len(names), gated=False, custom_code=False, model_type='qwen3')
+    shape = dict(cfg, num_hidden_layers=36, num_key_value_heads=8, head_dim=128, torch_dtype='bfloat16'); say = lambda *n: w.m.compatibility(large(*n), SUP, shape)
+    assert say(name)[0] == say(name, 'consolidated.safetensors')[0] == 'supported' and say(name, 'model-00001-of-00001.safetensors')[0] == 'incompatible', say(name, 'consolidated.safetensors')
+    print('ok   weight files that the runtime does not load are left out of the download and of the size')
+
+    # ---- a file that is as published and has a header of another shape: the download ends, and the next one can begin
+    for head in ([], {'t': {'dtype': 'U8'}}, {'t': 3}, {'t': {'data_offsets': [0, '4']}}, {'t': {'data_offsets': [0]}}, {'t': {'data_offsets': [4, 0]}}, 7):
+        text = json.dumps(head).encode(); w = World(dict(MLX, **{name: len(text).to_bytes(8, 'little') + text + bytes(4)}), None); r = mlx().go()
+        assert not r.escaped and r.state == 'FAILED' and 'damaged header' in r.message and w.row(r)['state'] == 'FAILED', (head, r.escaped, r.state, r.message); no_trace(w, r)
+    w = World(MLX, None); r = mlx(); r.d._verify = lambda f: {}['other']
+    with contextlib.redirect_stderr(io.StringIO()): r.go()
+    assert not r.escaped and r.state == 'FAILED' and 'KeyError' in r.message and w.row(r)['state'] == 'FAILED', (r.escaped, r.state)
+    print('ok   a weight file with an odd header, and any other error, ends the download with a final state')
+
+    # ---- a line that goes silent, before the answer and in the middle of a file
+    for sent in (0, MIB):
+        w = World(MLX, None); real, quiet, near = w.m._get, socket.create_server(('127.0.0.1', 0)), []
+        def serve(quiet=quiet, near=near, sent=sent):
+            c = quiet.accept()[0]; near.append(c); c.recv(65536)
+            if sent: c.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n' % len(MLX[name]) + MLX[name][:sent])
+        def get(url, token=None, timeout=20, headers=None):
+            if name not in url: return real(url, token, timeout, headers)
+            c = http.client.HTTPConnection('127.0.0.1', quiet.getsockname()[1], timeout=20); c.request('GET', '/'); return c.getresponse()
+        w.m._get = get; threading.Thread(target=serve, daemon=True).start(); r = mlx(); t = threading.Thread(target=r.go, daemon=True); t.start(); end = time.time() + 10
+        while time.time() < end and not (near and (not sent or (r.d.stage / name).exists() and (r.d.stage / name).stat().st_size == sent or r.d.done >= sent)): time.sleep(.02)
+        time.sleep(.2); began = time.time(); r.d.pause('canceled' if sent else 'paused'); t.join(15); took = time.time() - began
+        assert took < 3 and r.state == ('CANCELED' if sent else 'PAUSED') and not r.escaped, (sent, took, r.state, r.message); [x.close() for x in near + [quiet]]
+    print('ok   Pause and Cancel end a download at once on a line that has gone silent')
+
+    # ---- Cancel is final
+    w = World(FILES); r = w.start('Q4_0'); w.hub.plan[Q4] = [('ok', MIB, lambda: (r.d.pause('canceled'), r.d.pause('paused')))]; r.go(); assert r.state == 'CANCELED' and not r.d.stage.exists(), r.state
+    w = World(FILES); r = w.start('Q4_0'); w.hub.plan[Q4] = [('cut', MIB)]; r.d.dear = lambda: (r.d.pause('canceled'), True)[1]; r.go(); assert r.state == 'CANCELED' and not r.d.stage.exists(), r.state
+    print('ok   a pause that follows Cancel does not bring the download back')
+
+    # ---- too many requests: as long as Hugging Face asks for, and an end that does not promise another try
+    def busy(w, wait, times):
+        real, left = w.m._get, [times]
+        def get(url, *a, **k):
+            if '/resolve/' in url and left[0]: left[0] -= 1; w.urls.append(url); raise w.m.HubError('Hugging Face is limiting requests. Trying again shortly.', retry=True, status=429, wait=wait)
+            return real(url, *a, **k)
+        w.m._get = get; return lambda: times - left[0]
+    w = World(FILES); n = busy(w, 300, 9); r = w.go('Q4_0'); assert (r.state, r.message, n()) == ('FAILED', 'Hugging Face is limiting requests. Wait 300 seconds before retrying.', 1), (r.message, n())
+    w = World(FILES); n = busy(w, 40, 1); r = w.go('Q4_0'); assert r.state == 'INSTALLED' and r.d.stop.waits[0] >= 40, r.d.stop.waits
+    w = World(FILES); n = busy(w, None, 9); r = w.go('Q4_0'); assert (r.state, r.message, n()) == ('FAILED', 'Hugging Face is limiting requests. Try again later.', 6), (r.message, n())
+    w = World(FILES); n = busy(w, 300, 2); r = w.start('Q4_0'); r.d.patient = True; r.go(); assert r.state == 'INSTALLED' and [x >= 300 for x in r.d.stop.waits] == [True] * 2 and '300 seconds' in [e['lost'] for e in r.events if e.get('lost')][0]
+    print('ok   the wait that Hugging Face asks for is kept, and said')
+
+    # ---- another proxy, and one that refuses
+    fresh = lambda: fakehub.importlib.util.spec_from_file_location('m', str(here / 'models.py')); s = fresh(); m = fakehub.importlib.util.module_from_spec(s)
+    asked, answer = [], [b'502 Bad Gateway']
+    def proxy():
+        srv = socket.create_server(('127.0.0.1', 0)); port = srv.getsockname()[1]
+        def serve():
+            while True:
+                try: c = srv.accept()[0]
+                except OSError: return
+                if c.recv(65536).startswith(b'CONNECT huggingface.co:443'): asked.append(port)
+                c.sendall(b'HTTP/1.1 ' + answer[0] + b'\r\n\r\n'); c.close()
+        threading.Thread(target=serve, daemon=True).start(); return srv, 'http://127.0.0.1:%d' % port, port
+    before = dict(os.environ); a, b = proxy(), proxy()
+    for k in [k for k in os.environ if k.lower().endswith('_proxy')]: del os.environ[k]
+    try:
+        def ask():
+            try: m._get('https://huggingface.co/api/models', timeout=5)
+            except m.HubError as e: return e
+        os.environ['https_proxy'] = a[1]; s.loader.exec_module(m); assert 'answered 502' in str(ask()); os.environ['https_proxy'] = b[1]; ask(); assert asked == [a[2], b[2]], asked
+        answer[0] = b'407 Proxy Authentication Required'; e = ask(); assert 'proxy' in str(e) and 'sign-in' in str(e) and e.retry and e.there and e.status is None, str(e)
+        answer[0] = b'403 Forbidden'; assert 'does not let this Mac reach huggingface.co' in str(ask()); os.environ['https_proxy'] = 'http://127.0.0.1:1'; e = ask(); assert str(e).startswith('No connection') and not e.there
+    finally: os.environ.clear(); os.environ.update(before); a[0].close(); b[0].close()
+    w = World(FILES); real = w.m._get; left = [2]
+    def refused_by_proxy(url, *a, **k):
+        if '/resolve/' in url and left[0]: left[0] -= 1; raise w.m._refusal(urllib.error.URLError(OSError('Tunnel connection failed: 407 Proxy Authentication Required')))
+        return real(url, *a, **k)
+    w.m._get = refused_by_proxy; r = w.go('Q4_0'); assert r.state == 'INSTALLED' and all('sign-in' in e['lost'] for e in r.events if e.get('lost')) and not left[0]
+    print('ok   a new proxy is used at once, and a proxy that refuses is named')
+
+    # ---- a damaged list of models
+    for bad in (None, '[]', 'null', '{"a": ', '[' * 200000):
+        w = World(FILES); r = w.go('Q4_0'); w.m.update(r.d.key, state='READY'); w.m.set_active(r.d.key); f = w.m.REGISTRY; f.write_bytes(bytes(f.stat().st_size)) if bad is None else f.write_text(bad); was = f.read_bytes()
+        assert set(w.m.installed()) == {r.d.key} and not w.m.trouble(), (bad or 'zeros')[:9]
+        w.m.recover(); assert (w.m.ROOT / 'registry-damaged.json').read_bytes() == was and set(json.loads(f.read_text())) == {r.d.key}
+        w.m.update('other@' + 'a' * 12, state='PAUSED'); assert len(w.m.registry()) == 2; w.m.remove(r.d.key); assert not r.d.final.exists() and r.d.key not in w.m.registry()
+        w.m.KEPT.write_text('null'); f.write_text(bad or '\0'); assert w.m.registry() == {}; w.m.recover()   # both of them
+    w = World(FILES); r = w.go('Q4_0'); w.m.KEPT.unlink(); w.m.recover(); assert json.loads(w.m.KEPT.read_text()) == w.m.registry()   # from a version that kept no copy
+    print('ok   a damaged list of models is set aside and the copy of it is used')
     assert all(u.startswith('https://huggingface.co/') for u in w.urls); os.chdir(base)
 print('PASS downloads')

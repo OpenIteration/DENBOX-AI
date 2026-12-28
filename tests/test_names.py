@@ -19,6 +19,6 @@ def put(where, n):
 for lib in ('marked', 'hljs', 'katex', 'lucide', 'DOMPurify', 'renderMathInElement', 'receive_', 'parent', 'name', 'status', 'event', 'top', 'self', 'history', 'close', 'open', 'stop', 'focus_', 'print'): put('a library or the browser', lib)
 for n in re.findall(r'\bid=(\w+)', pathlib.Path('studio.html').read_text()): names.setdefault('#' + n, 'page')
 add('studio.html', re.findall(r'<script>(.*?)</script>', pathlib.Path('studio.html').read_text(), re.S)[0])
-for f in ('terminal.js', 'workspace.js', *[p for p in ('agent.js','voice.js','tools.js') if pathlib.Path(p).exists()]): add(f, pathlib.Path(f).read_text())
+for f in ('terminal.js', 'workspace.js', *[p for p in ('agent.js','voice.js','tools.js','flow.js','linked.js','scene.js') if pathlib.Path(p).exists()]): add(f, pathlib.Path(f).read_text())
 for n in ('codeMode', 'receive', 'Screen', 'dev', 'pasteBytes', 'find'): assert n in names, n
 print('PASS no page name replaces another')

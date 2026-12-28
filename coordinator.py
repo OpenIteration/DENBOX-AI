@@ -7,10 +7,11 @@ def late(*_):
   if os.getpgrp()==os.getpid():os.killpg(0,signal.SIGKILL)
   subprocess.run(['/usr/bin/pkill','-KILL','-P',str(os.getpid())]);os._exit(1)
 signal.signal(signal.SIGALRM,late);signal.alarm(720)
-lock=open("gpu.lock","w")
+lock=open("gpu.lock","w");alone=True
 try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-except BlockingIOError:print(json.dumps(dict(status='Waiting until the model is free: it is being tested, or another task uses it')),flush=True);fcntl.flock(lock,fcntl.LOCK_EX)
-request=input()
+except BlockingIOError:alone=False;print(json.dumps(dict(status='Waiting until the model is free: it is being tested, or another task uses it')),flush=True)
+request=input()   # before the wait: a long one fills the pipe, and until it is read the app does not hear that it waits
+if not alone:fcntl.flock(lock,fcntl.LOCK_EX)
 i,question,past,*rest=json.loads(request);request=json.dumps([i,question,past])
 grant=rest[0] if rest else None   # only for a cloud model or another program: where to, the key, and the text the owner said yes to (outgoing.py). It goes on through a pipe, never into an environment
 import re

@@ -87,6 +87,33 @@ def main(base):
         assert got == FULL, 'the answer was not stored (%r); message(s) %r are left waiting although no worker is running' % (got, b.waiting())
         assert b.job is None and b.waiting() == []
 
+    def long_chat(b):
+        told = []
+        for n in range(20):
+            b.ask('Fact %d: a number' % n, FakeWorker([{'answer': 'Noted.'}])); b.work()
+            told.append(b.started[-1]['env'].get('HARBOR_LEFT'))
+        assert told[:9] == [None] * 9 and told[9:] == [str(n) for n in range(1, 12)], told
+        import json
+        first = b.store.rows()[0][0]; w = FakeWorker([{'answer': 'It was 0.'}]); b.ask('What was the first?', w); b.work(); past = json.loads(w.received[0])[2]
+        assert past[0][0].startswith('Fact 12') and b.started[-1]['env']['HARBOR_LEFT'] == '12', (past[0], b.started[-1]['env'].get('HARBOR_LEFT'))
+        b.ask('Fact 0: a number', FakeWorker([{'answer': 'Noted.'}]), replace=first); b.work(); assert 'HARBOR_LEFT' not in b.started[-1]['env']   # nothing came before it
+        assert b.store.beyond(away=True) == 0
+
+    def unsaved_row(b):
+        import json, sqlite3
+        saved = b.ask(QUESTION, FakeWorker([{'answer': FULL, 'files': ['Harbor-1.txt']}])); b.work(); normal_ = next(r for r in b.sent[-1]['rows'] if r[0] == saved)
+        def full(*a):
+            e = sqlite3.OperationalError('database or disk is full'); e.injected = True; raise e
+        b.ns['putanswer'] = full
+        i = b.ask(QUESTION, FakeWorker([{'answer': FULL, 'files': ['Harbor-2.txt']}])); b.work()
+        row = next(r for m in reversed(b.sent) if 'rows' in m for r in m['rows'] if r[0] == i)
+        assert row[2] == FULL and type(row[3]) is type(normal_[3]) is str and json.loads(row[3]) == ['Harbor-2.txt'], row
+
+    def stop_long_request(b):
+        w = FakeWorker([], broken_stdin=True); i = b.ask(QUESTION, w); b.ns['stopped'].add(w); w.killed, w._rc = True, -15   # Stop ends the worker while the request is still being written
+        settled(b, i, 'Stopped or interrupted.', b.work())
+        assert b.breaker == dict(worked=0, failed=0) and not b.ns['stopped'], b.breaker
+
     # ---- behaviour to preserve ----------------------------------------------------------------------------------
     def normal(b):
         w = streaming({'stream': FULL}, {'answer': FULL, 'stats': {'tokens': 12}})
@@ -233,6 +260,9 @@ def main(base):
     case('D4 lines that are JSON but not usable (numbers, lists, an answer that is not text): the chat still ends, with the partial text', odd_lines)
     case('D5 the worker gives its answer but does not exit: the answer is kept and the worker is not left running', lingering_worker)
     case('D6 the bookkeeping after an answer fails: the answer is still stored and the chat is not left waiting', housekeeping_fails)
+    case('D7 a chat of more messages than are given: how many are left out goes along with the question', long_chat)
+    case('D8 an answer that cannot be saved yet has the same shape for the page as any other', unsaved_row)
+    case('D9 Stop while a long request is still being written: stored as stopped, not as a failure', stop_long_request)
     case('P1 a normal streamed answer: progress in order, answer and statistics stored, backend free', normal)
     case('P2 Stop while streaming: partial text kept with the stopped note, one polite signal, not counted as a failure', stop_clean)
     case('P3 Stop before any text: stored as stopped, not counted as a failure', stop_before_text)

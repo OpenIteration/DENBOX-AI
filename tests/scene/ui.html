@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D workspace test page</title>
+<link rel="stylesheet" href="../../scene/scene.css">
+<style>
+html,body{margin:0;height:100%}
+body{--bg:#fbf8f1;--side:#f0eadd;--card:#fff;--text:#1e2126;--muted:#5b5f67;--line:#1e212617;--accent:#ffc53d;--on-accent:#1b1d21;--focus:#00798f;--ok:#1d6b45;--wait:#7a5200;--problem:#a92b26;--accent-edge:#8a5f00;color-scheme:light}
+body.dark{--bg:#16181c;--side:#101215;--card:#212429;--text:#f3f0e8;--muted:#a9adb5;--line:#f3f0e81f;--focus:#53ddf0;--ok:#74d3a3;--wait:#f3c25a;--problem:#ff938b;--accent-edge:#ffc53d;color-scheme:dark}
+#root{height:100vh}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+import {openScene} from '../../scene/ui.mjs';
+import {lamp, load, save as text} from '../../scene/model.mjs';
+// The host of the test: keeps saves in the tab, hands files over, and answers for the model with prepared text.
+const q = new URLSearchParams(location.search), t = window.t = {errors: [], files: [], asks: [], saves: 0, fails: 0, reply: '', give: null};
+addEventListener('error', (e) => t.errors.push(String(e.message)));
+addEventListener('unhandledrejection', (e) => t.errors.push(String(e.reason && e.reason.stack || e.reason)));
+document.addEventListener('securitypolicyviolation', (e) => t.errors.push('policy ' + e.violatedDirective + ' ' + e.blockedURI));
+let frames = 0; const raf = window.requestAnimationFrame.bind(window);
+window.requestAnimationFrame = (f) => raf((x) => { frames++; f(x); });
+t.frames = () => frames;
+if (q.has('dark')) document.body.classList.add('dark');
+if (q.has('nogl')) { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : g.call(this, k, ...a); }; }
+const kept = q.has('fresh') ? null : sessionStorage.getItem('scene');
+t.start = () => {
+  t.ui = openScene(document.getElementById('root'), {
+    scene: kept ? load(kept) : lamp(),
+    save: async (scene) => { if (t.fails) { t.fails--; throw new Error('The disk is full.'); } sessionStorage.setItem('scene', text(scene)); t.saves++; return {revision: t.saves}; },
+    exportFile: async (file) => { t.files.push(file); return {name: file.name}; },
+    importFile: async () => t.give,
+    artifactTexture: async (name) => name === 'invitation' ? {kind: 'invitation', title: 'Lantern supper', style: {face: 'serif', accent: '#8a5a1c', align: 'center'}, fields: {}, blocks: [{block: 'b1', role: 'title', runs: [{text: t.title || 'Lantern Supper'}]}, {block: 'b2', role: 'line', runs: [{text: 'Saturday 14 March, seven in the evening'}]}, {block: 'b3', role: 'line', runs: [{text: 'The old boathouse, North Quay'}]}, {block: 'b4', role: 'line', runs: [{text: 'Forty places, eighteen euros each'}]}]} : name === 'budget' ? {kind: 'budget', title: 'Supper budget', style: {face: 'sans'}, fields: {}, blocks: [{block: 'b1', role: 'title', runs: [{text: 'Supper budget'}]}, ...['Venue, 240 euros', 'Food, 380 euros', 'Lanterns, 60 euros', 'Music, 120 euros', 'Total, 800 euros'].map((text, i) => ({block: 'c' + i, role: i === 4 ? 'heading' : 'line', runs: [{text}]}))]} : null,
+    askModel: q.has('nomodel') ? undefined : async (request, {signal}) => { t.asks.push(request.prompt); signal.addEventListener('abort', () => { t.stopped = true; }); if (t.slow) await new Promise(() => {}); return t.reply; },
+    fresh: () => { t.fresh = (t.fresh || 0) + 1; return () => { t.fresh--; }; },
+    editArtifact: async (name, block, value) => { if (t.decline) return false; t.title = value; },
+    quality: q.get('quality') || undefined, onQuality: (v) => { t.quality = v; }, openArtifact: (name) => { t.opened = name; },
+    close: () => { t.closed = true; },
+  });
+};
+t.text = () => text(t.ui.getScene());
+t.start();
+t.ready = true;
+</script>
+</body>
+</html>

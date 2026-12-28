@@ -195,6 +195,8 @@ choices[1]['status']='unknown'
 assert choose(choices,48)=='a/light'
 choices[2]['status']='incompatible'
 assert choose(choices,48) is None
+choices[2]['min_gb'],choices[1]['status']=16,'supported'
+assert choose([dict(c,status='supported',storage={'shortfall':0}) for c in choices[:2]],8) is None   # none is meant for so little memory
 print('PASS model defaults respect memory guidance, runtime support and free storage')
 
 # Which kinds of models the built-in runtime can load: those with code of their own, and those that its libraries load with the code of another one

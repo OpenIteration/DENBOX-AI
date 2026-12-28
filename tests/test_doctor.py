@@ -283,6 +283,23 @@ with tempfile.TemporaryDirectory() as t:
     assert not new & {'socket', 'subprocess', 'urllib.request', 'http.client', 'ssl'}, new & {'socket', 'subprocess', 'urllib.request', 'http.client', 'ssl'}
     ok('no network or process module was loaded by checking')
 
+    # The licence as the model card writes it
+    lic = good(T / 'licence')
+    for head, want in (('license: mit', 'mit'), ('license: "mit"  # ours', 'mit'), ('license:\n- apache-2.0\nlanguage: en', 'apache-2.0'), ('license:\n  - mit\n  - apache-2.0', 'mit, apache-2.0'), ('license: [mit, gemma]', 'mit, gemma'),
+                       ('license:\nlanguage: en', None), ('license: ""', None), ('language: en', None), ('license: other\nlicense_name: llama3', 'llama3'), ('license: other', 'other'), ('license_name: x', None)):
+        for end in ('\n', '\r\n'):
+            (lic / 'README.md').write_bytes(('---\n%s\n---\n# Model\n' % head).replace('\n', end).encode()); r = D['inspect'](lic, SUP, 64)
+            assert r['facts']['license'] == want and ('LICENSE_UNKNOWN' in codes(r)) == (want is None), (head, r['facts']['license'], codes(r))
+    ok('a licence is read from its own line or list, and an empty one is said to be missing')
+
+    # Memory: the limit that applies now, only the weights that are loaded, and the figure that was compared
+    big = good(T / 'copies'); st(big / 'consolidated.safetensors', {'w': ('F32', [2**20])}); assert D['inspect'](big, SUP, 64)['facts']['weights_bytes'] == 64
+    big = good(T / 'large'); st(big / 'model.safetensors', {'w': ('F32', [2**20])}); G = D['inspect'].__globals__; real = G['safetensors_header']; G['safetensors_header'] = lambda p: (real(p)[0], 33 * 2**30, None)
+    r = D['inspect'](big, SUP, 48, room=43); assert r['verdict'] == 'passed', r['findings']
+    r = D['inspect'](big, SUP, 48); assert codes(r, 'blocker') == ['MEMORY_ADMISSION_DENIED'] and 'about 39.4 GB' in r['findings'][0]['text'] and 'plans with 38.4 GB' in r['findings'][0]['text'], r['findings']
+    assert codes(D['inspect'](big, SUP, 48, room=8), 'blocker') == ['MEMORY_ADMISSION_DENIED'] and '38.4 GB' in D['inspect'](big, SUP, 48, room=8)['findings'][0]['text']; G['safetensors_header'] = real
+    ok('a raised memory limit counts here too, and a refusal names the memory that was planned')
+
     # Import goes through the doctor: a blocked folder is refused with the whole report; a good one is used (linked, not copied)
     os.chdir(T)
     M = runpy.run_path(str(here / 'models.py')); M['estimate'].__globals__['memory_gb'] = lambda: 48   # the same Mac everywhere: the result must not depend on the one that runs this test
@@ -292,6 +309,9 @@ with tempfile.TemporaryDirectory() as t:
     assert not P('models/registry.json').exists()
     key = M['import_folder'](T / 'card', SUP)          # stray .py, nothing asks for it: allowed now, and still never run
     assert M['registry']()[key]['path'] == str((T / 'card').resolve()) and not marker.exists()
+    # the limit and the weights that count are the same in the hub; the sizes are made up, the files are small
+    I = M['import_folder'].__globals__; seen, real = [], M['doctor']()['inspect']; I['doctor']()['inspect'] = lambda *a: seen.append(a) or real(*a); C = I['compatibility']; I['compatibility'] = lambda i, s, c, ceiling=None: seen.append((i, ceiling)) or C(i, s, c, ceiling)
+    key = M['import_folder'](T / 'copies', SUP, 43 * 1024); assert seen[0][4] == 43 and seen[1][1] == 43 * 1024 and M['registry']()[key]['size'] == (T / 'copies/model.safetensors').stat().st_size, seen
     os.chdir(here)
     ok('importing uses the doctor: refused with the full report, or linked without copying')
 print('PASS compatibility doctor: bounded reading, every problem named with what to do, nothing run, nothing private in the report')

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Transitions of the desktop page</title>
+<!-- Serve the folder of the repository (python3 -m http.server --bind 127.0.0.1) and open tests/scene/flow.html?theme=dark&quiet=1.
+     long: a budget of 128 lines and 40 versions. stay: the project stays open under the 3D workspace, so that the page returns to its place. plain: without the real workspace. bare: without the bar of buttons.
+     The looks come out of studio.html and workspace.css as they are now; the markup is that of linked.js, scene.js and drawAttach(). -->
+<style>
+body.demo #side{width:236px;flex:none;padding:16px;display:flex;flex-direction:column;gap:8px}
+body.demo main{display:flex;flex-direction:column}
+#try{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:30;display:flex;flex-wrap:wrap;gap:2px;padding:4px;border-radius:13px;background:var(--card);box-shadow:var(--lift-composer);font-size:12px}#try button{padding:5px 9px}body.bare #try{display:none}body.stay #scene{z-index:12}
+#desk{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+</style>
+</head>
+<body class="demo">
+<nav id="side"><div class="brand">DENBOX</div><button class="primary" id="new">New chat</button><span class="muted">Supper on the roof</span></nav>
+<main><header><strong id="heading">Supper on the roof</strong><div class="grow"></div><button id="paneButton">Workspace</button></header>
+<div id="desk">Drop files here</div>
+<footer><div class="composer" id="composerBox"><div class="madebar"><div id="linkedbar"><button id="linkedopen"><i data-lucide="files"></i><span>Project</span></button></div><div id="scenebar"></div></div><div id="attachbar" hidden role="list" aria-label="Attachments"></div><textarea id="q" rows="2" aria-label="Message">Make a dinner invitation, a break-even budget and three slides for my team.</textarea><div class="row bar"><button id="attachButton"><i data-lucide="paperclip"></i>Attach</button><div class="grow"></div><button id="go" class="primary" aria-label="Send"><i data-lucide="arrow-up"></i></button></div></div></footer></main>
+<aside id="right" hidden><header><strong>Workspace</strong></header></aside>
+<section id="linked" hidden role="region" aria-label="Project workspace"></section><section id="scene" hidden role="region" aria-label="3D workspace"></section><dialog id="modal"></dialog>
+<div id="try" role="toolbar" aria-label="Try the transitions"></div>
+<script src="../../vendor/lucide.min.js"></script>
+<script type="module">
+const $ = (id) => document.getElementById(id), args = new URLSearchParams(location.search);
+// The real looks of the app, read as they are now
+const markup = await (await fetch('../../studio.html')).text();
+for (const css of [...markup.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).concat(await (await fetch('../../workspace.css')).text(), await (await fetch('../../flow.css')).text())) { const s = document.createElement('style'); s.textContent = css; document.head.insertBefore(s, document.head.querySelector('style:last-of-type')); }
+const dark = args.get('theme') === 'dark'; document.body.classList.add(...(dark ? ['warmdark', 'dark', 'sunny'] : ['warm', 'sunny'])); document.body.classList.toggle('reduce', args.has('quiet')); for (const c of ['bare', 'stay']) document.body.classList.toggle(c, args.has(c));
+for (const [k, v] of Object.entries({'--accent': dark ? '#ffc53d' : '#f5b72b', '--scale': '16px', '--gap': '24px', '--width': '37vw'})) document.body.style.setProperty(k, v);
+document.documentElement.classList.remove('starting');
+const flow = await new Promise((yes) => { const s = document.createElement('script'); s.src = '../../flow.js'; s.onload = () => { const t = document.createElement('script'); t.textContent = 'window.flowOf=flow'; document.head.append(t); yes(window.flowOf); }; document.head.append(s); });
+
+const el = (p, tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; p?.append(n); return n; };
+const btn = (p, name, label, fn, title) => { const b = el(p, 'button'); b.type = 'button'; if (name) el(b, 'i').dataset.lucide = name; if (label) el(b, 'span', label); b.onclick = fn; b.title = title || label; b.setAttribute('aria-label', b.title); return b; };
+const icons = () => window.lucide.createIcons();
+
+// ---- sources in the message box: drawAttach() ----
+let files = [];
+function drawAttach() {
+  const bar = $('attachbar'), done = flow.keep(bar, {into: $('composerBox'), room: true});
+  bar.replaceChildren(); bar.hidden = !files.length;
+  for (const f of files) {
+    const a = el(bar, 'div', '', 'chip' + ({reading: ' preparing', failed: ' failed'}[f.state] || '')); a.setAttribute('role', 'listitem'); Object.assign(a.dataset, {fl: f.name, flin: 'land', flkind: f.kind});
+    a.append(flow.page(f.state, f)); const t = el(a, 'span', '', 'chipText'); el(t, 'b', f.name); el(t, 'small', {reading: 'Preparing on this Mac…', ready: 'Text · ready', failed: 'This file could not be read.'}[f.state]);
+    btn(a, 'x', '', () => { files = files.filter((x) => x !== f); drawAttach(); }, (f.state === 'reading' ? 'Cancel ' : 'Remove ') + f.name);
+  }
+  icons(); done();
+}
+const drop = (x, y, names = ['brief.txt', 'costs.csv']) => { flow.from({clientX: x, clientY: y}); files.push(...names.map((name) => ({name, kind: 'text', state: 'reading'}))); drawAttach(); };
+const read = (name, state = 'ready') => { files.find((f) => f.name === name).state = state; drawAttach(); };
+
+// ---- a project: linked.js in small ----
+const usd = (n) => '$' + n, facts = {guests: 16, price: 18}, NAMES = {guests: 'Guests', price: 'Ticket price', dinner: 'Dinner', roof: 'Roof rental', revenue: 'Ticket revenue', total: 'Total cost', surplus: 'Projected surplus', min: 'Minimum tickets'}, LONG = args.has('long');
+if (LONG) for (let i = 1; i <= 120; i++) NAMES['x' + i] = 'Table setting ' + i;
+const text = (f = facts) => { const revenue = f.guests * f.price, total = 90 + 7 * f.guests; return {guests: '' + f.guests, price: usd(f.price), dinner: '$7', roof: '$90', revenue: usd(revenue), total: usd(total), surplus: usd(revenue - total), min: '' + Math.ceil(90 / (f.price - 7)), ...(LONG && Object.fromEntries(Array.from({length: 120}, (_, i) => ['x' + (i + 1), usd((i % 7 ? 1 : f.guests) * (i + 1))])))}; };
+const TABS = ['Sources', 'Invitation', 'Budget', 'Slides', 'History'], SOURCES = {'brief.txt': ['Moonrise Supper', 'Saturday at 7 PM on the rooftop', '16 guests at $18 each', 'Keep this line exactly — Come hungry. Stay for the stars.'], 'costs.csv': ['item,unit,usd', 'Dinner,guest,7', 'Roof rental,event,90']};
+const box = $('linked'), scene = $('scene'); let tab = 'Invitation', proof = null, fresh = null, turn = 0, room3 = null, past = null;
+const chip = (p, id, v = text()) => { const b = el(p, 'button', v[id], 'lchip'); b.dataset.field = id; b.onclick = () => { proof = proof === id ? null : id; render(); }; return b; };
+const runs = (p, list, v) => { for (const r of list) if (r in NAMES) chip(p, r, v); else p.append(r); };
+function invitation(v = text()) {
+  const page = el(null, 'div', '', 'lpage serif'); page.style.setProperty('--paper-accent', '#8a4b2c'); page.style.textAlign = 'center';
+  for (const [role, list] of [['title', ['Moonrise Supper']], ['date', ['Saturday at 7 PM on the rooftop']], ['body', ['A long table, a clear sky and ', 'guests', ' good friends.']], ['price', ['price', ' each, dinner included']], ['closing', ['Come hungry. Stay for the stars.']]]) { const row = el(page, 'div', '', 'lrow'); runs(el(row, 'div', '', 'lline ' + role), list, v); }
+  return page;
+}
+function budget(v = text()) { const sheet = el(null, 'div', '', 'lsheet sans'), t = el(sheet, 'table', '', 'lbudget'); sheet.style.setProperty('--ink', '#26303a'); sheet.style.setProperty('--line', '#dfe3e6'); for (const id of Object.keys(NAMES)) { const r = el(t, 'tr'); el(r, 'th', NAMES[id]); chip(el(r, 'td'), id, v); } return sheet; }
+function slide(n, v = text()) { const s = el(null, 'section', '', 'lslide'); s.style.setProperty('--paper-accent', '#8a4b2c'); const [head, ...lines] = [[['Moonrise Supper'], ['Saturday at 7 PM on the rooftop']], [['What it costs'], ['guests', ' guests at ', 'price', ' bring in ', 'revenue'], ['Dinner and the roof cost ', 'total']], [['What is left'], ['A surplus of ', 'surplus'], ['min', ' tickets cover the costs']]][n]; runs(el(s, 'div', '', 'lline heading'), head, v); for (const l of lines) runs(el(s, 'div', '', 'lline body'), l, v); return s; }
+function render() {
+  const done = flow.keep(box); box.replaceChildren();
+  const head = el(box, 'header'); el(head, 'strong', 'Moonrise Supper', 'clip'); el(head, 'div', '', 'grow'); btn(head, 'box', '3D workspace', () => open3d()); btn(head, 'x', '', () => closeProject(), 'Close the project');
+  const tabs = el(box, 'div', '', 'ltabs'); tabs.setAttribute('role', 'tablist');
+  for (const name of TABS) { const b = btn(tabs, null, name, () => go(name)); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', tab === name); }
+  const mid = el(box, 'div', '', 'lmid'), body = el(mid, 'div', '', 'lbody'); Object.assign(body.dataset, {fl: 'body ' + tab, flin: 'swap', fldir: turn, flat: 'centre'});
+  if (tab === 'Invitation') body.append(invitation()); else if (tab === 'Budget') body.append(budget()); else if (tab === 'Slides') for (const n of [0, 1, 2]) body.append(slide(n));
+  else if (tab === 'Sources') for (const [name, lines] of Object.entries(SOURCES)) { const s = el(body, 'section', '', 'lsource'), top = el(s, 'div', '', 'lactions'); top.append(flow.page('ready', {name})); el(top, 'h2', name); const l = el(s, 'ol'); for (const t of lines) el(l, 'li', t); }
+  else { past = flow.versions(body, LONG ? Array.from({length: 40}, (_, i) => ({label: 'Change ' + (i + 1), note: '12:' + (10 + i), node: () => budgetSheet({guests: 10 + i, price: 18})})) : [{guests: 16, price: 15}, {guests: 16, price: 18}, {guests: 20, price: 18}, {guests: 24, price: 18}].map((f, i) => ({label: ['First draft', 'Brief read', 'More chairs', 'Now'][i], note: ['12:04', '12:06', '12:31', '12:40'][i], node: budgetSheet(f)}))); }
+  if (proof) {
+    const side = el(mid, 'aside', '', 'lproof'); Object.assign(side.dataset, {fl: 'proof', flin: 'right'}); const top = el(side, 'div', '', 'lactions'); el(top, 'h2', 'Where this comes from'); btn(top, 'x', '', () => { proof = null; render(); }, 'Close the evidence');
+    const v = text(), from = {guests: 2, price: 2, dinner: 1, roof: 2}, one = (id) => { const d = el(side, 'div', '', 'lfact'); el(d, 'strong', NAMES[id] + ': ' + v[id]); if (id in from) { const file = id === 'dinner' || id === 'roof' ? 'costs.csv' : 'brief.txt'; el(d, 'code', SOURCES[file][from[id]]).dataset.source = id; el(d, 'small', file + ', line ' + (from[id] + 1), 'muted'); } else { el(d, 'div', {revenue: 'Guests × Ticket price', total: 'Roof rental + Dinner × Guests', surplus: 'Ticket revenue − Total cost', min: 'Roof rental ÷ (Ticket price − Dinner)'}[id]).dataset.source = id; } };
+    one(proof); if (!['guests', 'price', 'dinner', 'roof'].includes(proof)) for (const id of ['guests', 'price', 'dinner', 'roof']) one(id);
+  }
+  const edit = el(box, 'div', '', 'ledit'), inputs = el(edit, 'div', '', 'lfacts');
+  for (const id of ['guests', 'price']) { const l = el(inputs, 'label'); el(l, 'span', NAMES[id]); const i = el(l, 'input'); i.type = 'text'; i.value = fresh?.[id] ?? facts[id]; i.dataset.k = 'fact' + id; i.oninput = () => { fresh = {...fresh, [id]: +i.value || 0}; }; i.onkeydown = (e) => { if (e.key === 'Enter') apply(); }; }
+  btn(el(edit, 'div', '', 'lactions'), null, 'Apply', () => apply()).className = 'primary';
+  icons(); flow.ink(tabs, 'linked'); done();
+  const id = proof; flow.thread(...(id ? [() => box.querySelector('.lbody [data-field=' + id + ']'), () => box.querySelector('[data-source=' + id + ']')] : [null]));
+}
+function budgetSheet(f) { const v = text(f), p = el(null, 'div', '', 'lpage'); el(p, 'div', 'Moonrise Supper', 'lline title').style.color = '#8a4b2c'; const t = el(p, 'table', '', 'lbudget'); Object.assign(t.style, {border: 'none', padding: 0, background: 'none'}); for (const id of Object.keys(NAMES).slice(0, 8)) { const r = el(t, 'tr'); el(r, 'th', NAMES[id]); el(r, 'td', v[id]); } return p; }
+function go(name) { turn = Math.sign(TABS.indexOf(name) - TABS.indexOf(tab)); tab = name; proof = null; render(); turn = 0; }
+function apply(next = fresh || {guests: facts.guests === 16 ? 24 : 16}) {
+  const was = text(), key = Object.keys(next)[0] || 'guests'; Object.assign(facts, next); fresh = null; render(); const now = text();
+  if (flow.quiet()) flow.changes(box.querySelector('.lbody'), Object.keys(NAMES).filter((id) => was[id] !== now[id]).map((id) => [NAMES[id], was[id], now[id]]));
+  return flow.wave(() => box.querySelector('[data-k=fact' + key + ']'), [...box.querySelectorAll('.lbody .lchip')].map((n, i) => ({el: () => box.querySelectorAll('.lbody .lchip')[i], before: was[n.dataset.field]})));
+}
+function openProject() { box.hidden = false; render(); flow.room(box, true, {from: $('linkedopen')}); }
+function closeProject() { flow.thread(null); flow.room(box, false, {from: $('linkedopen'), then: () => { box.hidden = true; box.replaceChildren(); proof = null; }}); }
+
+// ---- the 3D workspace: scene.js in small, with the real workspace in it ----
+const card = () => box.hidden ? null : box.querySelector('.lbody :is(.lpage,.lslide,.lsheet)');
+async function open3d({real = !args.has('plain')} = {}) {
+  if (room3) return;
+  if (!box.hidden && !args.has('stay')) closeProject();   // as the app does: the project gives way to the workspace, and flow keeps it until it is covered
+  scene.hidden = false; scene.replaceChildren(); const head = el(scene, 'header'); el(head, 'i').dataset.lucide = 'box'; el(head, 'strong', '3D workspace'); el(head, 'div', '', 'grow'); btn(head, 'x', '', () => close3d(), 'Close the 3D workspace'); icons();
+  const hold = el(scene, 'div', '', 'scenehold'), mine = flow.grow(scene, {from: () => card() || $('linkedopen'), paper: card}); room3 = {flow: mine, ui: null}; const me = room3;
+  if (!await mine.done || !real) return;
+  try {
+    if (!document.querySelector('#sceneCss')) { const l = el(document.head, 'link'); l.id = 'sceneCss'; l.rel = 'stylesheet'; l.href = '../../scene/scene.css'; await new Promise((f) => { l.onload = f; }); }
+    const [{openScene}, {lamp}] = await Promise.all([import('../../scene/ui.mjs'), import('../../scene/model.mjs')]); if (room3 !== me || !mine.alive) return;
+    me.ui = openScene(hold, {scene: lamp(), save: async () => ({revision: 1}), exportFile: async () => ({}), importFile: async () => null, close: close3d, artifactTexture: async (n) => n === 'invitation' ? {kind: n, title: 'Moonrise Supper', style: {face: 'serif', accent: '#8a4b2c', align: 'center'}, fields: {}, blocks: [['title', 'Moonrise Supper'], ['line', 'Saturday at 7 PM on the rooftop'], ['line', '$18 each, dinner included']].map(([role, t], i) => ({block: 'b' + i, role, runs: [{text: t}]}))} : null});
+    mine.ready();
+  } catch (e) { console.warn('The workspace could not be opened here:', e.message); }
+}
+function close3d() { const me = room3; if (!me) return; me.flow.back().then((ok) => { me.ui?.close(); if (!ok) return; scene.hidden = true; scene.replaceChildren(); me.flow.tidy(); room3 = null; }); }
+
+function dialog() { const m = $('modal'); m.replaceChildren(); el(m, 'h2', 'Save an out-of-date document?'); el(m, 'p', 'The file will have the values you last accepted, not the current ones.', 'muted'); btn(m, 'download', 'Save anyway', () => m.close()).className = 'primary'; btn(m, 'x', 'Cancel', () => m.close()); icons(); flow.dialog(m); m.showModal(); }
+document.ondragover = (e) => e.preventDefault(); document.ondrop = (e) => { e.preventDefault(); drop(e.clientX, e.clientY, [...e.dataTransfer.files].map((f) => f.name)); };
+$('linkedopen').onclick = openProject; $('attachButton').onclick = () => { flow.from($('attachButton')); files.push({name: 'notes ' + (files.length + 1) + '.txt', state: 'reading'}); drawAttach(); }; $('paneButton').onclick = () => flow.panel($('right'), $('right').hidden || $('right').inert);
+for (const [name, f] of [['Drop two files', () => drop(innerWidth * .6, innerHeight * .3)], ['They are read', () => files.forEach((x) => read(x.name))], ['One fails', () => read('costs.csv', 'failed')], ['Open project', openProject], ['Show source', () => { proof = proof ? null : tab === 'Budget' ? 'surplus' : 'guests'; render(); }], ['Change guests', () => apply()], ['History', () => go('History')], ['3D', () => room3 ? close3d() : open3d()], ['Dialog', dialog]]) btn($('try'), null, name, f);
+icons(); window.demo = {flow, drop, read, render, go, apply, openProject, closeProject, open3d, close3d, dialog, card, facts, set proof(v) { proof = v; }, get proof() { return proof; }, get past() { return past; }, get room3() { return room3; }, get files() { return files; }, set files(v) { files = v; }, drawAttach}; window.ready = true;
+</script>
+</body>
+</html>

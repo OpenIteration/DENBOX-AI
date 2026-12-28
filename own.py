@@ -96,6 +96,13 @@ CREATE TABLE schedules(id integer primary key,title text,prompt text,every text,
 CREATE TABLE agent_runs(id integer primary key autoincrement,folder text,task text,mode text,state text,started real,ended real,answer text default "",steps text default "[]",saved text default "[]")
 + chat integer default 0, noted integer default 0
 CREATE TABLE agent_kept(id integer primary key autoincrement,name text,mode text,made real,steps text)
+CREATE TABLE linked(id integer primary key autoincrement, room integer, schema integer, title text, branch integer, updated real)
+CREATE TABLE linked_branches(id integer primary key autoincrement, project integer, name text, head integer, redo text default '[]', forked integer)
+CREATE TABLE linked_revisions(id integer primary key autoincrement, project integer, parent integer, at real, kind text, label text default '', named integer default 0, state text)
+CREATE TABLE linked_sources(id integer primary key autoincrement, project integer, key text, name text, ext text, sha256 text, body text, added real)
+CREATE TABLE scenes(id integer primary key autoincrement, room integer, project integer, schema integer, title text, head integer, updated real)
+CREATE TABLE scene_revisions(id integer primary key autoincrement, scene integer, parent integer, at real, kind text, label text default '', named integer default 0, state text)
+CREATE TABLE scene_assets(id integer primary key autoincrement, scene integer, sha256 text, size integer, bytes text, added real)
 CREATE TABLE sqlite_sequence(name,seq)
 CREATE INDEX prompt_revisions on prompt_history(prompt,id)
 CREATE INDEX by_room on turns(room,id)

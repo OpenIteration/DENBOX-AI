@@ -11,6 +11,7 @@ How DENBOX AI finds, downloads, checks and runs AI models. Code: `models.py` (ca
 | `models/<owner>__<name>@<commit12>/` | One installed model, pinned to a commit; a GGUF variant is `<owner>__<name>--<variant>@<commit12>/` |
 | `models/.partial/<same>/` | A download in progress or paused; promoted with one atomic rename when verified |
 | `models/registry.json` | State of every model (written atomically under a lock) |
+| `models/registry-copy.json` | The same rows once more, used when `registry.json` is damaged. The damaged file is kept as `registry-damaged.json` |
 | `models/catalog.json` | The last pages of the catalogue, for use without a connection |
 | `models/.lock` | One download at a time across processes (`flock`) |
 | `active-model.json` | The model answers come from: `{key, runtime, path, kind, repo, commit}`, more for a GGUF model, a connected program or the cloud (docs/RUNTIMES.md) |
@@ -110,7 +111,8 @@ What the config does not say makes the range wider (heads, precision, windows) o
 compared with the limit for GPU memory if PerfLimiter is connected (docs/PERFLIMITER.md), but at least 4 GB or 10% of the memory stays with
 macOS and the other apps; otherwise with 80% of the memory. **Fits** means the upper end fits too, **May not fit** only the lower end, **Does
 not fit** not even that. All sizes on the page are in units of 1,073,741,824 bytes, like "a Mac with 48 GB". A lowered limit never blocks a
-download, because it can be raised again. A raised one also lets larger models through.
+download, because it can be raised again. A raised one also lets larger models through, in the catalogue, in the model doctor and when a folder is added.
+Weight files that the runtime does not load, like a second copy in `consolidated.safetensors`, are neither downloaded nor counted (`trim()`).
 
 "Plan for conversations of" changes the estimates only. To limit conversations for real, use the memory button at the message box (`budget.py`):
 the chosen length covers conversation and answer. A GGUF engine then reserves no more than that; for an MLX model the oldest messages are

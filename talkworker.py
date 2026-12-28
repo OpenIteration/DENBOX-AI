@@ -46,7 +46,7 @@ def main():
         try:
             text = ''; job = json.loads(line); O = _of('outgoing.py')
             asked, limit, older = _of('budget.py')['fitted'](lambda more: messages(job, more), 1200, model, steps=(O['MORE'], *O['LESS']))   # a long chat gets shorter instead of failing
-            older = older or asked[1:-1] != O['history'](job['past'], None)
+            older = older or asked[1:-1] != O['history'](job['past'], None) or bool(job.get('left'))
             for n, r in enumerate(predict(model, processor, asked, limit)):
                 text += r.text
                 signal.alarm(240)   # the limit is for a model that is silent; while it writes it may go on

@@ -37,6 +37,7 @@ var btn=(p,ic,label,fn,title)=>{let a=E('button');a.textContent=label||'';a.titl
 var icon=()=>{},icons=()=>{},sidebar=()=>{},applyPrefs=()=>{},draw=()=>{},showTurn=()=>{},pickSkill=()=>{},devReceive=()=>false,caseOf=()=>'',chosenSkill='',agentFor='',settings=()=>{__notices.push('[Preferences opened]')}
 var __by={},$=id=>__by[id]??=E(id),hubState=null,modelName=m=>(m.repo||m.key).split('/').pop(),modelLabel=()=>'mock model',setupWords=()=>null,shortName=n=>n,easyShow=()=>{},__asked=null
 var message=(s,label,fn)=>{__notices.push(s)},announceText=()=>{},chatNow=()=>{}
+var flow={from(){},dialog(){},panel(){},keep:()=>()=>{},page:()=>E('page')}   // how things move; nothing is drawn here
 var post=(action,v={})=>{__posts.push(JSON.parse(JSON.stringify({action,...v})))}
 var setTimeout=(fn,ms)=>{__timers.push({id:++__tid,at:__now+(ms||0),fn});return __tid},clearTimeout=id=>{__timers=__timers.filter(t=>t.id!==id)}
 function advance(ms){let end=__now+ms;for(;;){let due=__timers.filter(t=>t.at<=end).sort((a,b)=>a.at-b.at)[0];if(!due)break;__timers=__timers.filter(t=>t!==due);__now=due.at;due.fn()}__now=end}

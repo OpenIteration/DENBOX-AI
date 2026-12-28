@@ -7,7 +7,7 @@ Runs in the app (host side). Only documented Hugging Face HTTPS endpoints are us
 Nothing here runs code from a model repository. Models that need custom code are refused, except an owner's
 already-installed checkpoint that runs through their own oMLX installation (see `local_entries`).
 """
-import errno, fcntl, hashlib, http.client, json, os, pathlib, random, re, shutil, ssl, threading, time, urllib.error, urllib.parse, urllib.request
+import errno, fcntl, hashlib, http.client, json, os, pathlib, random, re, shutil, socket, ssl, threading, time, traceback, urllib.error, urllib.parse, urllib.request
 
 HUB = 'https://huggingface.co'
 ENGINE = __import__('runpy').run_path(str(pathlib.Path(__file__).resolve().parent / 'backends.py'))   # engine IDs and what is wrong with one
@@ -15,6 +15,7 @@ SERVER = __import__('runpy').run_path(str(pathlib.Path(__file__).resolve().paren
 TESTED = __import__('runpy').run_path(str(pathlib.Path(__file__).resolve().parent / 'tested.py'))      # what was really tested
 ROOT = pathlib.Path('models')                    # inside the per-user data folder, outside the signed app
 REGISTRY = ROOT / 'registry.json'
+KEPT = ROOT / 'registry-copy.json'               # the same rows once more, for when registry.json is damaged
 STAGING = ROOT / '.partial'
 ACTIVE = pathlib.Path('active-model.json')       # read by q4run (which interpreter) and backends.py (which engine)
 REPO = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$')
@@ -64,8 +65,9 @@ vocab.json 2776833 ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440
 
 
 class HubError(Exception):
-    def __init__(self, message, retry=False, status=None, wait=None):
+    def __init__(self, message, retry=False, status=None, wait=None, there=False):
         super().__init__(message); self.retry = retry; self.status = status; self.wait = wait   # wait: seconds the server asked for, if it said
+        self.there = bool(there or status or message == UNSAFE)   # somebody answered, so there is a connection and the message says what is wrong
 
 
 class NotTested(HubError):
@@ -91,7 +93,26 @@ class _Redirect(urllib.request.HTTPRedirectHandler):
         return new
 
 
-_opener = urllib.request.build_opener(_Redirect(), urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+def _build(): return urllib.request.build_opener(_Redirect(), urllib.request.HTTPSHandler(context=_context()))
+
+
+_proxies = urllib.request.getproxies()     # those that _opener goes through
+_opener = _build()
+
+
+def _through():
+    """Makes the opener anew when this Mac was given another proxy, or none, since it was made."""
+    global _opener, _proxies
+    now = urllib.request.getproxies()
+    if now != _proxies: _opener = _build(); _proxies = now
+
+
+def _refusal(e):
+    """What a proxy answered instead of making the connection, as an error that says so, or None."""
+    m = re.match(r'Tunnel connection failed: (\d{3})', str(getattr(e, 'reason', e)))
+    if not m: return None
+    why = {'407': 'asks for a sign-in', '403': 'does not let this Mac reach huggingface.co'}.get(m[1], 'could not reach huggingface.co (it answered %s)' % m[1])
+    return HubError('The proxy that this Mac uses %s. Check the proxy in the network settings of this Mac, ask who runs it, or use another network.' % why, retry=True, there=True)
 
 
 def _get(url, token=None, timeout=20, headers=None):
@@ -101,6 +122,7 @@ def _get(url, token=None, timeout=20, headers=None):
     h = {'User-Agent': UA, **(headers or {})}
     if token: h['Authorization'] = 'Bearer ' + token
     try:
+        _through()
         return _opener.open(urllib.request.Request(url, headers=h), timeout=timeout)
     except urllib.error.HTTPError as e:
         msg = {401: 'Hugging Face did not accept the access token.' if token or u.path == '/api/models' else 'This model is no longer on Hugging Face, or it is not public.', 403: 'This model needs access approval on Hugging Face.',
@@ -110,7 +132,13 @@ def _get(url, token=None, timeout=20, headers=None):
         raise HubError(msg, retry=e.code == 429 or e.code >= 500, status=e.code, wait=wait if wait is not None and 0 <= wait < 1e6 else None)
     except OSError as e:   # also "the network is down" and "no route to the host", which arrive as plain errors of the system
         if isinstance(getattr(e, 'reason', e), ssl.SSLCertVerificationError): raise HubError(UNSAFE, retry=True)   # a company network, a sign-in page, a security program, a wrong date: it may pass
+        if (refused := _refusal(e)): raise refused
         raise HubError('No connection to Hugging Face. Check your internet connection and try again.', retry=True)
+
+
+def _limited(e):
+    """The error for the end of the tries: nothing asks again by itself then."""
+    return HubError('Hugging Face is limiting requests. ' + ('Wait %.0f seconds before retrying.' % e.wait if e.wait else 'Try again later.'), status=429, wait=e.wait)
 
 
 def _json(url, token=None, tries=4, *, links=None, most=None):   # most: bytes that are read at most, for a file that anybody may have written
@@ -131,9 +159,7 @@ def _json(url, token=None, tries=4, *, links=None, most=None):   # most: bytes t
         except HubError as e:
             wait = min(30, 2 ** attempt) + random.random() if e.wait is None else e.wait
             if not e.retry or attempt == tries - 1 or wait > 30:   # asked to wait longer than that: asking again sooner only adds to it
-                if e.status == 429:
-                    delay = 'Wait %.0f seconds before retrying.' % e.wait if e.wait else 'Try again later.'
-                    raise HubError('Hugging Face is limiting requests. ' + delay, status=429, wait=e.wait)
+                if e.status == 429: raise _limited(e)
                 raise
             time.sleep(wait)
 
@@ -330,6 +356,20 @@ def details(repo, revision='main', token=None):
     return info
 
 
+def loads(name, vision):
+    """Whether the built-in runtime reads this weight file: from the top of the model folder only, model*.safetensors for text, and for pictures
+    any .safetensors but the second copy that some publishers add as consolidated.safetensors."""
+    return name.endswith('.safetensors') and '/' not in name and (not name.endswith('consolidated.safetensors') if vision else name.startswith('model'))
+
+
+def trim(info, config):
+    """info without the weight files that the runtime does not load, so they are neither downloaded nor counted. Unchanged if none would be left, or if config.json is not known."""
+    vision = isinstance(config, dict) and isinstance(config.get('vision_config'), dict); have = info.get('download', info['files'])
+    spare = [f for f in have if f['name'].endswith('.safetensors') and not loads(f['name'], vision)]
+    if not isinstance(config, dict) or not spare or not any(loads(f['name'], vision) for f in have): return info
+    return dict(info, download=[f for f in have if f not in spare], size=(info.get('size') or 0) - sum(f.get('size') or 0 for f in spare))
+
+
 def config(info):
     """config.json of a model on Hugging Face, or None if it has none that can be read. A connection that fails says nothing about the model: that is an error."""
     try: return _json('%s/%s/resolve/%s/config.json' % (HUB, info['repo'], info['commit']), most=200000)
@@ -421,14 +461,11 @@ def readme(repo, commit, token=None, limit=60000):
 
 
 def recommended_repo(rows, memory):
-    """Prefer the first suitable catalog entry. Minimum RAM is guidance, not an execution test."""
+    """The first suitable catalog entry that is meant for a Mac with this much memory, or None. Minimum RAM is guidance, not an execution test."""
     fits = [r for r in rows if r.get('status') == 'supported' and not r['storage']['shortfall']]
     says = lambda r: (r.get('fit') or {}).get('verdict', 'fits')   # against the memory limit that applies now
     fits = [r for r in fits if says(r) == 'fits'] or [r for r in fits if says(r) != 'over']
-    for row in fits:
-        if memory >= row.get('min_gb', 0):
-            return row['repo']
-    return fits[0]['repo'] if fits else None
+    return next((r['repo'] for r in fits if memory >= r.get('min_gb', 0)), None)
 
 
 KEEP = 6 * 10**9   # bytes that a download leaves free on the disk. With less than 5 GB of 2**30 bytes no model is started afterwards (resources.py)
@@ -608,7 +645,8 @@ def need(entry, context, pictures=0):
     k = entry.get('key'); row = registry().get(k); same = isinstance(row, dict) and all(row.get(x) == entry.get(x) for x in ('path', 'commit', 'runtime'))
     e = dict(entry, size=entry.get('size') or (row.get('size') if same else None)); folder = _folder(e); size = e['size']   # the record of an MLX model does not hold it
     if type(size) not in (int, float) or size <= 0:
-        try: e['size'] = sum(p.stat().st_size for p in folder.glob('*.safetensors') if not p.name.startswith('.')) if folder else None
+        vision = isinstance(config_of(e).get('vision_config'), dict)
+        try: e['size'] = sum(p.stat().st_size for p in folder.glob('*.safetensors') if not p.name.startswith('.') and loads(p.name, vision)) if folder else None
         except OSError: e['size'] = None
     name = (str(e.get('repo') or '').split('/')[-1] or 'The chosen model') + (' · ' + str(e['variant']) if e.get('variant') else ''); f = _fit(k, e, context, None, pictures)
     if f['high'] is None: return UNKNOWN + '%s takes is not known, so it counts as a large model and' % name, _upper(f)
@@ -634,9 +672,8 @@ def compatibility(info, supported, config=None, ceiling=None):
     if info.get('custom_code') or cfg.get('auto_map') or cfg.get('model_file'): reasons.append('Needs program code from the model repository, which DENBOX AI does not run.')
     mt = cfg.get('model_type') or info.get('model_type')
     vision = isinstance(cfg.get('vision_config'), dict)   # as in doctor.py and modelcheck.py; some text models carry an empty note
-    kind = 'vision' if vision else 'text'
-    # The runtime reads weights from the top of the model folder only: model*.safetensors for text, any .safetensors for pictures
-    top = [f for f in info.get('download', info['files']) if f['name'].endswith('.safetensors') and '/' not in f['name'] and (vision or f['name'].startswith('model'))]
+    kind = 'vision' if vision else 'text'; info = trim(info, config)
+    top = [f for f in info.get('download', info['files']) if loads(f['name'], vision)]
     sets = {}
     for f in top:
         if f['name'].startswith('model'):
@@ -674,14 +711,45 @@ _reg_lock = threading.Lock()
 def _key(repo, commit, variant=None): return repo.replace('/', '__') + ('--' + variant if variant else '') + '@' + commit[:12]   # Hugging Face allows no -- in a name
 
 
+def _rows(path):
+    """The rows in a registry file. ValueError when there is something else in it."""
+    try: reg = json.loads(path.read_text())
+    except RecursionError: raise ValueError('damaged') from None
+    if not isinstance(reg, dict): raise ValueError('damaged')
+    return reg
+
+
 def registry():
-    try: return json.loads(REGISTRY.read_text())
+    try: return _rows(REGISTRY)
+    except OSError: return {}
+    except ValueError: pass
+    try: return _rows(KEPT)   # damaged: the copy made with the last change
     except (OSError, ValueError): return {}
 
 
+def _write(path, text):
+    """Replaces a file only when the new one is wholly on the disk."""
+    tmp = path.with_suffix('.tmp')
+    with open(tmp, 'w') as f: f.write(text); f.flush(); os.fsync(f.fileno())
+    tmp.replace(path)
+
+
 def _save(reg):
-    ROOT.mkdir(mode=0o700, exist_ok=True)
-    tmp = REGISTRY.with_suffix('.tmp'); tmp.write_text(json.dumps(reg, indent=1)); tmp.replace(REGISTRY)
+    ROOT.mkdir(mode=0o700, exist_ok=True); text = json.dumps(reg, indent=1)
+    try: _rows(REGISTRY)
+    except OSError: pass
+    except ValueError:   # set aside, not lost. A second name for the file, so that there is always one under the first
+        try: (ROOT / 'registry-damaged.json').unlink(missing_ok=True); os.link(REGISTRY, ROOT / 'registry-damaged.json')
+        except OSError: pass
+    _write(REGISTRY, text)
+    try: _write(KEPT, text)
+    except OSError: pass   # a full disk: the copy from before stays
+
+
+def _kept(reg):
+    """Whether both files hold these rows."""
+    try: return _rows(REGISTRY) == reg == _rows(KEPT)
+    except (OSError, ValueError): return False
 
 
 def update(key, **fields):
@@ -806,7 +874,7 @@ def recover():
             elif v.get('state') in ('LOADING', 'SMOKE TEST'): v.update(state='INSTALLED', cut=(v.get('cut') or 0) + 1); changed = True
             if v.get('state') in ('CANCELED', 'READY') and KEY.match(k): shutil.rmtree(STAGING / k, ignore_errors=True)   # nobody goes on with these. First, because the list below needs room on the disk
         try:
-            if changed: _save(reg)
+            if changed or reg and not _kept(reg): _save(reg)
         except OSError: pass   # a full disk does not keep the app from opening
     try:
         _adopt(); a = active()
@@ -849,8 +917,30 @@ class Download:
         self.final = ROOT / self.key
         self.stop = threading.Event(); self.reason = self.over = None   # over: how it ended, told by run()
         self.done = self.base = 0; self.total = info['size']   # base: what was already here when it began
+        self.answer = None   # what is being received now
 
-    def pause(self, reason='paused'): self.reason = reason; self.stop.set()
+    def pause(self, reason='paused'):
+        if self.reason != 'canceled': self.reason = reason   # Cancel is final
+        self.stop.set(); self._hang_up()
+
+    def _hang_up(self):
+        """Ends a read that waits for bytes: on a line that has gone silent it would take a minute."""
+        try: socket.socket.shutdown(self.answer.fp.raw._sock, socket.SHUT_RDWR)   # not the shutdown of an SSL socket: after that, a read would give the bytes as they came, still encrypted
+        except (AttributeError, OSError, TypeError): pass   # nothing is being received, or it has just ended
+
+    def _ask(self, url, headers):
+        """_get() for a file, or None as soon as Pause or Cancel is pressed: an answer that comes after that is closed unread."""
+        got, left = [], []; shut = lambda: [r.close() for r in got if not isinstance(r, BaseException)]
+        def ask():
+            try: got.append(_get(url, self.token, timeout=60, headers=headers))
+            except BaseException as e: got.append(e)
+            if left: shut()
+        t = threading.Thread(target=ask, daemon=True); t.start(); t.join(0.2)
+        while t.is_alive():
+            if self.stop.is_set(): left.append(1); shut(); return None   # whichever comes last closes it
+            t.join(0.2)
+        if isinstance(got[0], BaseException): raise got[0]
+        return got[0]
 
     def run(self):
         self._work()
@@ -873,7 +963,8 @@ class Download:
         try:
             if not COMMIT.match(self.info.get('commit') or ''): raise HubError('No exact revision for this model.')
             want = [[f['name'], f['size'], f['sha256'] or f['blob']] for f in self.info['download']]; had = registry().get(self.key)
-            if isinstance(had, dict) and (had.get('want') or want) != want: raise HubError(CHANGED)
+            was = had.get('want') or want if isinstance(had, dict) else want
+            if was != want and [w for w in was if w in want or not str(w[0]).endswith('.safetensors') or loads(w[0], self.info.get('kind') == 'vision')] != want: raise HubError(CHANGED)   # an earlier version also asked for weights that are never loaded
             free = shutil.disk_usage(ROOT).free
             have = sum((self.stage / f['name']).stat().st_size for f in self.info['download'] if (self.stage / f['name']).exists())
             space = download_space(self.total, free, have)
@@ -903,6 +994,8 @@ class Download:
             self._end('FAILED', str(e))
         except OSError as e:
             self._end('FAILED', FULL if e.errno in (errno.ENOSPC, errno.EDQUOT) else 'Could not write the model files: %s.' % (e.strerror or e))
+        except Exception as e:   # whatever it is: without an end no other download could begin
+            traceback.print_exception(e); self._end('FAILED', 'The download ended with an error that was not expected (%s). Try again.' % type(e).__name__)
         finally:
             try:
                 if self.stop.is_set() and self.reason == 'canceled': shutil.rmtree(self.stage, ignore_errors=True)
@@ -953,11 +1046,14 @@ class Download:
         url = '%s/%s/resolve/%s/%s' % (HUB, self.info['repo'], self.info['commit'], urllib.parse.quote(f.get('at') or f['name']))
         attempt = -1
         while True:
-            attempt += 1; had = self.done; lost = True   # or the sentence why
+            attempt += 1; had = self.done; lost = True; asked = 0   # lost: or the sentence why. asked: seconds that Hugging Face wants to be left alone
             if self.stop.is_set(): return
             start = target.stat().st_size if target.exists() else 0
             try:
-                with _get(url, self.token, timeout=60, headers={'Range': 'bytes=%d-' % start} if start else None) as r:
+                r = self._ask(url, {'Range': 'bytes=%d-' % start} if start else None)
+                if r is None: return
+                with r:
+                    self.answer = r   # before the question in the loop: pause() either finds it or is found there
                     if attempt and self._costs(): return   # it came between the question below and this request
                     begin = self._begins(r, start, f['size'])
                     if begin != start: self.done -= start; start = begin   # server ignored the range: start this file again
@@ -974,18 +1070,22 @@ class Download:
                 if self.stop.is_set() or target.stat().st_size >= f['size']: return
                 if attempt >= 5 and not self.patient and self.done <= had: raise HubError('The connection kept dropping. Your progress is kept; try again later.')
             except HubError as e:
-                if str(e) == UNSAFE or e.status: lost = str(e)   # busy or broken is an answer: there is a connection
+                if e.there: lost = str(e)   # busy or broken is an answer: there is a connection
                 if self.stop.is_set(): return
                 if e.status == 416: raise HubError(CHANGED)   # it has no such part: a shorter file
-                if not e.retry or attempt >= 5 and not self.patient and self.done <= had: raise
+                asked = min(e.wait or 0, 3600); over = attempt >= 5 and self.done <= had or asked > 60
+                if e.retry and e.status == 429 and over and not self.patient: raise _limited(e)
+                if not e.retry or over and not self.patient: raise
+                if e.status == 429 and asked: lost = 'Hugging Face is limiting requests. The download goes on in %.0f seconds.' % asked
             except (TimeoutError, ConnectionError, ssl.SSLError, urllib.error.URLError, http.client.HTTPException):
                 if self.stop.is_set(): return
                 if attempt >= 5 and not self.patient and self.done <= had: raise HubError('The connection kept dropping. Your progress is kept; try again later.')
+            finally: self.answer = None
             if self.done > had: attempt = 0   # it came further: the tries are counted anew, and the waiting starts small again
             if self.stop.is_set(): return
             if self._costs(): return
             self.emit(dict(key=self.key, state='DOWNLOADING', note='Connection interrupted, retrying…' if lost is True else lost, lost=lost, done=self.done, total=self.total)); self.marks.clear()
-            if self.stop.wait(min(60, 2 ** min(attempt, 6)) + random.random()): return   # pause or cancel ends the wait at once
+            if self.stop.wait(max(asked, min(60, 2 ** min(attempt, 6))) + random.random()): return   # pause or cancel ends the wait at once
             if self._costs(): return   # until now there was perhaps no connection at all, and nothing to ask macOS about
 
     def _progress(self):
@@ -1027,7 +1127,9 @@ def _check_safetensors(p):
         if n <= 0 or n > min(size - 8, 100 * 2**20): raise HubError('%s is not a valid safetensors file.' % p.name)
         try: header = json.loads(r.read(n))
         except (ValueError, RecursionError): raise HubError('%s has a damaged header.' % p.name)
-    end = max((v['data_offsets'][1] for k, v in header.items() if k != '__metadata__'), default=0)
+    at = [v.get('data_offsets') if isinstance(v, dict) else None for k, v in header.items() if k != '__metadata__'] if isinstance(header, dict) else [None]
+    if any(not isinstance(a, list) or len(a) != 2 or any(type(x) is not int for x in a) or not 0 <= a[0] <= a[1] for a in at): raise HubError('%s has a damaged header.' % p.name)
+    end = max((a[1] for a in at), default=0)
     if 8 + n + end != size: raise HubError('%s is truncated or padded.' % p.name)
 
 
@@ -1134,11 +1236,11 @@ def _still(folder, before, report):
     if doctor()['mark'](folder) != before: report['findings'].insert(0, doctor()['changed']()); report['verdict'] = 'blocked'; raise DoctorBlocked(report['findings'][0]['text'], report)
 
 
-def import_folder(folder, supported):
-    """Uses a model folder (or one .gguf file) already on this Mac without copying or downloading it again (it is linked)."""
+def import_folder(folder, supported, ceiling=None):
+    """Uses a model folder (or one .gguf file) already on this Mac without copying or downloading it again (it is linked). ceiling: as in room()."""
     folder = pathlib.Path(folder); folder = folder.parent.resolve() / folder.name if folder.suffix.lower() == '.gguf' and folder.is_file() else folder.resolve()   # a link in a download cache points to a file without a name
     # The compatibility doctor reads the whole folder first (bounded, nothing run) and reports every problem at once.
-    D = doctor(); before = D['mark'](folder); report = D['inspect'](folder, supported, memory_gb(), shutil.disk_usage('.').free)
+    D = doctor(); before = D['mark'](folder); report = D['inspect'](folder, supported, memory_gb(), shutil.disk_usage('.').free, room(ceiling) / 2**30)
     if report['verdict'] == 'blocked':
         raise DoctorBlocked(next(f['text'] for f in report['findings'] if f['level'] == 'blocker'), report)
     if report['facts']['format'] == 'GGUF': return _still(folder, before, report) or _import_gguf(folder, report)
@@ -1153,7 +1255,7 @@ def import_folder(folder, supported):
                 size=sum(f['size'] for f in files if f['name'].endswith('.safetensors')))
     for f in files:
         if f['name'].endswith('.safetensors'): _check_safetensors(folder / f['name'])
-    status, reasons, kind = compatibility(info, supported, cfg)
+    info = trim(info, cfg); status, reasons, kind = compatibility(info, supported, cfg, ceiling)
     if status != 'supported': raise HubError(' '.join(reasons))
     _still(folder, before, report); key = 'import:' + hashlib.sha256(str(folder).encode()).hexdigest()[:12]
     update(key, repo=info['repo'], commit=None, path=str(folder), runtime='bundled', kind=kind, size=info['size'], state='INSTALLED', imported=True)

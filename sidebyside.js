@@ -8,7 +8,7 @@ async function answerWith(id,q,now){
  modalStart('Answer again with')
  el(modal,'p','A new version of this answer, written by the model you pick. The model chosen in Preferences stays as it is; trying this version again asks the same model. You can see the versions side by side afterwards.','muted')
  for(let m of others){
-  let b=command(m.kind==='vision'?'image':'cpu',modelName(m),free(()=>post('ask',{q,replace:id,model:m.key,shown:m.key})))
+  let b=command(m.kind==='vision'?'image':'cpu',modelName(m),free(()=>goBack(id,()=>post('ask',{q,replace:id,model:m.key,shown:m.key}))))
   el(b,'small',[gb(m.size),m.runtime==='omlx'?'your installed checkpoint':m.imported?'a folder on this Mac':'downloaded'].join(' · '))
  }
  command('x','Cancel',()=>{});icons()

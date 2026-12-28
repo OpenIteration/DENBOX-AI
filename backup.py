@@ -187,6 +187,10 @@ def _temporary(copy, since=None):
         if has('staged'): c.execute('delete from staged where room ' + away)
         if has('feedback'): c.execute('delete from feedback where turn in (select id from turns where room %s)' % away)
         if has('schedules'): c.execute('update schedules set room=0 where room ' + away)
+        if 'room' in has('scenes'):   # scene_store.py refuses one there, but a history can come from anywhere
+            for t in ('scene_revisions', 'scene_assets'):
+                if 'scene' in has(t): c.execute('delete from %s where scene in (select id from scenes where room %s)' % (t, away))
+            c.execute('delete from scenes where room ' + away)
         if 'parent' in has('rooms'): c.execute('update rooms set parent=null where parent ' + away)
         c.execute('delete from turns where room ' + away); c.execute('delete from rooms where temp=1'); c.commit()
         def out(name, path):

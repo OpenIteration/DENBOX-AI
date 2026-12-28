@@ -14,7 +14,7 @@ cp -R microphone "$D/microphone"
 cp -R browser "$D/browser"
 cp -R control "$D/control"
 cp fixtures/legal/* "$D/fixtures/"
-cp *.py q4run q4.json tested.json built.html Harbor.icns tests/* "$D/"
+cp *.py q4run q4.json tested.json built.html Harbor.icns tests/*(.) "$D/"   # files only: the fixtures in tests/linked are for the tests of linked documents, and tests/scene is for the workspace on its own; its code is in built.html
 R="$PWD/build/runtime"; [[ -x "$R/bin/python3" ]] || { echo "Build the runtime first: package/runtime.command"; exit 1 }
 ln -s "$R" "$D/denbox-runtime"
 "$R/bin/python3" -I tests/make_tram_fixture.py "$D/fixtures/Harbor-31.pdf"

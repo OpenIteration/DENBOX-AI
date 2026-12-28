@@ -106,7 +106,7 @@ for runtime in ('cloud', *kinds, 'bundled', 'omlx', 'llama'):
     notes.clear(); where['model'] = dict(runtime=runtime); where['hub'].active = lambda r=runtime: dict(runtime=r)
     for line in [l.strip() for l in src.splitlines() if "link.born('answer'" in l]: exec(line, where)
     exec(next(l for l in src.splitlines() if 'agent.born=' in l).split(';')[-1], where); where['agent'].born(1)
-    check('a model in %s: %s' % (runtime, 'nothing is noted' if runtime in ('cloud', *kinds) else 'its start is noted'), notes == ([] if runtime in ('cloud', *kinds) else ['answer', 'answer', 'agent']), notes)
+    check('a model in %s: %s' % (runtime, 'nothing is noted' if runtime in ('cloud', *kinds) else 'its start is noted'), notes == ([] if runtime in ('cloud', *kinds) else ['answer', 'answer', 'answer', 'answer', 'agent']), notes)   # two of them are Make something and the 3D workspace
 
 # ---- Findings 6 and 7: two guesses where a reading was missing
 F = runpy.run_path(str(here / 'perf.py')); g = F['measure'].__globals__; out = g['out']
