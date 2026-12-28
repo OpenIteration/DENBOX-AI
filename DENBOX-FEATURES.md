@@ -116,7 +116,7 @@ Rows group related features, so counts are not a percentage: Verified 60, Implem
 | Implemented | Saving them as Word, web page, Excel and PowerPoint | test_linked_export reads them with libraries; not opened in Office, Keynote or a browser; save and replace panels not clicked |
 | Verified | 3D workspace of a chat: open, turn, change a finish, undo, save, open again, history with checkpoints, a conflict, the pages of a linked project on the paper | test_scene_store, test_scene, test_scene_page (the built page in WebKit with WebGL 2, without a window) |
 | Implemented | 3D scenes: changes suggested by the model on this Mac; export as picture, GLB, frames or whole scene; import of GLB, PLY, XYZ, PNG and JPEG | stand-in model in the tests; the file panels are not clicked; GLB files not opened in another program; ray tracing starts in the app's page, a finished picture was not waited for |
-| Not started | Reading an exported whole scene back in |  |
+| Implemented | Reading an exported whole scene back in; a broken, incomplete or newer one is refused | test_scene, test_scene_page; the file panel is a stand-in and was not clicked |
 | Not started | Other kinds of linked projects; PDF of a linked document; a time slider over history |  |
 | Implemented | PowerPoint, HTML, image, video, audio, ZIP | existing; not retested |
 | Verified | Library of all files: search, filter by kind, open, go to its message, move to Trash | chats test |
