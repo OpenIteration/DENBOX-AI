@@ -59,7 +59,7 @@ p.js('asked=0;1'); p.turn(.6); n = p.js('asked'); check('a story that is paused 
 click('#story [data-k=storyplay]', .3); p.js("unseen_=true;document.dispatchEvent(new Event('visibilitychange'));1"); p.turn(.2); p.js('asked=0;1'); p.turn(.5); n = p.js('asked'); check('nor does one that nobody can see', n == 0, n); p.js("unseen_=false;document.dispatchEvent(new Event('visibilitychange'));1"); p.turn(.1)
 told = []
 for t, words in ((12, 'One value changes'), (6, 'The sheet opens'), (16, 'Earlier versions line up'), (1, 'Two files arrive')):
-    p.js("{let r=story.querySelector('[data-k=storytime]');r.value=%s;r.dispatchEvent(new Event('input',{bubbles:true}))}1" % t); p.until("story.querySelector('h2').innerText===%s" % json.dumps(words), 'the words at %s s: %s' % (t, words), 20); told.append(words)
+    p.js("{let r=story.querySelector('[data-k=storytime]');r.value=%s;r.dispatchEvent(new Event('input',{bubbles:true}))}1" % t); p.until("story.querySelector('h2').innerText.trim()===%s" % json.dumps(words), 'the words at %s s: %s' % (t, words), 20); told.append(words)
 check('time is dragged both ways, and the words follow', len(told) == 4)
 key('Escape'); p.turn(.6); check('Escape leads back to exactly where it was', p.js('story.hidden') and state() == before, (before, state()))
 check('the story changed and asked for nothing but the versions', kept() == rev and {x['op'] for x in sent} <= {'versions'}, sent); check('no fault', p.js('faults.join()') == faults, p.js('faults.join()'))

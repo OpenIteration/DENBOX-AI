@@ -27,7 +27,7 @@ p = Page(app, STATE, first=WIDTHS)
 def click(sel): p.js("document.querySelector(%s).click();1" % json.dumps(sel)); p.turn(.15)
 def press(k): click('#linked [data-k="%s"]' % k)
 def tab(name): press('tab' + name)
-def text(sel='#linked'): return p.js("document.querySelector(%s)?.innerText||''" % json.dumps(sel))
+def text(sel='#linked'): return p.js("(document.querySelector(%s)?.innerText||'').trim()" % json.dumps(sel))
 def put(k, value): p.js("{let i=document.querySelector('#linked [data-k=\"%s\"]');i.focus();i.value=%s;i.dispatchEvent(new Event('input'))}1" % (k, json.dumps(value)))
 def project(): return L['view'](S.db, room, S.db.execute('select id from linked').fetchone()[0])
 def fid(role): return next(f['id'] for f in project()['fields'] if f['role'] == role)
@@ -209,7 +209,7 @@ sent.clear(); end(guests, ' Tonight'); press('invitation.docx'); check('Save aft
 
 # the title is typed in its line, and is one value
 top = block('invitation', 'Harvest'); end(top, ' 2027'); p.js("document.activeElement.dispatchEvent(new FocusEvent('blur'));1"); p.turn(.3)
-check('the title typed in its line reaches the project', value('title') == 'Harvest Supper 2027' and p.js("linked.querySelector('header strong').innerText") == 'Harvest Supper 2027' and 'Slides · Out of date' in text('.ltabs'), (value('title'), text('.ltabs')))
+check('the title typed in its line reaches the project', value('title') == 'Harvest Supper 2027' and p.js("linked.querySelector('header strong').innerText.trim()") == 'Harvest Supper 2027' and 'Slides · Out of date' in text('.ltabs'), (value('title'), text('.ltabs')))
 put('fact' + fid('title'), 'Autumn Supper'); press('review'); check('a title typed in the values is reviewed for both', text('.lbody').count('Autumn Supper') >= 3, text('.lbody')); press('apply')
 check('and shown in both', words('invitation')[0] == words('slides')[0] == 'Autumn Supper')
 

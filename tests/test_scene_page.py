@@ -36,7 +36,7 @@ def shot(name):
 def click(sel): p.js("(e=>{e.focus();e.click()})(document.querySelector(%s));1" % json.dumps(sel)); p.turn(.15)
 def press(k): click('#scene [data-k="%s"]' % k)
 def named(where, words): p.js("((all,w)=>(all.find(b=>b.innerText.trim()===w)||all.find(b=>b.innerText.trim().startsWith(w))).click())([...document.querySelectorAll(%s)],%s);1" % (json.dumps(where), json.dumps(words))); p.turn(.2)
-def text(sel='#scene'): return p.js("document.querySelector(%s)?.innerText||''" % json.dumps(sel))
+def text(sel='#scene'): return p.js("(document.querySelector(%s)?.innerText||'').trim()" % json.dumps(sel))   # WebKit of macOS 15 ends some of it with an empty line
 def head(): return [dict(zip(('id', 'title', 'head'), r)) for r in S.db.execute('select id,title,head from scenes order by id')]
 def state(): return json.loads(S.db.execute('select state from scene_revisions where id=?', (head()[0]['head'],)).fetchone()[0])
 def ops(): return [x.get('op', x['action']) for x in sent]
@@ -80,7 +80,7 @@ two = look(); press('close'); p.turn(.3); check('it closes', p.js("scene.hidden&
 click('#sceneopen'); ready(); again = look(); shot('again'); check('opened again it looks the same, from where it was left', apart(two, again) < .02, apart(two, again)); check('with nothing to save', text('.sc-title').split('\n')[-1] in ('Saved', 'Nothing changed yet'), text('.sc-title'))
 
 # ---- a new scene does not take the place of the one that was saved
-def start_new(name): press('add'); named('.sc-menuitem', 'New scene'); p.until("!!document.querySelector('.sc-starts')", 'the list of scenes'); p.js("[...document.querySelectorAll('.sc-start')].find(b=>b.querySelector('b').innerText===%s).click();1" % json.dumps(name)); p.turn(.3)
+def start_new(name): press('add'); named('.sc-menuitem', 'New scene'); p.until("!!document.querySelector('.sc-starts')", 'the list of scenes'); p.js("[...document.querySelectorAll('.sc-start')].find(b=>b.querySelector('b').innerText.trim()===%s).click();1" % json.dumps(name)); p.turn(.3)
 def whole_(i): return S.db.execute('select r.state from scenes s join scene_revisions r on r.id=s.head where s.id=?', (i,)).fetchone()[0]
 old = head(); kept_ = whole_(old[0]['id']); start_new('Empty scene'); check('a new scene is not the saved one', 'New scene' in text('.sc-title') and button('past') is False, text('.sc-title'))
 save(); now_ = head(); check('saving it leaves the earlier scene as it was', len(now_) == len(old) + 1 and now_[0] == old[0] and whole_(old[0]['id']) == kept_, now_)
@@ -109,7 +109,7 @@ check('new words are shown for review first, over the scene, and nothing is writ
 pressl('cancel'); check('Cancel goes back to the scene and changes nothing', p.js("linked.hidden&&!document.getElementById('scene').inert&&document.querySelector('main').inert") and revisions_() == n and line('Moonrise') == at, text('.sc-right'))
 type_('[data-k=%s]' % at, 'Lantern Supper'); pressl('apply'); p.turn(.6); check('Apply changes the document, and the page follows', revisions_() == n + 1 and p.js('linked.hidden') and line('Lantern Supper') == at, text('.sc-right'))
 at = line('$18'); type_('[data-k=%s]' % at, 'Come along'); check('a value cannot be typed out of its line', p.js('linked.hidden') and 'comes from the values' in text('#notice') and line('$18') == at and revisions_() == n + 1, text('#notice'))
-press('pageopen'); check('the document opens from the scene at its place', shown() and p.js("linked.querySelector('[role=tab][aria-selected=true]').innerText") == 'Invitation', text('#linked')); pressl('close'); check('and closing it leads back', p.js("linked.hidden&&!!document.querySelector('.sc-root')&&!document.getElementById('scene').inert&&document.getElementById('scene').contains(document.activeElement)"))
+press('pageopen'); check('the document opens from the scene at its place', shown() and p.js("linked.querySelector('[role=tab][aria-selected=true]').innerText.trim()") == 'Invitation', (p.js("linked.querySelector('[role=tab][aria-selected=true]')?.innerText"), text('#linked'))); pressl('close'); check('and closing it leads back', p.js("linked.hidden&&!!document.querySelector('.sc-root')&&!document.getElementById('scene').inert&&document.getElementById('scene').contains(document.activeElement)"))
 
 # ---- the model proposes words
 block = lambda role: next(b['id'] for a in json.loads(S.db.execute('select state from linked_revisions order by id desc limit 1').fetchone()[0])['artifacts'].values() for b in a.get('blocks', []) if b['role'] == role)
@@ -127,7 +127,7 @@ press('view'); p.js("document.querySelector('[name=sc-quality][value=light]').cl
 
 # ---- the budget in 3D
 def last(): return json.loads(S.db.execute('select state from scene_revisions order by id desc limit 1').fetchone()[0])
-have = len(head()); kept_ = whole_(head()[0]['id']); press('add'); named('.sc-menuitem', 'New scene'); p.until("!!document.querySelector('.sc-starts')", 'the list of scenes'); check('the list of new scenes begins with the budget of the project', p.js("document.querySelector('.sc-start b').innerText") == 'Your budget', text('.sc-starts')[:200])
+have = len(head()); kept_ = whole_(head()[0]['id']); press('add'); named('.sc-menuitem', 'New scene'); p.until("!!document.querySelector('.sc-starts')", 'the list of scenes'); check('the list of new scenes begins with the budget of the project', p.js("document.querySelector('.sc-start b').innerText.trim()") == 'Your budget', text('.sc-starts')[:200])
 p.turn(1); shot('starts'); p.js("document.querySelector('.sc-start').click();1"); p.turn(.8); shot('budget3d'); save(); names = {f['label'] for f in json.loads(S.db.execute('select state from linked_revisions order by id desc limit 1').fetchone()[0])['fields'].values() if f['role'] == 'cost'}
 check('it has a part for each cost', all(any(n in o['name'] for o in last()['objects'].values()) for n in names), (names, [o['name'] for o in last()['objects'].values()])); sheet = json.loads(S.db.execute('select state from linked_revisions order by id desc limit 1').fetchone()[0]); accent = next(x['style']['accent'] for x in sheet['artifacts'].values() if x['kind'] == 'invitation'); check('in the colour of the documents', [[round(c * 255) for c in m['color']] for m in last()['materials'].values() if m['name'] == 'Cost'] == [[int(accent[i:i + 2], 16) for i in (1, 3, 5)]], (accent, last()['materials'])); check('and says what it is', text('.sc-title').split('\n')[0].endswith(' · Budget'), text('.sc-title')); check('and becomes a scene of its own', len(head()) == have + 1 and whole_(head()[0]['id']) == kept_ and S.db.execute('select project from scenes order by id desc limit 1').fetchone()[0], head()); press('close')
 english = S.db.execute('select id,state from linked_revisions order by id desc limit 1').fetchone(); ne_ = json.loads(english[1]); ne_['language'] = 'ne'; [x.update(language='ne') for x in ne_['artifacts'].values()]; S.db.execute('update linked_revisions set state=? where id=?', (json.dumps(ne_), english[0])); S.db.commit()
