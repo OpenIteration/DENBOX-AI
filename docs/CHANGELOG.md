@@ -2,6 +2,7 @@
 ## Not released
 
 - **The assistant of PerfLimiter can use the models here**, if you connect it there. DENBOX does not have to be open, the model you chose for it stays, and its own answers go first. Preferences → Performance shows the permission and takes it away (docs/ASSISTANT_LINK.md).
+- On macOS 27 the app's icon is shown at its full size in lists and small places, no longer shrunk on a grey plate.
 
 ## 0.19.0 (developer preview) — 2026-12-28
 
