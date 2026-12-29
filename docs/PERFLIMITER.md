@@ -4,6 +4,9 @@ PerfLimiter is a separate app that can change how much memory macOS lets the GPU
 Preferences → Models can say which models fit. It is optional and off until you choose **Connect PerfLimiter** in Preferences →
 Performance. Without it DENBOX plans with 80% of the Mac's memory, as before.
 
+The other direction, the assistant in PerfLimiter that answers with a model of DENBOX, is described in docs/ASSISTANT_LINK.md. The two
+permissions are separate: either one works without the other.
+
 ## What DENBOX does
 
 - It runs one command with fixed words, `plctl gpu-memory now`: no shell, almost no environment, 5 seconds and 16 KB at most, never on

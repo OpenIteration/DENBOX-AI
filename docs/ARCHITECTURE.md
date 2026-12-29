@@ -17,6 +17,7 @@ Data added: `turns.attached`, `turns.extract`, table `staged`; files `drafts/`, 
 Composer states: EMPTY, DRAFT, PREPARING, READY, SUBMITTING, GENERATING, STOPPING, ERROR (`composerState()` in studio.html); Send is enabled only in READY.
 
 - `companion_perf.py` — optional link to PerfLimiter (docs/PERFLIMITER.md): `Link` in `release.py`, `health` {op: companion, do: connect|read|disconnect} and {op: reload}, `models` {op: fit, context, read}; settings `perflimiter` and `hub.context`.
+- `assistantlink.py`, `assistantworker.py` — the models of DENBOX AI for the assistant of PerfLimiter (docs/ASSISTANT_LINK.md): PerfLimiter starts them, the app does not. `lending` in `release.py` is the permission, `health` {op: companion, do: lend|refuse}; file `assistant-link.json`, locks `assistant.lock` and `models/.registry-lock`.
 - `perf.py` `Policy` — optional adaptation (docs/PERFORMANCE.md): `policy` in `release.py`, asked by `powermode()` and every 20 seconds by `tick()`; `health` {op: adapt, do: on|off|hold|resume}; settings `adaptive` and `adaptive.hold`.
 - `guard.py` — ends what the app started when the app itself is gone (docs/CRASH_RECOVERY.md). `begin()` is the first thing `release.py` calls; every later `subprocess.Popen` or `run` in the app's process reports its number to the guard, a small Python process of its own.
 - `help.json`, `help.js`, `guide.py` — Preferences → Help (docs/HELP.md). `bundle.py` puts the articles into the page. `health` {op: help} returns the version and the rows of "What DENBOX sees now"; it reads and changes nothing.

@@ -114,8 +114,12 @@ class Now(threading.Thread):                                                    
 env = dict(AppHelper=types.SimpleNamespace(callAfter=lambda f, *a: f(*a)), send=sent.append, onmain=lambda f: f(), store=store, threading=types.SimpleNamespace(Thread=Now), link=Link(False, lambda: dict(state='ready', mb=38338, why='', total=GB48, at=C['clock'](), when=0)))
 env.update(hub=types.SimpleNamespace(active=lambda: dict(runtime='bundled')), job=None, warm=None, boot=dict(safe=False), talk=dict(room=1), caseenv=lambda: {}, powermode=lambda: ('Balanced', ''), os=os, signal=__import__('signal'), time=time, subprocess=types.SimpleNamespace(Popen=lambda *a, **k: started.append(1) or subprocess.Popen(['/bin/cat'], stdin=-1, stdout=-1, text=True, start_new_session=True), TimeoutExpired=subprocess.TimeoutExpired)); started = []
 env.update(measuring={}, MEASURES='')
+lendroom = tempfile.TemporaryDirectory(); env['lending'] = lending = runpy.run_path(str(here / 'assistantlink.py'))['Permission'](pathlib.Path(lendroom.name) / 'assistant-link.json')
 for name in ('diagnose', 'linked', 'quell', 'cool', 'heat', 'reheat', 'endmeasure', 'reloaded'): exec(code(name), env)
 def press(**x): sent.clear(); env['diagnose'](dict(x, op='companion', id=7)); assert sent[0]['dev']['id'] == 7; return sent[0]['dev']['ok']
+if press(do='look')['assistant'] != dict(state='none', since=None): raise AssertionError('nobody asked yet')
+word = lending.give('PerfLimiter'); assert press(do='look')['assistant']['state'] == 'on' and word not in json.dumps(press(do='look'))
+assert press(do='refuse')['assistant']['state'] == 'off' and not lending.good(word) and press(do='lend')['assistant']['state'] == 'none' and not lending.good(word)   # allowed again: PerfLimiter has to ask anew
 assert press()['state'] == 'off' and not prefs; assert press(do='connect')['mb'] == 38338 and prefs == {'perflimiter': '1'}; assert press(do='read')['used']; assert press(do='disconnect')['state'] == 'off' and prefs == {'perflimiter': '0'}
 # Load it again: only the idle model of voice chat, never while an answer is written, never when there is none
 acts = next(ast.get_source_segment(src, n) for n in ast.parse(src).body if isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') == 'repairs')

@@ -183,6 +183,19 @@ def limiter():
     g = load('companion_perf.py'); assert g['ASK'] == ('gpu-memory', 'now'); asked = []; l = g['Link'](False, lambda: asked.append(1)); l.refresh(); l.born('answer', None); assert not asked and l.view()['state'] == 'off', 'PerfLimiter was asked while it is off'
 
 
+@way('D32')
+def assistant():
+    """Without the owner's yes nothing is started, listed or looked up, and a request for Hugging Face must say that a button was pressed."""
+    g = load('assistantlink.py'); line = lambda op, **x: json.dumps(dict(v=1, id='a', op=op, **x)).encode()
+    with tempfile.TemporaryDirectory() as t:
+        asked, out = [], []; pipe = types.SimpleNamespace(write=lambda b: out.append(json.loads(b)), flush=lambda: None); allow = g['Permission'](pathlib.Path(t) / 'link.json')
+        none = types.SimpleNamespace(acquire=lambda **k: True, release=lambda: None); l = g['Link']('t', types.SimpleNamespace(going={}), types.SimpleNamespace(turn=none, drop=lambda why='': None), allow, pipe); l.work = lambda *a: asked.append(a)
+        l.take(line('models')); l.take(line('hello', app='x', version='1', protocols=[1], token='made up')); hi = [dict(role='user', content='hello')]
+        for op, x in dict(models={}, chat=dict(key='k', messages=hi), search=dict(text='', approved=True), download=dict(repo='a/b', approved=True)).items(): l.take(line(op, **x)); assert out[-1]['code'] == 'pair', out[-1]
+        l.take(line('pair', approved=True)); allow.allow(False); l.take(line('chat', key='k', messages=hi)); assert out[-1]['code'] == 'off' and not asked
+        for op, x in dict(search=dict(text=''), details=dict(repo='a/b'), download=dict(repo='a/b'), resume=dict(key='k')).items(): says('a field is missing', g['read'], line(op, **x))
+
+
 @way('D2', 'D3')
 def models():
     import urllib.request

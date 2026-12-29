@@ -1,4 +1,8 @@
 # Changelog
+## Not released
+
+- **The assistant of PerfLimiter can use the models here**, if you connect it there. DENBOX does not have to be open, the model you chose for it stays, and its own answers go first. Preferences → Performance shows the permission and takes it away (docs/ASSISTANT_LINK.md).
+
 ## 0.19.0 (developer preview) — 2026-12-28
 
 **In short.** DENBOX can make an invitation, a budget and slides from your files, which share the same facts, and it has a 3D workspace. Chats, files, models and settings stay as they are.
