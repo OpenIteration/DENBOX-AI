@@ -110,7 +110,7 @@ def parent(pid=None):
     """'' if the program that started this one is PerfLimiter, else why not. As in companion_perf.py: an ad hoc signature shows that the program is
     complete and what it calls itself, not who made it."""
     # codesign takes no requirement (-R) for a running program: "Invalid argument". So it is asked whether the program is intact, and then for its name.
-    ask = lambda *x: subprocess.run(['/usr/bin/codesign', *x, '+%d' % (pid or os.getppid())], capture_output=True, text=True, errors='replace', timeout=10, env={'PATH': '/usr/bin:/bin', 'LANG': 'C'})
+    ask = lambda *x: subprocess.run(['/usr/bin/codesign', *x, str(pid or os.getppid())], capture_output=True, text=True, errors='replace', timeout=10, env={'PATH': '/usr/bin:/bin', 'LANG': 'C'})
     whole = ask('--verify').returncode == 0; name = [l for l in ask('-dv').stderr.splitlines() if l.startswith('Identifier=')]
     return '' if whole and name == ['Identifier=' + WHO] else 'This part of DENBOX AI is only for PerfLimiter.'
 

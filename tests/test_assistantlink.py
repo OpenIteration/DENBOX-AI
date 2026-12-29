@@ -186,10 +186,12 @@ while True:
     # A running program that calls itself PerfLimiter in its signature is let in, and another one is not
     import shutil, tempfile
     with tempfile.TemporaryDirectory() as t:
+        # Built here: a copy of a program of macOS signed again is not started by every macOS (arm64e)
+        made = os.path.join(t, 'made'); subprocess.run(['/usr/bin/clang', '-arch', 'arm64', '-x', 'c', '-o', made, '-'], input=b'#include <unistd.h>\nint main(void) { sleep(30); return 0; }', check=True, capture_output=True)
         for name, good in (('com.perflimiter.app', True), ('com.perflimiter.app.other', False), ('com.example.app', False)):
-            f = os.path.join(t, 'program'); pathlib.Path(f).unlink(missing_ok=True); shutil.copy('/bin/sleep', f); subprocess.run(['/usr/bin/codesign', '-f', '-s', '-', '-i', name, f], check=True, capture_output=True)
-            p = subprocess.Popen([f, '30'])
-            try: assert (runpy.run_path(str(here / 'assistantlink.py'))['parent'](p.pid) == '') is good, name
+            f = os.path.join(t, 'program'); pathlib.Path(f).unlink(missing_ok=True); shutil.copy(made, f); subprocess.run(['/usr/bin/codesign', '-f', '-s', '-', '-i', name, f], check=True, capture_output=True)
+            p = subprocess.Popen([f]); told = lambda: [p.poll()] + [subprocess.run(['/usr/bin/codesign', *x, str(p.pid)], capture_output=True, text=True).stderr[:300] for x in (['--verify'], ['-dv'])]
+            try: assert (runpy.run_path(str(here / 'assistantlink.py'))['parent'](p.pid) == '') is good, (name, told())
             finally: p.kill(); p.wait()
     run = "import runpy,sys; sys.exit(runpy.run_path(%r)['main'](check=None, version='t'))" % str(here / 'assistantlink.py')
     r = subprocess.run([sys.executable, '-I', '-c', run], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env, timeout=30); assert r.returncode == 3 and json.loads(r.stdout)['code'] == 'setup' and 'Open DENBOX AI once' in r.stdout
