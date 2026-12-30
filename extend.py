@@ -1222,19 +1222,27 @@ class Extend:
         self.db.execute('update links set tools=?,note=?,tested=? where id=?', (json.dumps(tools), json.dumps(getattr(tools, 'left', [])[:50]), time.time(), r['id']))
         self.db.commit()
 
-    def offer(self, project=None):
-        """Tools for the agent in this project: {name the model uses: details}. Contacts nothing."""
-        out, size = {}, 0
-        for r in self.links():
+    def offer(self, project=None, task=''):
+        """Tools for the agent in this project: {name the model uses: details}. Contacts nothing. When there are more than a model gets, those that fit the words of the task come first."""
+        rows = self.links(); got = self.offered(project, rows)
+        if '' not in got or not task: return got
+        every = [(r, t) for r in rows if r['on'] and fits(r, project) for t in r['tools'] if t.get('on')]
+        near = runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('toolindex.py')))['nearest'](task, [(t['name'], r['name'], t['about']) for r, t in every])
+        return self.offered(project, [dict(every[i][0], tools=[every[i][1]]) for i in near])
+
+    def offered(self, project, rows):
+        out, size, whole = {}, 0, {}   # whole: whether the files of a plugin are as they were, looked at once although it can have many rows here
+        for r in rows:
             if not r['on'] or not fits(r, project):
                 continue
-            if r['plugin']:
+            if (p := r['plugin']) and p not in whole:
                 try:
-                    self.intact(r['plugin'])
+                    self.intact(p)
+                    whole[p] = self.active(p)
                 except Trouble:
-                    continue
-                if not self.active(r['plugin']):
-                    continue
+                    whole[p] = False
+            if p and not whole[p]:
+                continue
             for t in r['tools']:
                 if t.get('on'):
                     # Descriptions share the model's memory with the task, so there is a limit.

@@ -27,7 +27,7 @@ def probes(tests, folder, entry=None):
         import mlx.core as mx
         from qwen import load4
         vision = entry.get('kind') == 'vision'; m, _ = load4(); peak = mx.get_peak_memory
-    elif entry:
+    elif entry and not entry.get('adapter'):
         M = runpy.run_path(str(HERE / 'llamacpp.py')); vision = bool(entry.get('mmproj'))
         try: m = M['Model'](entry)
         except ValueError as e:
@@ -36,7 +36,7 @@ def probes(tests, folder, entry=None):
         peak = lambda: M['footprint'](m.pid) + entry['size']
     else:
         import mlx.core as mx
-        vision = isinstance(json.loads((pathlib.Path(folder) / 'config.json').read_text()).get('vision_config'), dict); m = runpy.run_path(str(HERE / 'mlxengine.py'))['load'](folder, vision); peak = mx.get_peak_memory
+        vision = isinstance(json.loads((pathlib.Path(folder) / 'config.json').read_text()).get('vision_config'), dict); m = runpy.run_path(str(HERE / 'mlxengine.py'))['load'](folder, vision, **(dict(adapter=entry['adapter']) if (entry or {}).get('adapter') else {})); peak = mx.get_peak_memory
     load = time.time() - t
     try:
         for what in tests:

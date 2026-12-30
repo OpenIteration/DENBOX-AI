@@ -1,4 +1,18 @@
 # Changelog
+## 0.20.0 (developer preview) — 2026-12-29
+
+**In short.** One model can work as a small team, you choose the resources for an answer, and Model Lab trains an adapter from examples you approve. The chat has a new look with glass and light. An ordinary message goes the way it always went.
+
+**New**
+
+- **Team.** One model works as Planner, Researcher, Writer and Reviewer, one after the other. You see the plan and its limits first. Roles only read. The program checks quotes and recalculates sums, and "View run" shows which role has the model.
+- **Compute**, beside Send: length of the conversation and of the answer, and with GGUF models threads and layers on the graphics chip. For one answer, one chat or one model. "Auto" is as before.
+- **Model Lab**: examples that only you add, training of a LoRA adapter for text models on the built-in MLX engine (qwen3, qwen2, llama), a test against the model before, and one press back. Nothing is collected or trained by itself.
+- **"Improve this answer"**, "How this answer was made" and a searchable list of what DENBOX AI can do.
+- **Glass, light and motion** in the ivory and graphite looks: the message box, the chosen chat, the starter buttons and a light under Denbo. Off with Battery saver, still with Reduce Motion, solid with reduced transparency. Other themes stay as they were.
+
+Limits and what was not tested: [KNOWN_ISSUES.md](KNOWN_ISSUES.md), [MODEL_LAB.md](MODEL_LAB.md).
+
 ## 0.19.1 (developer preview) — 2026-12-29
 
 **In short.** The assistant of PerfLimiter can ask the models here, if you connect it. Everything else is as in 0.19.0.

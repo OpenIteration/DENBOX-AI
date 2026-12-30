@@ -132,12 +132,17 @@ def _made(folder):
     return n if type(n) is int and n >= 1024 else 0
 
 
-def load(folder, vision, sees=None, **more):
-    """A model folder. sees=False: a picture model that failed its picture test, for text only. Code that comes with a model is never run (more: only the owner's own checkpoint in their oMLX asks for it)."""
+def load(folder, vision, sees=None, adapter=None, **more):
+    """A model folder. sees=False: a picture model that failed its picture test, for text only. Code that comes with a model is never run (more: only the owner's own checkpoint in their oMLX asks for it).
+    adapter: the folder of a personal version (lab.py). It is checked before and after, and without it nothing is loaded in its place."""
     if not more.get('trust_remote_code'): runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('doctor.py')))['safe_to_load'](folder)   # before the libraries see it: mlx_vlm runs a model_file without asking
     if not more: __import__('mlx.core').core.set_cache_limit(KEEP)   # WORK in models.py counts on it
     if vision:
+        if adapter: raise ValueError('Personal versions are made for text models only.')
         import mlx_vlm
         return Model(*mlx_vlm.load(folder, **{'trust_remote_code': False, **more}), True, sees, _made(folder))
     import mlx_lm
+    if adapter:
+        own = runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('adapter.py'))); own['sealed'](adapter, folder); m, t = mlx_lm.load(folder, adapter_path=str(adapter)); own['applied'](m, adapter)
+        return Model(m, t, False, made=_made(folder))
     return Model(*mlx_lm.load(folder), False, made=_made(folder))

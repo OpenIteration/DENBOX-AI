@@ -87,13 +87,14 @@ def guard():
         while os.read(0, 4096): pass
         end()
     threading.Thread(target=watch, daemon=True).start()
-    told = False; last = []; layers = None
+    told = False; last = []; layers = threads = None
     for raw in server.stderr:   # read to the end, or the server would block; kept only until it has started
         if told: continue
         line = raw.decode('utf-8', 'replace').strip(); last = (last + [line])[-30:]
         found = re.search(r'offloaded (\d+)/(\d+) layers to GPU', line); layers = [int(found[1]), int(found[2])] if found else layers
+        found = re.search(r'system_info: n_threads = (\d+)(?: \(n_threads_batch = (\d+)\))?', line); threads = [int(found[1]), int(found[2] or found[1])] if found else threads
         found = re.search(r'listening on http://127\.0\.0\.1:(\d+)', line)
-        if found: told = True; print(json.dumps(dict(port=int(found[1]), pid=server.pid, layers=layers)), flush=True)
+        if found: told = True; print(json.dumps(dict(port=int(found[1]), pid=server.pid, layers=layers, threads=threads)), flush=True)
     code = server.wait()
     if not told: print(json.dumps(dict(error=why(last, code))), flush=True)
     os._exit(0)   # not through Python's own shutdown, which would wait for the thread that reads the pipe
@@ -128,7 +129,8 @@ def png(im):
 
 class Model:
     sees = False   # until it is started with a picture part
-    layers = None  # [on the graphics chip, all], only known with measure
+    layers = None  # [on the graphics chip, all], only known with measure or with an option of the owner
+    threads = None # [for writing, for reading], as the engine itself says at its start
 
     def __init__(self, entry, measure=False):
         """measure: for bench.py. Every request is read afresh, and the server says at its start how much of the model is on the graphics chip."""
@@ -138,7 +140,8 @@ class Model:
         if entry.get('size') and sum(p.stat().st_size for p in parts) != entry['size']: raise EngineError('The files of this model changed since they were checked. Open Preferences, Models and add it again.')
         if not os.access('/usr/bin/sandbox-exec', os.X_OK): raise EngineError('The macOS sandbox is not available, so the model was not started.')
         self.measure = measure; self.context = window(entry); self.key = secrets.token_urlsafe(32); self.sees = bool(entry.get('mmproj')); self.pid = self.port = None
-        command = [str(server), '--model', str(parts[0]), '--host', '127.0.0.1', '--port', '0', '--ctx-size', str(self.context), *(OPTIONS[:-1] + ('4',) if measure else OPTIONS), *(['--mmproj', str(parts[-1])] if self.sees else [])]
+        chosen = os.environ.get('HARBOR_LLAMA'); mine = runpy.run_path(str(HERE / 'compute.py'))['options'](chosen) if chosen else []   # what the owner set with Compute; without it the start is as ever
+        command = [str(server), '--model', str(parts[0]), '--host', '127.0.0.1', '--port', '0', '--ctx-size', str(self.context), *(OPTIONS[:-1] + ('4',) if measure or mine else OPTIONS), *(['--mmproj', str(parts[-1])] if self.sees else []), *mine]
         self.guard = subprocess.Popen([sys.executable, '-I', str(HERE / 'llamacpp.py'), 'guard'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         atexit.register(self.close)
         threading.Thread(target=self._orphan, args=(os.getppid(),), daemon=True).start()
@@ -149,6 +152,11 @@ class Model:
         if 'port' not in said:
             self.close(); raise (Broke if said.get('error') in (None, SHORT) else EngineError)(said.get('error') or 'The GGUF engine did not start. Try again.')
         self.port, self.pid, self.layers = said['port'], said['pid'], said.get('layers')
+        self.threads = said.get('threads')
+
+    def took(self):
+        """What the engine itself said it runs with, for the receipt of Compute (compute.py). What it did not say is not there."""
+        return dict(context=self.context, **(dict(threads=self.threads[0], prompt_threads=self.threads[1]) if self.threads else {}), **(dict(gpu_layers=self.layers[0]) if self.layers else {})), self.layers and self.layers[1]
 
     def _orphan(self, parent):
         """If what started this worker is gone, nobody will read the answer: end here too, and with it the guard and the server.

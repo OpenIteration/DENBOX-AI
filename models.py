@@ -822,7 +822,7 @@ RECORD = ('runtime', 'path', 'kind', 'repo', 'commit', 'blind', 'file', 'size', 
 
 def _record(key, e):
     """What the workers are told about a model."""
-    return dict(key=key, **{k: e.get(k) for k in (RECORD if e.get('runtime') == 'llama' else RECORD[:6])})
+    return dict(key=key, **{k: e.get(k) for k in (RECORD if e.get('runtime') == 'llama' else RECORD[:6])}, **({'adapter': e['adapter']} if e.get('adapter') else {}))   # adapter: a personal version (lab.py)
 
 
 def _choice():
@@ -920,7 +920,7 @@ def recover(who=None):
     if who: return
     try:
         _adopt(); a = active()
-        if a and a['runtime'] == 'llama' and json.loads(ACTIVE.read_text()) != _record(a['key'], a): _write_active(_record(a['key'], a))   # chosen in 0.16.0, which notes less than the engine needs
+        if a and (a['runtime'] == 'llama' or a.get('adapter')) and json.loads(ACTIVE.read_text()) != _record(a['key'], a): _write_active(_record(a['key'], a))   # chosen in 0.16.0, which notes less than the engine needs, or in a version before 0.20.0, which knows no adapter
     except (OSError, ValueError): pass
 
 

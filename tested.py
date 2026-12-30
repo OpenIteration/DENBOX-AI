@@ -72,7 +72,8 @@ def config(entry):
 
 def _files(entry):
     if entry.get('runtime') == 'llama': return llama()['files'](entry)
-    return sorted(p for p in pathlib.Path(entry['path']).rglob('*') if p.is_file() and not any(x.startswith('.') for x in p.relative_to(entry['path']).parts))
+    more = [pathlib.Path(entry['adapter']) / n for n in ('adapter_config.json', 'adapters.safetensors')] if entry.get('adapter') else []   # a personal version is the model and these two
+    return sorted(p for p in pathlib.Path(entry['path']).rglob('*') if p.is_file() and not any(x.startswith('.') for x in p.relative_to(entry['path']).parts)) + more
 
 
 def _stamp(entry): return [[p.name, s.st_size, s.st_mtime_ns, s.st_ino] for p in _files(entry) for s in [p.stat()]]
@@ -91,7 +92,7 @@ def revision(key, entry, read=False):
         if not read or not stamp: return None
         sums = []
         for p in _files(entry):
-            with open(p, 'rb') as f: sums.append((hashlib.file_digest(f, 'sha256').hexdigest(), p.name if entry['runtime'] == 'llama' else str(p.relative_to(entry['path']))))
+            with open(p, 'rb') as f: sums.append((hashlib.file_digest(f, 'sha256').hexdigest(), p.name if entry['runtime'] == 'llama' else str(p.relative_to(entry['path'])) if p.is_relative_to(entry['path']) else p.name))
         if _stamp(entry) != stamp: return None   # changed while it was read
     except OSError: return None
     r = 'sha256 ' + (sums[0][0] if len(sums) == 1 else hashlib.sha256(''.join('%s  %s\n' % s for s in sums).encode()).hexdigest())

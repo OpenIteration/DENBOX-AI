@@ -731,6 +731,8 @@ class Store:
                 if OWN['name']('chat', name) and path.is_file() and not path.is_symlink():
                     path.unlink()
 
+    gone = staticmethod(lambda rooms: None)   # told after chats were erased for good: what is kept about a chat elsewhere goes too (compute.py)
+
     def purge(self, rooms):
         for room in rooms:
             self.remove_turns([r[0] for r in self.db.execute('select id from turns where room=?', (room,)).fetchall()])
@@ -745,6 +747,7 @@ class Store:
                 card = self.unstage(sid)
                 if card:
                     (pathlib.Path('drafts') / pathlib.Path(card['file']).name).unlink(missing_ok=True)
+        self.gone(rooms)
 
     # ------------------------------------------------------------ export and import
     @staticmethod

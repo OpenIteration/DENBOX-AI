@@ -83,7 +83,7 @@ class FakeWorker:
 
 
 class Backend:
-    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'history', 'putanswer', 'keepanswer', 'keepanswers', 'idle', 'caseenv', 'cutshort', 'run', 'progress', 'finish', 'stop')
+    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'history', 'putanswer', 'keepanswer', 'keepanswers', 'idle', 'caseenv', 'edition', 'computed', 'cutshort', 'run', 'progress', 'finish', 'stop')
 
     def __init__(self, release_py):
         import runpy, shutil, tempfile, base64, uuid
@@ -138,9 +138,10 @@ class Backend:
             threading=ns(Thread=Thread), giveway=lambda: None, subprocess=ns(Popen=popen, TimeoutExpired=subprocess.TimeoutExpired),
             breaker=ns(worked=count('worked'), failed=count('failed', 'OK')),
             attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10), outgoing=ns(**runpy.run_path(str(PROJECT / 'outgoing.py'))), hub=ns(active=lambda: {'runtime': 'local', 'key': 'mock'}, trouble=lambda: '', ENGINE=dict(own=lambda r: r != 'cloud'), SERVER=dict(KINDS={}), TESTED=dict(coded=lambda e: False, look=lambda k, e: dict(can={})), installed=lambda: {}, _record=lambda k, e: dict(e, key=k), fits=lambda *a: {}),
-            agent=ns(busy=lambda: False, sweep=lambda still: None), chatting=lambda: False, link=ns(born=lambda kind, process: None, close=lambda: None), tuned=lambda: dict(HARBOR_POWER='Balanced'), limited=lambda model: {}, powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None), extend=ns(skill=lambda name: {'text': ''}),
+            agent=ns(busy=lambda: False, sweep=lambda still: None), chatting=lambda: False, link=ns(born=lambda kind, process: None, close=lambda: None), tuned=lambda: dict(HARBOR_POWER='Balanced'), limited=lambda model: {}, lengths=lambda model, pictures=0: [], budget=ns(**runpy.run_path(str(PROJECT / 'budget.py'))), compute=ns(**runpy.run_path(str(PROJECT / 'compute.py'))), computing={}, powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None), extend=ns(skill=lambda name: {'text': ''}),
             Trouble=type('Trouble', (Exception,), {}), onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f, *a: f(*a), callLater=lambda s, f, *a: None),
             cool=cool, answerwaiting=nothing, heat=nothing, talkanswer=nothing, companion=nothing, talkstop=nothing)
+        g['profiles'] = g['compute'].Profiles(pathlib.Path(store.db.execute('pragma database_list').fetchone()[2]).parent / 'lab/compute.json')
         g['routes'] = runpy.run_path(str(PROJECT / 'routing.py'))['Routes'](store.db, g['hub'], lambda: store.prefs)
         tree = ast.parse(pathlib.Path(release_py).read_text())
         wanted = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name in self.NAMES}

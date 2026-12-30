@@ -73,7 +73,7 @@ def page_source(studio_html):
              span('function receive(v){', 'let queued=null'), span('let queued=null', 'window.onkeydown=')]
     routing = pathlib.Path(studio_html).parent / 'routing.js'   # which model answers: the page's own code too, except its dialog
     start = (pathlib.Path(studio_html).parent / 'firstrun.js').read_text(); back = next(l for l in start.split('\n') if l.startswith('function waitBack('))
-    return '\n'.join([*parts, back]) + '\n' + routing.read_text() + routing.with_name('budget.js').read_text() + '\nrouteQuestion=v=>{__asked=v.routeAsk}\n'
+    return '\n'.join([*parts, back]) + '\n' + routing.read_text() + routing.with_name('budget.js').read_text() + routing.with_name('compute.js').read_text() + '\nrouteQuestion=v=>{__asked=v.routeAsk}\n'
 
 
 class Page:
@@ -116,7 +116,7 @@ class FakeJob:
 class Backend:
     """release.py's message handler, run on a real Store in the current (temporary) folder."""
 
-    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'staging', 'history', 'answerwaiting', 'putanswer', 'keepanswer', 'keepanswers', 'idle', 'caseenv',
+    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'staging', 'history', 'answerwaiting', 'putanswer', 'keepanswer', 'keepanswers', 'idle', 'caseenv', 'edition', 'computed', 'heavy',
              'keeptyped', 'copies', 'engaged', 'leave', 'applicationShouldTerminate_', 'windowShouldClose_', 'applicationWillTerminate_', 'windowWillClose_')
     STATE = ('typed', 'unsaved', 'copying')                                     # module-level variables taken from release.py when it has them
 
@@ -186,7 +186,8 @@ class Backend:
             dev=ns(shut=nothing, terms={}, unsaved=0), app=ns(terminate_=terminate),
             A=ns(NSTerminateNow=1, NSTerminateCancel=0, NSAlertSecondButtonReturn=1001, NSAlert=Alert),
             extend=ns(skill=lambda name: {'text': ''}), Trouble=type('Trouble', (Exception,), {}),
-            onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f: f()), cool=lambda: None, zoomed=lambda: 1, limited=lambda model: {}, stop=lambda: None, knowstop=lambda: None, autostart=lambda: self.starts.append(store.current), answered_by={}, stayed={}, heard=[], run=lambda *a: None, converse=lambda *a: None)
+            onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f: f()), cool=lambda: None, zoomed=lambda: 1, limited=lambda model: {}, lengths=lambda model, pictures=0: [], budget=ns(**runpy.run_path(str(PROJECT / 'budget.py'))), compute=ns(**runpy.run_path(str(PROJECT / 'compute.py'))), computing={}, stop=lambda: None, knowstop=lambda: None, autostart=lambda: self.starts.append(store.current), answered_by={}, stayed={}, heard=[], run=lambda *a: None, converse=lambda *a: None)
+        g['profiles'] = g['compute'].Profiles(pathlib.Path(store.db.execute('pragma database_list').fetchone()[2]).parent / 'lab/compute.json'); store.gone = g['profiles'].forget
         g['routes'] = runpy.run_path(str(PROJECT / 'routing.py'))['Routes'](store.db, g['hub'], lambda: store.prefs)
         tree = ast.parse(pathlib.Path(release_py).read_text())
         for node in tree.body:

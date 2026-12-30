@@ -407,6 +407,9 @@ for chosen in (True, False):   # the person deletes the only model: the next mes
     with folder() as t:
         a = fresh(t); a.why = ''; a.go(); a.why = None; assert a.hub.active()['key'] == KEY
         if not chosen: P('active-model.json').unlink()
+        if chosen:   # while a personal version of it answers, its files are needed
+            a.hub.update('personal-x@1', runtime='bundled', path=a.hub.installed()[KEY]['path'], personal='V-1', kind='text', repo='personal/x', commit='v', size=1, state='READY'); a.hub.set_active('personal-x@1')
+            assert 'answers now' in a.do('remove', key=KEY) and KEY in a.hub.registry() and 'personal version' in a.do('remove', key='personal-x@1'); a.hub.set_active(KEY)
         a.do('remove', key=KEY); n = len(a.asked); a.why = ''; a.go(); a.go(); assert len(a.asked) == n and a.auto()['why'] == 'deleted', (a.auto(), a.prefs, a.hub.registry()); assert a.do('list')['easy'], chosen
         kept = a.prefs; a = fresh(t); a.prefs.update(kept); a.why = ''; a.go(); assert not a.asked and a.auto()['why'] == 'deleted'
         a.do('download', repo=SMALL, about=1e9, first=True); assert a.hub.active()['key'] == KEY and a.prefs['auto.off'] == '0'
