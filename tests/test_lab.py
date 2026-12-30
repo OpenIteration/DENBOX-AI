@@ -60,7 +60,8 @@ refuses('no approved example', lambda: lab.draft(dict(base=B, set=T, name='x', l
 refuses('may adapt', lambda: lab.draft(dict(base=B, set=T, name='x', recipe=FAST))); refuses('cannot be trained', lambda: lab.draft(dict(base='gg@' + '5' * 12, set=T, name='x', licensed=True)))
 e = lab.draft(dict(base=B, set=T, name='My counts', licensed=True, recipe=FAST)); assert e['state'] == 'validated' and e['plan']['model_gb'] > 0; assert not lab.live and not born, 'a plan starts nothing'
 refuses('Try one step first', lambda: lab.approve(e['id'], e['plan']['mark'])); before = tree(home / 'models/qwen3-11')
-lab.measure(e['id']); wait(); t = lab.read(e['id'])['trial']; ok('the trial: one real step, its time and memory, and nothing kept', t['good'] and t['peak_bytes'] > 0 and t['step_seconds'] > 0 and t['rows']['train'] > 20 and not (lab.home(e['id']) / 'best').exists(), t)
+asks = lambda gb: lab.job(dict(e, plan=dict(e['plan'], work_gb=gb)), 'measure')['needs'] - e['plan']['model_gb']; ok('a small training asks for no more memory than it needs, one of unknown size for 4 GB more', round(asks(0.0), 1) == 0 and round(asks(2.5), 1) == 2.5 and round(asks(None), 1) == 4, asks(0.0))
+lab.measure(e['id']); wait(); t = lab.read(e['id'])['trial']; assert t, told[-1]; ok('the trial: one real step, its time and memory, and nothing kept', t['good'] and t['peak_bytes'] > 0 and t['step_seconds'] > 0 and t['rows']['train'] > 20 and not (lab.home(e['id']) / 'best').exists(), t)
 refuses('not the plan that was shown', lambda: lab.approve(e['id'], 'x')); free[0] = False; refuses('busy', lambda: lab.approve(e['id'], e['plan']['mark'])); free[0] = True; assert lab.read(e['id'])['state'] == 'interrupted'
 
 # ---------- training: stopped in the middle, gone on, and the same as one that never stopped

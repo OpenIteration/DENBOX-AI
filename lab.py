@@ -238,7 +238,7 @@ class Lab:
             for n in ('checkpoint', 'checkpoint.old', 'checkpoint.new', 'best', 'best.old', 'best.new'): shutil.rmtree(home / n, ignore_errors=True)
 
     def job(self, v, what, **more):
-        t = v.get('trial') or {}; needs = max(v['plan']['model_gb'] + (v['plan']['work_gb'] or 4), t.get('peak_bytes', 0) * 1.15 / 2**30 + 1) if not t.get('peak_bytes') else t['peak_bytes'] * 1.15 / 2**30 + 1
+        t = v.get('trial') or {}; needs = max(v['plan']['model_gb'] + (4 if v['plan']['work_gb'] is None else v['plan']['work_gb']), t.get('peak_bytes', 0) * 1.15 / 2**30 + 1) if not t.get('peak_bytes') else t['peak_bytes'] * 1.15 / 2**30 + 1
         return dict(what=what, folder=str(self.home(v['id']).resolve()), base=v['base']['path'], recipe=v['recipe'], mark=v['plan']['mark'], who='This training', needs=round(needs, 1), **({'from': str(self.home(v['parent']).resolve())} if v['parent'] else {}), **more)
 
     def work(self, job, stop, hear=lambda v: None):
