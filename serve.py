@@ -144,6 +144,20 @@ def view():
                 runs=[dict(id=r['id'], began=r['began'], who='denbox' if r.get('surface') == 'cli' else names.get(r.get('who'), 'a key you took back'), model=r.get('name'), state=r['state'], tokens=r.get('tokens'), speed=r.get('speed')) for r in rows if r.get('surface') in ('api', 'cli')][:8])
 
 
+def presets(put=None, drop=None):
+    """Preferences: the owner's presets and the models one can stand on. put: {name, model, system, temperature, limit, old}; old is the name of the preset that was opened to change it. Its other settings (from the terminal) stay."""
+    M = runpy.run_path(str(HERE / 'desk.py')); D = M['Desk']('app'); P = D.presets; have = P.everything()
+    if drop is not None: D.unsettle(str(drop))
+    if put is not None:
+        old = have.get(put.get('old')); v = dict(old or {}, **{k: put.get(k) for k in ('model', 'system', 'temperature', 'limit')}); name = str(put.get('name') or '').strip().lower(); D.settle(name, v, force=bool(old) and name == put['old'])
+        if old and name != put['old']: D.unsettle(put['old'])
+    models = [m for m in D.list() if m['usable']]; names = {m['key']: m['name'] for m in models}
+    def of(v):
+        try: k = D.find(v['model'])[0]; return dict(key=k, on=names.get(k), why='' if k in names else 'Its model is not ready.')
+        except M['No'] as e: return dict(key=None, on=None, why=str(e))
+    return dict(models=[dict(key=m['key'], name=m['name']) for m in models], presets=[dict(v, name=n, more=sorted(set(v) & {'top_p', 'seed', 'stop'}), **of(v)) for n, v in sorted(P.everything().items())])
+
+
 # ---------- reading what a client sends
 def _once(pairs):
     v = dict(pairs)
@@ -283,7 +297,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == '/api/tags': return self.out(200, dict(models=[self.tag(m) for m in usable()] + [dict(self.tag(m), name=n, model=n, digest=m['digest'] or '', details=dict(self.tag(m)['details'], parent_model=self.name(m))) for n, p, m in D.named()]))
         if path == '/api/ps':
             l = D.loaded(); have = dict(D.hub['installed']()); m = D.view(l['key'], have[l['key']]) if l and l['key'] in have else None
-            return self.out(200, dict(models=[dict(self.tag(m), size_vram=l['memory'] or 0, expires_at=day(time.time() + (l['left'] if l['left'] is not None else D.engine.keep)))] if m else []))
+            return self.out(200, dict(models=[dict(self.tag(m), size_vram=l['memory'] or 0, expires_at=day(time.time() + (l['left'] if l['left'] is not None else D.engine.keep if D.engine.hold is None else D.engine.hold)))] if m else []))
         if path == '/api/show':
             n = self.json(raw, No).get('model'); p = D.preset(n) or {}; m = D.view(*D.find(p.get('model', n))); more = dict(system=p.get('system', ''), parameters='\n'.join('%s %s' % (k, json.dumps(x) if k == 'stop' else x) for k, x in self.settings(p))) if p else {}
             return self.out(200, dict(more, license=m['license'] or '', details=self.tag(m)['details'], model_info={'general.context': m['context']}, capabilities=[dict(text='completion', pictures='vision').get(a, a) for a in m['abilities']], modified_at=day(m['installed'])))

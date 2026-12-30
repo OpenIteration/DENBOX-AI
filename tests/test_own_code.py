@@ -20,7 +20,7 @@ def load(folder, **k):
 with tempfile.TemporaryDirectory() as t:
     t = P(t).resolve(); lib = t / 'lib'; (lib / 'mlx').mkdir(parents=True); (lib / 'mlx/__init__.py').write_text(''); (lib / 'mlx/core.py').write_text('def set_cache_limit(n): pass\n')
     for m in ('mlx_vlm', 'mlx_lm'): (lib / (m + '.py')).write_text(LIB)
-    work = t / 'work'; work.mkdir(); [shutil.copy(here / f, work) for f in ('qwen.py', 'mlxengine.py', 'backends.py', 'modelcheck.py', 'probes.py', 'doctor.py', 'models.py', 'servers.py', 'tested.py', 'llamacpp.py')]; (work / 'denbox-runtime/bin').mkdir(parents=True); (work / 'denbox-runtime/bin/python3').write_text(''); os.chdir(work)
+    work = t / 'work'; work.mkdir(); [shutil.copy(here / f, work) for f in ('qwen.py', 'flight.py', 'mlxengine.py', 'backends.py', 'modelcheck.py', 'probes.py', 'doctor.py', 'models.py', 'servers.py', 'tested.py', 'llamacpp.py')]; (work / 'denbox-runtime/bin').mkdir(parents=True); (work / 'denbox-runtime/bin/python3').write_text(''); os.chdir(work)
     M = runpy.run_path(str(here / 'models.py')); M['estimate'].__globals__['memory_gb'] = lambda: 48   # the same Mac everywhere: the result must not depend on the one that runs this test
     ran = t / 'RAN'; code = 'open(%r, "w").write("x")\n' % str(ran)
     def folder(name, file='config.json', put=None, vision=True, py=True):

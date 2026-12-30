@@ -9,6 +9,7 @@
 import base64, contextlib, ctypes, ctypes.util, hashlib, http.client, json, os, pathlib, queue, re, runpy, shlex, shutil, signal, socket, ssl, subprocess, sys, tempfile, threading, time, unicodedata, urllib.parse, uuid
 
 P = pathlib.Path
+FLIGHT = runpy.run_path(str(P(__file__).with_name('flight.py')))['shared']()
 OWN = runpy.run_path(str(P(__file__).with_name('own.py')))   # what a stored connection looks like
 VERSION = '2025-06-18'
 KNOWN = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
@@ -253,7 +254,7 @@ class Program:
     """A server started as a program, speaking one JSON message per line."""
     modern, cover = False, str
 
-    def __init__(self, argv, env, rules, cwd, opened=()):
+    def __init__(self, argv, env, rules, cwd, opened=(), online=False):
         self.opened = opened
         self.temp = tempfile.TemporaryDirectory(prefix='denbox-tool-')
         folder = P(self.temp.name).resolve()
@@ -261,11 +262,19 @@ class Program:
         (folder / 'rules.sb').write_text(rules + '\n(deny mach-lookup (global-name "%s"))' % self.mark)
         self.errors = tempfile.TemporaryFile()            # has no name, so what the program prints is in no file one could find
         self.replies, self.news, self.ended = {}, threading.Condition(), False
-        self.p = subprocess.Popen(['/usr/bin/sandbox-exec', '-f', str(folder / 'rules.sb'), program(argv[0]), *argv[1:]], cwd=cwd, env=env, stdin=-1, stdout=-1, stderr=self.errors, start_new_session=True)
+        self.go = None
+        if online:   # one without the right to the internet cannot reach it, so flight mode does not touch it
+            try: self.go = FLIGHT.out('D11')
+            except FLIGHT.Grounded as e: raise Trouble(str(e))
+        try: self.p = subprocess.Popen(['/usr/bin/sandbox-exec', '-f', str(folder / 'rules.sb'), program(argv[0]), *argv[1:]], cwd=cwd, env=env, stdin=-1, stdout=-1, stderr=self.errors, start_new_session=True, pass_fds=(self.go.fd,) if self.go else ())
+        except BaseException:
+            if self.go: self.go.close()
+            raise
         self.out = queue.Queue()                          # written by a thread of its own: a program that stops reading cannot hold up Stop
         threading.Thread(target=self.read, daemon=True).start()
         self.writer = threading.Thread(target=self.send, daemon=True)
         self.writer.start()
+        if self.go: self.go.ends(lambda: (self.finish(), self.go.close()))
 
     def send(self):
         with contextlib.suppress(OSError, ValueError):    # its end is noticed by the reader
@@ -321,6 +330,7 @@ class Program:
                 if stop.is_set():
                     raise Trouble('Stopped.')
                 if self.ended:
+                    if self.go and self.go.cut: raise Trouble(str(FLIGHT.Grounded('D11')))
                     raise Trouble('The program ended. ' + self.tail())
                 if time.time() > end:
                     raise Trouble('The program did not answer within %d second%s. %s' % (seconds, '' if seconds == 1 else 's', self.tail()))
@@ -341,6 +351,13 @@ class Program:
 
     def close(self):
         """Asks it to end, first by closing its input and then by a signal, and then ends it and everything it started."""
+        self.finish()
+        self.writer.join(1)
+        self.errors.close()
+        self.temp.cleanup()
+        if self.go: self.go.close()
+
+    def finish(self):
         self.out.put(None)
         for sign in (signal.SIGTERM, signal.SIGKILL):
             with contextlib.suppress(subprocess.TimeoutExpired):
@@ -357,9 +374,6 @@ class Program:
                 with contextlib.suppress(ProcessLookupError, PermissionError):
                     os.kill(p, signal.SIGKILL)
             time.sleep(.02)
-        self.writer.join(1)
-        self.errors.close()
-        self.temp.cleanup()
 
 
 def endpoint(url):
@@ -415,6 +429,12 @@ class Site:
         self.path = (p.path or '/') + ('?' + p.query if p.query else '')
 
     def open(self, seconds):
+        try: go = FLIGHT.out('D12', here=self.local)
+        except FLIGHT.Grounded as e: raise Trouble(str(e))
+        try: return FLIGHT.hold(go, self.line(seconds))
+        except BaseException: go.close(); raise
+
+    def line(self, seconds):
         if self.local:   # `localhost` is tried as 127.0.0.1 first, then as ::1: a server may listen on only one of the two
             c = http.client.HTTPConnection('127.0.0.1' if self.host == 'localhost' else self.host, self.port, timeout=seconds)
             if self.host == 'localhost':
@@ -1686,7 +1706,7 @@ def connect(r, stop, project=None):
     if root and any(n in r['values'] for a in r['target'] for n in re.findall(r'\$\{(\w+)\}', a)):
         raise Trouble('This plugin puts a password on the command line of its program, where every other program can read it. It was not started.')
     argv = [fill(a) if root else a for a in r['target']]
-    way = Program(argv, env, fence(data, data, reads, writes, bool(r['net'])), str(project if project and r['folder'] != 'No' else data), (data, *reads, *writes))
+    way = Program(argv, env, fence(data, data, reads, writes, bool(r['net'])), str(project if project and r['folder'] != 'No' else data), (data, *reads, *writes), bool(r['net']))
     try:
         return Client(way, stop, cover)
     except BaseException:

@@ -9,11 +9,12 @@ Nothing here follows a redirect: a key and the words reach only the host that wa
 service is asked instead. Result pages of search engines (Google, Bing and others) are never read. Shared by all systems.
 
 What `told` says was read on the companies' pages on 23 December 2026 through a tool that summarises them; read them again before a release."""
-import http.client, ipaddress, json, re, ssl, urllib.parse
+import http.client, ipaddress, json, pathlib, re, runpy, ssl, urllib.parse
 
 MOST, WAIT = 1500000, 10   # bytes and seconds for one answer
 
 
+FLIGHT = runpy.run_path(str(pathlib.Path(__file__).with_name('flight.py')))['shared']()
 KEY = re.compile(r'[\x21-\x7e]{8,300}')
 
 
@@ -47,10 +48,12 @@ def get(address, headers, name, body=None):
     """One request without a redirect, a proxy or a cookie. Returns the JSON."""
     u = urllib.parse.urlsplit(address)
     c = http.client.HTTPSConnection(u.hostname, u.port, timeout=WAIT, context=ssl.create_default_context()) if u.scheme == 'https' else http.client.HTTPConnection(u.hostname, u.port, timeout=WAIT)
+    try: FLIGHT.hold(FLIGHT.out('D31'), c)
+    except FLIGHT.Grounded as e: raise Trouble(str(e))
     try:
         c.request('POST' if body else 'GET', u.path + ('?' + u.query if u.query else ''), None if body is None else json.dumps(body).encode(), {'Accept': 'application/json', 'User-Agent': 'DENBOX-AI/1.0', **({'Content-Type': 'application/json'} if body else {}), **headers})
         r = c.getresponse(); raw = r.read(MOST + 1)
-    except (OSError, http.client.HTTPException): raise Trouble('%s did not answer.' % name)
+    except (OSError, http.client.HTTPException): raise Trouble(str(FLIGHT.Grounded('D31')) if FLIGHT.was_cut(c) else '%s did not answer.' % name)
     finally: c.close()
     if r.status != 200:
         raise Trouble({401: '%s did not accept your key.', 403: '%s refused the search. A SearXNG has to allow answers as JSON, and a key has to be allowed to search.', 422: '%s did not accept your key.', 429: '%s allows no more searches for now.', 432: '%s allows no more searches with your key for now.', 433: '%s allows no more searches with your key for now.'}.get(r.status, '%%s answered with an error (%d).' % r.status) % name)

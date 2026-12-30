@@ -10,6 +10,7 @@
 import contextlib, json, os, pathlib, re, runpy, subprocess, tempfile, threading, time, urllib.parse
 
 P = pathlib.Path
+FLIGHT = runpy.run_path(str(P(__file__).with_name('flight.py')))['shared']()
 APP = 'browser/DENBOX Browser.app/Contents/MacOS/DENBOX Browser'
 WEB = runpy.run_path('webpage.py')
 GATE = runpy.run_path('gate.py')
@@ -73,6 +74,7 @@ class Person:
 
 class Window:
     """The browser program. One request at a time, from a worker thread."""
+    pass_ = None   # its right to be online (flight.py)
     def __init__(self, tell, test=None):
         self.tell, self.test, self.p, self.n, self.replies, self.news = tell, test, None, 0, {}, threading.Condition()
         self.life, self.lock = 0, threading.RLock()   # life: how often it was started
@@ -87,13 +89,20 @@ class Window:
         if self.test:
             env['DENBOX_BROWSER_TEST'] = self.test
         try:
-            self.p = subprocess.Popen([APP], stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
+            go = FLIGHT.out('D8')
+        except FLIGHT.Grounded as e:
+            raise Trouble(str(e))
+        try:
+            self.p = subprocess.Popen([APP], stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, env=env, start_new_session=True, pass_fds=(go.fd,))
         except OSError:
+            go.close()
             raise Trouble('The browser window could not be started.')
         self.life += 1
-        threading.Thread(target=self.read, args=(self.p,), daemon=True).start()
+        threading.Thread(target=self.read, args=(self.p, go), daemon=True).start()
+        self.pass_ = go
+        go.ends(self.close)
 
-    def read(self, p):
+    def read(self, p, go=None):
         for line in p.stdout:
             with contextlib.suppress(ValueError):
                 v = json.loads(line)
@@ -103,6 +112,7 @@ class Window:
                     with self.news:
                         self.replies[v.get('id')] = v
                         self.news.notify_all()
+        if go: go.close()   # its lock stays until the program itself is gone
         with self.news:
             self.news.notify_all()
 
@@ -127,7 +137,7 @@ class Window:
                 if stop.is_set():
                     raise Trouble('Stopped.')
                 if p.poll() is not None:
-                    raise Trouble('The browser window was closed.')
+                    raise Trouble(str(FLIGHT.Grounded('D8')) if self.pass_ and self.pass_.cut else 'The browser window was closed.')
                 if time.time() > end:
                     raise Trouble('The page did not respond.')
                 self.news.wait(.2)

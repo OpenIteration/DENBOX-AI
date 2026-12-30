@@ -9,6 +9,7 @@ already-installed checkpoint that runs through their own oMLX installation (see 
 """
 import errno, fcntl, hashlib, http.client, json, os, pathlib, random, re, shutil, socket, ssl, threading, time, traceback, urllib.error, urllib.parse, urllib.request
 
+FLIGHT = __import__('runpy').run_path(str(pathlib.Path(__file__).with_name('flight.py')))['shared']()
 HUB = 'https://huggingface.co'
 ENGINE = __import__('runpy').run_path(str(pathlib.Path(__file__).resolve().parent / 'backends.py'))   # engine IDs and what is wrong with one
 SERVER = __import__('runpy').run_path(str(pathlib.Path(__file__).resolve().parent / 'servers.py'))     # other AI programs the owner connected
@@ -65,8 +66,8 @@ vocab.json 2776833 ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440
 
 
 class HubError(Exception):
-    def __init__(self, message, retry=False, status=None, wait=None, there=False):
-        super().__init__(message); self.retry = retry; self.status = status; self.wait = wait   # wait: seconds the server asked for, if it said
+    def __init__(self, message, retry=False, status=None, wait=None, there=False, grounded=False):
+        super().__init__(message); self.grounded = grounded; self.retry = retry; self.status = status; self.wait = wait   # wait: seconds the server asked for, if it said
         self.there = bool(there or status or message == UNSAFE)   # somebody answered, so there is a connection and the message says what is wrong
 
 
@@ -115,15 +116,24 @@ def _refusal(e):
     return HubError('The proxy that this Mac uses %s. Check the proxy in the network settings of this Mac, ask who runs it, or use another network.' % why, retry=True, there=True)
 
 
+def _ask(url, h, timeout):
+    return _opener.open(urllib.request.Request(url, headers=h), timeout=timeout)
+
+
 def _get(url, token=None, timeout=20, headers=None):
     u = urllib.parse.urlsplit(url)
     if u.scheme != 'https' or u.hostname != 'huggingface.co':
         raise HubError('Refused an address outside huggingface.co')
     h = {'User-Agent': UA, **(headers or {})}
     if token: h['Authorization'] = 'Bearer ' + token
+    try: go = FLIGHT.out('D3' if '/resolve/' in u.path else 'D2')
+    except FLIGHT.Grounded as e: raise HubError(str(e), grounded=True)
+    r = None
     try:
         _through()
-        return _opener.open(urllib.request.Request(url, headers=h), timeout=timeout)
+        r = _ask(url, h, timeout); go.check(); return FLIGHT.hold(go, r, lambda r: r.fp.raw._sock)
+    except FLIGHT.Grounded as e:
+        r.close(); raise HubError(str(e), grounded=True)
     except urllib.error.HTTPError as e:
         msg = {401: 'Hugging Face did not accept the access token.' if token or u.path == '/api/models' else 'This model is no longer on Hugging Face, or it is not public.', 403: 'This model needs access approval on Hugging Face.',
                404: 'That model or file was not found.', 429: 'Hugging Face is limiting requests. Trying again shortly.'}.get(e.code, 'Hugging Face answered %d.' % e.code)
@@ -134,6 +144,8 @@ def _get(url, token=None, timeout=20, headers=None):
         if isinstance(getattr(e, 'reason', e), ssl.SSLCertVerificationError): raise HubError(UNSAFE, retry=True)   # a company network, a sign-in page, a security program, a wrong date: it may pass
         if (refused := _refusal(e)): raise refused
         raise HubError('No connection to Hugging Face. Check your internet connection and try again.', retry=True)
+    finally:
+        if getattr(r, 'flight', None) is not go: go.close()
 
 
 def _limited(e):
@@ -1112,6 +1124,8 @@ class Download:
                 if self.stop.is_set() or target.stat().st_size >= f['size']: return
                 if attempt >= 5 and not self.patient and self.done <= had: raise HubError('The connection kept dropping. Your progress is kept; try again later.')
             except HubError as e:
+                if e.grounded:   # the owner turned flight mode on. It goes on when they say so, not by itself
+                    update(self.key, held=True); self.pause(); return
                 if e.there: lost = str(e)   # busy or broken is an answer: there is a connection
                 if self.stop.is_set(): return
                 if e.status == 416: raise HubError(CHANGED)   # it has no such part: a shorter file

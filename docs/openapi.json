@@ -1244,6 +1244,18 @@
           ],
           "description": "\"json\" or a JSON schema."
          },
+         "keep_alive": {
+          "description": "How long the model stays loaded after this answer: seconds, or a time such as 10m. From 0 to one hour, or to the time of the service if that is longer.",
+          "anyOf": [
+           {
+            "type": "number",
+            "minimum": 0
+           },
+           {
+            "type": "string"
+           }
+          ]
+         },
          "messages": {
           "type": "array",
           "items": {
@@ -1354,6 +1366,18 @@
            "type": "string",
            "description": "base64"
           }
+         },
+         "keep_alive": {
+          "description": "How long the model stays loaded after this answer: seconds, or a time such as 10m. From 0 to one hour, or to the time of the service if that is longer.",
+          "anyOf": [
+           {
+            "type": "number",
+            "minimum": 0
+           },
+           {
+            "type": "string"
+           }
+          ]
          },
          "model": {
           "type": "string",

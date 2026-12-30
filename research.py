@@ -1,4 +1,5 @@
-import re,subprocess,json,html,urllib.parse,runpy
+import re,subprocess,json,html,pathlib,urllib.parse,runpy
+FLIGHT=runpy.run_path(str(pathlib.Path(__file__).with_name('flight.py')))['shared']()
 UNFIT=r'@|://|/Users/|\d{8}'   # what is never searched for
 NAMES=r'(?<![^\W_])(?:secret|token)(?![^\W_])'   # they can name a key, and are words like any other
 ABOUT=r'\bpass(?:word|code|phrase)s?[ -](?:manager|generator|hash|security|strength|polic|crack|requirement)\w*'   # passwords as a topic
@@ -16,7 +17,7 @@ def long_number(term):
  """A card, phone or other long number written with spaces or dashes. A day or a run of nothing but years is no such number. A task uses the same rule (gate.py)."""
  return any(len(''.join(n))>=8 and not all(re.fullmatch(r'(?:1[6-9]|20)\d\d',x) for x in n) for n in (re.findall(r'\d+',run) for run in re.findall(r'\d+(?:[ .()+-]{1,3}\d+)*',re.sub(DAY,' x ',term))))
 def get(url):
- data=subprocess.check_output(['/usr/bin/curl','-q','-fsS','--max-filesize','1500000','--max-time','10','-A','HarborLocal/1.0 (interactive reference search)',url],stderr=subprocess.DEVNULL)
+ data=FLIGHT.output('D4',['/usr/bin/curl','-q','-fsS','--max-filesize','1500000','--max-time','10','-A','HarborLocal/1.0 (interactive reference search)',url],stderr=subprocess.DEVNULL)
  return json.loads(data)
 def wikipedia(term):
  """[title, text, address] of up to three articles."""
@@ -31,6 +32,7 @@ def search(q,case=False):
  if case:return 'Web search is not used inside a legal case, to keep the case private, and nothing was sent. Use a normal chat, or say “enable online research” to look up regulations.'
  term=match.group(1)
  if unfit(term):return 'Please enter a short public topic only.'
+ if FLIGHT.refused('D4'):return str(FLIGHT.Grounded('D4'))
  results=[]
  for ask in (wikipedia,crossref) if 'wikipedia' not in q.lower() else (wikipedia,):
   try:

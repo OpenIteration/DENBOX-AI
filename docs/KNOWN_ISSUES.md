@@ -1,6 +1,6 @@
 # Known issues and release blockers
 
-**Status: previews only.** 0.16.0 to 0.21.0 are developer previews, neither signed nor notarized. Not ready for a stable release.
+**Status: previews only.** 0.16.0 to 0.22.0 are developer previews, neither signed nor notarized. Not ready for a stable release.
 
 Blockers (need the owner; the older record is RELEASE_BLOCKERS.md): signing and notarization, other Macs, cloud token, payment
 links, oMLX permission for Qwen4, licence acceptance, hosting. The app carries its own runtime
@@ -9,7 +9,7 @@ and downloads a model from Hugging Face when you send the first message or press
 Limitations:
 - The local API and the command `denbox` (0.21.0) are new. Tried by programs on one Mac, with the libraries of OpenAI, Anthropic and Ollama and with Claude Code
   (`-p` only, not its conversation in a window), all with one real small model (Qwen3-VL 4B). The example for PowerShell ran only on a Mac of GitHub. Tools cannot be used
-  together with pictures, a schema or `stop`, and requests are answered one after the other. Presets are made in the terminal only; the app does not show them.
+  together with pictures, a schema or `stop`, and requests are answered one after the other. 
 - Team, Compute and Model Lab (0.20.0) are new. Tried by programs, not yet by hand from start to end. Team was tried with one real small model
   (Qwen3-VL 4B) on eight small made-up tasks that also served to correct it: the answers were right, but several were called "a part" although they were
   whole. "Improve this answer" gave a proposal in six of seven cases, and one was bad: it followed an order hidden in the text, and its own review agreed.
@@ -22,6 +22,9 @@ Limitations:
   On the owner's Mac they keep working through the linked Harbor engines.
 - A coding task needs a model on this Mac that passed the tool test (Preferences, Models), or oMLX, which DENBOX AI cannot test. Otherwise it
   says so instead of starting. Picture descriptions in dropped files need a model that reads pictures.
+- Computer use (DENBOX CompControl) also takes a model that passed the test for one command at a time (`commands-1`). Qwen3-VL-4B-Instruct-4bit
+  passed it on the built-in engine. It was tried in Calculator, TextEdit and a made-up app only. While a task runs the microphone is off,
+  so “stop” cannot be said. Dictation there was not tried with a real voice. See [COMPCONTROL.md](COMPCONTROL.md).
 - Tasks in Mac apps and on the web need a model that passed the test for working with controls by number (`controls-1`): a model of the
   built-in engines, MLX or GGUF, with or without pictures. After the update a model you already have must be tested once more
   (Preferences, Models, "Test on this Mac") before such a task starts.

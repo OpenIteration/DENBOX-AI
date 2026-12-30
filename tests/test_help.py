@@ -19,7 +19,7 @@ page = code(read('studio.html')); listed = re.findall(r"\['([^']+)','[^']+'\]", 
 def source(name):
     if name in FILES: return '\n'.join(code(read(f)) for f in FILES[name])
     own = page[page.index('PAGES={General'):page.index('const SETTINGS_INDEX')]; m = re.search(r'(?:^|[{,])%s\(\)\{(.*?)(?=^\w+\(\)\{|,\w+\(\)\{el\(pane|\Z)' % re.escape(name), own, re.S | re.M)
-    assert m, 'Preferences has no page ' + name; return m[1]
+    assert m, 'Preferences has no page ' + name; return m[1] + (code(read('flight.js')) if name == 'Privacy' else '')
 everything = '\n'.join(code(read(f)) for f in ['studio.html', 'studio.py', *(p.name for p in pathlib.Path('.').glob('*.js') if p.name != 'help.js')])
 there = lambda label, text: any(q % label in text for q in ("'%s'", '"%s"', '`%s`', '>%s<', "'%s '"))
 MAC = ('System Settings', 'Finder', 'Get Info', 'Ollama', 'LM Studio', 'DENBOX', 'PerfLimiter', 'Accessibility', 'Help')   # names of macOS and of other programs, not of a control here

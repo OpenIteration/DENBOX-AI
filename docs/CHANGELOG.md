@@ -1,4 +1,18 @@
 # Changelog
+## 0.22.0 (developer preview) — 2026-12-30
+
+**In short.** A panel that does small tasks in one of your apps, after you agree to its plan, and a flight mode that keeps DENBOX AI off the internet. Without them the app works as it did.
+
+**New**
+
+- **Computer use as a panel beside the message box** (DENBOX CompControl): the app and the model are shown and can be chosen for one task, a plan comes before the first step, one yes covers its plain steps, and the result is read from the window. It also takes a smaller model that passed the test for one checked command at a time; Qwen3-VL 4B did. "Dictate" writes a spoken task down on this Mac. Parts of it are adapted from MiniSkydive (Apache License 2.0).
+- **Flight mode**: one switch for every way in which DENBOX AI goes online, below the message box, in Preferences, in the menu and as `denbox flight`, with single switches for groups of them. It stays as it is after a restart.
+- **Ready without internet?** looks at the model, voice, engines, Knowledge and the last backup on request.
+- **Presets in Preferences**, not only in the terminal.
+- Local API: `keep_alive` for one request, and Restart keeps the port and the settings of the running service.
+
+How to use it, and its limits: [COMPCONTROL.md](COMPCONTROL.md), [FLIGHT.md](FLIGHT.md), [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
 ## 0.21.0 (developer preview) — 2026-12-30
 
 **In short.** Other programs on your Mac can use the models of DENBOX AI, if you start that, and there is a command, `denbox`, for the terminal. Without them the app works as it did.

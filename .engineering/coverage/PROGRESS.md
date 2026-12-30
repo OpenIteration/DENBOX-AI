@@ -20,9 +20,28 @@ Ollama, LM Studio, a second Mac for shared work.
 | 0 Baseline and index | done | `tests/test_coverage.py` |
 | 1 First slice: one request over app, command line and local API | done on the Mac | `tests/test_serve.py`; with a real model `.engineering/tests/real/one_request.py`: 27 of 27. In 0.21.0, not on Windows |
 | 2 Models and server on a par | begun | Done on the Mac: tools as proposals, JSON schemas, pictures, `/v1/responses`, `/v1/messages`, the page in Preferences, OpenAPI and examples: `tests/test_forms.py`, `test_serve.py`, `test_servepage.py`; with a real model and the clients' own libraries `.engineering/tests/real/clients.py`: 39 of 39. `top_p` and `seed`; finding, downloading, testing and deleting models in the terminal: `tests/test_pull.py`. Presets, also from a Modelfile. Claude Code for one run with a model of this Mac: `tests/test_launch.py` and, with the real program, the real clients. Plain completions, and tokens of a text and back, on both engines; embeddings with the sentence model of macOS; the command inside a built app: `.engineering/tests/built_command.zsh`. Next: tools together with pictures or a schema, settings of other programs with a preview, the menu bar, embedding models from elsewhere, reranking |
-| 3 Workspace and actions | open | computer control stays closed for Qwen3-VL 4B on MLX: 0 of 20 |
+| 3 Workspace and actions | open | Flight mode: the switch is there, see below. Then: computer control stays closed for Qwen3-VL 4B on MLX: 0 of 20 |
 | 4 Media | open | |
 | 5 Product and release | open | publishing needs the owner's yes |
+
+## Flight mode, the first piece of milestone 3
+
+One switch that turns the internet off for DENBOX AI. Asked for by the owner on 2026-12-30. In 0.22.0.
+
+1. The switch, for every row of `docs/DATA_PATHS.md`: done on the Mac, see `docs/FLIGHT.md`. `tests/test_flight.py`, `test_flightways.py`, `test_flightpage.py`, `test_pull.py`, `test_launch.py`, `test_datapaths.py`.
+2. "Ready without internet?": a real check of the model, voice, engines, Knowledge and the last backup: done on the Mac, `ready.py`, `tests/test_ready.py`. The loss of a real connection was not tried.
+3. A switch for each group of ways out: done on the Mac, nine groups in `flight.py`, `denbox flight stop` and `allow`.
+
+Not looked at: a built app with it, and what the whole app sends, measured from outside.
+
+## DENBOX CompControl, the second piece of milestone 3
+
+Computer use as a panel beside the message box, asked for by the owner on 2026-12-30. In 0.22.0. See `docs/COMPCONTROL.md`.
+
+1. Mac, by click and by voice, with the chosen model, a plan, one yes, checked steps, stop, result: done. Real model and real helper in Calculator, TextEdit and a made-up app.
+2. Dictation: written, the recognizer answers; not tried with a real voice, because macOS has to ask the owner first.
+3. A test build with it: the packaged programs did the same tasks, 6 of 6 after the last changes. The built app itself was not opened; the whole app from the source was, unseen (`.engineering/tests/compwin.zsh`).
+4. Windows: the service, the panel and their tests run on a Mac with made-up windows (746 tests of that project pass). The C# part was never compiled. It needs a Windows machine to compile and try.
 
 ## What the first slice changed
 

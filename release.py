@@ -104,6 +104,7 @@ def trash(path):
  if not ok:raise Problem('macOS could not move it to the Trash, so it was left in place.')
 dev=space['Dev'](db,emit,trash)
 agents=runpy.run_path('agent.py')
+comps=runpy.run_path('compcontrol.py')   # DENBOX CompControl, the panel "Computer use" beside the message box
 def fromagent(v):
  if 'ended' in v['agent']:AppHelper.callAfter(agentdone,*v['agent']['ended'])
  else:emit(v)
@@ -126,6 +127,8 @@ budget=__import__('types').SimpleNamespace(**runpy.run_path('budget.py'))   # ho
 serving=runpy.run_path('serve.py')   # the local API for other programs, a process of its own. Only looked at, started and stopped from here
 lending=runpy.run_path('assistantlink.py')['Permission']()   # whether the assistant of PerfLimiter may use the models here. It asks, and this can say no
 companion_perf=runpy.run_path('companion_perf.py');link=companion_perf['Link'](store.prefs.get('perflimiter')=='1')   # PerfLimiter, only if the owner connected it
+flights=runpy.run_path('flight.py')['shared']()   # flight mode: one switch for every way to the internet
+ready=runpy.run_path('ready.py')   # Preferences, Privacy: “Ready without internet?”
 guide=runpy.run_path('guide.py')   # what Help sees: fixed texts, no model
 LINKED=runpy.run_path('linked.py')   # projects with linked documents (Make something)
 SCENE=runpy.run_path('scene_store.py')   # 3D scenes
@@ -138,7 +141,7 @@ agent=agents['Agent'](db,dev,fromagent,Problem,extend=extend,module=extends,onma
 def usedup(ids):
  for c in filter(None,map(store.unstage,ids)):(attachments.DRAFTS/pathlib.Path(c['file']).name).unlink(missing_ok=True)
  send({'staged':store.staged()})
-works=runpy.run_path('workroom.py')['Works'](agent,agents,lambda:store.staged(),usedup,lambda p:A.NSWorkspace.sharedWorkspace().activateFileViewerSelectingURLs_([A.NSURL.fileURLWithPath_(str(p))]),lambda u:A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.URLWithString_(u)),attachments.DRAFTS,vault=lambda:hubvault,store=lambda:store)   # tasks DENBOX does alone (workroom.py), in the place of the agent: this block and the two lines marked "works" in agentask
+works=runpy.run_path('workroom.py')['Works'](agent,agents,lambda:store.staged(),usedup,lambda p:A.NSWorkspace.sharedWorkspace().activateFileViewerSelectingURLs_([A.NSURL.fileURLWithPath_(str(p))]),lambda u:visit(u),attachments.DRAFTS,vault=lambda:hubvault,store=lambda:store)   # tasks DENBOX does alone (workroom.py), in the place of the agent: this block and the two lines marked "works" in agentask
 teams=runpy.run_path('team.py')['Teams'](agent,agents,lambda:store.staged(),usedup,attachments.DRAFTS,know=runpy.run_path('knowledge.py'),read=attachments.read_all)   # one model in several roles (team.py), in the same place
 def record():
  """What the agent did in apps and on the web, newest task first, with the task's own words."""
@@ -229,8 +232,21 @@ def diagnose(x):
     elif do=='unload':serving['unload']()
     elif do=='key':more=dict(key=serving['Keys']().new(str(x.get('name') or '')[:60]))
     elif do=='revoke':serving['Keys']().revoke('*' if x.get('which')=='*' else str(x.get('which')))
+    elif do=='presets':return reply(serving['presets'](x.get('put'),x.get('drop')))
     elif do is not None:return fail('Unknown request')
     reply(dict(serving['view'](),**more))
+   elif op=='flight':
+    # Only the owner turns it: here, in the menu or with “denbox flight” in a terminal.
+    now=flights.state()
+    if 'terminals' in x:onmain(dev.shut)
+    if 'others' in x:flights.turn(others=x['others'])
+    elif 'group' in x:flights.turn(group=(x['group'],x.get('may')))
+    elif 'on' in x:
+     if x['on'] is True:onmain(lambda:send({'flight':dict(now,on=True,left=[],turning=True)}))
+     flights.turn(x['on'])
+    elif 'terminals' in x:flights.turn(now['on'])   # waits until they are gone
+    reply(flying())
+   elif op=='ready':reply(dict(rows=ready['look'](hub,health,speech['voices'],onmain(lambda:store.prefs.get('backup.last')))))
    elif op=='help':mic,plan=onmain(lambda:(store.prefs.get('perm.microphone',''),store.prefs.get('hub.context')));reply(guide['page'](VERSION,guide['facts'](VERSION,health,hub,backup,link,breaker.state,boot['safe'],mic,servertoken,perf,plan)))
    elif op=='models':
     t=[0]
@@ -425,19 +441,20 @@ def probe(key,e,tests):
 def abilities(key):
  """The tests of a model that can be used already. A question goes first: see giveway()."""
  if e:=hub.installed().get(key):checking[key][1]='later';probe(key,dict(e,key=key),('structured','tools','controls'))
-def controltest(key):
- """The button "Test it now": the four questions about controls for the model in the owner's oMLX. Returns what to say. Nothing else calls it."""
+def controltest(key,what='controls'):
+ """The button "Test it now": the four questions about controls for the model in the owner's oMLX, or (commands) the twelve small tasks for DENBOX CompControl for any model that DENBOX runs. Returns what to say. Nothing else calls it."""
  e=hub.installed().get(key)
- if not e or e.get('runtime')!='omlx':return 'That model is tested in Preferences, Models.'
+ if not e or not hub.ENGINE['own'](e.get('runtime')) or what=='controls' and e['runtime']!='omlx':return 'That model is tested in Preferences, Models.'
  if job or talk or agent.busy():return 'Wait until the current answer or task has finished.'
- if not hub.TESTED['identity'](key,e)['version']:return 'The version of your oMLX cannot be read, so a result could not be kept. Nothing was tested.'
+ if not hub.TESTED['identity'](key,e)['version']:return 'The version of '+('your oMLX' if e['runtime']=='omlx' else 'the engine')+' cannot be read, so a result could not be kept. Nothing was tested.'
  mine=[None,'later']
  if checking.setdefault(key,mine) is not mine:return 'This test is already running.'
- try:got=probe(key,dict(e,key=key),('controls',)).get('controls')
+ try:got=probe(key,dict(e,key=key),(what,)).get(what)
  finally:
   gone=mine[1]=='gave way';checking.pop(key,None);AppHelper.callAfter(send,{'modelProgress':dict(key=key,state='READY')})
  if got is None:return 'The test ended without a result'+(', because you asked something meanwhile.' if gone else '.')+' Press the button again to test it.'
  if 'why' not in got:return 'Not tested. '+(got.get('error') or 'The test ended without a result.')
+ if what=='commands':return 'Passed. This model can do tasks with DENBOX CompControl.' if got.get('ok') else 'Failed: '+got['why']+' It cannot start tasks with DENBOX CompControl. Chats still work.'
  return 'Passed. This model can work with controls.' if got.get('ok') else 'Failed: '+got['why']+' It can no longer start tasks in Mac apps or on the web. Chats still work.'
 checking={}   # models being tested: key → [the process that tests it now, 'later' if a question goes before it, 'gave way' once one did]
 def giveway():
@@ -508,12 +525,35 @@ def offered(skip=()):
  o=firstrun.easy(hub.RECOMMENDED,dict(chip,memory=memory,room=room,free=free),hub.registry(),skip)
  return dict(o,about=auto['larger'][o['repo']],auto=False,soon=False) if o and o['repo'] in auto['larger'] else o
 # The model comes by itself once a message was sent that nothing can answer. The line above the message box says so before (firstrun.js, autoSay).
-auto=dict(busy=False,lost=False,error='',larger={},skip=[],turn=1,key=None)   # lost: there is no connection, or the sentence why there is none. turn: goes up when a start is called off, so that an answer still under way does nothing. key: what it began. larger: repository -> its real size, when that is more than was said
+auto=dict(busy=False,lost=False,error='',larger={},skip=[],turn=1,key=None,flown=False)   # lost: there is no connection, or the sentence why there is none. turn: goes up when a start is called off, so that an answer still under way does nothing. key: what it began. larger: repository -> its real size, when that is more than was said
 def usable():return any(v.get('state') in ('READY','INSTALLED','LOADING','SMOKE TEST') for v in hub.installed().values())
+def flying():
+ """Flight mode for the page. What is still connected is looked at again as soon as it is closed."""
+ v=flights.look();ways=v['left']
+ if ways and not flying.waits:
+  flying.waits=True
+  def then():flights.gone(ways);flying.waits=False;flightnews()
+  threading.Thread(target=then,daemon=True).start()
+ return dict(v,left=[flights.WAYS[w] for w in ways],groups=[(g,name) for g,(name,_) in flights.GROUPS.items()])
+flying.waits=False
+flightitem=[]   # its line in the menu
+def flightnews():
+ """Tells the page and the menu, also when it was turned in a terminal."""
+ v=flying()
+ def show():
+  for i in flightitem:i.setState_(A.NSControlStateValueOn if v['on'] and not v['left'] else A.NSControlStateValueMixed if v['on'] else A.NSControlStateValueOff)
+  send({'flight':v})
+ AppHelper.callAfter(show)
+def visit(url):
+ """Opens a web address in the owner's browser, unless flight mode is on."""
+ if flights.refused('D15'):send({'notice':str(flights.Grounded('D15'))});return False
+ A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.URLWithString_(url));return True
 def refrain(o):
  """Why a message does not start the download o of offered() by itself, as a word for the page; '' if it does."""
  if usable():return 'have'
  if store.prefs.get('auto.off') in ('1','2'):return {'1':'off','2':'deleted'}[store.prefs['auto.off']]   # somebody canceled it, or deleted the only model
+ if flights.refused('D3'):return 'flight' if flights.state()['on'] else 'stopped'
+ if auto['flown']:return 'flown'
  if boot['safe']:return 'safe'
  if away():return 'away'
  if not o or o['short'] or o['doubt']:return 'room'
@@ -530,7 +570,8 @@ def autostart():
  """A question waits and nothing can answer it: the model chosen for this Mac is downloaded, once, unless something speaks against it. Runs after a
  message was sent and again every 20 seconds (tick), so it begins when the connection is back or no longer costs money, and never twice."""
  if auto['busy'] or quitting.is_set() or downloads or checking or measuring or hub.active() or begun():return
- if not any(not store.waits(r)['why'] for r,_ in store.waiting()):auto.update(lost=False);return
+ if not any(not store.waits(r)['why'] for r,_ in store.waiting()):auto.update(lost=False,flown=False);return
+ if flights.refused('D3'):auto['flown']=True   # after flight mode nothing begins by itself: the owner presses the button
  o=offered(auto['skip'])
  if refrain(o):
   if auto['lost']:auto.update(lost=False);send({'autoChanged':1})   # there is a connection again, but not one to begin over: the line says so
@@ -564,6 +605,7 @@ def goon(wait=5):
  when they pressed Pause. Without a connection it is tried again, less and less often. Over a phone or in Low Data Mode it waits for another network, and without room for the test answer until there is some."""
  v=begun();what=firstrun.goes_on(v)
  if not what or boot['safe'] or quitting.is_set():return
+ if what!='check' and flights.refused('D3'):grounded(v['key']);return
  if downloads or checking or measuring:   # something else is at work: looked at again in a minute, by one timer only
   if not getattr(goon,'later',False):
    def again():goon.later=False;goon(wait)
@@ -572,6 +614,9 @@ def goon(wait=5):
  if v['dear']:send({'modelProgress':dict(key=v['key'],state='PAUSED',dear=v['dear'],done=received(v['key']),total=v.get('size') or 0)});AppHelper.callLater(60,goon);return
  if what=='check' and v.get('error') and not enough(hub.ENGINE['need'](hub.shorter(hub._record(v['key'],v)),4096,True)[1]):AppHelper.callLater(60,goon);return   # there was no room for the test answer, and there is none yet
  modelhub(dict(op=what,key=v['key'],goon=wait))
+def grounded(key):
+ """Flight mode stands in the way of a download that was begun: it is paused as if somebody had pressed Pause, so it goes on only after a press."""
+ hub.update(key,held=True);send({'modelProgress':dict(key=key,state='PAUSED',done=received(key),total=(hub.registry().get(key) or {}).get('size') or 0)})
 def received(key):at=hub.STAGING/key;return sum(f.stat().st_size for f in at.rglob('*') if f.is_file()) if at.is_dir() else 0
 def lost(key,wait,why=True):
  """The connection is missing when the setup wants to go on. why: a sentence, if more is known than that."""
@@ -637,7 +682,7 @@ def modelhub(x):
   d=hub.Download(i,emit,token(),patient=mine,dear=costly if mine and not phone else None)
   dear=d.dear and d.dear()   # huggingface.co has just answered, so there is a connection now. Before, there was perhaps none, and nothing to ask macOS about
   if x.get('auto') and (dear or not onmain(lambda:autoclaim(x['auto'],d))):return ended()
-  if x.get('first') is True and not x.get('auto'):onmain(lambda:(store.setting('auto.off','0'),auto.update(error='',larger={})))   # pressed: what was canceled before does not count any more
+  if x.get('first') is True and not x.get('auto'):onmain(lambda:(store.setting('auto.off','0'),auto.update(error='',larger={},flown=False)))   # pressed: what was canceled before does not count any more
   try:
    with download_gate:   # Pause and Cancel find all of this or, before it, only the row in the list
     row=hub.registry().get(x.get('row'));off=x.get('row') and (not isinstance(row,dict) or row.get('held'))   # one of them was pressed while huggingface.co was asked
@@ -743,7 +788,7 @@ def modelhub(x):
     if x.get('first') is True and not hub.active() and hub.installed().get(str(x.get('key'))):hub.update(str(x['key']),first=True)   # a model that is here and was never tried
     if not x.get('goon') and hub.registry().get(str(x.get('key')),{}).get('cut'):hub.update(str(x['key']),cut=None)
     smoke(str(x.get('key')),not x.get('goon'));reply(listing())
-   elif op=='controls':says=controltest(str(x.get('key')));reply(dict(listing(),notice=says))
+   elif op=='controls':says=controltest(str(x.get('key')),'commands' if x.get('what')=='commands' else 'controls');reply(dict(listing(),notice=says))
    elif op=='use':
     if job:return fail('Wait until the current answer has finished.')
     mine=(hub.registry().get(str(x.get('key'))) or {}).get('personal')
@@ -841,10 +886,11 @@ def modelhub(x):
     kind=str(x.get('kind'));hub.set_active(server=hub.SERVER['choose'](kind,x.get('model'),servertoken(kind)));onmain(cool);reply(listing())
    elif op=='source':
     i=hub.details(str(x.get('repo','')))   # as in the catalogue: which model the owner looks at is not tied to their account
-    onmain(lambda:A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.URLWithString_(i['source'])));reply({})
+    onmain(lambda:visit(i['source']));reply({})
    elif op=='consent':onmain(lambda:store.setting('cloud.consent','1' if x.get('on') else '0'));reply(listing())
    else:fail('Unknown request')
   except (hub.HubError,hub.SERVER['ServerError'],bench.BenchError) as e:
+   if getattr(e,'grounded',False) and x.get('goon') and str(x.get('key')) in hub.registry():return AppHelper.callAfter(grounded,str(x['key']))
    gone=getattr(e,'retry',False) and (str(e) if getattr(e,'there',False) else True)   # busy or broken is an answer: there is a connection
    if x.get('auto'):return ended(lost=gone,error='' if gone else str(e))
    if x.get('goon') and getattr(e,'status',None)==429:return AppHelper.callAfter(lost,str(x['key']),max(x['goon'],min(getattr(e,'wait',None) or 60,3600)),str(e))   # too many requests: later, and not sooner than it says
@@ -1057,6 +1103,7 @@ def agentdone(run,answer,state,again=False):
   if run.get('turn') and not again:
    if db.execute('select 1 from turns where id=? and response is null',(run['turn'],)).fetchone():keepanswer(run['turn'],answer or 'The task ended without a report.',None,json.dumps(dict(run=run['id'],mode=run['mode'],state=state,steps=len(run['steps']),noted=agents['noted'](run['mode'],state,run['steps'],run['saved']))))
    history()
+ if run.get('guided') and not again:compsaid(run,answer,state)
 def chatting():
  """True while a task that was started in a chat is running. The chat then counts as busy, as it does during an answer."""
  return bool(agent.run and agent.run.get('turn'))
@@ -1072,12 +1119,61 @@ def agentchat(room,start):
   db.execute('update turns set stats=? where id=?',(json.dumps(dict(run=agent.run['id'],mode=agent.run['mode'])),i));db.commit()
  except Exception:agent.stop();raise
  typed.pop(room,None);history()
+def openapps():
+ """The apps with a window of their own that are open now. Main thread only."""
+ return [dict(name=str(p.localizedName() or ''),bundle=str(p.bundleIdentifier() or ''),path=str(p.bundleURL().path()) if p.bundleURL() else '',pid=int(p.processIdentifier())) for p in A.NSWorkspace.sharedWorkspace().runningApplications() if p.activationPolicy()==0]
+def comproute(a):
+ """The model for a task in the panel: the one chosen for this task, else the one of the project or for tasks, else the model of the app. Never another one."""
+ return routes.decide(store.current,'coding',hub.active() or {},once=str(a.get('model') or ''),able=False)
+def compable(m):return agents['guided'](m,hub.TESTED['look'](m.get('key',''),m)['can'])
+def compno():
+ """Why no task can start in this chat at all, or ''."""
+ if boot['safe']:return 'DENBOX AI is in safe mode, so no tasks run.'
+ if store.db.execute('select temp from rooms where id=?',(store.current,)).fetchone()[0]:return 'Tasks keep a record, so they do not run in a temporary chat. Open a normal chat.'
+ if caseenv().get('HARBOR_CASE'):return 'Tasks do not run in a legal case. Open a normal chat.'
+ return ''
+def compview(a):
+ """What the panel shows: the apps, the model with where the choice came from, and the other models that could do it."""
+ usual=comproute({});r=comproute(a) if a.get('model') else usual;m=r['model'] or {};bad=r['why'] or (compable(m) if m else hub.trouble() or 'Choose an AI model first.');rows=[]
+ for k,e in hub.installed().items():
+  if e.get('state')=='READY' and hub.ENGINE['own'](e.get('runtime')):can=hub.TESTED['look'](k,e)['can'];why=agents['guided'](dict(e,key=k),can);rows.append(dict(key=k,name=ROUTING['name'](k,e),why=why,failed=can.get('commands') is False))
+ about={'app':'the model of this app','once':'only for this task'}.get(r['source'],r['about'])
+ return dict(apps=comps['choices'](openapps(),control['refusal']),no=compno(),route=dict(key=r['key'],name=r['name'],source=r['source'],about=about,why=bad,test=bool(m and not r['why'] and bad and hub.ENGINE['own'](m.get('runtime')))),usual=dict(key=usual['key'],name=usual['name']),models=sorted(rows,key=lambda x:(bool(x['why']),x['name'].casefold())),dictate=dictates())
+def compstart(a):
+ """Starts a task from the panel: with exactly the model and the app that were shown."""
+ if a.get('mode')!='Computer' or a.get('room')!=store.current:raise Problem('That panel belonged to another chat, so nothing was started.')
+ if why:=compno():raise Problem(why)
+ route=comproute(a);m=route['model'] or {}
+ if route['fit']:routes.tried.add(route['key']);raise Problem(route['why']+' Press Start again to try it anyway, or choose another model.')
+ if route['why'] or not m:raise Problem(route['why'] or hub.trouble() or 'Choose an AI model first: Preferences, Models.')
+ if a.get('shown')!=route['key']:raise Problem('The model for this task changed after it was shown: “%s” would do it now. Nothing was started. Press Start again to use that one.'%route['name'])
+ can=hub.TESTED['look'](m.get('key',''),m)['can']
+ if bad:=agents['guided'](m,can):raise Problem(bad)
+ app,why=comps['target'](str((a['app'] if isinstance(a['app'],dict) else {}).get('bundle') or ''),openapps(),control['refusal'])
+ if why:raise Problem(why)
+ agent.model=m;agent.who=route['name'];agent.env={**os.environ,**routes.env(route)}
+ agentchat(a['room'],lambda:agent.start(a.get('task',''),'Computer',app=app,commands=not(can.get('controls') is True and can.get('tools') is not False)));return agent.view()
+def compover():
+ """Take over: nothing is done until Resume, and the window comes to the front for the owner."""
+ v=agent.pause(True);app=(agent.run or {}).get('app')
+ for p in A.NSWorkspace.sharedWorkspace().runningApplications() if app else ():
+  if p.bundleIdentifier()==app['bundle']:p.activateWithOptions_(0);break
+ return v
+def compsaid(run,answer,state):
+ """The result of a task from the panel, read aloud if the owner chose that. Only what was checked is said as done."""
+ if store.prefs.get('compsay')!='On' or talk or dictating or voice and voice.poll() is None:return
+ text=comps['aloud'](answer.split('\n')[0]) if state=='done' and run.get('verdict')=='yes' else {'stopped':'The task was stopped.','failed':'The task did not work. The panel says why.'}.get(state,'The task has ended. Please read in the panel what is still open.')
+ saying(text)
 def agentask(x):
  op,a=x.get('op'),x.get('args') or {}
+ if op=='comp':return compview(a)
+ if op=='takeover':return compover()
  if op=='start':
+  if dictating:raise Problem('The microphone is still on. Finish or stop the dictation first.')
   if job:raise Problem('Wait for the chat answer to finish first. Both use the same model.')
   if talk:raise Problem('End voice chat first. Both use the same model.')
   if measuring:raise Problem(heavy())
+  if a.get('app'):return compstart(a)
   m=hub.active() or {}
   route=routes.decide(a.get('room'),'coding',m,scope=None if a.get('room') is not None else '' if a.get('mode') in far else folderscope());m=route['model'] or {}
   if route['fit']:routes.tried.add(route['key']);raise Problem(route['why']+' Start the task again to try it anyway, or choose another model in Preferences, Models.')
@@ -1086,7 +1182,7 @@ def agentask(x):
   bad=agents['fit'](m,hub.TESTED['look'](m.get('key',''),m)['can'],a.get('mode'))
   if bad:raise Problem(bad)
   if a.get('shown') and a['shown']!=route['key']:raise Problem('The model for this task changed after it was shown: “%s” would do it now. Nothing was started. Start it again to use that one.'%route['name'])
-  agent.model=m;agent.env={**os.environ,**routes.env(route)}
+  agent.model=m;agent.who=route['name'];agent.env={**os.environ,**routes.env(route)}
   go=lambda:agent.start(a.get('task',''),a.get('mode'),dev.unsaved,a.get('think',False),a.get('resume'))
   if a.get('mode')=='Team':go=lambda:teams.start(a,m,resume=a.get('resume'))
   if a.get('mode')=='Work':go=lambda:works.start(a.get('task',''),resume=a.get('resume'))   # works
@@ -1108,11 +1204,12 @@ def agentask(x):
  if op=='keep':return agent.keep(int(a['run']),a.get('name',''))
  if op=='drop':return agent.drop(int(a['kept']))
  if op=='repeat':
+  if dictating:raise Problem('The microphone is still on. Finish or stop the dictation first.')
   if job or talk or measuring:raise Problem('Wait for the chat answer to finish first.' if job else 'End voice chat first.' if talk else heavy())
   if a.get('room') is None:return agent.repeat(int(a['kept']))
   agentchat(a['room'],lambda:agent.repeat(int(a['kept'])));return agent.view()
  return dict(agent.view(),route=shownroute())
-routes=runpy.run_path('routing.py')['Routes'](db,hub,lambda:store.prefs,link.mb)
+ROUTING=runpy.run_path('routing.py');routes=ROUTING['Routes'](db,hub,lambda:store.prefs,link.mb)
 def folderscope():return 'folder:'+str(dev.root) if dev.root else ''
 def shownroute():
  """Which model answers in the open chat, shown before anything is sent."""
@@ -1265,6 +1362,7 @@ def talkstop(why='ended'):
 def talkstart():
  global talk
  if talk:return
+ if dictating:return send({'notice':'The microphone is on for DENBOX CompControl. Stop that first.'})
  if job:return send({'notice':'Wait for the answer to finish first.'})
  if measuring:return send({'notice':heavy()})
  if agent.busy():return send({'notice':'The agent is using the model. Stop it or wait for it to finish.'})
@@ -1280,11 +1378,44 @@ def talkstart():
 # Only with a pause after the first word, which Whisper writes as punctuation, so that "Computer science is ..." stays a question.
 TASK=__import__('re').compile(r'\W*(?:(?:hey|ok|okay)[\s,]+)?(computer|agent|browser|web)\s*[,.:;!\u2026-]+\s*(\S.{4,})',2|16)
 heard=[]   # spoken words that were put into the message box: they stay on this Mac in every chat
+writes=None   # whether macOS writes speech down by itself here: None until the helper was asked, once
+def dictates():
+ """Whether the panel offers Dictate. The first time the helper is asked beside the window, and the answer comes to the panel later."""
+ global writes
+ if writes is None:
+  writes=True
+  def told(v):
+   global writes
+   writes=v;send({'talk':{'to':'comp','canwrite':v}})
+  threading.Thread(target=lambda:AppHelper.callAfter(told,speech['canwrite']()),daemon=True).start()
+ return writes
+dictating=None   # the microphone while a task for DENBOX CompControl is dictated
+def dictate():
+ """Writes down one spoken task for the panel with the speech recognition of macOS, on this Mac only. The words are a draft: nothing starts."""
+ global dictating
+ if dictating:return
+ say=lambda why:send({'talk':{'to':'comp','ended':why}})
+ if talk:return say('voicechat')
+ if agent.busy():return say('busy')
+ if voice and voice.poll() is None:voice.terminate()   # it must not hear DENBOX itself
+ mine=object()
+ def heard(v):
+  global dictating
+  if not dictating or dictating[0] is not mine:return
+  if 'ended' in v:dictating=None
+  if v.get('state')=='listening':store.setting('perm.microphone','granted')
+  elif v.get('ended') in ('denied','restricted'):store.setting('perm.microphone',v['ended'])
+  if 'heard' in v:store.keep_local('voice');return send({'talk':{'to':'comp','compdraft':v['heard'][:4000]}})
+  send({'talk':dict(v,to='comp')})
+ dictating=mine,speech['Dictation'](lambda v:AppHelper.callAfter(heard,v));send({'talk':{'to':'comp','state':'starting'}})
 def talkheard(session,v):
  if talk is not session:return
  if 'ended' in v:return talkstop(v['ended'])
  if 'heard' in v:
   text=v['heard'][:4000]
+  opened=comps['opening'](text)
+  if opened is not None:   # “Computer use, …”: the panel opens with the task written into it. Nothing starts before Start is pressed.
+   store.keep_local('voice');talkstop('task');return send({'talk':{'comp':{'text':opened}}})
   spoken=TASK.match(text)
   if spoken:
    # An explicit call ("Computer, ...") is a task for the agent. Voice ends first: both need the model. Every step is still asked on screen.
@@ -2089,14 +2220,14 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
   elif action=='health':diagnose(x)
   elif action=='models':modelhub(x)
   elif action=="copy":
-   board=A.NSPasteboard.generalPasteboard();board.clearContents();board.setString_forType_(x["text"],A.NSPasteboardTypeString)
+   board=A.NSPasteboard.generalPasteboard();board.prepareForNewContentsWithOptions_(A.NSPasteboardContentsCurrentHostOnly) if flights.state()['on'] else board.clearContents();board.setString_forType_(x["text"],A.NSPasteboardTypeString)
    # Read it back, so "Copied" is only said when the clipboard really holds the exact address.
    same=board.stringForType_(A.NSPasteboardTypeString)==x["text"]
    send({"notice":"Copied" if same else "Copying did not work. Select the address and copy it yourself.","copied":x["text"] if same else ''})
   elif action=='supportlink':
    try:
     url=donations.link_for(x.get('kind'),x.get('amount'))
-    A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.URLWithString_(url));send({'supportOpened':x.get('kind')})
+    if visit(url):send({'supportOpened':x.get('kind')})
    except Exception as e:send({'notice':str(e)})
   elif action=='dev':
    if x.get('op')=='choose' or x.get('op')=='reveal' and dev.root:folders(x)
@@ -2124,6 +2255,8 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
   elif action=='talk':
    op=x['op']
    if op=='start':talkstart()
+   elif op=='dictate':dictate()
+   elif dictating and op in ('stop','done'):dictating[1].done() if op=='done' else dictating[1].stop()
    elif op=='stop':talkstop()
    elif op=='done':
     if talk:talk['live'].done()
@@ -2166,7 +2299,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     send({'backupBusy':1})
     def work():
      try:
-      r=backup.make(dest,VERSION,history=None if hurt else lambda p:shutil.copyfile(snap,p),since=since)
+      r=backup.make(dest,VERSION,history=None if hurt else lambda p:shutil.copyfile(snap,p),since=since);AppHelper.callAfter(store.setting,'backup.last',str(since))
       emit({'backupBusy':0,'stay':'backup','notice':'Backup saved: %d chat(s), %d message(s), %d file(s), %.1f MB. AI models, passwords and the files of tasks that DENBOX did alone are not included.%s'%(r['chats'],r['messages'],len(r['files']),r['bytes']/1e6,' A Git folder among your files was left out, because Git can run programs that it names.' if r['left'] else '')+(' Not in it, because this version does not know it: %s. It stays in your data.'%r['odd'] if r['odd'] else '')+(' '+r['without'] if r['without'] else '')})
      except backup.BackupError as e:emit({'backupBusy':0,'stay':'backup','notice':str(e)})
      except Exception:traceback.print_exc();emit({'backupBusy':0,'stay':'backup','notice':'The backup failed. No file was written.'})
@@ -2233,7 +2366,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     except OSError:return send({'notice':'Could not save the conversation. Check free space and choose a writable folder.'})
     send({'notice':'Saved the conversation as '+('HTML' if html else 'Markdown')+'.'})
   elif action=='link' and x['href'].startswith(('https://doi.org/','https://en.wikipedia.org/')):
-   A.NSWorkspace.sharedWorkspace().openURL_(A.NSURL.URLWithString_(x['href']))
+   visit(x['href'])
   elif action=='schedule':
    try:
     if x['op']=='save':plans.save(x)
@@ -2418,6 +2551,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    cloud=model['runtime']=='cloud'
    if cloud and caseenv().get('HARBOR_CASE'):return retry('Legal cases stay on this Mac, so cloud answers are not used here. Choose a model on this Mac in Preferences, Models.',needModel=1)
    away=not hub.ENGINE['own'](model['runtime']);asks=outgoing.asks(model)   # a cloud model or another program answers; the owner is asked each time
+   if away and flights.refused(*(('D1',) if cloud else ('D30',not asks))):return retry('Flight mode is on, and the model you chose is not run by DENBOX on this Mac, so nothing was sent. Choose a model on this Mac in Preferences, Models, or turn flight mode off.' if flights.state()['on'] else str(flights.Grounded('D1'))+' Choose a model on this Mac in Preferences, Models.',needModel=1)
    if x.get('_yes') and not asks:return retry('The model that answers changed after you were asked, so nothing was sent. Send the message again.')
    if away and not cloud and (useknow or caseenv().get('HARBOR_CASE')):return retry(hub.SERVER['PRIVATE'],needModel=1)
    why=outgoing.blocked(db,store.current,chosen,spoken=bool(talk) or x.get('style')=='Spoken' or any(h and (h==q or len(h)>11 and h in q) for h in heard),other=outgoing.program(model)) if away else ''
@@ -2580,7 +2714,7 @@ def command(menu,name,script,key,shift=False):
  if shift:item.setKeyEquivalentModifierMask_(A.NSEventModifierFlagCommand|A.NSEventModifierFlagShift)
 for title,items in [('DENBOX AI',[('Hide DENBOX AI','hide:','h'),('Hide Others','hideOtherApplications:','h'),('Show All','unhideAllApplications:',''),('Quit DENBOX AI','terminate:','q')]),('File',[]),('Chat',[]),('View',[]),('Edit',[('Undo','undo:','z'),('Redo','redo:','Z'),('Copy','copy:','c'),('Cut','cut:','x'),('Paste','paste:','v'),('Select All','selectAll:','a')]),('Window',[('Minimize','performMiniaturize:','m'),('Zoom','performZoom:','')]),('Help',[])]:
  sub=A.NSMenu.alloc().initWithTitle_(title)
- if title=='DENBOX AI':command(sub,'Settings…','settings()',',')
+ if title=='DENBOX AI':command(sub,'Settings…','settings()',',');command(sub,'Flight Mode','flightPress()','');flightitem.append(sub.itemArray().lastObject())
  if title=='File':
   for name,script,key,shift in [('Open Folder…','chooseFolder()','o',False),('Go to File…','dev.on?quickOpen():codeMode(true)','p',False),('Save','dev.on&&save()','s',False),('Show or Hide Terminal','dev.on?toggleTerm():codeMode(true).then(newTerm)','j',False),('Close','closeFront()','w',False)]:command(sub,name,script,key,shift)
  if title=='Chat':
@@ -2594,7 +2728,7 @@ for title,items in [('DENBOX AI',[('Hide DENBOX AI','hide:','h'),('Hide Others',
   if s=='hideOtherApplications:':entry.setKeyEquivalentModifierMask_(A.NSEventModifierFlagCommand|A.NSEventModifierFlagOption)
  if title=='Window':app.setWindowsMenu_(sub)
  item=A.NSMenuItem.new();menu.addItem_(item);item.setSubmenu_(sub)
-app.setMainMenu_(menu);threading.Thread(target=speech['voices'],daemon=True).start();onscreen();AppHelper.callLater(20,tick);sweep();heartbeat();threading.Thread(target=watchdog,daemon=True).start();window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)
+app.setMainMenu_(menu);flights.tell(flightnews);threading.Thread(target=speech['voices'],daemon=True).start();onscreen();AppHelper.callLater(20,tick);sweep();heartbeat();threading.Thread(target=watchdog,daemon=True).start();window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)
 def ended_by_signal(number,frame=None):
  """A terminate signal (kill, a forced log-out, an updater) ends the app the way Quit does: text typed a moment ago
  is saved, temporary chats are removed and the ending counts as clean. No question is asked, because nobody may be

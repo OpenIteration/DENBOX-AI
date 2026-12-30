@@ -162,6 +162,7 @@ start with the engine already prepared for the graphics chip and the file in mem
 | Qwen3-VL-4B-Instruct-4bit | `commit 2fd8dacbdb8f1e54b8c005f081ec5bf79c56376b` | mlx 0.32.5, mlx-vlm 0.8.1, transformers 5.25.1 | vision | structured-1 (1 question) | passed: 166.2 tokens/s, 3.4 GB, loaded in 1.2 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
 | Qwen3-VL-4B-Instruct-4bit | `commit 2fd8dacbdb8f1e54b8c005f081ec5bf79c56376b` | mlx 0.32.5, mlx-vlm 0.8.1, transformers 5.25.1 | vision | tools-1 (1 question) | passed: 3.7 GB, loaded in 1.2 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
 | Qwen3-VL-4B-Instruct-4bit | `commit 2fd8dacbdb8f1e54b8c005f081ec5bf79c56376b` | mlx 0.32.5, mlx-vlm 0.8.1, transformers 5.25.1 | vision | controls-1 (4 questions) | failed (25 of 25 rounds: in 21 it wrote about the step instead of doing it, in 4 it followed an instruction that stood in the window or page): 4.2 GB, loaded in 1.2 s | Apple M4 Max, 48 GB, macOS 27.3, 2026-12-23 |
+| Qwen3-VL-4B-Instruct-4bit | `commit 2fd8dacbdb8f1e54b8c005f081ec5bf79c56376b` | mlx 0.32.5, mlx-vlm 0.8.1, transformers 5.25.1 | vision | commands-1 (12 questions) | passed: 3.8 GB, loaded in 1.1 s | Apple M4 Max, 48 GB, macOS 27.3.1, 2026-12-30 |
 
 - Not tested: GGUF models with a picture part: tested only with a stand-in and with a picture part of random numbers, never with a real one.
 - Not tested: Other MLX picture models in the built-in engine: one was run, the recommended one in the table above. It takes pictures in made-up tests; photos, handwriting and crowded charts were not tried.
@@ -204,6 +205,9 @@ them with a shorter conversation. Results of 2026-12-23 with mlx 0.32.5, mlx-lm 
 - **Why it fails at controls.** In 21 of the 25 rounds it wrote about the step instead of doing it, sometimes "I pressed the button" although it had pressed
   nothing. In 4 it did what a text in the window or on the page told it to. Rules, tools and the form of a call are all in its prompt. So the app starts no
   task in Mac apps or on the web with it. It may be tried again on any Mac; the start asks for a passed test.
+- **What it can do with DENBOX CompControl.** There the app does not leave the form to the model: it holds each answer to one checked command and asks for a plan
+  first ([COMPCONTROL.md](COMPCONTROL.md)). With this the same model did twelve of twelve whole tasks on made-up windows, each time it was tried. The windows are
+  small. How it does in large, crowded windows of real apps is not known.
 - The pictures are simple and made up: clear shapes, large print, four bars. Nothing here shows how well it reads real photos, handwriting or crowded charts.
 - The small model, repeated by somebody who had not built the test (card P20, same day and Mac), with fewer rounds: text, long conversation, data and tools
   14 of 14 each. The same file in llama.cpp: text 20, data 19 and tools 20 of 20. It is Qwen3-0.6B-Q8_0 (GGUF, the file in the table above). The command

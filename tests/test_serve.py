@@ -1,6 +1,6 @@
 """One request, three ways: the command line, the local API and the app's own record of runs, with a real engine and a very small model of random numbers made here.
 Everything runs as the real programs in a data folder of its own, on a free port of 127.0.0.1. The model understands nothing: this shows that the way is right, never that an answer is good."""
-import http.client, json, os, pathlib, runpy, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import datetime, http.client, json, os, pathlib, runpy, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 here = pathlib.Path.cwd(); PY = sys.executable; os.environ['DENBOX_NO_KEYCHAIN'] = '1'
 def ok(t): print('ok  ', t, flush=True)
 def until(f, wait=60, what=''):
@@ -65,6 +65,15 @@ try:
     s, g, _ = ask('POST', '/api/generate', dict(model='Tiny-Model', prompt='Say something', stream=False, options=dict(num_predict=40, temperature=0))); assert s == 200 and g['response'] == v['choices'][0]['message']['content'] and g['done'], g
     assert ask('GET', '/api/tags')[1]['models'][0]['digest'] == tiny['digest'] and ask('GET', '/api/ps')[1]['models'][0]['name'] == 'Tiny-Model' and ask('GET', '/api/version')[1]['version'] and ask('POST', '/api/show', dict(model='Tiny-Model'))[1]['details']['format'] == 'mlx'
     ok('local API: the same answer whole and in pieces, in the forms of OpenAI and Ollama, with one end each and the real numbers of tokens')
+
+    kept = lambda k, path='/api/chat', **m: ask('POST', path, dict(dict(model='Tiny-Model', stream=False, options=dict(num_predict=2), keep_alive=k), **(m or dict(messages=msg)))); left = lambda: [datetime.datetime.fromisoformat(m['expires_at'].replace('Z', '+00:00')).timestamp() - time.time() for m in ask('GET', '/api/ps')[1]['models']]
+    for k, want in ((600, 600), ('10m', 600), ('1h', 3600), ('0h1m30s', 90), (None, 120)): assert kept(k)[0] == 200 and want - 9 < left()[0] <= want + 1, (k, left())
+    assert kept('20m', '/api/generate', prompt='Hello')[0] == 200 and 1190 < left()[0] < 1202
+    for k in (-1, '-1', '-5m', '2h', 3601, 1e300, True, 'ten', '10', '', [], {}, '9' * 50 + 'h'): s, v, _ = kept(k); assert s == 400 and 'keep_alive' in json.dumps(v), (k, s, v)
+    assert 1100 < left()[0] < 1202, 'a refused request changes nothing'; assert kept(0)[0] == 200; end = time.time() + 10
+    while left(): assert time.time() < end, 'let go of after the answer'; time.sleep(.2)
+    assert kept('500ms')[0] == 200 and ask('POST', '/v1/chat/completions', dict(model='Tiny-Model', messages=msg, max_tokens=2))[0] == 200 and 110 < left()[0] < 121, 'it counts for one answer only'
+    ok('local API: one request says how long the model stays loaded, from nothing to an hour')
 
     bad = [(dict(messages=msg), 400), (dict(model='none', messages=msg), 404), (dict(model='Not-Tested', messages=msg), 409), (dict(model='Tiny-Model', messages=[]), 400), (dict(model='Tiny-Model', messages=msg, n=2), 400), (dict(model='Tiny-Model', messages=msg, tools=[dict(type='function')]), 400),
            (dict(model='Tiny-Model', messages=msg, max_tokens=True), 400), (dict(model='Tiny-Model', messages=msg, max_tokens=-1), 400), (dict(model='Tiny-Model', messages=msg, temperature=9), 400), (dict(model='Tiny-Model', messages=msg, launch_flags='--x'), 400), (dict(model='../../x', messages=msg), 404),

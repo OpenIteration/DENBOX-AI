@@ -96,7 +96,7 @@ rows = {}
 for line in (here / 'docs/DATA_PATHS.md').read_text().splitlines():
     cells = [c.strip() for c in line.split('|')][1:-1]
     if cells and re.fullmatch(r'D\d+', cells[0]):
-        assert len(cells) == 9 and all(cells), 'a row with a missing answer: ' + cells[0]; assert cells[0] not in rows; rows[cells[0]] = cells
+        assert len(cells) == 10 and all(cells), 'a row with a missing answer: ' + cells[0]; assert cells[0] not in rows; rows[cells[0]] = cells
 found = {k + (' ×%d' % n if n > 1 else '') for k, n in places().items()}
 listed = {p for c in rows.values() for p in re.findall(r'`([^`]+)`', c[7])}
 assert found and not found - listed, 'NOT IN docs/DATA_PATHS.md. Think about what goes out there, to whom and after which question, then add it:\n  ' + '\n  '.join(sorted(found - listed))
@@ -105,6 +105,13 @@ assert (here / 'release.py').read_bytes() == (here / 'studio.py').read_bytes(), 
 check = (here / 'check.command').read_text()
 for c in rows.values():
     for t in re.findall(r'`(tests/[^`]+)`', c[8]): assert t in check, '%s names %s, which check.command does not run' % (c[0], t)
+# Flight mode: each way out says what is left of it, and those that are refused are the ones that flight.py knows, asked for by name in the code of their places.
+grounded = {i for i, c in rows.items() if '**Refused**' in c[9]}; F = runpy.run_path(str(here / 'flight.py'))
+assert grounded == set(F['WAYS']), 'flight.py and the column “Flight mode” name different rows: %s' % sorted(grounded ^ set(F['WAYS'])); assert all(c[9].startswith(('Goes on', 'A new one', '**Refused**')) for c in rows.values())
+code = {f.name: f.read_text() for f in shipped() if f.name != 'flight.py'}
+for i in sorted(grounded): assert any(("'%s'" % i if i != 'D25' else 'FLIGHT.engine') in code.get(f, '') for f in re.findall(r'\w+\.py', rows[i][7])), 'nothing in the places of %s asks flight mode' % i
+for f, text in code.items():   # and whoever asks a server elsewhere, or starts something that does, has the switch in the same file
+    if f.endswith('.py') and re.search(r'HTTPSConnection\(|build_opener\(|/usr/bin/curl|getaddrinfo\(|\.openURL_\(', text): assert 'flight' in text, f + ' goes online and does not know flight mode'
 # The finder itself: ways around the usual spelling are seen too.
 tricks = ['import http.server\nhttp.server.HTTPServer(("",1),None)', 'from http.server import ThreadingHTTPServer as T\nT(("",1),None)', 'import subprocess as s\ns.run(["/usr/bin/nc"])', 'from subprocess import Popen as P\nP(["/usr/bin/nc"])', '__import__("subprocess").run(["/usr/bin/nc"])', 'import subprocess\nf=subprocess.run', 'import os\nos.system("nc")', 'import socket\nsocket.create_connection(("a",1))',
           'import urllib.request\nurllib.request.urlopen("https://a")', 'from urllib.request import urlopen\nurlopen("https://a")', 'import requests', 'from smtplib import SMTP', 'def f():\n import webbrowser', 'A.NSWorkspace.sharedWorkspace().openURL_(u)', 'import http.client as h\nh.HTTPSConnection("a")', 'import importlib\nimportlib.import_module("subprocess").run(["/usr/bin/nc"])']
@@ -208,7 +215,7 @@ def models():
 
 @way('D4')
 def search():
-    s = load('research.py', subprocess=Never('subprocess'))['search']; assert s('What is a tide? Search the web for it.') is None and s('Tell me about tides') is None
+    s = load('research.py', FLIGHT=types.SimpleNamespace(output=lambda way, *a, **k: Never('curl')(*a, **k), refused=lambda way: False))['search']; assert s('What is a tide? Search the web for it.') is None and s('Tell me about tides') is None
     says('legal case', s, 'search the web for tides', True)
     for t in ('ann@example.com', 'https://example.com', '12345678', 'my password', 'api key abc', '4111 1111 1111 1111', '123-45-6789', '+1 415 555 0132', 'hf_' + 'A1b2C3d4E5f6G7h8I9j0K1l2', 'ghp_' + 'abcdefghijklmnopqrstuvwxyz0123', 'passwd: Tr0ub4dor&3', 'PIN is 4821'): says('public topic', s, 'search the web for ' + t)
     assert not tried; s('search the web for tides'); assert all(a[0][1] == '-q' and a[0][-1].startswith(('https://en.wikipedia.org/', 'https://api.crossref.org/')) for _, a in tried) and len(tried) == 2; tried.clear()
@@ -225,8 +232,8 @@ def page():
 
 @way('D6')
 def law():
-    g = load('authority.py', subprocess=Never('subprocess')); says('', g['get'], 'https://www.ecfr.gov/x'); assert tried.pop()[1][0][:2] == ['/usr/bin/curl', '-q'] and not tried   # -q: the settings of the owner's own curl, a proxy or a login, do not count here
-    g = load('authority.py', get=Never('get'), subprocess=Never('subprocess')); cs = g['cs']
+    g = load('authority.py', FLIGHT=types.SimpleNamespace(output=lambda way, *a, **k: Never('curl')(*a, **k))); says('', g['get'], 'https://www.ecfr.gov/x'); assert tried.pop()[1][0][:2] == ['/usr/bin/curl', '-q'] and not tried   # -q: the settings of the owner's own curl, a proxy or a login, do not count here
+    g = load('authority.py', get=Never('get')); cs = g['cs']
     with contextlib.chdir(tempfile.mkdtemp()):
         db = cs.connect(); c = cs.case_id(db, 'Alder'); P('a.txt').write_text('x'); cs.add_document(db, c, 'a.txt', 'a.txt', [['In spring, Tamrin lived near the river.']])
         says('Nothing was sent', g['handle'], db, c, 'Show 8 CFR 208.13'); says('Nothing was sent', g['handle'], db, c, 'find regulations about asylum'); assert not tried

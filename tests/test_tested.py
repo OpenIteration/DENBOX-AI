@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory() as t:   # on another Mac with the same model,
 with tempfile.TemporaryDirectory() as t:
     fit = runpy.run_path('agent.py')['fit']; os.chdir(t); r = next(r for r in shipped if not r['ok']); parts = [x.split(' ') for x in r['version'].split(', ')]; [engine(*x) for x in parts]
     e = dict(runtime='bundled', repo='mlx-community/' + r['name'], commit=r['revision'].split(' ')[1], path='models/x', kind='vision', state='READY'); may = lambda: [fit(e, look('v', e)['can'], m) for m in ('Computer', 'Browse')]
-    v = look('v', e); assert v['state'] == 'passed' and v['again'] and v['can'] == dict(text=True, picture=True, structured=True, tools=True, controls=False) and 'another Mac' in v['text'] and '25 of 25 rounds' in v['text'], v
+    v = look('v', e); assert v['state'] == 'passed' and v['again'] and v['can'] == dict(text=True, picture=True, structured=True, tools=True, controls=False, commands=True) and 'another Mac' in v['text'] and '25 of 25 rounds' in v['text'], v
     assert all('failed the test' in x for x in may()) and fit(e, v['can'], 'Agent') == ''
     engine('mlx-vlm', '99'); assert look('v', e)['state'] == 'untested' and all('not been tested' in x or 'not know' in x for x in may()), may(); [engine(*x) for x in parts]
     test('v', e, what='text'); assert all('not been tested' in x for x in may()), may()   # tested here for text only: the result of the other Mac does not fill the gap

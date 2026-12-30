@@ -262,12 +262,11 @@ class Count(Messages): count = True
 class Ollama(Form):
     """POST /api/chat"""
     kind, STREAMS = 'application/x-ndjson', True
-    TAKEN = {'model', 'messages', 'stream', 'options', 'format', 'tools', 'think'}
+    TAKEN = {'model', 'messages', 'stream', 'options', 'format', 'tools', 'think', 'keep_alive'}
     OPTIONS = dict(top_k=(0,), min_p=(0,), repeat_penalty=(1,), presence_penalty=(0,), frequency_penalty=(0,))
 
     def known(self):
         for k, x in self.v.items():
-            if k == 'keep_alive' and x is not None: raise self.no('keep_alive is set for the whole service, with “denbox serve --keep”.', k)
             if k not in self.TAKEN and x not in (None, '', [], False): raise self.no('“%s” is not supported here yet.' % str(k)[:60], k)
 
     def said(self, v):
@@ -287,6 +286,12 @@ class Ollama(Form):
             out.append(dict(role=m['role'], content=text, pictures=shown, calls=calls, id=i))
         return out
 
+    def keep(self, x):
+        """How long the model stays in memory after this answer: seconds, or a time as Ollama writes it, such as “1h30m”."""
+        if isinstance(x, str) and (m := re.fullmatch(r'0|(?:\d{1,6}(?:\.\d{1,3})?(?:ms|s|m|h)){1,4}', x)): return sum(float(n) * {'ms': .001, 's': 1, 'm': 60, 'h': 3600}[u] for n, u in re.findall(r'([\d.]+)(ms|s|m|h)', x))
+        if x is None or type(x) in (int, float) and x >= 0: return x
+        raise self.no('keep_alive has to be a number of seconds from 0, or a time such as “10m”. A model is not kept for ever here.', 'keep_alive', 'invalid')
+
     def read(self, v):
         if v.get('think') not in (None, False): raise self.no('“think” is not supported here yet.', 'think')
         o = v.get('options') or {}
@@ -296,7 +301,7 @@ class Ollama(Form):
             if not (k in self.OPTIONS and any(same(x, n) for n in self.OPTIONS[k])): raise self.no('The option “%s” is not supported here with this value yet.' % str(k)[:60], k)
         f = v.get('format'); n = o.get('num_predict')
         if f not in (None, '', 'json') and not isinstance(f, dict): raise self.no('format may be “json” or a JSON schema.', 'format', 'invalid')
-        return dict(messages=self.said(v), limit=None if n in (None, -1) and type(n) is not bool else n, temperature=o.get('temperature'), top_p=o.get('top_p'), seed=o.get('seed'), stop=o.get('stop'), schema=dict(type='object') if f == 'json' else f or None, tools=functions(self, v.get('tools')))
+        return dict(messages=self.said(v), limit=None if n in (None, -1) and type(n) is not bool else n, temperature=o.get('temperature'), top_p=o.get('top_p'), seed=o.get('seed'), stop=o.get('stop'), keep=self.keep(v.get('keep_alive')), schema=dict(type='object') if f == 'json' else f or None, tools=functions(self, v.get('tools')))
 
     def body(self, t, calls=()): return dict(message=dict(role='assistant', content=t, **(dict(tool_calls=[dict(id=i, function=dict(name=n, arguments=g)) for i, n, g in calls]) if calls else {})))
     def row(self, t, calls=(), **m): return dict(model=self.name, created_at=now(), **self.body(t, calls), **m)
@@ -309,13 +314,13 @@ class Ollama(Form):
 
 class Generate(Ollama):
     """POST /api/generate"""
-    TAKEN = {'model', 'prompt', 'system', 'images', 'stream', 'options', 'format', 'think', 'raw'}
+    TAKEN = {'model', 'prompt', 'system', 'images', 'stream', 'options', 'format', 'think', 'raw', 'keep_alive'}
 
     def read(self, v):
         x = super().read(v)
         if not self.flag('raw'): return x
         if some(v.get('system')) or some(v.get('images')) or some(v.get('format')): raise self.no('With raw only prompt and options count: no system, images or format.', 'raw')
-        return dict(plain=v['prompt'], messages=None, **{k: x[k] for k in ('limit', 'temperature', 'top_p', 'seed', 'stop')})
+        return dict(plain=v['prompt'], messages=None, **{k: x[k] for k in ('limit', 'temperature', 'top_p', 'seed', 'stop', 'keep')})
 
     def said(self, v):
         if not isinstance(v.get('prompt'), str) or not v['prompt']: raise self.no('prompt has to be a text.', 'prompt', 'invalid')

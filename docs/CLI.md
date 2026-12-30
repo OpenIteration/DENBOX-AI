@@ -22,6 +22,7 @@ Open the app once before. The app does not have to stay open.
 | `denbox create NAME --from MODEL`, `cp` | A model with your instructions and settings under a name of its own (below) |
 | `denbox tokenize MODEL "text"` | The numbers of a text as that model reads it; `--back` turns numbers into their text |
 | `denbox embed "text"` | 512 numbers for each text, one line each; a pipe gives one text on each line (docs/LOCAL_API.md) |
+| `denbox flight on`, `off`, `status` | Keeps all of DENBOX AI off the internet ([FLIGHT.md](FLIGHT.md)). `--other-programs yes` still allows Ollama, LM Studio and Claude Code. `stop GROUP` and `allow GROUP` switch a single way online, such as `web` or `cloud` |
 | `denbox ps`, `unload` | The model that the local API holds in memory, and putting it out |
 | `denbox completion zsh` | What a shell needs to complete the commands; also `bash` and `fish`. It is printed, not installed |
 | `denbox keys new NAME`, `list`, `revoke ID` | Keys for programs that use it |
@@ -57,7 +58,7 @@ its own instructions replace those of the preset. `--max-tokens` of a preset is 
 - `--modelfile FILE` takes `FROM`, `SYSTEM` and `PARAMETER` (`temperature`, `top_p`, `seed`, `num_predict`, `stop`) from a Modelfile of Ollama. `FROM` has to name a model that is here. Anything else in the file, such as `TEMPLATE` or `ADAPTER`,
   is refused by name.
 - `denbox cp MODEL NAME` gives a model a second name, or copies a preset. No files of a model are copied. `denbox rm NAME` deletes a preset after a yes, and its model stays.
-- A model always comes before a preset of the same name. Presets are in `presets.json` in the data folder, for this account only, and the app does not show them yet. A key for answers can use a preset and read its instructions (`/api/show`), never make or change one: write no secrets into them.
+- A model always comes before a preset of the same name. Presets are in `presets.json` in the data folder, for this account only. In the app they are in Preferences, Local API. A key for answers can use a preset and read its instructions (`/api/show`), never make or change one: write no secrets into them.
 
 ## Claude Code with a model of this Mac
 

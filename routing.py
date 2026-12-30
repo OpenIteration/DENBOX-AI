@@ -80,9 +80,9 @@ class Routes:
         row = self.db.execute('select pick from turns where id=?', (turn,)).fetchone() if type(turn) is int else None
         return row and row[0] or ''
 
-    def decide(self, room, task, app, once=None, turn=None, scope=None, anyway=False, have=None, fits=None):
+    def decide(self, room, task, app, once=None, turn=None, scope=None, anyway=False, have=None, fits=None, able=True):
         """The model for one request. app: the model chosen for everything (hub.active()). once: a model for this message only, '' for the
-        usual one; None takes what the message `turn` had. scope: instead of the project of the chat ('' for everywhere, or a folder). Returns model (None if it cannot answer), source, about, why, key, name, fit."""
+        usual one; None takes what the message `turn` had. scope: instead of the project of the chat ('' for everywhere, or a folder). able: whether the test for tools counts; DENBOX CompControl asks for a test of its own. Returns model (None if it cannot answer), source, about, why, key, name, fit."""
         key = self.picked(turn) if once is None else once; source, at, kept = 'once', '', ''
         if not key:
             if scope is None: scope = (self.db.execute('select project from rooms where id=?', (room,)).fetchone() or [''])[0] or ''
@@ -95,7 +95,7 @@ class Routes:
         out = dict(model=None, source=source, about=about, why='', key=key if isinstance(key, str) else '', name=said, fit=None)
         if self.unfit(key, e, 'chat'):
             return dict(out, why='That model is no longer ready on this Mac, so nothing was asked: “%s”, %s. No other model was used instead. Choose another one, or check it in Preferences, Models.' % (said, about))
-        bad = self.unfit(key, e, task)
+        bad = self.unfit(key, e, task) if able else ''
         if bad: return dict(out, why='“%s” is %s. %s' % (said, about, bad))
         if not anyway and key not in self.tried:
             f = (fits or self.fits)().get(key)

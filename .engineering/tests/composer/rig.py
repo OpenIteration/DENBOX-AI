@@ -116,7 +116,7 @@ class FakeJob:
 class Backend:
     """release.py's message handler, run on a real Store in the current (temporary) folder."""
 
-    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'staging', 'history', 'answerwaiting', 'putanswer', 'keepanswer', 'keepanswers', 'idle', 'caseenv', 'edition', 'computed', 'heavy',
+    NAMES = ('visit', 'ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'staging', 'history', 'answerwaiting', 'putanswer', 'keepanswer', 'keepanswers', 'idle', 'caseenv', 'edition', 'computed', 'heavy',
              'keeptyped', 'copies', 'engaged', 'leave', 'applicationShouldTerminate_', 'windowShouldClose_', 'applicationWillTerminate_', 'windowWillClose_')
     STATE = ('typed', 'unsaved', 'copying')                                     # module-level variables taken from release.py when it has them
 
@@ -182,11 +182,11 @@ class Backend:
             threading=ns(Thread=Thread), giveway=lambda: None, endtest=lambda: None, endmeasure=lambda: None, subprocess=ns(Popen=popen),
             attachments=ns(DRAFTS=pathlib.Path('drafts'), MAX_FILES=10, stage=stage, Refused=Refused),
             outgoing=ns(**runpy.run_path(str(PROJECT / 'outgoing.py'))), cast=ns(**runpy.run_path(str(PROJECT / 'characters.py'))), hub=ns(active=active, trouble=lambda: "", ENGINE=dict(own=lambda r: r != 'cloud'), SERVER=dict(KINDS={}), TESTED=dict(coded=lambda e: False, look=lambda k, e: dict(can={})), installed=lambda: dict(self.installed), _record=lambda k, e: dict(e, key=k), fits=lambda *a: dict(self.fits)), agent=ns(busy=lambda: False, stop=nothing, sweep=nothing), chatting=lambda: False, link=ns(born=lambda kind, process: None, close=nothing), tuned=lambda: dict(HARBOR_POWER='Balanced'), powermode=lambda: ('Balanced', ''), perf=ns(remember=lambda *a: None), hubvault=ns(get=lambda k: None),
-            leaving=False, begun=lambda: None, health=ns(end=nothing), quitting=ns(set=nothing, is_set=lambda: False), boot=dict(safe=False), talkstop=nothing, webwin=ns(close=nothing), appwin=ns(close=nothing),
+            flights=runpy.run_path(str(PROJECT / 'flight.py'))['shared'](), leaving=False, begun=lambda: None, health=ns(end=nothing), quitting=ns(set=nothing, is_set=lambda: False), boot=dict(safe=False), talkstop=nothing, webwin=ns(close=nothing), appwin=ns(close=nothing),
             dev=ns(shut=nothing, terms={}, unsaved=0), app=ns(terminate_=terminate),
             A=ns(NSTerminateNow=1, NSTerminateCancel=0, NSAlertSecondButtonReturn=1001, NSAlert=Alert),
             extend=ns(skill=lambda name: {'text': ''}), Trouble=type('Trouble', (Exception,), {}),
-            onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f: f()), noteborn=lambda *a: None, cool=lambda: None, zoomed=lambda: 1, limited=lambda model: {}, lengths=lambda model, pictures=0: [], budget=ns(**runpy.run_path(str(PROJECT / 'budget.py'))), compute=ns(**runpy.run_path(str(PROJECT / 'compute.py'))), computing={}, stop=lambda: None, knowstop=lambda: None, autostart=lambda: self.starts.append(store.current), answered_by={}, stayed={}, heard=[], run=lambda *a: None, converse=lambda *a: None)
+            onmain=lambda f: f(), AppHelper=ns(callAfter=lambda f, *a: f(*a)), noteborn=lambda *a: None, cool=lambda: None, zoomed=lambda: 1, limited=lambda model: {}, lengths=lambda model, pictures=0: [], budget=ns(**runpy.run_path(str(PROJECT / 'budget.py'))), compute=ns(**runpy.run_path(str(PROJECT / 'compute.py'))), computing={}, stop=lambda: None, knowstop=lambda: None, autostart=lambda: self.starts.append(store.current), answered_by={}, stayed={}, heard=[], run=lambda *a: None, converse=lambda *a: None)
         g['profiles'] = g['compute'].Profiles(pathlib.Path(store.db.execute('pragma database_list').fetchone()[2]).parent / 'lab/compute.json'); store.gone = g['profiles'].forget
         g['routes'] = runpy.run_path(str(PROJECT / 'routing.py'))['Routes'](store.db, g['hub'], lambda: store.prefs)
         tree = ast.parse(pathlib.Path(release_py).read_text())

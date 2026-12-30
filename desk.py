@@ -9,6 +9,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 WINDOW = 8192                 # tokens of a conversation with its answer, unless the owner starts the service with more
 LEAST, LARGEST = 2048, 32768
 ANSWER = 1024                 # tokens of an answer when nobody says a number
+HOUR = 3600                   # seconds that one request may keep a model loaded
 WAITING = 8                   # requests that may wait for the engine
 CHARS = 400_000               # characters of one conversation: a first limit, before anything is counted
 CHOSEN = 'denbox'
@@ -152,6 +153,20 @@ class Desk:
         try: return self.presets.everything().get(n)
         except self.presets.Wrong as e: raise No(str(e), 'not_ready', 409, 'model')
 
+    def settle(self, name, v, force=False):
+        """Keeps a preset of the owner, checked. Another one of its name is written over only with force."""
+        name = self.presets.named(name); v = self.presets.good(v)
+        if self.known(name) or name == MEANING: raise self.presets.Wrong('There is already a model with this name. Choose another one.')
+        if self.preset(v['model']): raise self.presets.Wrong('A preset has to stand on a model, not on another preset.')
+        self.find(v['model'])   # says which models of this name there are, or that there is none
+        with self.presets.change() as rows:
+            if name in rows and not force: raise No('There is already a preset with this name.', 'exists', 409, 'name')
+            rows[name] = v
+        return v
+
+    def unsettle(self, name):
+        with self.presets.change() as rows: return rows.pop(name, None) is not None
+
     def named(self):
         """[(name, preset, view of its model)] of every preset whose model can answer."""
         try: rows = self.presets.everything()
@@ -214,7 +229,7 @@ class Desk:
         """The next step of a run in the record. A full disk ends neither an answer nor the queue; the run then stands there without an end."""
         with contextlib.suppress(OSError): self.record.step(i, state, **facts)
 
-    def shape(self, model, messages, limit=None, temperature=None, stop=None, tools=None, schema=None, count=False, top_p=None, seed=None, plain=None, words=None):
+    def shape(self, model, messages, limit=None, temperature=None, stop=None, tools=None, schema=None, count=False, top_p=None, seed=None, plain=None, words=None, keep=None):
         """A checked request. Nothing has been started when this refuses. Instead of messages: plain, a text to go on with as it is, or words, {text} or {tokens} to turn one into the other."""
         bare = plain is not None or words is not None
         if p := self.preset(model):
@@ -233,15 +248,17 @@ class Desk:
         if (bool(shown) + bool(tools or any(m['role'] == 'tool' for m in messages)) + (schema is not None)) > 1 and not (shown and schema is not None and not tools): raise No('Tools cannot be used together with pictures or a schema for the answer here yet.', 'unsupported')
         if tools and stop: raise No('stop cannot be used together with tools here yet.', 'unsupported', param='stop')
         if count and shown: raise No('Tokens of pictures cannot be counted beforehand here.', 'unsupported', param='messages')
+        most = max(HOUR, self.engine.keep)   # a program may hold the memory of this Mac for an hour; longer only the owner decides
+        if keep is not None and not (type(keep) in (int, float) and 0 <= keep <= most): raise No('keep_alive can be from 0 to %d seconds here, also written like “10m”. For longer, the owner starts the service with --keep.' % most, 'unsupported', param='keep_alive')
         key, e = self.find(model); row = self.view(key, e)
         if not row['usable']: raise No(row['why'], 'not_ready', 409, 'model')
         if shown and 'pictures' not in row['abilities']: raise No('This model reads text only.', 'no_pictures', 400, 'model')
         more = {k: x for k, x in dict(pictures=shown, tools=tools, schema=schema, count=count, plain=plain, words=words).items() if x not in ([], None, False)} | (dict(vary=vary) if temperature else {})   # without temperature the likeliest word is always taken
-        return dict(key=key, entry=e, row=row, messages=messages, limit=limit, temperature=temperature, stop=stop, more=more)
+        return dict(key=key, entry=e, row=row, messages=messages, limit=limit, temperature=temperature, stop=stop, keep=keep, more=more)
 
     def ask(self, x, tell=lambda **v: None, who=None, job=None, named=lambda i: None):
         """One answer for a checked request, in its turn. tell gets state= and text=. Returns what is known at its end, or raises No. Every run gets a number (named) and exactly one end in the record."""
-        job = job or self.link['Job']('chat'); began = time.monotonic(); marks = {}
+        job = job or self.link['Job']('chat'); job.keep = x.get('keep'); began = time.monotonic(); marks = {}
         with self.turn:
             if len(self.line) > WAITING: raise No('Too many requests wait already. Try again in a moment.', 'busy', 503)
             i = self.record.begin(self.surface, model=x['key'], name=x['row']['name'], digest=x['row']['digest'], who=who); job.run, job.who = i, who; self.line.append(job); self.jobs[i] = job
@@ -277,7 +294,7 @@ class Desk:
 
     def loaded(self):
         e = self.engine; key, size = e.key, e.bytes
-        return dict(key=key, memory=size, answering=bool(e.now), left=None if e.now else max(0.0, e.keep - (time.monotonic() - e.used))) if key and e.alive() else None
+        return dict(key=key, memory=size, answering=bool(e.now), left=None if e.now else e.left()) if key and e.alive() else None
 
     def close(self):
         for j in list(self.jobs.values()): j.off.set()

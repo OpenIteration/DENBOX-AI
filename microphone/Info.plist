@@ -5,9 +5,10 @@
 <key>CFBundleIdentifier</key><string>local.denbox.microphone</string>
 <key>CFBundleName</key><string>DENBOX Microphone</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1.1</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
-<key>NSMicrophoneUsageDescription</key><string>DENBOX listens while voice chat is on, so you can talk to Qwen4. Your speech is turned into text on this Mac and the sound is not saved or sent anywhere.</string>
+<key>NSMicrophoneUsageDescription</key><string>DENBOX listens while voice chat is on or while you dictate a task. Your speech is turned into text on this Mac and the sound is not saved or sent anywhere.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>DENBOX uses the speech recognition of macOS to write down a task that you dictate. It works on this Mac only, and nothing starts before you press Start.</string>
 </dict></plist>

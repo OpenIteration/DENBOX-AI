@@ -1,6 +1,6 @@
 """Presets: a model of this Mac with instructions and settings of the owner's, under a name of its own, for the command line and the local API (docs/CLI.md). presets.json holds them.
 
-A preset has no files of a model and no program in it. What a request says itself comes before the preset. Only the command line writes here: a key for answers can use a preset, never make one."""
+A preset has no files of a model and no program in it. What a request says itself comes before the preset. Only the owner writes here, in the terminal or in Preferences, Local API: a key for answers can use a preset, never make one."""
 import contextlib, fcntl, hashlib, json, os, pathlib, re
 
 FILE = pathlib.Path('presets.json')

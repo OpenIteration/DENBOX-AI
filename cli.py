@@ -31,6 +31,7 @@ def desk(**more):
     try: return runpy.run_path(str(HERE / 'desk.py'))['Desk']('cli', **more)
     except OSError as e: raise Bad('The data folder of DENBOX AI cannot be used: %s' % e.strerror, 3)
 def serving(): return runpy.run_path(str(HERE / 'serve.py'))
+def flight(): return runpy.run_path(str(HERE / 'flight.py'))['shared']()
 
 
 # ---------- commands
@@ -139,12 +140,10 @@ def create(a):
 
 
 def kept(a, d, name, v):
-    if d.known(name) or name == 'macos-sentences': raise Bad('There is already a model with this name. Choose another one.', 2)
-    if d.preset(v['model']): raise Bad('A preset has to stand on a model, not on another preset. To copy one: denbox cp.', 2)
-    d.find(v['model'])   # says which models of this name there are, or that there is none
-    with d.presets.change() as rows:
-        if name in rows and not a.force: raise Bad('There is already a preset with this name. --force writes over it.', 3)
-        rows[name] = v
+    try: d.settle(name, v, a.force)
+    except Exception as e:
+        if getattr(e, 'code', '') == 'exists': raise Bad('There is already a preset with this name. --force writes over it.', 3)
+        raise
     out(a, dict(created=name, **v), 'Made. Use it like a model: denbox run %s "your question"' % name)
 
 
@@ -158,7 +157,7 @@ def remove(a):
     d = desk()
     if d.preset(a.model):
         n = a.model.lower().removesuffix(':latest'); sure(a, 'Delete the preset %s, with its instructions and settings? Its model stays.' % n)
-        with d.presets.change() as rows: rows.pop(n, None)
+        d.unsettle(n)
         return out(a, dict(removed=n, preset=True), 'Deleted. Its model stays.')
     key, e = d.find(a.model); m = d.view(key, e); H = d.hub; mine = H['registry']()
     if e.get('personal'): raise Bad('This is a personal version. Delete it in the app: Model Lab.', 3)
@@ -349,8 +348,10 @@ def launch(a):
                  CLAUDE_CODE_MAX_CONTEXT_TOKENS=str(context), CLAUDE_CODE_MAX_OUTPUT_TOKENS=str(min(4096, context // 4)), CLAUDE_CODE_EFFORT_LEVEL='unset', **{'CLAUDE_CODE_' + n: '1' for n in ('DISABLE_THINKING', 'DISABLE_EXPERIMENTAL_BETAS', 'DISABLE_NONESSENTIAL_TRAFFIC')})
     line = ['claude', '--bare', *a.rest]   # --bare: the short instructions, which a small model can follow, and no sign-in of the owner is read
     if a.show: return out(a, dict(program=path, line=line, environment=given, service=bool(r)), '\n'.join(['%s=%s' % x for x in given.items()] + [' '.join(line)]))
+    try: flight().ask('D35', here=True)
+    except ValueError as e: raise Bad(str(e), 3)
     if not path: raise Bad('Claude Code is not installed on this Mac, or not in the PATH of this terminal. DENBOX AI does not install it.', 4)
-    K = S['Keys'](); key = p = None
+    K = S['Keys'](); key = p = go = None
     try: K.tidy()
     except ValueError as e: raise Bad(str(e), 3)
     ends = (signal.SIGTERM, signal.SIGHUP)
@@ -376,7 +377,7 @@ def launch(a):
         given['ANTHROPIC_BASE_URL'] = 'http://127.0.0.1:%d' % r['port']
         note('Claude Code answers with %s on this Mac. What it reads, changes and runs follows its own rules and questions, not those of DENBOX AI. A small model makes more mistakes than the ones it was made for.' % m['name'])
         env = {k: v for k, v in os.environ.items() if not re.match(r'ANTHROPIC_|AWS_BEARER_TOKEN_BEDROCK$|CLAUDE_CODE_(USE|SKIP)_|CLAUDE_.*(OAUTH|TOKEN|KEY|AUTH|CREDENTIAL)', k)} | given
-        p = subprocess.Popen([path, *line[1:]], env=env, cwd=a.cwd, umask=a.umask, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL)); return p.wait() % 256
+        go = flight().out('D35', here=True); p = subprocess.Popen([path, *line[1:]], env=env, cwd=a.cwd, umask=a.umask, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL), pass_fds=(go.fd,)); go.ends(p.terminate); return p.wait() % 256
     except Over as e: return 128 + e.args[0]
     finally:
         for s in ends: signal.signal(s, signal.SIG_IGN)
@@ -384,12 +385,28 @@ def launch(a):
             p.terminate()
             try: p.wait(3)
             except subprocess.TimeoutExpired: p.kill()
+        if go: go.close()
         if key: K.revoke(key['id'])
         for _ in range(100):   # a service that was started for this ends by itself, unless another launched program still uses it
             r = S['running']()
             if not r or r['pid'] and not r.get('launched') or K.launched(): break
             time.sleep(.1)
         for s, f in was.items(): signal.signal(s, f)
+
+
+def fly(a):
+    """Flight mode of all of DENBOX AI: the app, this command, the local API and the link of PerfLimiter."""
+    F = flight(); old = F.state()
+    if a.other_programs and a.do != 'on': raise Bad('--other-programs goes with: denbox flight on', 2)
+    if (a.do in ('stop', 'allow')) != bool(a.group): raise Bad('For one group: denbox flight stop GROUP, or denbox flight allow GROUP. Groups: %s' % ', '.join(F.GROUPS), 2)
+    v = F.look() if a.do == 'status' else F.turn(group=(a.group, a.do == 'allow')) if a.group else F.turn(a.do == 'on', *([a.other_programs == 'yes'] if a.other_programs else []))
+    names = [F.WAYS[w] for w in v['left']]
+    if v['damaged']: said = 'The file of flight mode cannot be read, so DENBOX AI stays off the internet. Choose again: denbox flight on, or denbox flight off'
+    elif not v['on']: said = 'Flight mode is off. ' + ('DENBOX AI may go online again when you ask for something that needs it. Nothing goes on by itself.' if old['on'] and a.do == 'off' else 'DENBOX AI goes online only for what you ask it to.')
+    elif names: said = 'Flight mode is not complete yet. Nothing new goes online, but still connected: %s. End that, then look again: denbox flight status' % ', '.join(names)
+    else: said = 'Flight mode is on. DENBOX AI makes no internet connections. Other apps and macOS are not changed by this.' + (' Other programs on this Mac that DENBOX AI works with may still go online by themselves.' if v['others'] else '')
+    if v['stopped'] and not v['damaged']: said += '\nSwitched off by themselves%s: %s.' % (', also when flight mode is off' if v['on'] else '', ', '.join('%s (%s)' % (F.GROUPS[g][0], g) for g in v['stopped'])) + (' Still connected: %s.' % ', '.join(names) if names and not v['on'] else '')
+    out(a, dict(v, left=names), said); return 1 if a.do in ('on', 'stop') and names else 0
 
 
 def ps(a):
@@ -457,6 +474,7 @@ def parser():
     c = add('tokenize', tokenize, 'The numbers of a text as a model reads it. Nothing is answered.'); c.add_argument('model'); c.add_argument('prompt', nargs='*', help='the text, or from a pipe'); c.add_argument('--back', action='store_true', help='turns numbers into their text'); c.set_defaults(file=[], quiet=False)
     c = add('launch', launch, 'Starts Claude Code with a model of this Mac, for one run. Its settings stay as they are.'); c.add_argument('program', choices=['claude']); c.add_argument('rest', nargs='*', help='after --: what the program gets')
     c.add_argument('--model', default='denbox', help='denbox (the model chosen in the app) if not said'); c.add_argument('--show', action='store_true', help='only shows what would be given to it'); c.add_argument('--port', type=int, help='for a local API that is started for this run'); c.add_argument('--context', type=int, default=32768, help='tokens of the conversation')
+    c = add('flight', fly, 'Flight mode: keeps DENBOX AI off the internet, with the app and everything it starts.'); c.add_argument('do', nargs='?', choices=['on', 'off', 'status', 'stop', 'allow'], default='status'); c.add_argument('group', nargs='?', choices=list(flight().GROUPS), help='with stop and allow: one group of ways online'); c.add_argument('--other-programs', choices=['yes', 'no'], help='whether Ollama, LM Studio, Claude Code and services on this Mac may be used meanwhile. DENBOX AI cannot see what they send on')
     add('ps', ps, 'The model that the local API holds in memory.'); add('unload', unload, 'Puts that model out of memory. The next request loads it again.')
     c = add('completion', completion, 'Prints what a shell needs to complete these commands.'); c.add_argument('shell', choices=['zsh', 'bash', 'fish'])
     c = add('keys', keys, 'Keys for programs that use the local API: new, list, revoke.'); c.add_argument('do', choices=['new', 'list', 'revoke']); c.add_argument('which', nargs='*', help='a name for a new key, or the ID of one to take back'); c.add_argument('--admin', action='store_true', help='the key may also administer the service'); c.add_argument('--all', action='store_true', help='take back every key')

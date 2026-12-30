@@ -21,3 +21,4 @@ build/
 models/
 active-model.json
 denbox-runtime
+flight/

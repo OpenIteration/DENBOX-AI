@@ -33,7 +33,7 @@ def place(takes):
     """A data folder with one model of nine bytes, chosen as the active one."""
     with tempfile.TemporaryDirectory() as t:
         t = os.path.realpath(t)
-        for f in ('models.py', 'backends.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py'): shutil.copy(here / f, t)
+        for f in ('models.py', 'flight.py', 'backends.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py'): shutil.copy(here / f, t)
         os.chdir(t); P('tested.json').write_text('{"rows": []}'); P('modelcheck.py').write_text(TEST); P('takes').write_text(str(takes)); P('denbox-runtime/bin').mkdir(parents=True); site = P(runpy.run_path('models.py')['TESTED']['SITE'])
         for n in ('mlx', 'mlx_lm', 'mlx_vlm', 'transformers'): d = site / (n + '-1.0.dist-info'); d.mkdir(parents=True); (d / 'METADATA').write_text('Metadata-Version: 2.1\nName: %s\nVersion: 1.0\n' % n.replace('_', '-'))
         P('denbox-runtime/bin/python3').touch()
@@ -191,7 +191,7 @@ for name, more in (('an answer is written', dict(job=object())), ('a task of a c
     moved = []; e = app('idle', trash=moved.append, artifact=moved.append, store=types.SimpleNamespace(current=1), **more); exec(compile(ast.Module([act], []), 'act', 'exec'), e); e['act'](None, dict(action='trashFile', name='Harbor-1.docx'))
     check('"Move to Trash" while %s: nothing moves, and it says so' % name, not moved and [v for v in e['said'] if 'was not moved' in v.get('notice', '')], (moved, e['said']))
 # ---- spoken words that are checked in the message box before they are sent
-kept = []; e = app('talkheard', heard=[], TASK=re.compile('(?!)'), store=types.SimpleNamespace(prefs=dict(talksend='Let me check first'), keep_local=kept.append), talkstate=lambda s: None); e['talk'] = s = dict(room=1, turn=0); e['talkheard'](s, dict(heard='made up words'))
+kept = []; e = app('talkheard', comps=dict(opening=lambda text: None), heard=[], TASK=re.compile('(?!)'), store=types.SimpleNamespace(prefs=dict(talksend='Let me check first'), keep_local=kept.append), talkstate=lambda s: None); e['talk'] = s = dict(room=1, turn=0); e['talkheard'](s, dict(heard='made up words'))
 check('spoken words put into the message box keep their chat on this Mac too', kept == ['voice'] and dict(talk=dict(draft='made up words')) in e['said'], (kept, e['said']))
 # ---- an answer that comes after its chat was deleted for good
 with tempfile.TemporaryDirectory() as t:
