@@ -154,6 +154,13 @@ part tests/test_video.py
 "$P" -I tests/test_companion.py
 "$P" -I tests/test_companion_review.py
 "$P" -I tests/test_assistantlink.py
+"$P" -I tests/test_serve.py
+"$P" -I tests/test_serveorder.py
+"$P" -I tests/test_servepage.py
+"$P" -I tests/test_pull.py
+"$P" -I tests/test_launch.py
+"$P" -I tests/test_forms.py
+"$P" -I tests/test_coverage.py
 "$P" -I tests/test_fit.py
 "$P" -I tests/test_budget.py
 "$P" -I tests/test_compute.py

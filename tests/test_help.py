@@ -12,7 +12,7 @@ for a in ARTICLES.values():
     assert a['see'] and set(a['see']) <= set(ARTICLES) - {a['id']}, (a['id'], 'see')
 
 # 1. Labels. A page of Preferences is drawn by these files; the pages in studio.html are looked at one by one.
-FILES = {'Model': ['hub.js', 'servers.js'], 'Performance': ['health.js'], 'Setup': ['health.js'], 'Diagnostics': ['health.js'], 'Voice': ['voice.js'], 'Knowledge': ['knowledge.js'],
+FILES = {'Model': ['hub.js', 'servers.js'], 'Performance': ['health.js'], 'Local API': ['serving.js'], 'Setup': ['health.js'], 'Diagnostics': ['health.js'], 'Voice': ['voice.js'], 'Knowledge': ['knowledge.js'],
          'Tools': ['tools.js'], 'Plugins': ['tools.js'], 'Skills': ['tools.js'], 'Computer use': ['tools.js']}
 code = lambda s: re.sub(r'^\s*//.*$', '', s, flags=re.M)
 page = code(read('studio.html')); listed = re.findall(r"\['([^']+)','[^']+'\]", page[page.index("for(let [n,i] of [['General'"):].split('){')[0])

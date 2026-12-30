@@ -10,7 +10,7 @@ P = pathlib.Path; here = P.cwd(); os.environ['DENBOX_NO_KEYCHAIN'] = '1'   # ext
 # Modules that reach the network or start programs: any use of these names counts, called or handed on.
 RISKY = dict(subprocess={'Popen', 'run', 'call', 'check_call', 'check_output', 'getoutput', 'getstatusoutput'}, socket={'socket', 'create_connection', 'create_server', 'socketpair', 'getaddrinfo', 'gethostbyname', 'fromfd'},
              os={'system', 'popen', 'openpty', 'forkpty', 'fork', 'posix_spawn', 'posix_spawnp', 'execv', 'execve', 'execvp', 'execvpe', 'execl', 'execle', 'execlp', 'execlpe', 'spawnv', 'spawnve', 'spawnl', 'spawnlp', 'startfile'},
-             **{'urllib.request': {'urlopen', 'Request', 'build_opener', 'urlretrieve', 'install_opener'}, 'http.client': {'HTTPConnection', 'HTTPSConnection'}, 'ctypes': {'CDLL', 'PyDLL', 'cdll'}})
+             **{'urllib.request': {'urlopen', 'Request', 'build_opener', 'urlretrieve', 'install_opener'}, 'http.client': {'HTTPConnection', 'HTTPSConnection'}, 'http.server': {'HTTPServer', 'ThreadingHTTPServer', 'BaseHTTPRequestHandler', 'SimpleHTTPRequestHandler', 'CGIHTTPRequestHandler'}, 'ctypes': {'CDLL', 'PyDLL', 'cdll'}})
 # Modules nobody here needs. Using one is a new way out that has to be thought about first.
 UNUSED = {'requests', 'httpx', 'aiohttp', 'urllib3', 'websocket', 'websockets', 'ftplib', 'smtplib', 'imaplib', 'poplib', 'telnetlib', 'xmlrpc', 'socketserver', 'webbrowser', 'pty', 'multiprocessing', 'asyncio', 'paramiko', 'huggingface_hub', 'openai', 'anthropic', 'sentry_sdk'}
 # macOS calls, by method name.
@@ -106,7 +106,7 @@ check = (here / 'check.command').read_text()
 for c in rows.values():
     for t in re.findall(r'`(tests/[^`]+)`', c[8]): assert t in check, '%s names %s, which check.command does not run' % (c[0], t)
 # The finder itself: ways around the usual spelling are seen too.
-tricks = ['import subprocess as s\ns.run(["/usr/bin/nc"])', 'from subprocess import Popen as P\nP(["/usr/bin/nc"])', '__import__("subprocess").run(["/usr/bin/nc"])', 'import subprocess\nf=subprocess.run', 'import os\nos.system("nc")', 'import socket\nsocket.create_connection(("a",1))',
+tricks = ['import http.server\nhttp.server.HTTPServer(("",1),None)', 'from http.server import ThreadingHTTPServer as T\nT(("",1),None)', 'import subprocess as s\ns.run(["/usr/bin/nc"])', 'from subprocess import Popen as P\nP(["/usr/bin/nc"])', '__import__("subprocess").run(["/usr/bin/nc"])', 'import subprocess\nf=subprocess.run', 'import os\nos.system("nc")', 'import socket\nsocket.create_connection(("a",1))',
           'import urllib.request\nurllib.request.urlopen("https://a")', 'from urllib.request import urlopen\nurlopen("https://a")', 'import requests', 'from smtplib import SMTP', 'def f():\n import webbrowser', 'A.NSWorkspace.sharedWorkspace().openURL_(u)', 'import http.client as h\nh.HTTPSConnection("a")', 'import importlib\nimportlib.import_module("subprocess").run(["/usr/bin/nc"])']
 for t in tricks: assert python(t, 'x.py'), 'not seen: ' + t
 assert not python('import subprocess,os,urllib.parse\ntry:os.kill(1,2)\nexcept subprocess.TimeoutExpired:urllib.parse.quote("a")', 'x.py')

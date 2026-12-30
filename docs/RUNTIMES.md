@@ -55,7 +55,7 @@ The engines and their IDs are one list, `ENGINES` in `backends.py`:
 oMLX), `llamacpp.py`, `servers.py` or `cloud.py`. A worker uses only these (`tests/test_adapters.py`):
 
 - `sees`: whether the model itself gets pictures.
-- `stream(messages, limit, temperature, think, images)`: steps with `text`, `count` (tokens so far), `generation_tps`, `prompt_tokens` and
+- `stream(messages, limit, temperature, think, images)`, and `schema` (a JSON schema the answer has to follow) for the two engines that DENBOX AI runs itself: steps with `text`, `count` (tokens so far), `generation_tps`, `prompt_tokens` and
   `cut` (all the room was used). Asked to think, every engine ends the reasoning with `</think>`; a model that cannot think has that mark before its first word. `images` are opened pictures (`qwen.pictures()`) for the
   last message; a model that does not see refuses them in words.
 - `close()`: frees the memory, as far as it is DENBOX's own.

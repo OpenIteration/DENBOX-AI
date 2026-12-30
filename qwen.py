@@ -29,12 +29,24 @@ def predict(m,t,messages,limit,think=False,temperature=0.0):return m.stream(mess
 def pictures(paths,side=None):
  """Opens attached pictures in the size a model gets: a sheet of video stills larger than one picture."""
  from PIL import Image
+ return [fitted(Image.open(p),side or (1536 if os.path.basename(p).startswith('sheet-') else 1024)) for p in paths[:4]]
+def inline(texts):
+ """The pictures that came inside a request, in base64 (assistantworker.py), as small as attached ones. Only these bytes are read, no file."""
+ import base64,io
+ from PIL import Image
  out=[]
- for p in paths[:4]:
-  im=Image.open(p).convert('RGB');size=side or (1536 if os.path.basename(p).startswith('sheet-') else 1024);im.thumbnail((size,size))
-  if max(im.size)>100*min(im.size):strip=im;im=Image.new('RGB',[max(n,max(strip.size)//100+1) for n in strip.size],'white');im.paste(strip)   # picture models refuse strips narrower than 1 to 200
-  out.append(im)
+ for t in texts:
+  try:
+   im=Image.open(io.BytesIO(base64.b64decode(t)),formats=('PNG','JPEG','WEBP'))
+   if im.width*im.height>50_000_000:raise ValueError
+   out.append(fitted(im))
+  except Exception:raise ValueError('A picture cannot be read, or it has more than 50 million points.')
  return out
+def fitted(im,size=1024):
+ from PIL import Image
+ im=im.convert('RGB');im.thumbnail((size,size))
+ if max(im.size)>100*min(im.size):strip=im;im=Image.new('RGB',[max(n,max(strip.size)//100+1) for n in strip.size],'white');im.paste(strip)   # picture models refuse strips narrower than 1 to 200
+ return im
 def predict_images(m,t,messages,images,limit,think=False,temperature=0.0):
  """Like predict, with pictures the owner attached placed before the last message, so the model sees them."""
  return m.stream(messages,limit,temperature,think,pictures(images))

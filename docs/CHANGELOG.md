@@ -1,4 +1,22 @@
 # Changelog
+## 0.21.0 (developer preview) — 2026-12-30
+
+**In short.** Other programs on your Mac can use the models of DENBOX AI, if you start that, and there is a command, `denbox`, for the terminal. Without them the app works as it did.
+
+**New**
+
+- **Local API** (Preferences, Local API): text from your models in the forms of OpenAI, Anthropic and Ollama, with pictures, JSON of a given form, tools as proposals, plain completions, tokens and embeddings. Off until you start it, on this Mac only, and each program needs a key that you can take back. It never starts by itself.
+- **`denbox` in the terminal**: find, download, test and delete models, ask one or talk with it, and control the local API. It asks before it downloads or deletes.
+- **Claude Code with a model of this Mac**: `denbox launch claude`, for one run, without a change to its settings. Claude Code has to be installed already.
+- **Presets**: a model with your instructions and settings under a name of its own, by hand or from a Modelfile of Ollama. In the terminal and the API only.
+- **A record of runs**: which model answered when, for whom and how it ended. Never a word of what was said; temporary chats and legal cases leave no line.
+
+**Corrected**
+
+- The list of what DENBOX AI can do said that Compute sets how varied a model writes. It never could.
+
+How to use it, and its limits: [LOCAL_API.md](LOCAL_API.md), [CLI.md](CLI.md), [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
 ## 0.20.0 (developer preview) — 2026-12-29
 
 **In short.** One model can work as a small team, you choose the resources for an answer, and Model Lab trains an adapter from examples you approve. The chat has a new look with glass and light. An ordinary message goes the way it always went.

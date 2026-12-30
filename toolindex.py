@@ -166,7 +166,7 @@ def built():
     return out
 
 
-PLACES = (('compute', 'Compute', 'Settings for one answer, one chat or one model: length of the conversation, threads, how varied it writes.', 'speed gpu cpu temperature threads'), ('team', 'Team', 'One AI model works in two to four roles, one after the other.', 'agents planner writer reviewer roles'),
+PLACES = (('compute', 'Compute', 'Settings for one answer, one chat or one model: length of the conversation, length of the answer, threads.', 'speed gpu cpu threads'), ('team', 'Team', 'One AI model works in two to four roles, one after the other.', 'agents planner writer reviewer roles'),
           ('lab', 'Model Lab', 'Your own versions of a model, from your instructions, files or examples.', 'train training lora adapter finetune personal'), ('knowledge', 'Knowledge', 'Answers from your documents, with sources.', 'documents files sources pdf search'), ('assistants', 'Assistants', 'Instructions and documents for a kind of task.', 'instructions persona style'),
           ('models', 'Models', 'Get, test and choose AI models.', 'download model huggingface gguf mlx choose'), ('tools', 'Tools', 'Connect programs and services that a task may use.', 'mcp plugin connect server'), ('privacy', 'Privacy', 'What leaves this Mac, and to whom.', 'internet data cloud'))
 

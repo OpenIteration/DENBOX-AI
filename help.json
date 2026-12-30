@@ -1,5 +1,5 @@
 {
- "version": "0.20.0",
+ "version": "0.21.0",
  "topics": ["Start", "Models", "This Mac", "Your data", "Working with DENBOX", "Fix a problem"],
  "articles": [
   {"id": "which-model", "topic": "Models", "title": "Which model should I choose for this Mac?", "words": "memory ram out of memory size fit fits big small large recommend choose best gigabytes gb tokens",
@@ -36,6 +36,14 @@
     {"text": "Choose [[Use this model]] beside the model you want."}],
    "facts": [{"says": "This connection has not been tested with the real programs yet, only with stand-ins.", "file": "docs/RUNTIMES.md", "quote": "**Neither is tested against the real program.**"}],
    "after": "These models are not used for legal cases, Knowledge, live voice or coding tasks.", "see": ["program-silent", "privacy"]},
+  {"id": "local-api", "topic": "Models", "title": "Let other programs ask the models here", "words": "local api server serve port key token code editor openai anthropic compatible endpoint developer curl python programs ask",
+   "text": ["A code editor or a program of your own can ask the models of DENBOX, if it knows the way of OpenAI, Anthropic or Ollama. It gets answers. It cannot reach your chats, files, notes or settings.", "This is off until you start it. Only programs on this Mac reach it, and each needs a key that you make."],
+   "steps": [
+    {"text": "Choose [[Start the local API]].", "page": "Local API", "label": "Start the local API"},
+    {"text": "Give the program a name and choose [[Make a key]]. The key is shown one time, so copy it into that program.", "page": "Local API", "label": "Make a key"},
+    {"text": "Copy the address below into that program too, and use denbox as the name of the model. That means the model you chose here.", "page": "Local API", "label": "How a program connects"}],
+   "after": "It goes on when you close DENBOX, until you stop it or restart this Mac. The same page shows who asked last, and takes a key back.",
+   "see": ["privacy", "which-model", "slow"]},
   {"id": "cloud", "topic": "Models", "title": "Use a model in the cloud", "words": "hugging face token online internet provider cost charged account key",
    "text": ["A cloud model runs at an online provider, through your own Hugging Face account. Before each answer you see the exact text that would be sent: your message, the earlier messages of the chat, your instructions and notes, and text read from your files. It is sent only after your yes. Pictures, spoken words, legal cases, answers from Knowledge and what the agent did are never sent. The provider may charge you. DENBOX never switches to the cloud by itself."],
    "steps": [

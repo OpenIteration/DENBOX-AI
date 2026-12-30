@@ -21,6 +21,9 @@ class EngineError(ValueError):
     """The text is for the owner."""
 
 
+class Schema(EngineError): "The JSON schema of a request cannot be followed."
+
+
 class Unreadable(EngineError):
     """The model wrote a tool call that nobody can read. Asking again may help."""
 
@@ -188,6 +191,7 @@ class Model:
         except (ValueError, KeyError, TypeError, AttributeError): text, kind = '', None
         if re.match(r'Compute error|failed to (?:process|encode|decode) ', text): return Broke(STOPPED)   # what it says when the graphics chip had no memory left. It can do nothing more after that
         if kind == 'exceed_context_size_error': return EngineError('This is too long for the model: it can take in about %d words at once. Shorten the message or start a new chat.' % (self.context * 2 // 3 // 100 * 100))
+        if re.search(r'json.?schema|grammar', text, re.I): return Schema('This JSON schema cannot be followed here: ' + ' '.join(text.split())[:160])
         return EngineError('The GGUF engine refused the request: %s' % (text[:140] or 'no reason given'))
 
     def room(self, limit):
@@ -196,7 +200,7 @@ class Model:
 
     def count(self, messages, think=False):
         """Tokens the model reads for these messages: the engine writes them out with the model's own template and counts."""
-        body = dict(messages=messages, chat_template_kwargs=dict(enable_thinking=bool(think)))
+        body = dict(messages=self._calls(messages), chat_template_kwargs=dict(enable_thinking=bool(think)))
         try:
             for path, take in (('/apply-template', lambda v: dict(content=v['prompt'], add_special=True, parse_special=True)), ('/tokenize', lambda v: len(v['tokens']))):
                 c, r = self._post(path, body)
@@ -209,17 +213,17 @@ class Model:
             if isinstance(e, EngineError): raise
             raise Broke('The GGUF engine stopped before the answer. This Mac may be short of memory: close unused applications and try again.')
 
-    def _pieces(self, body):
+    def _pieces(self, body, path='/v1/chat/completions'):
         """What the engine sends for one answer, piece by piece, until it says that the answer has ended."""
         c = end = None
         try:
-            c, r = self._post('/v1/chat/completions', dict(body, stream=True))
+            c, r = self._post(path, dict(body, stream=True))
             if r.status != 200: raise self._refused(r.read(4000))
             for raw in r:
                 if not raw.startswith(b'data:') or raw[5:].strip() == b'[DONE]': continue
                 v = json.loads(raw[5:])
                 if 'error' in v: raise self._refused(raw[5:])
-                choice = (v.get('choices') or [{}])[0]; end = choice.get('finish_reason') or end; yield choice.get('delta') or {}, end, v.get('timings')
+                choice = (v.get('choices') or [{}])[0]; end = choice.get('finish_reason') or end; yield choice.get('delta') or (dict(content=choice['text']) if choice.get('text') else {}), end, v.get('timings')
         except (OSError, http.client.HTTPException, ValueError) as e:
             if isinstance(e, EngineError): raise
             raise Broke(STOPPED)
@@ -227,15 +231,17 @@ class Model:
             if c: c.close()   # also when the answer is not read to the end: the server then stops writing it
         if end is None: raise Broke(STOPPED)
 
-    def stream(self, messages, limit, temperature=0.0, think=False, images=()):
+    def stream(self, messages, limit, temperature=0.0, think=False, images=(), schema=None, vary=None, plain=None):
         """The answer, step by step. Reasoning comes first and ends with </think>, as with the other engines; when it was not
-        asked for it is left out. The last step has no text, only the final numbers."""
+        asked for it is left out. The last step has no text, only the final numbers. images, schema, vary and plain: as in mlxengine.py."""
         if images:   # only as data in this request: the server may not open files or addresses named in a message
             if not self.sees: raise EngineError('This model reads text only. Choose a model that reads pictures in Preferences, Models.')
-            messages = messages[:-1] + [dict(role='user', content=[*(dict(type='image_url', image_url=dict(url='data:image/png;base64,' + png(im))) for im in images), dict(type='text', text=messages[-1]['content'])])]
-        body = dict(messages=messages, max_tokens=int(limit), temperature=float(temperature), timings_per_token=True, chat_template_kwargs=dict(enable_thinking=bool(think)), **(dict(cache_prompt=False) if self.measure else {}))
+            shown = [dict(type='image_url', image_url=dict(url='data:image/png;base64,' + png(im))) for im in images]
+            if any(isinstance(m.get('content'), list) for m in messages): left = iter(shown); messages = [dict(m, content=[next(left) if p['type'] == 'image' else p for p in m['content']]) if isinstance(m.get('content'), list) else m for m in messages]
+            else: messages = messages[:-1] + [dict(role='user', content=[*shown, dict(type='text', text=messages[-1]['content'])])]
+        body = dict(**(dict(messages=self._calls(messages), chat_template_kwargs=dict(enable_thinking=bool(think))) if plain is None else dict(prompt=plain)), max_tokens=int(limit), temperature=float(temperature), **(vary or {}), timings_per_token=True, **(dict(cache_prompt=False) if self.measure else {}), **(dict(response_format=dict(type='json_schema', json_schema=dict(schema=schema))) if schema is not None else {}))
         count = 0; open_, said, reasoned, end, t = bool(think), False, False, None, {}
-        for delta, end, times in self._pieces(body):
+        for delta, end, times in self._pieces(body, *(['/v1/completions'] if plain is not None else [])):
             t = times or t; thought, text = delta.get('reasoning_content') or '', delta.get('content') or ''
             if not thought and not text: continue
             count = max(count + 1, t.get('predicted_n') or 0); reasoned = reasoned or bool(thought); out = thought if think else ''
@@ -247,10 +253,12 @@ class Model:
         last = Chunk('', t.get('predicted_n') or count, t.get('predicted_per_second') or 0.0, (t.get('prompt_n') or 0) + (t.get('cache_n') or 0)); last.cut = end == 'length'; last.cached = t.get('cache_n') or 0
         yield last
 
-    def _given(self, messages, tools, think):
-        """A conversation with tools as the server reads it: what a call was given has to be text."""
+    def _calls(self, messages):
+        """A conversation with tool calls as the server reads it: what a call was given has to be text."""
         out = lambda m: dict(m, tool_calls=[dict(c, function=dict(c['function'], arguments=json.dumps(c['function']['arguments']))) for c in m['tool_calls']]) if m.get('tool_calls') else m
-        return dict(messages=[out(m) for m in messages], tools=tools, chat_template_kwargs=dict(enable_thinking=bool(think)))
+        return [out(m) for m in messages]
+
+    def _given(self, messages, tools, think): return dict(messages=self._calls(messages), tools=tools, chat_template_kwargs=dict(enable_thinking=bool(think)))
 
     def _reply(self, path, body):
         c = None
@@ -262,16 +270,21 @@ class Model:
         finally:
             if c: c.close()
 
+    def tokens(self, text): return self._reply('/tokenize', dict(content=text, add_special=True, parse_special=True))['tokens']
+
+    def text(self, tokens): return self._reply('/detokenize', dict(tokens=tokens))['content']
+
     def size(self, messages, tools, think=False):
         """How many tokens the prompt of call() has, counted by the server itself."""
         return len(self._reply('/tokenize', dict(content=self._reply('/apply-template', self._given(messages, tools, think))['prompt'], add_special=True, parse_special=True))['tokens'])
 
-    def call(self, messages, tools, limit, think=False, alive=None):
+    def call(self, messages, tools, limit, think=False, alive=None, temperature=0.0, vary=None):
         """One turn in which the model may use tools: (what it says, [(name, arguments)]). Nothing is run here. alive: called for every piece the model
         writes, so that who waits can tell a slow model from an engine that hangs."""
-        said, calls = '', {}
+        said, calls = '', {}; self.told = None
         try:
-            for delta, end, _ in self._pieces(dict(self._given(messages, tools, think), max_tokens=int(limit), temperature=0.0)):
+            for delta, end, t in self._pieces(dict(self._given(messages, tools, think), max_tokens=int(limit), temperature=float(temperature), **(vary or {}))):
+                if t: self.told = t.get('predicted_n') or 0, t.get('predicted_per_second'), (t.get('prompt_n') or 0) + (t.get('cache_n') or 0)
                 self.cut = end == 'length'
                 if alive: alive()
                 said += delta.get('content') or ''

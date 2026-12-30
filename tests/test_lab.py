@@ -122,7 +122,7 @@ x = lab.draft(dict(base=B, set=T, name='Cut off', licensed=True, recipe=FAST)); 
 ok('consent, a changed set, a full disk, a killed training and a version of a version', True)
 
 # ---------- what a trial, a deleted set, a fault and a second hand leave behind
-none = lambda i: not list(lab.home(i).glob('*.jsonl')); assert none(e5['id']) and none(e2['id']); Q = lab.sets.new('To delete')['id']; lab.sets.bring(Q, f if f.write_text('\n'.join(map(json.dumps, rows))) else f, 'mine'); lab.sets.approve(Q)
+none = lambda i: not list(lab.home(i).glob('*.jsonl')); assert none(e5['id']) and none(e2['id']); Q = lab.sets.new('To delete')['id']; lab.sets.bring(Q, f if f.write_text('\n'.join(json.dumps(dict(r, messages=[dict(m, content=m['content'] + ' Quillfeather') for m in r['messages']])) for r in rows)) else f, 'mine'); lab.sets.approve(Q)
 def done(base=B, name='Q', s=Q): x = lab.draft(dict(base=base, set=s, name=name, licensed=True, recipe=dict(FAST, steps=4, look=2, save=2))); lab.measure(x['id']); wait(); assert none(x['id']), 'the trial left a copy of the examples'; lab.approve(x['id'], x['plan']['mark']); wait(); return lab.read(x['id'])
 def usable(i): lab.judge(i); wait(); lab.accept(i, lab.read(i)['judged']['at'])
 q1 = done()['version']; usable(q1); assert lab.read(q1)['judged']['pairs']; hung = lab.draft(dict(base=B, set=Q, name='Cut', licensed=True, recipe=FAST)); lab.lay(hung); lab.recover(); assert none(hung['id']), 'after a crash the copies go at the next start'
@@ -134,7 +134,8 @@ def full(v):
     if v['state'] == 'running' and v.get('progress'): raise OSError(28, 'No space left on device')
     return w(v)
 lab.write = full; lab.approve(x['id'], x['plan']['mark']); wait(); lab.write = w; assert lab.read(x['id'])['state'] == 'interrupted' and none(x['id']); x = lab.read(x['id']); x['state'] = 'running'; lab.write(x); lab.settle(); assert lab.read(x['id'])['state'] == 'interrupted'; lab.cancel(x['id'])
-lab.sets.delete(Q); lab.forget(Q); assert lab.read(q2)['judged']['pairs'] == [] and not [p for p in (home / 'lab').rglob('*') if p.is_file() and b'harbour' in p.read_bytes() and 'datasets' not in p.parts], 'words of a deleted set are still there'
+MARK = 'Quillfeather'; held = lambda: [str(p.relative_to(home)) for p in (home / 'lab').rglob('*') if p.is_file() and 'datasets' not in p.parts and MARK.encode() in p.read_bytes()]; assert any(q2 in p for p in held()), 'the test of the version has to hold words of its set, or the next line proves nothing'
+lab.sets.delete(Q); lab.forget(Q); assert lab.read(q2)['judged']['pairs'] == [] and not held(), ('words of a deleted set are still there', held())   # a word that only this set has: the other set of this test holds the same rows and stays
 ok('no copy of the examples stays: after a trial, a crash, a fault or when their set is deleted; a changed version is neither loaded nor trained from', True)
 lab.accept(q2, lab.read(q2)['judged']['at']); K = lab.key(lab.read(q2)); lab.activate(q2); rec = hub._record(K, hub.installed()[K]); rec.pop('adapter'); hub._write_active(rec); hub.recover(); assert json.loads(pathlib.Path('active-model.json').read_text())['adapter'], 'the version before 0.20.0 wrote a record without the adapter'
 shutil.move(home / 'lab', home / 'away'); lab.recover(); assert hub.active()['key'] == B and K not in hub.registry() and (home / 'models/qwen3-11').is_dir(); shutil.move(home / 'away', home / 'lab')

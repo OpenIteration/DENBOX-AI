@@ -1,12 +1,15 @@
 # Known issues and release blockers
 
-**Status: previews only.** 0.16.0 to 0.20.0 are developer previews, neither signed nor notarized. Not ready for a stable release.
+**Status: previews only.** 0.16.0 to 0.21.0 are developer previews, neither signed nor notarized. Not ready for a stable release.
 
 Blockers (need the owner; the older record is RELEASE_BLOCKERS.md): signing and notarization, other Macs, cloud token, payment
 links, oMLX permission for Qwen4, licence acceptance, hosting. The app carries its own runtime
 and downloads a model from Hugging Face when you send the first message or press the button.
 
 Limitations:
+- The local API and the command `denbox` (0.21.0) are new. Tried by programs on one Mac, with the libraries of OpenAI, Anthropic and Ollama and with Claude Code
+  (`-p` only, not its conversation in a window), all with one real small model (Qwen3-VL 4B). The example for PowerShell ran only on a Mac of GitHub. Tools cannot be used
+  together with pictures, a schema or `stop`, and requests are answered one after the other. Presets are made in the terminal only; the app does not show them.
 - Team, Compute and Model Lab (0.20.0) are new. Tried by programs, not yet by hand from start to end. Team was tried with one real small model
   (Qwen3-VL 4B) on eight small made-up tasks that also served to correct it: the answers were right, but several were called "a part" although they were
   whole. "Improve this answer" gave a proposal in six of seven cases, and one was bad: it followed an order hidden in the text, and its own review agreed.

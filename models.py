@@ -893,10 +893,10 @@ def forget_server(kind):
     return False
 
 
-def _assisting():
-    """Whether assistantlink.py runs now, beside this program."""
+def _holding(name):
+    """Whether another program is at work on models now: assistantlink.py (assistant.lock), or denbox pull or test in a terminal (cli.lock)."""
     try:
-        with open('assistant.lock') as f: fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        with open(name) as f: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return False
     except BlockingIOError: return True
     except OSError: return False
@@ -904,8 +904,8 @@ def _assisting():
 
 def recover(who=None):
     """At start: a download cut off by quitting becomes PAUSED, or CANCELED if that was pressed before (ends). A test cut off becomes INSTALLED (check again).
-    who: 'assistant' for assistantlink.py, which puts only its own rows right. The app leaves those alone while that program is at work on them."""
-    beside = who is None and _assisting()
+    who: 'assistant' for assistantlink.py, which puts only its own rows right. Such rows are left alone while that program, or a denbox command, is at work on them."""
+    beside = _holding('cli.lock') or who is None and _holding('assistant.lock')
     with _reg_lock:
         reg = registry(); changed = False
         for k, v in reg.items():
