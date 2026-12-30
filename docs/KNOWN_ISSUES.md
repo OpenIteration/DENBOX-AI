@@ -1,12 +1,20 @@
 # Known issues and release blockers
 
-**Status: previews only.** 0.16.0 to 0.19.1 are developer previews, neither signed nor notarized. Not ready for a stable release.
+**Status: previews only.** 0.16.0 to 0.20.0 are developer previews, neither signed nor notarized. Not ready for a stable release.
 
 Blockers (need the owner; the older record is RELEASE_BLOCKERS.md): signing and notarization, other Macs, cloud token, payment
 links, oMLX permission for Qwen4, licence acceptance, hosting. The app carries its own runtime
 and downloads a model from Hugging Face when you send the first message or press the button.
 
 Limitations:
+- Team, Compute and Model Lab (0.20.0) are new. Tried by programs, not yet by hand from start to end. Team was tried with one real small model
+  (Qwen3-VL 4B) on eight small made-up tasks that also served to correct it: the answers were right, but several were called "a part" although they were
+  whole. "Improve this answer" gave a proposal in six of seven cases, and one was bad: it followed an order hidden in the text, and its own review agreed.
+  Nothing changes until you press. The reviewer is the same model as the writer, so its yes is no proof.
+- Training was really done only with very small models made for the test. Whether it makes the answers of a real model better is not known. The model that
+  comes by itself reads pictures and cannot be trained; a text model on the built-in MLX engine is needed (qwen3, qwen2 or llama).
+- Examples and trained versions are not in a backup of DENBOX AI. Open a set and choose “Save as a file…” to keep one. They are removed together with the chats.
+- macOS has no exact limit in percent for the processor or the graphics chip, so Compute has none either. Threads and layers can be chosen with GGUF models only.
 - Public build: speech (voice chat, transcription), picture and video engines are not shipped; those features say so.
   On the owner's Mac they keep working through the linked Harbor engines.
 - A coding task needs a model on this Mac that passed the tool test (Preferences, Models), or oMLX, which DENBOX AI cannot test. Otherwise it

@@ -1,5 +1,5 @@
 {
- "version": "0.19.1",
+ "version": "0.20.0",
  "topics": ["Start", "Models", "This Mac", "Your data", "Working with DENBOX", "Fix a problem"],
  "articles": [
   {"id": "which-model", "topic": "Models", "title": "Which model should I choose for this Mac?", "words": "memory ram out of memory size fit fits big small large recommend choose best gigabytes gb tokens",
@@ -112,6 +112,32 @@
     {"text": "A click on what he says may put a question into the empty message box. It is sent only when you send it."}],
    "facts": [],
    "see": ["performance", "privacy"]},
+  {"id": "team", "topic": "Working with DENBOX", "title": "Let one model work as a small team", "words": "team roles agents planner researcher writer reviewer several steps plan run",
+   "text": ["One model on this Mac works in turn as Planner, Researcher, Writer and Reviewer. The roles only read what you give them. DENBOX checks quotes and adds up sums again.", "The reviewer is the same model as the writer, so its yes is no proof. Read the answer before you use it."],
+   "steps": [
+    {"text": "Open [[Commands]] and look for Team."},
+    {"text": "Write the task, look at the plan and its limits, and choose [[Start the team]]."},
+    {"text": "Choose [[View run]] to see which role has the model now. Stop ends it at any time."}],
+   "facts": [],
+   "see": ["which-model", "slow"]},
+  {"id": "compute", "topic": "This Mac", "title": "Choose the resources for an answer", "words": "compute threads layers gpu cpu context length tokens limit resources memory auto",
+   "text": ["Beside Send is a chip symbol. There you choose how long the conversation and the answer may be, for one answer, one chat or one model. With GGUF models there are also threads and layers on the graphics chip.", "macOS has no exact limit in percent for the processor or the graphics chip, so there is no such control."],
+   "steps": [
+    {"text": "Choose the chip symbol beside Send, named [[Compute]]."},
+    {"text": "Pick a value. Auto is what DENBOX does without a choice."},
+    {"text": "Send your message. The settings are fixed at that moment."}],
+   "facts": [],
+   "see": ["performance", "slow"]},
+  {"id": "model-lab", "topic": "Models", "title": "Train an addition to a model from my examples", "words": "model lab train training lora adapter examples learn personal style fine-tune finetune version",
+   "text": ["Model Lab trains a small addition, a LoRA adapter, for a text model that runs with the built-in MLX engine. Models that read pictures, GGUF models and other programs cannot be trained here, and so not the model that comes by itself.", "Only you put examples in, and nothing is trained or uploaded by itself. Temporary chats, legal cases and answers made from files are refused."],
+   "steps": [
+    {"text": "Open [[Commands]] and look for Model Lab."},
+    {"text": "Make a set of examples, and say why you may use them."},
+    {"text": "Look at the plan and choose [[Start the training]]. It takes memory, time and battery."},
+    {"text": "Compare the version with the model before, then decide. [[Go back to the one before]] takes one press."}],
+   "facts": [],
+   "after": "Examples and trained versions are not in a backup. They are removed together with the chats.",
+   "see": ["which-model", "remove-data"]},
   {"id": "tools", "topic": "Working with DENBOX", "title": "Connect tools, plugins and skills", "words": "mcp connection connections plugin plugins skill skills tool tools extension server web service",
    "text": ["A connection lets the coding agent use a program or web service that speaks MCP. DENBOX asks you before each call. Normal chats and legal cases do not use connections. Services that need you to sign in through a browser are not supported."],
    "steps": [

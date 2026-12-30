@@ -61,7 +61,7 @@ def worker():
         if e['runtime'] == 'llama': m = L['Model'](e, measure=True); layers, context, pid = m.layers, m.context, m.pid
         else:
             import mlx.core as mx
-            m = runpy.run_path(str(HERE / 'mlxengine.py'))['load'](str(pathlib.Path(e['path']).resolve()), e.get('kind') == 'vision' or bool(e.get('blind')), False if e.get('blind') else None)
+            m = runpy.run_path(str(HERE / 'mlxengine.py'))['load'](str(pathlib.Path(e['path']).resolve()), e.get('kind') == 'vision' or bool(e.get('blind')), False if e.get('blind') else None, **(dict(adapter=e['adapter']) if e.get('adapter') else {}))
             layers, context, pid = [1, 1] if mx.default_device().type == mx.gpu else [0, 1], job['context'], os.getpid()
         load = max(1, round((time.monotonic() - started) * 1000))
     except Exception as x: return say(dict(error=plain(x), loading=True))
@@ -129,7 +129,7 @@ def chosen(key, e, need, version, files, config, window=None):
     commit = e.get('commit') if re.fullmatch('[0-9a-f]{40}', str(e.get('commit'))) and not e.get('imported') else None
     limit = window or e.get('context') if gguf else config.get('max_position_embeddings') or inner.get('max_position_embeddings')
     return dict(key=key, name=name, repository=e['repo'] if commit else None, revision=commit, format='gguf' if gguf else 'mlx', quantization=str(quant or 'not stated')[:120], files=files, version=version, runtime='llama.cpp' if gguf else 'MLX',
-                need=need, entry=dict({k: e.get(k) for k in ('runtime', 'path', 'kind', 'blind', 'file', 'kv', 'mmproj')}, size=e.get('size') or 0, context=limit if type(limit) is int and limit >= 256 else None))
+                need=need, entry=dict({k: e.get(k) for k in ('runtime', 'path', 'kind', 'blind', 'file', 'kv', 'mmproj', 'adapter')}, size=e.get('size') or 0, context=limit if type(limit) is int and limit >= 256 else None))
 
 
 def together(models, room, free):

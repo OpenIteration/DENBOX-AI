@@ -420,7 +420,7 @@ class Models:
         try: self.res['admit'](*H['need'](rec, 4096, 'picture' in names))
         except RuntimeError as err: raise Refused(str(err), 'memory')
         before = {w: T['identity'](key, as_(w), True, w) for w in names}; got = {}
-        p = self.popen([self.runtime, '-I', 'modelcheck.py', 'probe', ','.join(names), e['path'], *([json.dumps(rec)] if e['runtime'] == 'llama' else [])], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+        p = self.popen([self.runtime, '-I', 'modelcheck.py', 'probe', ','.join(names), e['path'], *([json.dumps(rec)] if e['runtime'] == 'llama' or e.get('adapter') else [])], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
         def end():
             try: os.killpg(p.pid, 9)
             except (ProcessLookupError, PermissionError): pass

@@ -541,7 +541,7 @@ class Agent:
         if self.extend:
             run = self.run
             run['skills'] = [s for s in self.extend.skills(root if root and self.dev.trusted else None) if not s['manual'] and self.module['fits'](s, root)]
-            run['tools'] = self.extend.offer(root) if mode == 'Agent' else {}
+            run['tools'] = self.extend.offer(root, task) if mode == 'Agent' else {}
             left = run['tools'].pop('', None)
             if left:
                 run['steps'].append(dict(n=1, name='tools', target='%d tools' % len(left), said='', state='failed', detail='Too many tools are switched on for the model’s memory. Left out: ' + ', '.join(left)[:3000]))
@@ -629,7 +629,7 @@ class Agent:
     def guard(self, run):
         """What the panel shows about the engine at work. Real counts only."""
         g = getattr(run.get('hand'), 'gate', None)
-        return dict(mode=run['mode'], turn=run.get('turn'), paused=self.holding.is_set(), byhand=self.byhand, guard=g and dict(engine=g.engine, where=run['hand'].where(), used=g.used, of=g.actions, minutes=g.seconds // 60))
+        return dict(mode=run['mode'], turn=run.get('turn'), **({'team': run['team']} if run.get('team') else {}), paused=self.holding.is_set(), byhand=self.byhand, guard=g and dict(engine=g.engine, where=run['hand'].where(), used=g.used, of=g.actions, minutes=g.seconds // 60))
 
     # ---- steps the owner keeps, to repeat them without an AI model
     @staticmethod

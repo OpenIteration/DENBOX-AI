@@ -135,6 +135,13 @@ vision tests/test_assistants.py
 part tests/test_work.py
 part tests/test_obedient.py
 part tests/test_workpage.py
+"$P" -I tests/test_lab.py
+"$P" -I tests/test_improve.py
+"$P" -I tests/test_toolindex.py
+part tests/test_runview.py
+part tests/test_labpage.py
+"$P" -I tests/test_team.py
+part tests/test_teampage.py
 "$P" -I tests/test_searchers.py
 "$P" -I tests/test_takeover.py
 "$P" -I tests/test_controls.py
@@ -149,6 +156,8 @@ part tests/test_video.py
 "$P" -I tests/test_assistantlink.py
 "$P" -I tests/test_fit.py
 "$P" -I tests/test_budget.py
+"$P" -I tests/test_compute.py
+"$P" -I tests/test_computepage.py
 "$P" -I tests/test_earlier.py
 "$P" -I tests/test_onefigure.py
 "$P" -I tests/test_firstrun.py

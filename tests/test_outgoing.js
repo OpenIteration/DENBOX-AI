@@ -8,6 +8,7 @@ const fill=t=>{q.value=t},setEditing=(id,t)=>{edit=id;if(id)q.value=t},pickSkill
 const modalStart=t=>{modal=E('dialog');modal.open=true;el(modal,'h2',t)}
 const command=(n,l,f)=>{let a=el(modal,'button',l);a.onclick=()=>{if(a.disabled)return;modal.close();f();modal.on.close?.()};return a}
 const all=(n,r=modal)=>[...(r.name===n?[r]:[]),...r.children.flatMap(c=>all(n,c))],button=t=>all('button').find(b=>b.textContent===t)
+let given=[];const computeOnce=new Map(),computeChip=()=>{},computeBack=(v,room)=>{given.push([v??null,room]);if(v)computeOnce.set(room,v)}   // Compute: settings for one answer wait again in their chat
 let saved=0   // the made-up box counts when it is asked to save its text again, as the page's own does
 const ask=(o={},secrets=[],text='')=>{posts=[];saved=0;q=E('q');q.oninput=()=>saved++;q.value=text;current=1;submitting=true;staged=[{id:'f'}];skill='';edit=0
  cloudQuestion({cloudAsk:{mark:'m1',model:'made-up/model',provider:'Hugging Face',parts:[{title:'Your message',text:'<b>hello</b>'},{title:'Earlier messages',text:'You: before'}],left:['Pictures are not sent.'],secrets},keep:'hello',retryRoom:1,...o})}
@@ -17,6 +18,7 @@ ask();let said=JSON.stringify(modal)
 is('names the model, the provider, every part and what stays',['made-up/model','Hugging Face','<b>hello</b>','You: before','Pictures are not sent.','Nothing has been sent yet'].map(t=>said.includes(t)),Array(6).fill(true))
 is('the safe button has the focus',focused.textContent,'Cancel');is('the text waits in the box',[q.value,submitting,posts],['hello',false,[]])
 button('Cancel').onclick();is('cancel says no and keeps text and files',[posts,q.value,staged.length],[[{action:'cloudNo',mark:'m1'}],'hello',1])
+given=[];ask({retryCompute:{threads:4}});is('settings for this one answer wait again, in the chat they were made for',given,[[{threads:4},1]]);button('Send to the cloud').onclick();is('sent, they do not wait for the next message',[...computeOnce],[])
 ask();modal.on.close();is('Escape and a click outside say no',posts,[{action:'cloudNo',mark:'m1'}])
 ask();button('Send to the cloud').onclick();is('send says yes once and empties the box',[posts,q.value,staged,submitting],[[{action:'cloudYes',mark:'m1',secrets:[]}],'',[],true])
 ask({},[{id:'a',kind:'password',where:'your message',hint:'8 characters'},{id:'b',kind:'GitHub token',where:'your files',hint:'40 characters'}])
