@@ -715,7 +715,21 @@ def compatibility(info, supported, config=None, ceiling=None):
 
 
 # ---------- registry ----------
-_reg_lock = threading.Lock()
+class _Gate:
+    """One change of the list at a time: of this program, and of another one that uses the same models (assistantlink.py)."""
+    def __init__(self): self._own, self._file = threading.Lock(), None
+
+    def __enter__(self):
+        self._own.acquire()
+        try: self._file = open(ROOT / '.registry-lock', 'a'); fcntl.flock(self._file, fcntl.LOCK_EX)
+        except OSError: pass   # no folder yet, or one that cannot be written: then the change itself says so
+
+    def __exit__(self, *_):
+        if self._file: self._file.close(); self._file = None
+        self._own.release()
+
+
+_reg_lock = _Gate()
 
 
 def _key(repo, commit, variant=None): return repo.replace('/', '__') + ('--' + variant if variant else '') + '@' + commit[:12]   # Hugging Face allows no -- in a name
@@ -879,18 +893,31 @@ def forget_server(kind):
     return False
 
 
-def recover():
-    """At start: a download cut off by quitting becomes PAUSED, or CANCELED if that was pressed before (ends). A test cut off becomes INSTALLED (check again)."""
+def _assisting():
+    """Whether assistantlink.py runs now, beside this program."""
+    try:
+        with open('assistant.lock') as f: fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return False
+    except BlockingIOError: return True
+    except OSError: return False
+
+
+def recover(who=None):
+    """At start: a download cut off by quitting becomes PAUSED, or CANCELED if that was pressed before (ends). A test cut off becomes INSTALLED (check again).
+    who: 'assistant' for assistantlink.py, which puts only its own rows right. The app leaves those alone while that program is at work on them."""
+    beside = who is None and _assisting()
     with _reg_lock:
         reg = registry(); changed = False
         for k, v in reg.items():
-            if not isinstance(v, dict): continue
+            if not isinstance(v, dict) or who and v.get('by') != who or beside and v.get('by') == 'assistant': continue
+            if v.get('by') and v.get('state') in ('DOWNLOADING', 'VERIFYING', 'LOADING', 'SMOKE TEST'): v['by'] = None
             if v.get('state') in ('DOWNLOADING', 'VERIFYING'): v['state'] = 'CANCELED' if v.get('ends') else 'PAUSED'; changed = True
             elif v.get('state') in ('LOADING', 'SMOKE TEST'): v.update(state='INSTALLED', cut=(v.get('cut') or 0) + 1); changed = True
             if v.get('state') in ('CANCELED', 'READY') and KEY.match(k): shutil.rmtree(STAGING / k, ignore_errors=True)   # nobody goes on with these. First, because the list below needs room on the disk
         try:
             if changed or reg and not _kept(reg): _save(reg)
         except OSError: pass   # a full disk does not keep the app from opening
+    if who: return
     try:
         _adopt(); a = active()
         if a and a['runtime'] == 'llama' and json.loads(ACTIVE.read_text()) != _record(a['key'], a): _write_active(_record(a['key'], a))   # chosen in 0.16.0, which notes less than the engine needs

@@ -1,5 +1,5 @@
 {
- "version": "0.19.0",
+ "version": "0.19.1",
  "topics": ["Start", "Models", "This Mac", "Your data", "Working with DENBOX", "Fix a problem"],
  "articles": [
   {"id": "which-model", "topic": "Models", "title": "Which model should I choose for this Mac?", "words": "memory ram out of memory size fit fits big small large recommend choose best gigabytes gb tokens",
@@ -61,7 +61,7 @@
     {"text": "After a change in System Settings, choose [[Check now]]."}],
    "see": ["microphone", "computer-use", "privacy"]},
   {"id": "perflimiter", "topic": "This Mac", "title": "Connect PerfLimiter", "words": "perflimiter perf limiter gpu memory limit plctl companion",
-   "text": ["PerfLimiter is a separate app that can change how much memory AI models may use on this Mac. It is optional. If you connect it, DENBOX reads that one limit and plans with it. DENBOX never changes it."],
+   "text": ["PerfLimiter is a separate app that can change how much memory AI models may use on this Mac. It is optional. If you connect it, DENBOX reads that one limit and plans with it. DENBOX never changes it.", "The other way round, the AI Assistant of PerfLimiter can ask the models here. You connect that in PerfLimiter, and Preferences → Performance takes it away again."],
    "steps": [
     {"text": "Choose [[Connect PerfLimiter]].", "page": "Performance", "label": "Connect PerfLimiter"},
     {"text": "The estimates under your models now use the limit you see there.", "page": "Model", "label": "Memory"}],

@@ -1,6 +1,6 @@
 # Known issues and release blockers
 
-**Status: previews only.** 0.16.0 to 0.19.0 are developer previews, neither signed nor notarized. Not ready for a stable release.
+**Status: previews only.** 0.16.0 to 0.19.1 are developer previews, neither signed nor notarized. Not ready for a stable release.
 
 Blockers (need the owner; the older record is RELEASE_BLOCKERS.md): signing and notarization, other Macs, cloud token, payment
 links, oMLX permission for Qwen4, licence acceptance, hosting. The app carries its own runtime

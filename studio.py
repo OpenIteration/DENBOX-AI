@@ -122,6 +122,7 @@ def onmain(f):
  return out[0][0]
 perf=__import__('types').SimpleNamespace(**runpy.run_path('perf.py'));gate=runpy.run_path('gate.py');browse=runpy.run_path('browse.py');control=runpy.run_path('control.py')
 budget=__import__('types').SimpleNamespace(**runpy.run_path('budget.py'))   # how long a conversation the model may hold (the memory control at the message box)
+lending=runpy.run_path('assistantlink.py')['Permission']()   # whether the assistant of PerfLimiter may use the models here. It asks, and this can say no
 companion_perf=runpy.run_path('companion_perf.py');link=companion_perf['Link'](store.prefs.get('perflimiter')=='1')   # PerfLimiter, only if the owner connected it
 guide=runpy.run_path('guide.py')   # what Help sees: fixed texts, no model
 LINKED=runpy.run_path('linked.py')   # projects with linked documents (Make something)
@@ -211,6 +212,7 @@ def diagnose(x):
    elif op=='companion':
     do=x.get('do')
     if do in ('connect','disconnect'):onmain(lambda:(store.setting('perflimiter','1' if do=='connect' else '0'),link.switch(do=='connect')))   # together, so that a quick second click cannot come between
+    if do in ('lend','refuse'):lending.allow(do=='lend')
     link.refresh(0 if do in ('connect','read') else 5);reply(linked())
    elif op=='help':mic,plan=onmain(lambda:(store.prefs.get('perm.microphone',''),store.prefs.get('hub.context')));reply(guide['page'](VERSION,guide['facts'](VERSION,health,hub,backup,link,breaker.state,boot['safe'],mic,servertoken,perf,plan)))
    elif op=='models':
@@ -250,7 +252,7 @@ def ours(model):
  return (model or {}).get('runtime') not in ('cloud',*hub.SERVER['KINDS'])
 def linked():
  """PerfLimiter's side and ours: older names model processes of DENBOX that began under another limit."""
- return dict(link.view(),busy=bool(job))
+ return dict(link.view(),busy=bool(job),assistant=lending.view())
 hub=__import__('types').SimpleNamespace(**runpy.run_path('models.py'))
 firstrun=__import__('types').SimpleNamespace(**runpy.run_path('firstrun.py'))
 thismac=runpy.run_path('thismac.py');costly=thismac['costly'];chip={}   # chip: what thismac.py read, once
