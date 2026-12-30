@@ -52,7 +52,7 @@ trust the source and have compared the checksum.
 - Not signed and not notarized. DENBOX AI does not look for new versions by itself.
 - Everything else we know: https://github.com/OpenIteration/DENBOX-AI/blob/v0.21.0/docs/KNOWN_ISSUES.md
 
-**How it was tested:** by programs, on one Mac and on the computers of GitHub. The local API was also tried with the libraries of OpenAI, Anthropic and Ollama, and with Claude Code in single commands, all with one real small model (Qwen3-VL 4B). Claude Code's conversation in a window and the example for PowerShell were not tried. Nobody has yet used the new parts by hand from start to end, and VoiceOver was not listened to.
+**How it was tested:** by programs, on one Mac and on the computers of GitHub. The local API was also tried with the libraries of OpenAI, Anthropic and Ollama, and with Claude Code in single commands, all with one real small model (Qwen3-VL 4B). Claude Code's conversation in a window was not tried. The example for PowerShell ran only on a Mac of GitHub, not on Windows. Nobody has yet used the new parts by hand from start to end, and VoiceOver was not listened to.
 
 About DENBOX AI: https://github.com/OpenIteration/DENBOX-AI/blob/v0.21.0/README.md
 Licence: the code is under the MIT License. Denbo's artwork is not: all rights reserved. Both: https://github.com/OpenIteration/DENBOX-AI/blob/v0.21.0/README.md#license

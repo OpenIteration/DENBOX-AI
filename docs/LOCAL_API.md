@@ -103,7 +103,7 @@ The fingerprint (`digest`) is the SHA-256 of the exact revision of a model: the 
 ## Examples
 
 In [examples](examples): `chat.sh` (curl), `chat.py` (Python, in pieces), `chat.mjs` (Node, JSON of a given form) and `chat.ps1` (PowerShell). They need nothing else and read the key from `DENBOX_KEY`. `tests/test_serve.py` runs
-them as they stand there; the one for PowerShell only where PowerShell is installed, which was **not** the case yet.
+them as they stand there; the one for PowerShell only where PowerShell is installed. That is so on the Macs of GitHub; it was not tried on Windows.
 
 Code: `desk.py` (one way for every request), `forms.py` (the words of each form), `serve.py`, `runs.py`; the engine is that of `assistantlink.py`. Proof: `tests/test_serve.py`, `tests/test_forms.py`, `tests/test_serveorder.py`, `tests/test_servepage.py`, and with a real model
 `.engineering/tests/real/one_request.py` and `clients.py` (the libraries openai 2.48.0, anthropic 0.125.0 and ollama 0.6.5 for Python, openai 7.82.1 and ollama 0.6.4 for JavaScript).

@@ -34,12 +34,12 @@ def send(b, small=False):
 cli = lambda *a: subprocess.run([PY, '-I', str(here / 'cli.py'), *a], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
 others = []
 try:
-    got = []; long = threading.Thread(target=lambda: got.append(ask(150))); long.start(); until(lambda: D.engine.now)
+    got = []; long = threading.Thread(target=lambda: got.append(ask(150, 110))); long.start(); until(lambda: D.engine.now)
     for _ in range(8): s = send(body(2)); n = len(D.line); until(lambda: len(D.line) >= n); time.sleep(.05); s.close()
     until(lambda: len(D.line) == 1, 2, 'who hung up gives the place back while another answer is written'); assert long.is_alive() and ask() == 200; long.join(); assert got == [200]
     ok('clients that hang up while they wait leave the queue at once')
 
-    log = home / 'runs.jsonl'; got = []; t = threading.Thread(target=lambda: got.append(ask(60))); t.start(); until(lambda: D.engine.now); time.sleep(.3); log.chmod(0o400); t.join(); log.chmod(0o600); assert got == [200] and not D.line and not D.jobs and ask(wait=10) == 200
+    log = home / 'runs.jsonl'; got = []; t = threading.Thread(target=lambda: got.append(ask(60, 110))); t.start(); until(lambda: D.engine.now); time.sleep(.3); log.chmod(0o400); t.join(); log.chmod(0o600); assert got == [200] and not D.line and not D.jobs and ask(wait=10) == 200
     ok('a record that cannot be written ends neither the answer nor the queue')
 
     D.engine.drop('test'); pace[:] = ['0', '4000']; s = send(body(9000, stream=True), True); until(lambda: D.engine.now); t = time.monotonic(); until(lambda: not D.engine.now, 25, 'a client that does not read must not keep the engine'); assert time.monotonic() - t < 15; s.close(); D.engine.drop('test'); pace[:] = ['.02', '1']; assert ask() == 200
