@@ -125,8 +125,8 @@ with tempfile.TemporaryDirectory() as t:
     # One interface. A worker needs to know nothing else about an engine
     sys.path.insert(0, str(d)); import cloud, llamacpp, mlxengine, servers
     for M in (mlxengine.Model, llamacpp.Model, servers.Model, cloud.Model):
-        p = inspect.signature(M.stream).parameters; assert list(p) == ['self', 'messages', 'limit', 'temperature', 'think', 'images'] and [q.default for q in list(p.values())[3:]] == [0.0, False, ()] and callable(M.close), M
-    for M in (mlxengine.Model, llamacpp.Model): assert list(inspect.signature(M.call).parameters) == ['self', 'messages', 'tools', 'limit', 'think', 'alive']
+        p = inspect.signature(M.stream).parameters; own = M in (mlxengine.Model, llamacpp.Model); assert list(p) == ['self', 'messages', 'limit', 'temperature', 'think', 'images', *(['schema', 'vary', 'plain'] if own else [])] and [q.default for q in list(p.values())[3:]] == [0.0, False, (), *([None, None, None] if own else [])] and callable(M.close), M   # schema: only what DENBOX AI runs itself can be held to one
+    for M in (mlxengine.Model, llamacpp.Model): assert list(inspect.signature(M.call).parameters) == ['self', 'messages', 'tools', 'limit', 'think', 'alive', 'temperature', 'vary']
     for M in (llamacpp.Model, servers.Model, cloud.Model):   # they read text only, and say so instead of leaving the picture out
         assert M.sees is False
         try: list(M.stream(object.__new__(M), [dict(role='user', content='x')], 9, images=['p'])); raise SystemExit('a picture was left out in silence')
@@ -140,7 +140,7 @@ with tempfile.TemporaryDirectory() as t:
     r = subprocess.run([sys.executable, '-s', 'worker4.py'], input=ask, capture_output=True, text=True, timeout=60); assert last(r.stdout)['answer'] == 'Hello ready' and 'load vlm' in P('calls.jsonl').read_text(), (r.stdout, r.stderr)
     # Tool calls, in the form of the model's own template (read by mlx_lm, here a stand-in); nothing else is taken for one
     form = types.SimpleNamespace(tool_call_start='<tool_call>', tool_call_end='</tool_call>', parse_tool_call=lambda text, tools: json.loads(text)); sys.modules.update({'mlx_lm': types.ModuleType('mlx_lm'), 'mlx_lm.tokenizer_utils': types.SimpleNamespace(_infer_tool_parser=lambda t: t.form), 'mlx_lm.tool_parsers': types.ModuleType('t'), 'mlx_lm.tool_parsers.json': form})
-    def called(text, form='json'): m = mlxengine.Model(None, types.SimpleNamespace(form=form, apply_chat_template=lambda *a, **k: [1]), False); m.run = lambda ids, limit: [mlxengine.Step(c, 1, 1.0, 1, False) for c in text]; came = []; got = m.call([], [], 9, alive=lambda: came.append(1)); assert len(came) == len(text); return got   # who waits is told of every token
+    def called(text, form='json'): m = mlxengine.Model(None, types.SimpleNamespace(form=form, apply_chat_template=lambda *a, **k: [1]), False); m.run = lambda ids, limit, *more: [mlxengine.Step(c, 1, 1.0, 1, False) for c in text]; came = []; got = m.call([], [], 9, alive=lambda: came.append(1)); assert len(came) == len(text); return got   # who waits is told of every token
     one = '<tool_call>{"name": "f", "arguments": {"a": "1"}}</tool_call>'; assert called('<think>' + one + '</think>I look.' + one + '<|im_end|>') == ('I look.', [('f', dict(a='1'))]) and called(one * 2)[1] == [('f', dict(a='1'))] * 2 and called('I call f with a = 1.') == ('I call f with a = 1.', [])
     for text, form, why in (('<tool_call>{"name', 'json', 'cannot be read'), ('<tool_call>{"tool": "f"}</tool_call>', 'json', 'cannot be read'), ('<tool_call>{"name": "f", "arguments": "a = 1"}</tool_call>', 'json', 'cannot be read'), ('<tool_call>7</tool_call>', 'json', 'cannot be read'), ('x', None, 'does not say how')):
         try: called(text, form); raise SystemExit('accepted')

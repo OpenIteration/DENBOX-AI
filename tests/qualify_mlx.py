@@ -229,7 +229,7 @@ def think(m, folder, kind, real):
 def reader(m):
     """The real reader of tool calls in the library, for the template of this model, given written answers."""
     given = [probes['tool']('find_box', 'Finds a box.', number='Number')]; one = '<tool_call>\n{"name": "find_box", "arguments": {"number": "12"}}\n</tool_call>'
-    e = mlxengine.Model(m.model, m.processor, m.vision); e.run = lambda ids, limit: [mlxengine.Step(e.said, 1, 1., len(ids), False)]
+    e = mlxengine.Model(m.model, m.processor, m.vision); e.run = lambda ids, limit, *more: [mlxengine.Step(e.said, 1, 1., len(ids), False)]
     for e.said, want in (('I look.\n' + one + '<|im_end|>', ('I look.', [('find_box', dict(number='12'))])), (one + '\n' + one, ('', [('find_box', dict(number='12'))] * 2)), ('I would use the tool find_box.', ('I would use the tool find_box.', []))): got = e.call([user('Where is box 12?')], given, 9); assert got == want, (got, want)
     e.said = one[:40]
     try: e.call([user('Where is box 12?')], given, 9); raise AssertionError('half a call was taken for one')

@@ -27,7 +27,7 @@ def code(*names, **g):
 
 def running(s, plans):
     """perform() of the app: a scheduled task answers in its own chat."""
-    return code('perform', db=s.db, store=s, plans=plans, json=json, os=os, stayed={}, answered_by={}, background=None, history=lambda: None, send=lambda v: None, launch=lambda *a: None, tuned=lambda: {}, limited=lambda m: {}, given=lambda *a: None,
+    return code('perform', db=s.db, store=s, plans=plans, json=json, os=os, stayed={}, answered_by={}, noteborn=lambda *a: None, background=None, history=lambda: None, send=lambda v: None, launch=lambda *a: None, tuned=lambda: {}, limited=lambda m: {}, given=lambda *a: None,
                 hub=types.SimpleNamespace(active=lambda: {}), outgoing=types.SimpleNamespace(program=lambda m: False), routes=types.SimpleNamespace(decide=lambda *a, **k: dict(model=dict(runtime='bundled'), why='', name='x'), env=lambda r: {}, planned=lambda v, m: v)).perform
 
 

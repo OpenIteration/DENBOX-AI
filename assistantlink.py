@@ -128,7 +128,7 @@ class Engine:
     short, and as soon as anything else of DENBOX AI takes the engine lock: that needs the room more."""
 
     def __init__(self, start=None, admit=None, tick=.5):
-        self.p = self.key = self.bytes = self.lines = None; self.turn = threading.Lock(); self.n = 0; self.used = time.monotonic(); self.keep = KEEP; self.now = None; self.tick = tick
+        self.p = self.key = self.bytes = self.lines = None; self.turn = threading.Lock(); self.n = 0; self.used = time.monotonic(); self.keep = KEEP; self.now = None; self.tick = tick; self.room = 0.0
         self._start, self._admit, self.why = start or self._spawn, admit, ''
 
     def _spawn(self, record):
@@ -190,27 +190,27 @@ class Engine:
             if not said: tell(state='waiting'); said = True
             if job.off.wait(.2): gate.close(); return None
 
-    def ask(self, job, record, need, messages, limit, tell):
-        """One answer. tell: gets state= and text=. Returns what the worker says at the end."""
+    def ask(self, job, record, need, messages, limit, tell, **more):
+        """One answer. tell: gets state= and text=. more: temperature and ends, only from desk.py. Returns what the worker says at the end."""
         with self.turn:
             if job.off.is_set(): return dict(stopped=True, text='')
             gate = self.lock(job, tell)
             if gate is None: return dict(stopped=True, text='')
             try:
                 self.now = job
-                if not self.alive() or self.key != record['key']:
+                if not self.alive() or self.key != record['key'] or need[1] > self.room:   # pictures need more than what was looked at when the model was loaded
                     self.drop(); tell(state='loading')
                     try: self._admit(*need)
                     except RuntimeError as e: raise Refused(str(e), 'memory')
                     if job.off.is_set(): return dict(stopped=True, text='')
-                    self.p = self._start(record); self.key = record['key']; self._listen()
+                    self.p = self._start(record); self.key, self.room = record['key'], need[1]; self._listen()
                     v = self._line(job, 240)
                     if 'ready' not in v:
                         self.drop()
                         if v.get('stopped'): return dict(stopped=True, text='')
                         raise Refused(v.get('failed') or 'The model could not be loaded.', 'load')
                     self.bytes = v.get('memory'); threading.Thread(target=self._watch, args=(self.p,), daemon=True).start()
-                self.n += 1; job.n = self.n; tell(state='reading'); self._send(dict(n=self.n, messages=messages, limit=limit))
+                self.n += 1; job.n = self.n; tell(state='reading'); self._send(dict(n=self.n, messages=messages, limit=limit, **more))
                 while True:
                     v = self._line(job, 260)
                     if v.get('stopped'): return dict(stopped=True, text='')
@@ -220,7 +220,7 @@ class Engine:
                         self.bytes = v['done'].get('memory') or self.bytes; return v['done']
                     elif 'error' in v:
                         if v.get('broke'): self.drop('broke')
-                        raise Refused(v['error'], 'model')
+                        raise Refused(v['error'], 'long' if v['error'].startswith('This is too long') else dict(Unreadable='tools', Schema='schema').get(v.get('kind'), 'model'))
             finally: self.now = None; self.used = time.monotonic(); gate.close()
 
     def _send(self, v):

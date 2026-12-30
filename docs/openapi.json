@@ -1,0 +1,1997 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "The local API of DENBOX AI",
+  "version": "1",
+  "description": "Other programs on this computer ask the models of DENBOX AI. It listens on 127.0.0.1 only, is off until its owner starts it, and needs a key for everything but /healthz. docs/LOCAL_API.md has the limits."
+ },
+ "servers": [
+  {
+   "url": "http://127.0.0.1:{port}",
+   "variables": {
+    "port": {
+     "default": "11633"
+    }
+   }
+  }
+ ],
+ "security": [
+  {
+   "bearer": []
+  },
+  {
+   "key": []
+  }
+ ],
+ "paths": {
+  "/v1/embeddings": {
+   "post": {
+    "summary": "OpenAI Embeddings, by the sentence model of macOS",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "dimensions": {
+          "enum": [
+           512
+          ]
+         },
+         "encoding_format": {
+          "enum": [
+           "float",
+           "base64"
+          ]
+         },
+         "input": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "array",
+            "items": {
+             "type": "string"
+            },
+            "maxItems": 256
+           }
+          ],
+          "description": "Texts of up to 255 tokens each. A longer one is refused, never cut."
+         },
+         "model": {
+          "type": "string",
+          "description": "A name from /v1/models, or \"denbox\" for the model chosen in the app."
+         },
+         "user": {
+          "description": "Accepted, and without effect here."
+         }
+        },
+        "required": [
+         "model",
+         "input"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/embed": {
+   "post": {
+    "summary": "Ollama embeddings",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "dimensions": {
+          "enum": [
+           512
+          ]
+         },
+         "input": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "array",
+            "items": {
+             "type": "string"
+            },
+            "maxItems": 256
+           }
+          ],
+          "description": "Texts of up to 255 tokens each. A longer one is refused, never cut."
+         },
+         "model": {
+          "type": "string",
+          "description": "A name from /v1/models, or \"denbox\" for the model chosen in the app."
+         },
+         "options": {
+          "enum": [
+           {}
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "truncate": {
+          "enum": [
+           false
+          ],
+          "description": "Only with a value that changes nothing."
+         }
+        },
+        "required": [
+         "model",
+         "input"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/embeddings": {
+   "post": {
+    "summary": "The older form of Ollama",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "model": {
+          "type": "string",
+          "description": "A name from /v1/models, or \"denbox\" for the model chosen in the app."
+         },
+         "prompt": {
+          "type": "string"
+         },
+         "options": {
+          "enum": [
+           {}
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "truncate": {
+          "enum": [
+           false
+          ],
+          "description": "Only with a value that changes nothing."
+         }
+        },
+        "required": [
+         "model",
+         "prompt"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/chat/completions": {
+   "post": {
+    "summary": "OpenAI Chat Completions",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {},
+       "text/event-stream": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "max_completion_tokens": {
+          "type": "integer",
+          "minimum": 1
+         },
+         "max_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "At most half of the conversation the service was started with."
+         },
+         "messages": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "role": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "role"
+           ]
+          },
+          "minItems": 1,
+          "maxItems": 512,
+          "description": "Text, pictures inside the request (base64; no addresses), tool calls and their results."
+         },
+         "model": {
+          "type": "string",
+          "description": "A name from /v1/models, or \"denbox\" for the model chosen in the app."
+         },
+         "response_format": {
+          "type": "object",
+          "description": "text, json_object or json_schema. The form is kept while the answer is written."
+         },
+         "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The same choice again, for the same model, engine and request."
+         },
+         "stop": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "array",
+            "items": {
+             "type": "string"
+            },
+            "maxItems": 8
+           }
+          ],
+          "description": "Not together with tools."
+         },
+         "stream": {
+          "type": "boolean",
+          "description": "The answer in pieces."
+         },
+         "stream_options": {
+          "type": "object",
+          "description": "include_usage"
+         },
+         "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+         },
+         "tool_choice": {
+          "description": "auto or none."
+         },
+         "tools": {
+          "type": "array",
+          "items": {
+           "type": "object"
+          },
+          "maxItems": 64,
+          "description": "Tools of the program that asks. The model may propose a call; nothing here ever carries one out."
+         },
+         "top_p": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1,
+          "description": "1 if nothing is said. Counts only with a temperature above 0."
+         },
+         "frequency_penalty": {
+          "enum": [
+           0
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "functions": {
+          "enum": [
+           []
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "logit_bias": {
+          "enum": [
+           {}
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "logprobs": {
+          "enum": [
+           false
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "modalities": {
+          "enum": [
+           [
+            "text"
+           ]
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "n": {
+          "enum": [
+           1
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "presence_penalty": {
+          "enum": [
+           0
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "store": {
+          "enum": [
+           false
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "metadata": {
+          "description": "Accepted, and without effect here."
+         },
+         "parallel_tool_calls": {
+          "description": "Accepted, and without effect here."
+         },
+         "prompt_cache_key": {
+          "description": "Accepted, and without effect here."
+         },
+         "safety_identifier": {
+          "description": "Accepted, and without effect here."
+         },
+         "user": {
+          "description": "Accepted, and without effect here."
+         }
+        },
+        "required": [
+         "model",
+         "messages"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/completions": {
+   "post": {
+    "summary": "OpenAI Completions: the model goes on with a text, without a chat template",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {},
+       "text/event-stream": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "max_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "At most half of the conversation the service was started with."
+         },
+         "model": {
+          "type": "string",
+          "description": "A name from /v1/models, or \"denbox\" for the model chosen in the app."
+         },
+         "prompt": {
+          "type": "string"
+         },
+         "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The same choice again, for the same model, engine and request."
+         },
+         "stop": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "array",
+            "items": {
+             "type": "string"
+            },
+            "maxItems": 8
+           }
+          ],
+          "description": "Not together with tools."
+         },
+         "stream": {
+          "type": "boolean",
+          "description": "The answer in pieces."
+         },
+         "stream_options": {
+          "type": "object",
+          "description": "include_usage"
+         },
+         "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+         },
+         "top_p": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1,
+          "description": "1 if nothing is said. Counts only with a temperature above 0."
+         },
+         "best_of": {
+          "enum": [
+           1
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "echo": {
+          "enum": [
+           false
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "frequency_penalty": {
+          "enum": [
+           0
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "logit_bias": {
+          "enum": [
+           {}
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "n": {
+          "enum": [
+           1
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "presence_penalty": {
+          "enum": [
+           0
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "suffix": {
+          "enum": [
+           ""
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "user": {
+          "description": "Accepted, and without effect here."
+         }
+        },
+        "required": [
+         "model",
+         "prompt"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/denbox/v1/tokenize": {
+   "post": {
+    "summary": "The numbers of a text as this model reads it",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "model": {
+          "type": "string",
+          "description": "A name from /v1/models, or \"denbox\" for the model chosen in the app."
+         },
+         "text": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "model",
+         "text"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/denbox/v1/detokenize": {
+   "post": {
+    "summary": "The text of such numbers",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "model": {
+          "type": "string",
+          "description": "A name from /v1/models, or \"denbox\" for the model chosen in the app."
+         },
+         "tokens": {
+          "type": "array",
+          "items": {
+           "type": "integer"
+          },
+          "maxItems": 32768
+         }
+        },
+        "required": [
+         "model",
+         "tokens"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/responses": {
+   "post": {
+    "summary": "OpenAI Responses. Nothing is stored",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {},
+       "text/event-stream": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "input": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "array",
+            "items": {
+             "type": "object"
+            }
+           }
+          ],
+          "description": "Text, or a list of messages, tool calls and their results."
+         },
+         "instructions": {
+          "type": "string"
+         },
+         "max_output_tokens": {
+          "type": "integer",
+          "minimum": 1
+         },
+         "model": {
+          "type": "string",
+          "description": "A name from /v1/models, or \"denbox\" for the model chosen in the app."
+         },
+         "stream": {
+          "type": "boolean",
+          "description": "The answer in pieces."
+         },
+         "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+         },
+         "text": {
+          "type": "object",
+          "description": "format: text, json_object or json_schema."
+         },
+         "tool_choice": {
+          "description": "auto or none."
+         },
+         "tools": {
+          "type": "array",
+          "items": {
+           "type": "object"
+          },
+          "maxItems": 64,
+          "description": "Tools of the program that asks. The model may propose a call; nothing here ever carries one out."
+         },
+         "top_p": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1,
+          "description": "1 if nothing is said. Counts only with a temperature above 0."
+         },
+         "background": {
+          "enum": [
+           false
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "include": {
+          "enum": [
+           []
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "service_tier": {
+          "enum": [
+           "auto",
+           "default"
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "top_logprobs": {
+          "enum": [
+           0
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "truncation": {
+          "enum": [
+           "disabled"
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "metadata": {
+          "description": "Accepted, and without effect here."
+         },
+         "parallel_tool_calls": {
+          "description": "Accepted, and without effect here."
+         },
+         "prompt_cache_key": {
+          "description": "Accepted, and without effect here."
+         },
+         "safety_identifier": {
+          "description": "Accepted, and without effect here."
+         },
+         "store": {
+          "description": "Accepted, and without effect here."
+         },
+         "stream_options": {
+          "description": "Accepted, and without effect here."
+         },
+         "user": {
+          "description": "Accepted, and without effect here."
+         }
+        },
+        "required": [
+         "model",
+         "input"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/messages": {
+   "post": {
+    "summary": "Anthropic Messages",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {},
+       "text/event-stream": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "max_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "At most half of the conversation the service was started with."
+         },
+         "messages": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "role": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "role"
+           ]
+          },
+          "minItems": 1,
+          "maxItems": 512,
+          "description": "Text, pictures inside the request (base64; no addresses), tool calls and their results."
+         },
+         "model": {
+          "type": "string",
+          "description": "A name from /v1/models, or \"denbox\" for the model chosen in the app."
+         },
+         "output_config": {
+          "type": "object",
+          "description": "format: json_schema."
+         },
+         "stop_sequences": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 8
+         },
+         "stream": {
+          "type": "boolean",
+          "description": "The answer in pieces."
+         },
+         "system": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "array",
+            "items": {
+             "type": "object"
+            }
+           }
+          ],
+          "description": "Instructions for the model."
+         },
+         "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+         },
+         "thinking": {
+          "type": "object",
+          "description": "disabled"
+         },
+         "tool_choice": {
+          "description": "auto or none."
+         },
+         "tools": {
+          "type": "array",
+          "items": {
+           "type": "object"
+          },
+          "maxItems": 64,
+          "description": "Tools of the program that asks. The model may propose a call; nothing here ever carries one out."
+         },
+         "top_p": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1,
+          "description": "1 if nothing is said. Counts only with a temperature above 0."
+         },
+         "mcp_servers": {
+          "enum": [
+           []
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "service_tier": {
+          "enum": [
+           "auto",
+           "standard_only"
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "metadata": {
+          "description": "Accepted, and without effect here."
+         }
+        },
+        "required": [
+         "model",
+         "messages",
+         "max_tokens"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/messages/count_tokens": {
+   "post": {
+    "summary": "How many tokens a conversation has",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "max_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "At most half of the conversation the service was started with."
+         },
+         "messages": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "role": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "role"
+           ]
+          },
+          "minItems": 1,
+          "maxItems": 512,
+          "description": "Text, pictures inside the request (base64; no addresses), tool calls and their results."
+         },
+         "model": {
+          "type": "string",
+          "description": "A name from /v1/models, or \"denbox\" for the model chosen in the app."
+         },
+         "output_config": {
+          "type": "object",
+          "description": "format: json_schema."
+         },
+         "stop_sequences": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 8
+         },
+         "stream": {
+          "type": "boolean",
+          "description": "The answer in pieces."
+         },
+         "system": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "array",
+            "items": {
+             "type": "object"
+            }
+           }
+          ],
+          "description": "Instructions for the model."
+         },
+         "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+         },
+         "thinking": {
+          "type": "object",
+          "description": "disabled"
+         },
+         "tool_choice": {
+          "description": "auto or none."
+         },
+         "tools": {
+          "type": "array",
+          "items": {
+           "type": "object"
+          },
+          "maxItems": 64,
+          "description": "Tools of the program that asks. The model may propose a call; nothing here ever carries one out."
+         },
+         "top_p": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1,
+          "description": "1 if nothing is said. Counts only with a temperature above 0."
+         },
+         "mcp_servers": {
+          "enum": [
+           []
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "service_tier": {
+          "enum": [
+           "auto",
+           "standard_only"
+          ],
+          "description": "Only with a value that changes nothing."
+         },
+         "metadata": {
+          "description": "Accepted, and without effect here."
+         }
+        },
+        "required": [
+         "model",
+         "messages"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chat": {
+   "post": {
+    "summary": "Ollama chat",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {},
+       "application/x-ndjson": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "format": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "object"
+           }
+          ],
+          "description": "\"json\" or a JSON schema."
+         },
+         "messages": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "role": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "role"
+           ]
+          },
+          "minItems": 1,
+          "maxItems": 512,
+          "description": "Text, pictures inside the request (base64; no addresses), tool calls and their results."
+         },
+         "model": {
+          "type": "string",
+          "description": "A name from /v1/models, or \"denbox\" for the model chosen in the app."
+         },
+         "options": {
+          "type": "object",
+          "description": "num_predict, temperature, top_p, seed, stop, num_ctx."
+         },
+         "stream": {
+          "type": "boolean",
+          "description": "The answer in pieces."
+         },
+         "think": {
+          "type": "boolean",
+          "description": "false"
+         },
+         "tools": {
+          "type": "array",
+          "items": {
+           "type": "object"
+          },
+          "maxItems": 64,
+          "description": "Tools of the program that asks. The model may propose a call; nothing here ever carries one out."
+         }
+        },
+        "required": [
+         "model",
+         "messages"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/generate": {
+   "post": {
+    "summary": "Ollama generate",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {},
+       "application/x-ndjson": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "format": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "object"
+           }
+          ],
+          "description": "\"json\" or a JSON schema."
+         },
+         "images": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "description": "base64"
+          }
+         },
+         "model": {
+          "type": "string",
+          "description": "A name from /v1/models, or \"denbox\" for the model chosen in the app."
+         },
+         "options": {
+          "type": "object",
+          "description": "num_predict, temperature, top_p, seed, stop, num_ctx."
+         },
+         "prompt": {
+          "type": "string"
+         },
+         "raw": {
+          "type": "boolean",
+          "description": "true: the prompt as it is, without the chat template."
+         },
+         "stream": {
+          "type": "boolean",
+          "description": "The answer in pieces."
+         },
+         "system": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "array",
+            "items": {
+             "type": "object"
+            }
+           }
+          ],
+          "description": "Instructions for the model."
+         },
+         "think": {
+          "type": "boolean",
+          "description": "false"
+         }
+        },
+        "required": [
+         "model"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/healthz": {
+   "get": {
+    "summary": "Whether the service runs. The only address without a key",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "security": []
+   }
+  },
+  "/v1/models": {
+   "get": {
+    "summary": "The models that can answer",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    }
+   }
+  },
+  "/v1/models/{model}": {
+   "get": {
+    "summary": "One model, its fingerprint and abilities",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "parameters": [
+     {
+      "name": "model",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/tags": {
+   "get": {
+    "summary": "The models, for Ollama clients",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    }
+   }
+  },
+  "/api/ps": {
+   "get": {
+    "summary": "The model in memory, for Ollama clients",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    }
+   }
+  },
+  "/api/version": {
+   "get": {
+    "summary": "The version of DENBOX AI",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    }
+   }
+  },
+  "/denbox/v1/status": {
+   "get": {
+    "summary": "The model in memory, and how many requests wait",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    }
+   }
+  },
+  "/denbox/v1/runs": {
+   "get": {
+    "summary": "The record of the answers this key asked for. Never what was said",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    }
+   }
+  },
+  "/denbox/v1/runs/{run}": {
+   "get": {
+    "summary": "One of them",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "parameters": [
+     {
+      "name": "run",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/denbox/v1/runs/{run}/events": {
+   "get": {
+    "summary": "Its steps. ?after=N gives those after step N",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "parameters": [
+     {
+      "name": "run",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ]
+   }
+  },
+  "/openapi.json": {
+   "get": {
+    "summary": "This description",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    }
+   }
+  },
+  "/api/show": {
+   "post": {
+    "summary": "One model, for Ollama clients",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "model": {
+          "type": "string",
+          "description": "A name from /v1/models, or \"denbox\" for the model chosen in the app."
+         }
+        },
+        "required": [
+         "model"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/denbox/v1/runs/{run}/cancel": {
+   "post": {
+    "summary": "Stops an answer of this key",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    },
+    "parameters": [
+     {
+      "name": "run",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/denbox/v1/admin/unload": {
+   "post": {
+    "summary": "Puts the model out of memory. Only with a key for administration",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    }
+   }
+  },
+  "/denbox/v1/admin/stop": {
+   "post": {
+    "summary": "Ends the service. Only with a key for administration",
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "400": {
+      "description": "A field is wrong, unknown or not supported. The answer names it"
+     },
+     "401": {
+      "description": "No key, or one that was taken back"
+     },
+     "403": {
+      "description": "Another host name, a website, or a key without this right"
+     },
+     "404": {
+      "description": "No such model, run or address"
+     },
+     "409": {
+      "description": "The model is not ready, or the answer was cancelled"
+     },
+     "413": {
+      "description": "The request is too large"
+     },
+     "503": {
+      "description": "Memory is short, or too many requests wait. Retry-After says when"
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "bearer": {
+    "type": "http",
+    "scheme": "bearer"
+   },
+   "key": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "x-api-key"
+   }
+  }
+ }
+}

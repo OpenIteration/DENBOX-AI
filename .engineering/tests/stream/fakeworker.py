@@ -83,10 +83,11 @@ class FakeWorker:
 
 
 class Backend:
-    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'history', 'putanswer', 'keepanswer', 'keepanswers', 'idle', 'caseenv', 'edition', 'computed', 'cutshort', 'run', 'progress', 'finish', 'stop')
+    NAMES = ('ours', 'quell', 'sweep', 'userContentController_didReceiveScriptMessage_', 'act', 'history', 'putanswer', 'keepanswer', 'keepanswers', 'idle', 'caseenv', 'edition', 'computed', 'cutshort', 'run', 'progress', 'finish', 'stop', 'noteborn', 'noteover')
 
     def __init__(self, release_py):
         import runpy, shutil, tempfile, base64, uuid
+        self.noted = []   # what the record of runs would get (runs.py)
         self.sent, self.errors, self.threads, self.started, self.signals, self.queue = [], [], [], [], [], []
         self.breaker = dict(worked=0, failed=0)
         self.cooled = 0
@@ -132,7 +133,7 @@ class Backend:
         self.ns = g = dict(
             json=json, pathlib=pathlib, shutil=shutil, sys=sys, os=Os(), signal=signal, time=time, tempfile=tempfile, base64=base64, uuid=uuid,
             store=store, backup=ns(own=ns(**runpy.run_path(str(PROJECT / 'own.py')))), db=store.db, job=None, background=None, voice=None, talk=None, measuring={}, warm=None, said_boot=True, made=dict(note=''), STYLES={}, speech={},
-            typed={}, unsaved={}, health=ns(gone=runpy.run_path(str(PROJECT / 'health.py'))['gone']), stopped=set(), lastline=[0.0], answered_by={}, stayed={}, heard=[],
+            typed={}, unsaved={}, health=ns(gone=runpy.run_path(str(PROJECT / 'health.py'))['gone']), stopped=set(), lastline=[0.0], answered_by={}, stayed={}, heard=[], notes_=ns(put=self.noted.append),
             send=lambda data: self.sent.append(json.loads(json.dumps(data))),
             traceback=ns(print_exc=lambda: self.errors.append(sys.exc_info()[1])),
             threading=ns(Thread=Thread), giveway=lambda: None, subprocess=ns(Popen=popen, TimeoutExpired=subprocess.TimeoutExpired),

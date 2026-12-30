@@ -18,6 +18,9 @@ def _told(run):
     except RuntimeError as e: raise Broke('The AI engine had to stop. This Mac may be short of memory: close unused applications and try again.') from e
 
 
+class Schema(ValueError): "The JSON schema of a request cannot be followed."
+
+
 class Step:
     """One step of an answer, as from every engine: its text, the tokens so far, speed, size of the prompt, and whether the answer
     has used all the room it was given."""
@@ -53,27 +56,50 @@ class Model:
         """Tokens the model reads for these messages."""
         return len(self.ids(messages, think))
 
-    def run(self, ids, limit, temperature=0.0, **more):
+    def run(self, ids, limit, temperature=0.0, vary=None, **more):
         """MLX's own steps for a prompt without pictures. more: a prompt cache, for the agent."""
+        how = self._vary(vary)
         if self.vision:
             import mlx.core as mx, mlx_vlm
-            return _told(mlx_vlm.stream_generate(self.model, self.processor, '', input_ids=mx.array([ids]), max_tokens=limit, temperature=temperature, **more))
+            return _told(mlx_vlm.stream_generate(self.model, self.processor, '', input_ids=mx.array([ids]), max_tokens=limit, temperature=temperature, **how, **more))
         import mlx_lm
         from mlx_lm.sample_utils import make_sampler
-        return _told(mlx_lm.stream_generate(self.model, self.tokenizer, ids, max_tokens=limit, sampler=make_sampler(temp=temperature), **more))
+        return _told(mlx_lm.stream_generate(self.model, self.tokenizer, ids, max_tokens=limit, sampler=make_sampler(temp=temperature, **how), **more))
 
-    def stream(self, messages, limit, temperature=0.0, think=False, images=()):
-        """images: opened pictures, placed before the text of the last message."""
+    def _vary(self, vary):
+        """vary: top_p, how much of the likely words may be chosen, and seed, for the same choice again. Returns what MLX is told; the seed is set here."""
+        vary = vary or {}
+        if vary.get('seed') is not None: import mlx.core as mx; mx.random.seed(vary['seed'])
+        return dict(top_p=vary['top_p']) if vary.get('top_p') is not None else {}
+
+    def stream(self, messages, limit, temperature=0.0, think=False, images=(), schema=None, vary=None, plain=None):
+        """plain: a text to go on with, as it is, without the chat template; messages are not read then. images: opened pictures, placed before the text of the last message, or, where a message already holds {'type': 'image'}, at these places in their
+        order. schema: a JSON schema the answer has to follow. The words that would break it are not there for the model to choose."""
+        more = {}
+        if schema is not None:
+            from mlx_vlm.structured import build_json_schema_logits_processor as build
+            words = self.tokenizer._tokenizer if type(self.tokenizer).__name__ == 'TokenizerWrapper' else self.tokenizer   # mlx_lm puts its own around that of transformers
+            try: more = dict(logits_processors=[build(words, schema)])
+            except ValueError as e: raise Schema('This JSON schema cannot be followed here: ' + ' '.join(str(e).split())[:160])
         if images:
             if not self.sees: raise ValueError('This model reads text only. Choose a model that reads pictures in Preferences, Models.')
             import mlx_vlm
-            messages = messages[:-1] + [dict(role='user', content=[*({'type': 'image', 'image': im} for im in images), {'type': 'text', 'text': messages[-1]['content']}])]
+            if not any(isinstance(m.get('content'), list) for m in messages): messages = messages[:-1] + [dict(role='user', content=[*({'type': 'image', 'image': im} for im in images), {'type': 'text', 'text': messages[-1]['content']}])]
             self._fits(self.ids(messages, think))   # the words; each picture adds what it needs
             prompt = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, enable_thinking=think)
-            return self._steps(_told(mlx_vlm.stream_generate(self.model, self.processor, prompt, image=list(images), max_tokens=limit, temperature=temperature)), limit, think)
-        ids = self.ids(messages, think)
+            return self._steps(_told(mlx_vlm.stream_generate(self.model, self.processor, prompt, image=list(images), max_tokens=limit, temperature=temperature, **self._vary(vary), **more)), limit, think)
+        ids = self.ids(messages, think) if plain is None else self.tokens(plain)
         self._fits(ids); self.inside = self._inside(ids)
-        return self._steps(self.run(ids, limit, temperature), limit, think)
+        return self._steps(self.run(ids, limit, temperature, **(dict(vary=vary) if vary else {}), **more), limit, think)
+
+    def tokens(self, text):
+        """The numbers of a text as this model reads it, with the mark that some models want at the beginning."""
+        return token_ids(self.tokenizer.encode(text))
+
+    def text(self, tokens):
+        """The text of such numbers."""
+        if any(not 0 <= n < len(getattr(self.tokenizer, '_tokenizer', self.tokenizer)) for n in tokens): raise ValueError('One of these numbers is no token of this model.')
+        return self.tokenizer.decode(tokens)
 
     def _inside(self, ids):
         """Whether the chat template has begun the reasoning itself: then the model writes only its end mark (read by bench.py)."""
@@ -91,20 +117,24 @@ class Model:
         """How many tokens the prompt of call() has."""
         return len(self.ids(messages, think, tools=tools))
 
-    def call(self, messages, tools, limit, think=False, alive=None):
+    def call(self, messages, tools, limit, think=False, alive=None, temperature=0.0, vary=None):
         """One turn in which the model may use tools: (what it says, [(name, arguments)]). Nothing is run here. alive: called for every token, so that
-        who waits can tell a slow model from an engine that hangs."""
-        text = ''
-        for n, r in enumerate(self.run(self.ids(messages, think, tools=tools), limit), 1):
-            text += r.text; self.cut = getattr(r, 'generation_tokens', n) >= limit
+        who waits can tell a slow model from an engine that hangs. told: tokens written, tokens a second, tokens read."""
+        text = ''; self.told = None
+        for n, r in enumerate(self.run(self.ids(messages, think, tools=tools), limit, temperature, **(dict(vary=vary) if vary else {})), 1):
+            text += r.text; self.told = getattr(r, 'generation_tokens', n), getattr(r, 'generation_tps', None), getattr(r, 'prompt_tokens', None); self.cut = getattr(r, 'generation_tokens', n) >= limit
             if alive: alive()
         return self.read(text, tools)
+
+    def calls(self):
+        """The name of the form in which this model's chat template calls tools, or None."""
+        from mlx_lm.tokenizer_utils import _infer_tool_parser
+        return _infer_tool_parser(self.tokenizer)
 
     def read(self, text, tools):
         """What a finished turn says and which tools it calls, in the form of the model's own chat template: (what it says, [(name, arguments)])."""
         import importlib
-        from mlx_lm.tokenizer_utils import _infer_tool_parser
-        kind = _infer_tool_parser(self.tokenizer)
+        kind = self.calls()
         if not kind: raise ValueError('The chat template of this model does not say how it calls tools.')
         form = importlib.import_module('mlx_lm.tool_parsers.' + kind); start, end = form.tool_call_start, form.tool_call_end
         said, *parts = text.rpartition('</think>')[2].split(start); calls = []

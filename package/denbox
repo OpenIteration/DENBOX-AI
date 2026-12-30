@@ -1,0 +1,4 @@
+#!/bin/zsh
+# DENBOX AI in a terminal. The app and its Python stay as they are; the data folder is that of the app. docs/CLI.md
+HERE="${0:A:h:h}"
+exec "$HERE/runtime/bin/python3" -I "$HERE/denbox/cli.py" "$@"

@@ -91,3 +91,6 @@ body.reduce .fl-scan,body.reduce .fl-just *{animation:none!important}body.reduce
 .scenehold{position:relative}
 /* A second press in the 3D workspace marks no words */
 #scene{-webkit-user-select:none;user-select:none}#scene :is(input,textarea){-webkit-user-select:text;user-select:text}
+/* Preferences, Local API */
+.serverows .shortcut{gap:12px}.serverows .shortcut>span{flex:1;min-width:6em;overflow-wrap:anywhere}.serverows .shortcut>button,.servemake button{flex:none;width:auto}.serverows .shortcut>small{overflow-wrap:anywhere;text-align:right}.serverows label.shortcut{margin:0}.serverows label input,.serverows label select{width:auto;max-width:50%;margin:0}
+.servemake{display:flex;gap:8px;align-items:center;margin:10px 0}.servemake input{flex:1;min-width:0;margin:0}.newkey{border:1px solid var(--line);border-radius:12px;padding:12px 14px}.newkey p{margin:0 0 8px}.newkey code{display:block;overflow-wrap:anywhere;user-select:all;padding:8px 10px;border-radius:8px;background:var(--field,rgba(127,127,127,.12))}

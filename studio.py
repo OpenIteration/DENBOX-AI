@@ -123,6 +123,7 @@ def onmain(f):
 perf=__import__('types').SimpleNamespace(**runpy.run_path('perf.py'));gate=runpy.run_path('gate.py');browse=runpy.run_path('browse.py');control=runpy.run_path('control.py')
 compute=__import__('types').SimpleNamespace(**runpy.run_path('compute.py'));profiles=compute.Profiles();profiles.forget([r[0] for r in store.db.execute('select id from rooms')],only=True);store.gone=profiles.forget;computing={}   # what the owner set with Compute beside Send, and for each answer under way what it uses
 budget=__import__('types').SimpleNamespace(**runpy.run_path('budget.py'))   # how long a conversation the model may hold (the memory control at the message box)
+serving=runpy.run_path('serve.py')   # the local API for other programs, a process of its own. Only looked at, started and stopped from here
 lending=runpy.run_path('assistantlink.py')['Permission']()   # whether the assistant of PerfLimiter may use the models here. It asks, and this can say no
 companion_perf=runpy.run_path('companion_perf.py');link=companion_perf['Link'](store.prefs.get('perflimiter')=='1')   # PerfLimiter, only if the owner connected it
 guide=runpy.run_path('guide.py')   # what Help sees: fixed texts, no model
@@ -217,6 +218,19 @@ def diagnose(x):
     if do in ('connect','disconnect'):onmain(lambda:(store.setting('perflimiter','1' if do=='connect' else '0'),link.switch(do=='connect')))   # together, so that a quick second click cannot come between
     if do in ('lend','refuse'):lending.allow(do=='lend')
     link.refresh(0 if do in ('connect','read') else 5);reply(linked())
+   elif op=='serving':
+    # The local API for other programs. It starts only here or in the terminal, on the owner's click, and never by itself.
+    do=x.get('do');more={}
+    if do in ('start','again'):
+     old=serving['running']() or {}
+     if do=='again':serving['end']()
+     more=dict(started=bool(serving['begin'](x.get('port'),x.get('context'),old.get('keep') if do=='again' else None,free=outlive)));onmain(lambda:(store.setting('serve.port',str(x['port'])),store.setting('serve.context',str(x['context']))))
+    elif do=='stop':serving['end']()
+    elif do=='unload':serving['unload']()
+    elif do=='key':more=dict(key=serving['Keys']().new(str(x.get('name') or '')[:60]))
+    elif do=='revoke':serving['Keys']().revoke('*' if x.get('which')=='*' else str(x.get('which')))
+    elif do is not None:return fail('Unknown request')
+    reply(dict(serving['view'](),**more))
    elif op=='help':mic,plan=onmain(lambda:(store.prefs.get('perm.microphone',''),store.prefs.get('hub.context')));reply(guide['page'](VERSION,guide['facts'](VERSION,health,hub,backup,link,breaker.state,boot['safe'],mic,servertoken,perf,plan)))
    elif op=='models':
     t=[0]
@@ -1131,7 +1145,7 @@ def perform(task,early=False):
  background=(room,title)
  model=route['model'] or {}
  env={**os.environ,**tuned(),**limited(model),'HARBOR_MEMORY':json.dumps(store.notes(room)),**routes.env(route)};env.pop('HARBOR_CASE',None)
- answered_by[i]=route['name'],route.get('key')   # nobody can say yes here, so only a program on this Mac gets what it needs to answer
+ noteborn(i,route['name'],route.get('key'));answered_by[i]=route['name'],route.get('key')   # nobody can say yes here, so only a program on this Mac gets what it needs to answer
  launch('coordinator.py',i,[i,prompt,past],env,given(model) if outgoing.program(model) and not outgoing.asks(model) else None,model);history();send({'schedules':routes.planned(plans.view(),hub.active()),'notice':'“%s” started in its own chat'%title})
 def answerwaiting():
  """Asks the question that was sent before there was a model, once. By itself it goes only to a model that DENBOX runs on this Mac. The chat it
@@ -1575,12 +1589,32 @@ def keepanswers(again=True):
  send({'notice':'There is room again. The answer is saved now.','stay':'answer'});history()
 answered_by={}   # turn → the model asked for it, its name and its key, recorded with its answer
 stayed={}   # turn → what a cloud model or another program was not given, said below its answer
+running={}   # turn → its run in the record that the command line and the local API write as well (runs.py)
+def noting():
+ """Writes the record beside the window, one thing after the other. It must never cost an answer."""
+ record=None
+ while True:
+  what,i,facts=notes_.get()
+  try:
+   record=record or runpy.run_path('runs.py')['Record']()
+   if what=='begin':
+    key=facts.pop('key');e=hub.installed().get(key) or {};r=hub.TESTED['revision'](key,e) if hub.ENGINE['own'](e.get('runtime')) else None
+    running[i]=record.begin('app',model=key,digest=hashlib.sha256(r.encode()).hexdigest() if r else None,**facts);record.step(running[i],'running')
+   elif i in running:record.step(running.pop(i),what,**facts)
+  except Exception:traceback.print_exc()
+notes_=__import__('queue').SimpleQueue();threading.Thread(target=noting,daemon=True).start()
+def noteborn(i,name,key):
+ """An answer begins. A temporary chat and a legal case leave no line, and the words of a chat never go in."""
+ r=db.execute('select r.temp,r.project,r.local from turns t join rooms r on r.id=t.room where t.id=?',(i,)).fetchone()
+ if r and not r[0] and not (r[1] or '').startswith('Case: ') and 'case' not in (r[2] or ''):notes_.put(('begin',i,dict(name=name,key=key)))
+def noteover(i,state,stats):
+ s=stats if isinstance(stats,dict) else {};notes_.put((state,i,{k:s[k] for k in ('tokens','read','speed','cut') if k in s}))
 def finish(p,i,result):
  global job,background
  if job!=p:return
  job=None;done,background=background,None
  sweep()   # also after Stop
- rc=result.pop('_rc',0);broke=result.pop('broke',0);perf.remember(result.get('stats'),powermode()[0])
+ rc=result.pop('_rc',0);broke=result.pop('broke',0);noteover(i,'cancelled' if p in stopped else 'failed' if broke or rc not in (0,None) or not result.get('stats') and result.get('answer','').startswith(('Worker failed','Could not finish')) else 'done',result.get('stats'));perf.remember(result.get('stats'),powermode()[0])
  try:
   if p in stopped:stopped.discard(p)
   elif broke or rc not in (0,None) or result.get('answer','').startswith(('Worker failed','Render failed','Stopped or interrupted')):
@@ -2469,7 +2503,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    env=caseenv({**tuned(),**({} if caseenv().get('HARBOR_CASE') else budget.env(lengths(model),str(use['context']['value']),store.prefs.get('depth','Auto')) if 'context' in use else limited(model)),**compute.environment(use),'HARBOR_INSTRUCTIONS':instructions,'HARBOR_MEMORY':json.dumps(store.notes()),'HARBOR_STYLE':STYLES.get(x.get('style'),''),'HARBOR_SKILL':skill,'HARBOR_ATTACHED_BEFORE':json.dumps(store.attached_names()),**({'HARBOR_KNOWLEDGE':'1'} if useknow else {}),**({'HARBOR_KNOWLEDGE_DOCS':json.dumps(helper['docs'])} if useknow and helper and helper['docs'] else {}),**({'HARBOR_VARY':'1'} if x.get('replace') else {}),**({'HARBOR_LEFT':str(left)} if left else {}),**routes.env(route)})
    # Only the message box names its chat: then its text has been sent. Anything else leaves what is typed there alone.
    i,attached=store.submit(q,slot,chosen,reused,attachments.DRAFTS,staged_room=store.current if temporary else origin,typed=not waited and type(x.get('room')) is int,waited=bool(waited))
-   answered_by[i]=route['name'],route.get('key')
+   answered_by[i]=route['name'],route.get('key');noteborn(i,route['name'],route.get('key'))
    if use or unused:computing[i]=use,unused,dict(name=route['name'],key=route.get('key'),edition=edition(model))
    if skill:db.execute('update turns set stats=? where id=?',(json.dumps(dict(skill=x['skill'])),i));db.commit()   # asking it again uses the same one
    if asks and yes:outgoing.agree(store.current,model,i,q,earlier,yes['block'],**told)

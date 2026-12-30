@@ -46,6 +46,7 @@ plutil -lint "$A/Contents/Info.plist" >/dev/null
 /usr/bin/clang -arch arm64 -mmacosx-version-min=14.0 -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -fstack-protector-strong -o "$A/Contents/MacOS/DENBOX AI" package/launcher.c
 cp package/launcher.zsh "$A/Contents/Resources/launcher.zsh"
 chmod 644 "$A/Contents/Resources/launcher.zsh"
+mkdir "$A/Contents/Resources/bin"; install -m 755 package/denbox "$A/Contents/Resources/bin/denbox"   # docs/CLI.md
 cp Harbor.icns "$A/Contents/Resources/Harbor.icns"
 # Program files only: no tests, build tools, records, rollbacks or private data.
 # studio.py is the development twin of release.py and bundle.py builds the page; neither runs in the app.

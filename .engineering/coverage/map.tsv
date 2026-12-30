@@ -1,0 +1,167 @@
+# pattern of upstream IDs (whole ID, first line that fits counts)	result	DENBOX rows	why, or what comes next
+# have: DENBOX can do it, as well as its own rows say. part: some of it. gap: not there, stays on the list. no: does not apply, with the reason.
+ollama\.(cmd\.(push|signin|signout)|api\.(push|signout|me|balance|usage|user_keys_delete)|setting\.account|env\.(ollama_auth|ollama_cloud_base_url|ollama_dot_com_url))	no		Account and hosted service of Ollama. DENBOX has no accounts
+ollama\.(hosted\..*|cap\.web_search_mcp|api\.web_(search|fetch)_experimental)	part	mac.search_services mac.web_search mac.web_page	Hosted by Ollama. DENBOX searches with the owner's own service instead, in tasks only
+ollama\.(cap\.cloud_models|setting\.cloud|env\.ollama_no_cloud|env\.ollama_remotes|env\.ollama_create_remote|desktop_api\.(cloud_.*|models_cloud|model_upstream))	part	mac.cloud mac.modes	Hosted by Ollama. DENBOX offers cloud models of Hugging Face, off until allowed
+ollama\.api\.(codex_proxy)|ollama\.env\.(ollama_codex_auto_review_model|ollama_cors|ollama_app_db_path|ollama_experiment|ollama_diff|ollama_go_template)|ollama\.setting\.(claude_models|chatgpt_models)|ollama\.cmd\.(runner|gpu_discover)	no		Inner working of Ollama, not a feature of its user
+ollama\.cmd\.(root|run|list|show|ps|stop|serve)|ollama\.slash\.run\.(show|help|bye|clear|set)	have	mac.cli mac.api	
+ollama\.cmd\.(run\.experimental_chat)|ollama\.slash\.run\.(list|load|save)|ollama\.slash\.agent\.(help|model|clear|system|bye)	part	mac.cli	Conversation in the terminal without tools and without saving it
+ollama\.slash\.agent\..*	gap	mac.agent_code	The agent works in the app only; none in the terminal
+ollama\.cmd\.(pull|rm)	have	mac.cli mac.hub_download mac.model_delete	After a yes
+ollama\.api\.(pull|delete)	part	mac.hub_download mac.model_delete	In the app and in the terminal; never over the API, so that a program cannot fill or empty this Mac
+omlx\.(model\.aliases|feature\.profiles)|llamacpp\.(flag\.alias|feature\.presets)	part	mac.presets	Under a name of its own; the settings of an answer, not those of the engine
+ollama\.(cmd\.(create|cp)|modelfile\.(from|system|parameter))	part	mac.presets	Instructions and settings under a name, on a model that is here; no template, no files
+ollama\.(api\.(create|copy|blobs_post|blobs_head)|modelfile\..*)	gap	mac.presets	A preset cannot be made over the API: a key is for answers
+ollama\.(cmd\.launch|launch\.claude)	part	mac.cli	Claude Code for one run, without changing its settings
+ollama\.launch\..*|ollama\.docs_integration\..*|ollama\.desktop\.apps_page|ollama\.desktop_api\.(integrations|integration_models)	gap	mac.api	Next: show the exact settings of each program first, write them only after a yes, and take them back
+ollama\.cmd\.bench	part	mac.bench	In the app only
+ollama\.api\.(root|root_head|version|version_head|status|tags|tags_head|show|ps|generate|chat|v1_chat_completions|v1_models|v1_model)	have	mac.api	Text, pictures, tools as proposals and schemas. Unsupported fields are refused by name
+ollama\.api\.(embed|embeddings_legacy|v1_embeddings)	part	mac.api mac.knowledge	With the sentence model of macOS only; no embedding models from elsewhere, and a long text is refused instead of cut
+ollama\.api\.(v1_responses|v1_messages|v1_messages_count_tokens)	have	mac.api	Nothing is kept between two requests
+ollama\.api\.v1_completions	part	mac.api	One text at a time; no suffix, echo or logprobs
+ollama\.api\.v1_responses_compact	gap	mac.api	Shortening a conversation
+ollama\.api\.v1_audio_.*|ollama\.cap\.speech_cli	gap	mac.transcribe mac.read_aloud	Speech is in the app only, with the owner's own engine
+ollama\.api\.(v1_systemone)|ollama\.cap\.decision_cli	gap		Models that decide instead of write
+ollama\.api\.(model_recommendations)|ollama\.desktop\.model_picker	have	mac.first_start mac.model_choice	
+ollama\.api\.metrics|ollama\.cap\.usage_metrics	part	mac.runs mac.speed_shown	Tokens and times of each answer; no address for a monitoring program
+ollama\.desktop_api\..*	have	mac.chats mac.compute	Inner addresses of Ollama's window; DENBOX has its own window without a port
+ollama\.env\.(ollama_(debug|debug_log_requests))	have	mac.diagnostics	The log never holds requests
+ollama\.env\.(ollama_host|ollama_origins|ollama_keep_alive|ollama_context_length|ollama_max_queue|ollama_load_timeout)|ollama\.setting\.(expose|context_length)	part	mac.api	Port, conversation and keep time can be set. Another address than this Mac is refused on purpose
+ollama\.env\.(ollama_kv_cache.*|ollama_flash_attention|ollama_gpu_overhead|ollama_llm_library|llama_arg_fit.*)|ollama\.cap\.mlx_conversation_cache	gap	mac.compute	Caches between answers. Next: keep the read part of a conversation while its model is loaded
+ollama\.env\.(cuda.*|hip.*|rocr.*|ggml_vk.*|gpu_device_ordinal|hsa.*|ollama_vulkan|ollama_igpu_enable|ollama_sched_spread)|ollama\.cap\.vulkan	no		Graphics cards that no Mac with Apple silicon has. On the list for Windows as own rows
+ollama\.env\.(ollama_max_loaded_models|ollama_num_parallel)|ollama\.cap\.concurrency	gap	mac.api	One engine at a time, others wait in order. Next: measure first whether two at once are worth their memory
+ollama\.env\.(ollama_models|ollama_noprune|ollama_max_transfer_streams)|ollama\.setting\.model_location	part	mac.own_model mac.hub_download	A model of one's own folder is linked; the folder for downloads cannot be chosen
+ollama\.env\.(http_proxy|https_proxy|no_proxy)	gap	mac.hub_download	Next: show which proxy of macOS a download uses
+ollama\.env\.(ollama_nohistory|ollama_editor)	no		The terminal of DENBOX keeps no history and opens no editor
+ollama\.env\.ollama_skills|ollama\.desktop\.next\.skills|ollama\.agent\.(tool\.skill|skill_import)	have	mac.skills	
+ollama\.setting\.(auto_update)|ollama\.desktop\.updater	gap	mac.upgrade	Updates are by hand. A check for updates needs a signed release first
+ollama\.setting\.(agent_mode|tools_mode|next\..*|reset)	have	mac.modes mac.looks mac.reasoning	
+ollama\.desktop\.(attachments|think_button|next\.(chat_search|incognito|edit_message|approvals|export|pin_archive|undo_delete|model_delete|changes|commands|folder|file_mentions|message_queue))	have	mac.attach mac.reasoning mac.search mac.temporary mac.branches mac.chats mac.modes mac.agent_code mac.workspace	
+ollama\.desktop\.(web_search_button)	part	mac.web_search mac.search_services	By words or in a task, no button
+ollama\.desktop\.tray_macos	part	mac.menubar	Only for the companion. Next: state and Stop of the local API there
+ollama\.desktop\.tray_windows	no		Windows only; on its list
+ollama\.desktop\.login_item	no		On purpose: nothing of DENBOX starts by itself
+ollama\.desktop\.next\.(worktree)	have	mac.linked mac.git	
+ollama\.desktop\.next\.(compact|request_code)|ollama\.agent\.(auto_compact|auto_review)	part	mac.memory_length mac.agent_code	Long chats are shortened in the middle with a remark, not summed up
+ollama\.agent\.(tool\.(shell|read|edit|write)|approval_modes|shortcuts)	have	mac.agent_code mac.modes	
+ollama\.agent\.tool\.web_(search|fetch)	have	mac.search_services mac.web_page mac.work	
+ollama\.chat\..*	part	mac.cli	Text files with --file and pictures with --picture; not in the middle of a conversation
+ollama\.cap\.(thinking)	part	mac.reasoning	In the app; the local API gives the answer without the reasoning
+ollama\.cap\.(structured_outputs|tool_calling)	have	mac.api mac.ability_tests	Tools are proposed to the program that asks, never called
+ollama\.cap\.(metal|import_gguf|import_safetensors|host_check)	have	mac.engine_mlx mac.own_model mac.api	
+lms\.cmd\.(login|logout|whoami|push|clone|create|dev|bootstrap)|lms\.env\..*|lmstudio-js\.sdk\.(repository\.push|plugin\..*|system\.notify)|lms\.flag\.connection	no		Account, hub and inner parts of LM Studio
+lms\.cmd\.link\..*|lmstudio-js\.sdk\.lmlink	gap		Several computers. Nothing is offered until two real ones are paired and tested
+lms\.cmd\.(chat|ls|ps|server\..*|status|version|flags)|lms\.flag\.logging|lms\.slash\.(help|exit|model|clear|system_prompt|stats)	have	mac.cli mac.api	
+lms\.cmd\.(daemon\.(up|down|status))	have	mac.api	As a service in the background that ends on demand
+lms\.cmd\.(daemon\.update|runtime\..*)|lmstudio-js\.sdk\.runtime\..*	no		The engines belong to the app, are checked with it and are not exchanged one by one
+lms\.cmd\.(get|import)|lms\.slash\.download|lmstudio-js\.sdk\.repository\..*	part	mac.hub_download mac.own_model	In the app only
+lms\.cmd\.(load|unload)|lmstudio-js\.sdk\.(client|model\..*|llm\.context_length)	part	mac.api mac.keep_loaded mac.lmstudio	A model is loaded by its first question and let go after a while or with an admin key
+lms\.cmd\.load\.speculative|lmstudio-js\.sdk\.llm\.preload_draft	gap		Second small model that guesses ahead. Next: measure on the built-in engines
+lms\.cmd\.log\.stream|lmstudio-js\.sdk\.diagnostics\.logs	part	mac.runs mac.diagnostics	States and times of each answer, never its words
+lms\.slash\.reasoning	part	mac.reasoning	
+lmstudio-js\.sdk\.(llm\.respond|chat|system\..*)	have	mac.api	
+lmstudio-js\.sdk\.(tool|raw_function_tool|llm\.act|tool_guard)	part	mac.api	Tools are proposed; the program that asks calls them
+lmstudio-js\.sdk\.(llm\.(complete|tokenize)|embedding\.embed)	part	mac.api	Over the local API; embeddings with the sentence model of macOS only
+lmstudio-js\.sdk\.(llm\.template|decision)	gap	mac.api	
+lmstudio-js\.sdk\.files\..*	part	mac.attach mac.knowledge	In the app
+llamacpp\.api\.(health|v1_health|models|v1_models|v1_chat_completions|chat_completions|chat_control|v1_responses|responses|v1_messages|v1_messages_count_tokens)	have	mac.api	
+llamacpp\.api\.(v1_stream.*|service_.*|models_(load|unload|sse))|llamacpp\.feature\.service|llamacpp\.flag\.(service_sock)	part	mac.api mac.runs	Events can be read again after a number; start and stop by command
+llamacpp\.api\.models_(download|delete)|llamacpp\.flag\.(hf_repo|model_url|docker_repo)	part	mac.hub_download	In the app only
+llamacpp\.api\.(tools_.*|cors_proxy.*|gcp_predict|storage_settings.*)|llamacpp\.flag\.(tools|tools_runtime|unauth_tools|ui_mcp_proxy|mcp_servers|agent)|llamacpp\.env\.aip_mode	no		On purpose: a request to the API never gets tools, files or programs
+llamacpp\.api\.(metrics|props|props_post|slots|slots_post)|llamacpp\.flag\.(metrics|slot_save_path)	part	mac.runs mac.api	States and numbers of runs
+llamacpp\.api\.(lora_.*)|llamacpp\.flag\.(lora|control_vector)	part	mac.lab_adapter	Adapters on the MLX engine, not on this one
+llamacpp\.api\..*audio.*|llamacpp\.api\.(tts|v1_realtime)|llamacpp\.flag\.tts_voice|llamacpp\.feature\.mm_(audio|mixed)_models	gap	mac.voice mac.transcribe	
+llamacpp\.api\.(completions|v1_completions|completion|tokenize|detokenize|embeddings?|v1_embeddings)	part	mac.api	In the forms of OpenAI and of DENBOX AI, not in the older ones of the server; embeddings with the sentence model of macOS only
+llamacpp\.api\..*	gap	mac.api	Next: rerank and infill
+llamacpp\.flag\.(ctx_size|n_predict|threads|gpu_layers|parallel)	have	mac.compute	
+llamacpp\.flag\.(model|host|api_key|timeout|log|offline|jinja|connect|sleep_idle|ui)|llamacpp\.feature\.chat_ui|llamacpp\.env\.(llama_cache|http_proxy)	part	mac.api mac.engine_gguf	
+llamacpp\.flag\.(cors|ssl|api_prefix)	no		This Mac only, and no website: neither is needed, and a wrong value would open it
+llamacpp\.flag\.(mmproj|image_tokens|media_path)|llamacpp\.feature\.mm_(input|ocr|vision_models)	part	mac.gguf_pictures	Never tried with a real picture model of this format
+llamacpp\.flag\.video	gap	mac.video_understand	
+llamacpp\.flag\.(rpc|split_mode)	gap		Several computers or graphics cards
+llamacpp\.flag\.json_schema	have	mac.api	
+llamacpp\.flag\.(reasoning)|llamacpp\.feature\.(function_calling|prefill)	part	mac.reasoning mac.ability_tests	Inside the app
+llamacpp\..*	gap	mac.compute	Fine settings of the engine. Next: only those with a measured gain
+omlx\.cmd\.(start|stop|restart|version|serve)|omlx\.header\.request-id|omlx\.route\.(health|api\.status|models\..*|chat\.completions|messages|messages\.count-tokens|responses\.create)|omlx\.feature\.(structured-output|tool-calling)|omlx\.env\.headless	have	mac.api mac.cli	
+omlx\.(cmd\.launch|integration\.claude)	part	mac.cli	Claude Code for one run, without changing its settings
+omlx\.integration\..*|omlx\.admin\.claude-desktop\..*|omlx\.setting\.(claude-code|integrations\.(tools|splash))	gap	mac.api	As with Ollama: settings of other programs, shown before they are written
+omlx\.(cmd\.(cluster|cuda-helper).*|cluster\..*|prefill-helper\..*|feature\.multi-mac|setting\.server\.distributed|model\.prefill-helper)	gap		Several computers. Nothing is offered until two real ones are paired and tested
+omlx\.cmd\.diagnose\.menubar|omlx\.menubar\..*|omlx\.app\.sections	part	mac.menubar mac.diagnostics	Next: a small menu for the local API
+omlx\.app\.(ask-ai|talk-ai)	have	mac.chats mac.voice	
+omlx\.app\.update-channels|omlx\.admin\.update-check	gap	mac.upgrade	
+omlx\.app\.cli-shim	part	mac.cli	A link the owner makes
+omlx\.route\.audio\..*|omlx\.route\.realtime|omlx\.setting\.integrations\.macos-say|omlx\.feature\.diarized-transcription	part	mac.transcribe mac.voice mac.read_aloud	In the app with the owner's own engine; not over the API
+omlx\.route\.(web\..*)|omlx\.setting\.integrations\.web-search|omlx\.admin\.web-search\.test	part	mac.search_services mac.web_page	In tasks, never over the API
+omlx\.route\.mcp\..*|omlx\.setting\.mcp	part	mac.mcp	In tasks of the app. Over the API on purpose not
+omlx\.route\.(completions|tokenize|detokenize|embeddings)	part	mac.api	Embeddings with the sentence model of macOS only
+omlx\.route\..*	gap	mac.api	Next: rerank
+omlx\.admin\.(login|logout|auto-login|auth\.api-key|setup-api-key|sub-keys\..*)|omlx\.setting\.auth\..*	have	mac.api	Keys with two scopes, made and taken back in the app or the terminal; no web page with a login
+omlx\.admin\.(ms\..*)|omlx\.setting\.modelscope	gap	mac.hub_search	Another source of models
+omlx\.admin\.hf\..*|omlx\.setting\.huggingface	have	mac.hub_search mac.hub_download	
+omlx\.admin\.(oq|upload)\..*|omlx\.feature\.oq	gap		Making smaller versions of a model. Next: with the MLX tools, into a new folder, never uploaded
+omlx\.admin\.bench\..*|omlx\.feature\.accuracy-benchmarks	part	mac.bench mac.ability_tests	Speed and own question sets; no public test sets
+omlx\.admin\.(logs|usage|stats|activity|stats\..*|device-info|server-info)|omlx\.(setting\.(usage|logging)|feature\.usage-history)	part	mac.runs mac.readings mac.diagnostics	
+omlx\.admin\.(models\.(list|unload|load|settings\..*|generation-config|abort-request)|profiles?\..*|models\.profile.*|profile-.*|presets\.refresh|global-settings\..*|server\.restart|reload)	part	mac.compute mac.api	Settings of a chat or a model in the app. Next: named presets
+omlx\.admin\.models\.lora-adapters|omlx\.model\.lora	have	mac.lab_adapter	
+omlx\.admin\.(ssd-cache|hot-cache|cache)\..*|omlx\.header\.cache.*|omlx\.setting\.(cache\..*|memory\.tier)|omlx\.feature\.(tiered-cache|continuous-batching|multi-model|return-progress)|omlx\.setting\.scheduler\..*	gap	mac.api	Caches and several answers at once. Next: keep the read part of a conversation
+omlx\.setting\.(memory\.guard|idle-timeout|server\.basic|server\.upload-limits)|omlx\.req\.macos	have	mac.fit mac.api	
+omlx\.setting\.(network|tls)	no		This Mac only
+omlx\.(web|feature\.built-in-chat|setting\.ui).*	have	mac.chats	A window without a port instead of a web page
+omlx\.feature\.(vision|reasoning-effort)|omlx\.setting\.integrations\.markitdown	have	mac.vision mac.reasoning mac.attach	
+omlx\.model\.trust-remote-code|omlx\.admin\.transformers-runtime\..*|omlx\.setting\.integrations\.transformers|omlx\.model\.external-engine	no	mac.no_code	On purpose: no program code that comes with a model, and no engine parts fetched later
+omlx\.(model|setting|feature|admin)\..*	gap	mac.compute	Fine settings and ways to be faster. Next: only those with a measured gain
+vmlx\.route\.completions	part	mac.api	One text at a time
+vmlx\.cmd\.(serve|serve\.network|list|info|doctor|engine-chat)|vmlx\.route\.(root|health|chat\.cancel|responses\.cancel|messages|responses|models|models\.capabilities|capabilities|chat\.completions|ollama\.(tags|ps|version|show|chat|generate))|vmlx\.gateway\..*	have	mac.api mac.cli mac.doctor	
+vmlx\.cmd\.(bundle-check|plan)|vmlx\.app\.developer\.(info|plan|doctor)	have	mac.doctor mac.fit	
+vmlx\.cmd\.(bench|engine-bench|bench-detok)|vmlx\.app\.benchmark	part	mac.bench	
+vmlx\.cmd\.(convert|calibrate|audit-int8)|vmlx\.app\.developer\..*	gap		Making smaller versions of a model
+vmlx\..*(cluster|distributed).*|vmlx\.cmd\.worker	gap		Several computers
+vmlx\.cmd\.serve\.(mcp)|vmlx\.route\.mcp\..*|vmlx\.app\.sessions\.mcp-import	part	mac.mcp	In tasks of the app
+vmlx\.(cmd\.serve\.image|route\.images\..*|app\.image\..*)	part	mac.make_picture mac.edit_picture	With the owner's own engine; not over the API
+vmlx\.(cmd\.serve\.video|route\.videos\..*|app\.video\..*)	part	mac.make_video	With the owner's own engine; not over the API
+vmlx\.(route\.audio\..*|app\.chat\.voice)	part	mac.transcribe mac.voice	In the app
+vmlx\.route\.admin\..*|vmlx\.app\.(sessions\.(sleep|manage|logs|memory-warning|remote|detect)|tray\..*)	part	mac.api mac.menubar mac.remote_server	Letting go of the model by an admin key or after a while; nothing in the menu bar yet
+vmlx\.route\.ollama\.(pull|delete|copy|create)	part	mac.hub_download	In the app only
+vmlx\.(cmd|route)\..*	gap	mac.api	
+vmlx\.app\.(secret-storage)	have	mac.vault	
+vmlx\.app\.(memory-enforcer|power-mode)	have	mac.fit mac.readings	
+vmlx\.app\.update-check|mlxstudio\.dist\.update-feed	gap	mac.upgrade	
+vmlx\.app\.locales	gap	mac.window	English only
+vmlx\.app\.models\..*	part	mac.hub_search mac.hub_download mac.model_delete	The folder for downloads cannot be chosen
+vmlx\.app\.chat\.(settings|templates|export)|vmlx\.app\.(modes|shortcuts)	have	mac.prompts mac.export_chats mac.menus	
+vmlx\.app\.chat\.import	gap	mac.chats	Chats of other programs
+vmlx\.app\..*	gap	mac.compute	Next: only settings with a measured gain
+vmlx\.integration\.search\..*	part	mac.search_services	Three of these services
+vmlx\.integration\.claude-code	part	mac.cli	For one run; it is not installed by DENBOX AI
+vmlx\.integration\..*	gap	mac.api	As with Ollama
+vmlx\.tool\.(run-applescript|clipboard-.*)	no	mac.modes	On purpose: no script for other apps and no clipboard for a model
+vmlx\.tool\.(read-video|count-tokens|insert-text|get-current-datetime)	gap	mac.agent_code	
+vmlx\.tool\..*	have	mac.agent_code mac.workspace mac.git	
+(vmlx|mlxstudio|mlx-lm|mlx-vlm|mlx-audio|mflux|mlx-video|ltx-2-mlx|whisper-cpp|sherpa-onnx|stable-audio-3)\.req\..*|mlxstudio\.dist\.dmg	no		A requirement or a condition of that project, not a feature
+mlx-lm\.route\.completions	part	mac.api	One text at a time
+mlx-lm\.(cmd\.(generate|chat|server|manage)|slash\..*|route\.(chat\.completions|models|models\.get|health))	have	mac.cli mac.api	
+mlx-lm\.cmd\.(lora|evaluate)|mlx-lm\.training\.(mask-prompt|memory|resume|report|config)	have	mac.lab_train mac.lab_versions	
+mlx-lm\.(cmd\.(fuse|perplexity|benchmark)|training\..*|feature\.(request-adapter))	part	mac.lab_train mac.lab_adapter mac.bench	LoRA with Adam; no merging and no GGUF of a trained version
+mlx-lm\.cmd\.(share|upload)	no		Uploading to others is not a part of a private app
+mlx-lm\..*	gap	mac.compute	
+mlx-vlm\.(cmd\.(generate|chat)|slash\..*|feature\.multi-image|route\.(models|health|chat\.completions))	part	mac.vision mac.cli mac.api	Pictures in the app, over the API and with denbox run --picture; not in a conversation in the terminal
+mlx-vlm\.cmd\.server|mlx-vlm\.route\.(unload|messages|messages\.count-tokens|responses\.create|responses\.cancel)|mlx-vlm\.feature\.structured-output	have	mac.api	
+mlx-vlm\.(cmd\.generate-image|route\.images\..*|feature\.output-modality)	part	mac.make_picture mac.edit_picture	
+mlx-vlm\.(cmd\.generate-video|feature\.video-understanding)	part	mac.make_video mac.video_understand	
+mlx-vlm\.(cmd\.train|training\.sft|runs\..*)	part	mac.lab_train mac.lab_versions	Text models only
+mlx-vlm\.route\.audio\..*|mlx-vlm\.route\.realtime|mlx-vlm\.cmd\.generate-audio	part	mac.transcribe mac.voice mac.make_sound	In the app
+mlx-vlm\.route\.meshes\..*	part	mac.scene	Scenes of shapes described by the model, no generated meshes
+mlx-vlm\.(route\.cluster\..*|feature\.distributed)	gap		Several computers
+mlx-vlm\..*	gap		
+mlx-audio\.(cmd\.(tts|stt|sts|sts-live|voice-pipeline|server)|kind\.(tts|stt|vad|sts)|route\.(speech|voices|transcriptions|realtime|transcriptions\.realtime|root|models\.list))	part	mac.transcribe mac.read_aloud mac.voice	With the owner's own engine, in the app only
+mlx-audio\.(cmd\.music|kind\.music)|stable-audio-3\.(model\.(small|medium)|feature\..*)	part	mac.make_sound	With the owner's own engine
+mlx-audio\..*|sherpa-onnx\.cmd\.(keywords|diarization|websocket)	gap		
+stable-audio-3\.model\.large	no		Hosted only
+mflux\.cmd\.(generate|save)|sd-cpp\..*	part	mac.make_picture	With the owner's own engine
+mflux\.cmd\..*	gap	mac.edit_picture	Masks, larger pictures, own styles
+mlx-video\..*|ltx-2-mlx\..*	part	mac.make_video	Short clips from text with the owner's own engine; no picture, sound or continuation as a start
+whisper-cpp\..*|sherpa-onnx\..*	part	mac.transcribe	Whisper with the owner's own engine
+comfyui\..*	gap		Steps connected in a graph. Next: an approved connection to a ComfyUI of the owner, never its code
+mcp\.(server\.features|transport|version\.2026-07-28|patterns)	part	mac.mcp	Tools over stdio and http; no resources, prompts or OAuth
+mcp\.(client\.elicitation|extension\.tasks)	gap	mac.mcp	
+mcp\..*	part	mac.mcp	Older versions are still understood

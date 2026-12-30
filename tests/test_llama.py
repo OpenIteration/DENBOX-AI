@@ -1,7 +1,7 @@
 """The packaged llama.cpp itself, started as the app starts it (llamacpp.py, with its sandbox): an answer, the exact count of tokens, and calls of tools.
 The model is made here and its weights are set by hand: after each sign comes a chosen one, and inside a call the grammar of the engine decides the rest.
 On the processor only, in about a second. Nothing is downloaded. Without an engine in build/runtime there is only a note."""
-import array, os, pathlib, struct, sys, tempfile
+import array, json, os, pathlib, struct, sys, tempfile
 P = pathlib.Path; HERE = P.cwd(); real = HERE / 'build/runtime/llama'
 if not (real / 'llama-server').exists(): print('note no engine in build/runtime, so nothing was tried'); sys.exit()
 sys.dont_write_bytecode = True; sys.path.insert(0, str(HERE)); import llamacpp
@@ -48,6 +48,18 @@ try:
     got = [(c.text, c.count, c.prompt_tokens, c.cut) for c in m.stream(ASK, 50)]; n = m.count(ASK); assert got == [('H', 1, n, False), ('e', 2, n, False), ('y', 3, n, False), ('', 4, n, False)], (got, n)
     assert [(c.text, c.cut) for c in m.stream(ASK, 2)] == [('H', False), ('e', False), ('', True)] and m.call(ASK, TOOL, 50) == ('Hey', [])
     print('ok   the engine answers sign by sign, counts as we do, and says when the room was used up')
+    got = [(c.text, c.cut) for c in m.stream([], 50, plain='a <|start|> b: H')]; assert ''.join(t for t, _ in got) == 'ey' and not got[-1][1] and ''.join(c.text for c in m.stream([], 1, plain='H')) == 'e' and [c.cut for c in m.stream([], 1, plain='H')][-1], got   # goes on after its last sign, and nothing is put around it
+    for t in ('Hey the ä\n', '<|start|>He'): assert m.text(m.tokens(t)) == t, t
+    assert len(m.tokens('<|start|>He')) == 3
+    print('ok   a text as it is, and the numbers of a text and back')
+    form = dict(type='object', properties=dict(kind=dict(enum=['He', 'Hey']), done=dict(type='boolean')), required=['kind', 'done'], additionalProperties=False)
+    got = json.loads(''.join(c.text for c in m.stream(ASK, 60, schema=form))); assert set(got) == {'kind', 'done'} and got['kind'] in ('He', 'Hey') and type(got['done']) is bool, got   # by itself it writes: Hey
+    try: list(m.stream(ASK, 20, schema=dict(type='no such type')))
+    except llamacpp.Schema as e: assert 'cannot be followed' in str(e)
+    else: raise AssertionError('a schema nobody can follow was taken')
+    told = ASK + [dict(role='assistant', content='', tool_calls=[dict(id='abcdefghi', type='function', function=dict(name='read_file', arguments=dict(path='a')))]), dict(role='tool', tool_call_id='abcdefghi', name='read_file', content='Hello')]
+    assert ''.join(c.text for c in m.stream(told, 9)) == 'Hey' and m.count(told) > m.count(ASK)   # calls of before are read without any tool on offer
+    print('ok   an answer follows a JSON schema, whatever the model would have written, and a schema nobody can follow is refused')
 finally: m.close()
 
 m = started(CALL, {'"': .01, '}': .02, '</tool_call>': .3, '<|end|>': .5})
