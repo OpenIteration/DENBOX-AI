@@ -107,7 +107,7 @@ for what in sys.argv[2].split(','):
     with open('tests-run', 'a') as f: f.write(what + '\\n')
     print(json.dumps(dict(what=what, ok=True, load_s=1, tokens_per_s=9.0, peak_gb=1.0, kind='text')), flush=True)'''
 src = (here / 'studio.py').read_text(); tree = ast.parse(src)
-code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('supported', 'probe', 'trial', 'smoke', 'abilities', 'modelhub', 'begun', 'offered', 'goon', 'lost', 'received', 'usable', 'refrain', 'away', 'autostart', 'autoclaim', 'calloff', 'autocancel', 'autoend', 'nomore')], []), 'studio.py', 'exec')
+code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('supported', 'probe', 'trial', 'smoke', 'abilities', 'modelhub', 'begun', 'offered', 'goon', 'lost', 'received', 'usable', 'refrain', 'away', 'autostart', 'autoclaim', 'calloff', 'autocancel', 'autoend', 'nomore', 'samefolder')], []), 'studio.py', 'exec')
 
 
 class App:
