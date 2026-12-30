@@ -30,7 +30,7 @@ Developer preview only. The app is **not signed with a Developer ID and not nota
 ```
 package/runtime.command          # builds the bundled Python runtime (once)
 ./check.command                  # unit and integration checks
-package/build.command 0.19.0     # makes dist/DENBOX AI.app and a disk image
+package/build.command 0.19.1     # makes dist/DENBOX AI.app and a disk image
 ```
 
 Some tests run only in part on a Mac without the video decoder, without Accessibility permission for the helper, or with a locked screen. The check names them and stops, and so does the build. When you have read what was not checked, set `DENBOX_PARTIAL_OK=1` for both commands to go on.
