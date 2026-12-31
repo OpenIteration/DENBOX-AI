@@ -114,4 +114,11 @@ try:
     (src / 'scan2.pdf:Zone.Identifier').write_bytes(b'[ZoneTransfer]\r\nZoneId=3'); x = pathlib.Path(r.v['dest']) / 'x.pdf'; F._copy(src / 'scan2.pdf', x, r.v['sources']['2']['sha']); assert pathlib.Path(str(x) + ':Zone.Identifier').read_bytes().endswith(b'ZoneId=3'), 'the mark of a download goes along (played: here it is a file of its own)'
 finally: os.rename = real; G['WINDOWS'] = False
 print('ok a file that another program holds')
+# the window asks what is there while another thread takes copies away: the list may change in the middle of the look
+many = {str(k): dict(name='%d.pdf' % k, sha='') for k in range(40)}; look = type('Rec', (), dict(v=dict(dest=str(top.name), now=many, index=None)))(); real_exists = os.path.lexists
+def gone(p): many.pop(next(iter(many)), None); return real_exists(p)
+os.path.lexists = gone
+try: assert len(F.checked(look)[0]) == 40
+finally: os.path.lexists = real_exists
+print('ok what is there can be asked while copies go away')
 top.cleanup(); print('PASS')

@@ -253,7 +253,7 @@ def _said(e):
 def checked(rec):
     """What is really there: {id: 'same' | 'edited' | 'missing'}, and the same for the index."""
     dest = pathlib.Path(rec.v['dest'] or '.'); one = lambda x: 'missing' if not os.path.lexists(dest / x['name']) else 'same' if digest(dest / x['name']) == x['sha'] else 'edited'
-    return {i: one(x) for i, x in rec.v['now'].items()}, rec.v['index'] and one(rec.v['index'])
+    return {i: one(x) for i, x in list(rec.v['now'].items())}, rec.v['index'] and one(rec.v['index'])
 
 
 def rescue(rec, i):

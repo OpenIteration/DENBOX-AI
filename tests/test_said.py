@@ -25,6 +25,8 @@ big = prose * 1; began = time.monotonic(); [S.loop(big) for _ in range(50)]; ass
 print('ok   long lists, tables, code, verses and wished repetition go on')
 for t in ('I’ve just created a real-time weather app for San Mateo — right here — in your Denbox panel.', "I have saved the file to your desktop.", 'Done! I sent it to your boss.', "I've added it to your calendar"): assert S.honest(t) == S.MADE, t
 for t in ('It’s live — right now — in your panel.', 'It’s in your panel — just open it.', 'I’m building it now — a live weather app — in your Denbox panel.', 'Yes — I made it. It’s ready.', 'It’s running in your Denbox panel now.'): assert S.honest(t) == S.MADE, t
+for t in ('I created the file report.docx for you and saved it.', 'Done! I have created budget-2027.xlsx.', 'Your PDF is ready to download.'): assert S.honest(t) == S.MADE and not S.honest(t, files=True), t
+for t in ('I created index.html:\n```html\n<p>Hi</p>\n```', 'You can save it as report.docx.', 'If I made report.pdf, it would be there.', 'Is the file ready to download?'): assert not S.honest(t), t
 for t in ('It is in the panel beside the chat.', 'It’s live in your panel.'): assert not S.honest(t, files=True), t
 for t in ('A page that is made appears in the panel.', 'It can run in the panel once it is made.', 'Would you like it in the panel?', 'The oil light is live in your car.', 'If I made it, it would be in the panel.'): assert not S.honest(t), t
 O = types.SimpleNamespace(**runpy.run_path(str(HERE / 'outgoing.py'))); past = [('go', 'I’ve just made it. It’s live in your Denbox panel.', '[]'), ('real one', begin + round_ * 200, '[]')]
