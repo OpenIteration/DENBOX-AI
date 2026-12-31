@@ -22,7 +22,7 @@ def row(name, test, expect):
 
 
 with tempfile.TemporaryDirectory() as t:
-    t = P(t).resolve(); shutil.copy('webpage.py', t); mcp = str(shutil.copy('tests/fakemcp.py', t / 'server.py')); os.chdir(t)   # a copy: test_extend.py counts the programs started from tests/
+    t = P(t).resolve(); shutil.copy('webpage.py', t); shutil.copy('flight.py', t); mcp = str(shutil.copy('tests/fakemcp.py', t / 'server.py')); os.chdir(t)   # a copy: test_extend.py counts the programs started from tests/
     db = sqlite3.connect('h.db'); vault = Vault(); x = M['Extend'](db, None, vault); n = [0]
     if x.vault is not vault: sys.exit('FAIL the empty test vault was replaced by the Keychain of this Mac')   # before anything is saved
     M['Vault'].__init__ = lambda *a, **k: sys.exit('FAIL a test reached for the Keychain of this Mac')

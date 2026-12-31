@@ -64,10 +64,11 @@ curl http://127.0.0.1:11633/v1/chat/completions -H "Authorization: Bearer $KEY" 
 - **`top_p` and `seed`** count only with a `temperature` above 0. The same seed gives the same answer for the same request, model and engine on the same Mac; another version of the engine may choose differently.
 - **A schema** is kept by the engine itself: words that would break it cannot be chosen. That says nothing about whether the content is true. An answer that reaches its length first is not whole JSON, and says so (`length`, `max_tokens`, `incomplete`).
 - Tools cannot be used together with pictures, a schema or `stop` yet.
+- **`keep_alive`** (in `/api/chat` and `/api/generate`) says how long the model stays loaded after this answer: seconds or a time such as `10m`, from 0 up to one hour, or up to `--keep` if that is longer. It counts until the next answer. A request without it uses the time of the service. The model also goes earlier when memory gets short or another part of DENBOX AI needs the room; `/api/ps` says what is true. “For ever” (a negative number) is refused, and so is an empty question that only loads or unloads.
 - Several `system` or `developer` messages at the beginning become one, because most models know only one.
 - Accepted without any effect: `user`, `metadata`, `safety_identifier`, `prompt_cache_key`, `parallel_tool_calls`, `store`, `detail` of a picture, `strict` of a tool, and `cache_control`.
 
-Everything else is **refused by name** with 400, unless its value changes nothing (such as `n: 1`). Not there yet: sound, video and files, reranking, `keep_alive` for one request, `previous_response_id`,
+Everything else is **refused by name** with 400, unless its value changes nothing (such as `n: 1`). Not there yet: sound, video and files, reranking, `previous_response_id`,
 the reasoning of a model. A conversation that is too long is refused; nothing is cut out of it in silence. No other model and no cloud steps in for one that cannot answer.
 
 ## Embeddings

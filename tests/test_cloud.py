@@ -379,7 +379,7 @@ def _(d):
 
 @case('a spoken task that waits in the message box stays here, as every spoken word does')
 def _(d):
-    tree = ast.parse((here / 'release.py').read_text()); g = d.g
+    tree = ast.parse((here / 'release.py').read_text()); g = d.g; g['comps'] = runpy.run_path(str(here / 'compcontrol.py'))
     for n in tree.body:
         if isinstance(n, ast.FunctionDef) and n.name == 'talkheard' or isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') in ('TASK', 'heard'): exec(compile(ast.Module(body=[n], type_ignores=[]), 'release.py', 'exec'), g)
     session = g['talk'] = dict(room=d.store.current); g.update(talkstop=lambda why: g.update(talk=None), talkstate=lambda s: None); d.b.sent.clear()

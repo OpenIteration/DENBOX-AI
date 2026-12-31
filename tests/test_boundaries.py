@@ -389,8 +389,8 @@ print('ok   a name from the case is held back however it is written there')
 # ---- lookups on the web do not take over settings of the owner's own curl, a proxy or a login for instance
 class Tool:
     DEVNULL, PIPE, used = -3, -1, []
-    def check_output(self, command, **k): self.used.append(command); return b'{}'
-tool = Tool(); re_ = runpy.run_path('research.py'); re_['search'].__globals__['subprocess'] = tool; re_['search']('search the web for tides'); au = runpy.run_path('authority.py'); au['get'].__globals__['subprocess'] = tool
+    def output(self, way, command, **k): self.used.append(command); return b'{}'
+tool = Tool(); re_ = runpy.run_path('research.py'); re_['search'].__globals__['FLIGHT'] = types.SimpleNamespace(output=tool.output, refused=lambda way: False); re_['search']('search the web for tides'); au = runpy.run_path('authority.py'); au['get'].__globals__['FLIGHT'] = tool
 try: au['get']('https://www.ecfr.gov/x')
 except AttributeError: pass
 assert len(tool.used) == 3 and all(c[:2] == ['/usr/bin/curl', '-q'] for c in tool.used), tool.used

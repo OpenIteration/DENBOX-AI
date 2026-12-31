@@ -79,7 +79,7 @@ mac(48, 9); text = refused('image', 13); assert 'picture' in text and '13.0 GB' 
 count = runpy.run_path(str(here / 'backends.py'))['tokens']; assert count('') == 0 and count('word ' * 100) >= 125 and count('1234567890') >= 10 and count('1,2,3,4') >= 7 and count('漢字' * 50) >= 100 and count('x' * 10**6) == 32768
 
 # An answer from start to end, by the program that answers chats and scheduled tasks, with a stand-in for the worker: 16 GB, a small model, a long chat, pictures
-for f in ('coordinator.py', 'backends.py', 'models.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py', 'outgoing.py', 'redact.py', 'research.py', 'registry.py', 'resolve.py', 'characters.py'): shutil.copy(here / f, start.name)
+for f in ('coordinator.py', 'flight.py', 'backends.py', 'models.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py', 'outgoing.py', 'redact.py', 'research.py', 'registry.py', 'resolve.py', 'characters.py'): shutil.copy(here / f, start.name)
 pathlib.Path('q4run').write_text('#!/bin/zsh\ncat > /dev/null; print -r -- "{\\"answer\\": \\"It answered, context $HARBOR_CONTEXT\\"}"\n'); os.chmod('q4run', 0o755); pathlib.Path('denbox-runtime/bin').mkdir(parents=True); pathlib.Path('denbox-runtime/bin/python3').touch()
 pathlib.Path('denbox-runtime/llama').mkdir(); pathlib.Path('denbox-runtime/llama/llama-server').touch()
 def answer(entry, total, free, past=(), **env):

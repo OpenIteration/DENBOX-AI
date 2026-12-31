@@ -2,7 +2,7 @@
 import json, os, pathlib, runpy, shutil, stat, tempfile, types
 source = pathlib.Path.cwd()
 with tempfile.TemporaryDirectory() as folder:
-    for name in ('own.py', 'casestore.py', 'caseingest.py', 'legalrender.py', 'legalflow.py', 'authority.py'):
+    for name in ('own.py', 'casestore.py', 'caseingest.py', 'legalrender.py', 'legalflow.py', 'authority.py', 'flight.py'):
         shutil.copy(source / name, folder)
     runpy.run_path(str(source / 'tests/real_vision.py'))['put'](folder, source)
     shutil.copytree(source / 'fixtures' / 'legal', pathlib.Path(folder) / 'fixtures')

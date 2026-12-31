@@ -1,0 +1,26 @@
+<script>
+(async()=>{
+ const log=[],wait=ms=>new Promise(r=>setTimeout(r,ms)),t0=performance.now()
+ const until=async(f,what,ms=20000)=>{let t=Date.now();while(!f()){if(Date.now()-t>ms)throw Error('timeout: '+what);await wait(40)}}
+ const check=(name,ok,detail='')=>log.push([name,!!ok,String(detail).slice(0,900)]),info=t=>post('error',{text:'INFO '+t})
+ const find=(root,t)=>[...root.querySelectorAll('button')].find(b=>b.title===t||b.textContent.trim()===t),state=()=>document.querySelector('#comp .compstate')?.textContent
+ const snap=async f=>{await wait(300);post('snapshot',{file:f});await wait(700)},card=()=>document.querySelector('#comp .approval')
+ try{
+  await until(()=>all.length,'load',30000);setPref('motion','Reduced');await wait(300)
+  $('compButton').click();check('one click opens the panel',!$('comp').hidden);await until(()=>comp.data&&comp.perms,'the app answered')
+  check('the real model and where it comes from',/Qwen3-VL-4B-Instruct-4bit/.test($('comp').innerText)&&/the model of this app/.test($('comp').innerText),$('comp').innerText)
+  let mine=[...$('compapp').options].find(o=>o.textContent.startsWith('Comp Trial'));check('the open app is offered, DENBOX and terminals are not',mine&&![...$('compapp').options].some(o=>/^(DENBOX|Terminal)/.test(o.textContent)),[...$('compapp').options].map(o=>o.textContent).join())
+  $('comptask').value='Multiply 24 by 7 in Calculator';$('comptask').oninput();$('compapp').value=mine.value;$('compapp').onchange();await wait(100);check('Start is there',!$('compgo').disabled,$('comp').innerText);await snap('compwin-ready')
+  let began=performance.now(),seen=new Set(),eye=setInterval(()=>seen.add(state()),30);$('compgo').click();await until(()=>card(),'the plan',45000);info('plan after '+Math.round(performance.now()-began)+' ms')
+  check('the plan has the five steps, and nothing is done yet',/Do these steps\?/.test(card().innerText)&&/Press “Equals”/.test(card().innerText)&&state()==='Reviewing',card().innerText);await snap('compwin-plan')
+  card().querySelector('.askedmore:not([hidden]) button')?.click();let yes=performance.now();find(card(),'Allow these steps').click();await until(()=>comp.result,'the result',45000);info('result '+Math.round(performance.now()-yes)+' ms after the yes');clearInterval(eye)
+  check('the result is 168 and complete',state()==='Completed'&&/168/.test($('comp').innerText),state()+' '+$('comp').innerText);check('what DENBOX recorded stands apart',/Recorded by DENBOX AI/.test($('comp').innerText),$('comp').innerText);info('states: '+[...seen].join(', '));await snap('compwin-done')
+  check('the chat keeps the task and its result as one entry',rows.length===1&&rows[0][7]==='agent'&&rows[0][1]==='Multiply 24 by 7 in Calculator'&&/168/.test(rows[0][2]),JSON.stringify(rows).slice(0,600))
+  // the spoken way in, from the words on: what was heard fills the panel and starts nothing
+  $('compclose').click();await wait(100);talkData({comp:{text:'multiply 6 by 7 in Comp Trial'}});await until(()=>!$('comp').hidden&&$('comptask'),'opened by words');await until(()=>comp.data,'answered');await wait(300);check('words open it with the task and do not start it',$('comptask').value==='multiply 6 by 7 in Comp Trial'&&!agentUI.live&&$('compapp').value===mine.value,$('comptask').value+' '+$('compapp').value)
+  // a stop at the question
+  $('compgo').click();await until(()=>card(),'second plan',45000);let s=performance.now();$('compstop').click();await until(()=>!agentUI.live,'stopped',15000);info('stopped after '+Math.round(performance.now()-s)+' ms');await wait(300);check('Stop ends it and gives the words back',$('comptask').value==='multiply 6 by 7 in Comp Trial',$('comp').innerText)
+ }catch(e){check('ran to its end',false,e.message+' '+(e.stack||'').slice(0,300)+' '+$('comp').innerText.slice(0,400))}
+ post('test',{result:JSON.stringify(log)})
+})()
+</script>

@@ -24,7 +24,7 @@ class Desk:
             g = b.ns; g['hub'].ENGINE = runpy.run_path(str(here / 'backends.py')); g['hub'].SERVER = runpy.run_path(str(here / 'servers.py'))
             def popen(argv, **k): made.jobs.append(types.SimpleNamespace(argv=argv, env=k.get('env') or {})); return b.jobs.append(rig.FakeJob()) or b.jobs[-1]
             agent = types.SimpleNamespace(busy=lambda: False, stop=lambda: None, sweep=lambda *a: None, view=lambda: {}, start=lambda *a: made.jobs.append(types.SimpleNamespace(argv=['agent', *a], env=agent.env)))
-            g.update(subprocess=types.SimpleNamespace(Popen=popen), agents=runpy.run_path(str(here / 'agent.py')), re=__import__('re'), agent=agent, Problem=Exception, far={'Browse': 1, 'Computer': 1}, dev=types.SimpleNamespace(root=None, unsaved=0, shut=lambda: None, terms={}), asked=[None],
+            g.update(subprocess=types.SimpleNamespace(Popen=popen), agents=runpy.run_path(str(here / 'agent.py')), re=__import__('re'), agent=agent, dictating=None, dictates=lambda: True, Problem=Exception, far={'Browse': 1, 'Computer': 1}, dev=types.SimpleNamespace(root=None, unsaved=0, shut=lambda: None, terms={}), asked=[None],
                      hubvault=types.SimpleNamespace(get=lambda n: 'made-up'), link=types.SimpleNamespace(born=lambda *a: None), perf=types.SimpleNamespace(awake=lambda p: None), tuned=lambda: {'HARBOR_POWER': 'Balanced'},
                      plans=types.SimpleNamespace(started=lambda *a, **k: None, view=lambda: made.tasks), background=None, breaker=None, given=None, servertoken=lambda k: '', policy=None)
             wanted = ('given', 'launch', 'perform', 'agentask', 'agentchat', 'folderscope', 'shownroute')
@@ -145,7 +145,34 @@ def _(d):
     assert len(d.jobs) == n
     d.g['perform']((1, 'Night', 'Computer, press Save in Notes', room)); assert [j.argv[-1] for j in d.jobs[n:]] == ['coordinator.py'], 'a scheduled task is a question to the model and never the agent'; d.b.answer(); d.g['background'] = None
     can.update(tools=True, controls=True); d.g['agentask'](dict(op='start', args=dict(ways[0], task='x', mode='Computer'))); assert d.jobs[-1].argv[0] == 'agent'   # and with a passed test it starts
-    assert (here / 'studio.py').read_text().count('agent.start(') == 1, 'one place starts a task, and it asks for the test'
+    text = (here / 'studio.py').read_text(); starts = [f for f in text.split('\ndef ') if 'agent.start(' in f]; assert [(f.split('(')[0], "agents['fit'](" in f, "agents['guided'](" in f) for f in starts] == [('compstart', False, True), ('agentask', True, False)], 'two places start a task, the panel and the usual one, and each asks for its own test'
+
+
+@case('DENBOX CompControl starts with exactly the model and the app that were shown, and only with a model that passed its test')
+def _(d):
+    g = d.g; can = {B: dict(commands=True), A: {}, V: dict(tools=True, controls=True)}; running = [dict(name='Garden', bundle='example.garden', path='/made-up/Garden.app', pid=7), dict(name='Terminal', bundle='com.apple.Terminal', path='/T.app', pid=8)]
+    for n in SRC.body:
+        if isinstance(n, ast.FunctionDef) and n.name in ('comproute', 'compable', 'compno', 'compview', 'compstart', 'compover'): exec(compile(ast.Module(body=[n], type_ignores=[]), 'release.py', 'exec'), g)
+    g.update(boot=dict(safe=False), dictating=None, openapps=lambda: running, comps={**runpy.run_path(str(here / 'compcontrol.py')), 'target': lambda b, r, no: C['target'](b, r, no, []), 'choices': lambda r, no: C['choices'](r, no, [])}, control=dict(refusal=lambda b, n, p: 'Terminals are never used.' if 'Terminal' in b else ''), ROUTING=runpy.run_path(str(here / 'routing.py')))
+    C = runpy.run_path(str(here / 'compcontrol.py')); g['hub'].TESTED = dict(coded=lambda e: False, look=lambda k, e: dict(can=can.get(k, {}))); got = []; g['agent'].start = lambda *a, **k: got.append((g['agent'].model['key'], g['agent'].who, json.loads(g['agent'].env.get('HARBOR_MODEL', '{}')).get('key'), a, k)); g['agentchat'] = lambda room, start: start(); g['agent'].busy = lambda: False
+    see = lambda **a: g['agentask'](dict(op='comp', args=a)); go = lambda **a: g['agentask'](dict(op='start', args=dict(dict(task='Press Bold', mode='Computer', room=d.store.current, app=dict(bundle='example.garden'), shown=A, model=''), **a)))
+    def no(says, **a):
+        n = len(got)
+        try: go(**a)
+        except Exception as e: assert says in str(e) and len(got) == n, (says, e); return
+        raise AssertionError('started: %s' % a)
+    v = see(); assert v['route']['key'] == A and 'not been tested' in v['route']['why'] and v['route']['test'] and v['route']['about'] == 'the model of this app' and [a['name'] for a in v['apps']] == ['Garden'] and not v['no'], v
+    assert [(m['key'], bool(m['why'])) for m in v['models']] == [(B, False), (V, False), (A, True)], v['models']
+    no('not been tested'); no('changed after it was shown', model=B); no('Terminals', model=B, shown=B, app=dict(bundle='com.apple.Terminal')); no('not on this Mac', model=B, shown=B, app=dict(bundle='example.gone')); no('not on this Mac', model=B, shown=B, app='example.garden'); no('another chat', model=B, shown=B, room=99); no('another chat', model=B, shown=B, mode='Browse')
+    v = see(model=B); assert v['route'] == dict(key=B, name='Beta-4B', source='once', about='only for this task', why='', test=False) and v['usual']['key'] == A, v
+    go(model=B, shown=B); assert got[-1][:3] == (B, 'Beta-4B', B) and got[-1][4]['commands'] is True and got[-1][4]['app']['pid'] == 7, got
+    assert see()['route']['key'] == A and d.routes.view(d.store.current, g['hub'].active())['chat']['key'] == A   # the choice was for one task: nothing else changed
+    go(model=V, shown=V); assert got[-1][4]['commands'] is False   # a model that passed the test for controls uses the tools themselves
+    can[B] = dict(commands=False); no('failed the test', model=B, shown=B); can[B] = dict(commands=True)
+    d.project('Taxes'); d.routes.set('Taxes', 'coding', V); v = see(); assert v['route']['key'] == V and 'Taxes' in v['route']['about'], v['route']; can[V] = dict(tools=False, commands=True); assert not see()['route']['why']; d.b.installed.pop(V); assert 'No other model was used' in see()['route']['why']; no('No other model was used', shown=V)
+    g['dictating'] = object(); no('microphone', model=B, shown=B); g['dictating'] = None; g['boot'] = dict(safe=True); no('safe mode', model=B, shown=B); g['boot'] = dict(safe=False)
+    d.store.db.execute('update rooms set temp=1'); assert 'temporary' in see()['no']; no('temporary', model=B, shown=B); d.store.db.execute('update rooms set temp=0')
+    d.routes.set('Taxes', 'coding', ''); g['hub'].active = lambda: CLOUD; assert 'not sent to a cloud provider' in see()['route']['why'] and not see()['route']['test']; no('not sent to a cloud provider', shown=CLOUD['key'])
 
 
 @case('the agent: the project of the chat, the open folder, or everywhere; told to its process and shown before')
@@ -183,7 +210,7 @@ def _(d):
     g = d.g; said = []
     for n in SRC.body:
         if isinstance(n, ast.FunctionDef) and n.name in ('talkstart', 'heat', 'cool'): exec(compile(ast.Module(body=[n], type_ignores=[]), 'release.py', 'exec'), g)
-    real = pathlib.Path; g.update(pathlib=types.SimpleNamespace(Path=lambda p: types.SimpleNamespace(exists=lambda: True)), boot=dict(safe=False), powermode=lambda: ('Balanced', ''), talkstate=lambda s: None, talkheard=None, talkready=None, speech=dict(Voice=lambda *a: None), send=lambda v: said.append(v.get('notice')), signal=__import__('signal'))
+    real = pathlib.Path; g.update(pathlib=types.SimpleNamespace(Path=lambda p: types.SimpleNamespace(exists=lambda: True)), boot=dict(safe=False), powermode=lambda: ('Balanced', ''), dictating=None, talkstate=lambda s: None, talkheard=None, talkready=None, speech=dict(Voice=lambda *a: None), send=lambda v: said.append(v.get('notice')), signal=__import__('signal'))
     g['talkstart'](); assert not d.jobs and 'not given to another program' in said[-1], said
     d.project('Taxes'); d.routes.set('Taxes', 'chat', B); g['talkstart'](); assert d.told() == B and d.jobs[-1].argv[-1] == 'talkworker.py' and g['talk']['key'] == B, said
     g.update(talk=None, warm=None); d.b.installed.pop(B); g['talkstart'](); assert len(d.jobs) == 1 and 'No other model was used' in said[-1], said

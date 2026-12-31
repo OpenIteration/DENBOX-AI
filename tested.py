@@ -6,9 +6,9 @@ import datetime, hashlib, importlib.metadata, json, os, pathlib, platform, plist
 
 HERE = pathlib.Path(__file__).resolve().parent
 SHIPPED, FILE = HERE / 'tested.json', pathlib.Path('models/tested.json')
-PROBE = dict(text='text-2', picture='picture-2', structured='structured-1', tools='tools-1', controls='controls-1')   # probes.py. Raise the number when a test changes.
-ASKED = dict(text=1, picture=3, structured=1, tools=1, controls=4)   # questions behind one result. So few that a model can pass or fail by chance, which the page says
-SAY = dict(text='text', picture='pictures', structured='answers as data (JSON)', tools='tools', controls='controls by number in apps and web pages')
+PROBE = dict(text='text-2', picture='picture-2', structured='structured-1', tools='tools-1', controls='controls-1', commands='commands-1')   # probes.py. Raise the number when a test changes.
+ASKED = dict(text=1, picture=3, structured=1, tools=1, controls=4, commands=12)   # questions behind one result. So few that a model can pass or fail by chance, which the page says
+SAY = dict(text='text', picture='pictures', structured='answers as data (JSON)', tools='tools', controls='controls by number in apps and web pages', commands='whole tasks in one app, one checked command at a time')
 SITE = 'denbox-runtime/lib/python3.12/site-packages'
 PARTS = ('revision', 'runtime', 'version', 'config', 'probe')
 _lock = threading.Lock(); _llama = {}
@@ -142,20 +142,22 @@ def look(key, entry):
 
 def _look(key, entry):
     """What is known about this model as it would run now: dict(state 'passed', 'failed' or 'untested' (of its text), text, again: whether
-    a test here would help, can: True, False or None (not tested) for each ability by itself)."""
-    can = {w: None for w in PROBE if w != 'picture' or sees(entry)}; runtime = entry.get('runtime')
+    a test here would help, can: True, False or None (not tested) for each ability by itself). `commands` is in it only if it was tested: that test runs when the owner asks for it."""
+    can = {w: None for w in PROBE if (w != 'picture' or sees(entry)) and w != 'commands'}; runtime = entry.get('runtime')
     say = lambda state, text, again=False: dict(state=state, text=text, again=again, can=can)
-    if runtime == 'omlx':   # only the controls test exists for it, and only when the owner presses the button
-        now = identity(key, entry, what='controls'); r = next((r for r in _read(FILE)['rows'][::-1] if all(now.values()) and all(r[k] == now[k] for k in PARTS)), None); can = dict(controls=r and r['ok'])
-        return say('untested', 'Runs with your own oMLX. ' + ('Not tested by DENBOX AI for working with controls.' if not r else 'Tested for working with controls on this Mac on %s with %s: %s Number of questions: %d. Nothing else was tested.' % (r.get('date'), r['version'], 'passed.' if r['ok'] else 'failed (%s).' % str(r.get('why')).rstrip('.'), ASKED['controls'])))
+    if runtime == 'omlx':   # only the two tests with controls exist for it, and only when the owner presses the button
+        rows = _read(FILE)['rows'][::-1]; find = lambda w: next((r for now in [identity(key, entry, what=w)] for r in rows if all(now.values()) and all(r[k] == now[k] for k in PARTS)), None)
+        r, whole = find('controls'), find('commands'); can = dict(controls=r and r['ok'], **({'commands': whole['ok']} if whole else {}))
+        told = lambda r, w, what: 'Tested for %s on this Mac on %s with %s: %s Number of questions: %d. ' % (what, r.get('date'), r['version'], 'passed.' if r['ok'] else 'failed (%s).' % str(r.get('why')).rstrip('.'), ASKED[w])
+        return say('untested', 'Runs with your own oMLX. ' + (told(r, 'controls', 'working with controls') if r else 'Not tested by DENBOX AI for working with controls.' + ' ' * bool(whole)) + (told(whole, 'commands', 'whole tasks with DENBOX CompControl') if whole else '') + ('Nothing else was tested.' if r or whole else ''))
     if runtime not in ('bundled', 'llama'): return say('untested', 'Not tested: DENBOX AI cannot see the exact version of the engine that runs it.')
     now = identity(key, entry); here = _read(FILE)['rows'][::-1]
     if not now['version']: return say('untested', 'Not tested: the version of the built-in engine is unknown.')
     if now['revision']:
         for rows, where in ((here, 'on this Mac'), (_read(SHIPPED)['rows'][::-1], '')):   # results of two Macs are never put together
-            got = {w: next((r for r in rows if all(r[k] == dict(now, probe=PROBE[w])[k] for k in PARTS)), None) for w in can}; r = got['text']
+            got = {w: next((r for r in rows if all(r[k] == dict(now, probe=PROBE[w])[k] for k in PARTS)), None) for w in [*can, 'commands']}; r = got['text']
             if not r: continue
-            can.update({w: x and x['ok'] for w, x in got.items()}); parts = []
+            can.update({w: x and x['ok'] for w, x in got.items() if x or w != 'commands'}); parts = []
             for head, state in (('Passed', True), ('Failed', False), ('Not tested', None)):
                 found = [SAY[w] + (' (%s)' % str(got[w]['why']).rstrip('.') if state is False and got[w].get('why') else '') for w in can if can[w] is state]
                 if found: parts.append('%s: %s.' % (head, ', '.join(found)))

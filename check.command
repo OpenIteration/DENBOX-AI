@@ -158,6 +158,13 @@ part tests/test_video.py
 "$P" -I tests/test_serveorder.py
 "$P" -I tests/test_servepage.py
 "$P" -I tests/test_pull.py
+"$P" -I tests/test_flight.py
+"$P" -I tests/test_skydive.py
+"$P" -I tests/test_compcontrol.py
+"$P" -I tests/test_comppage.py
+"$P" -I tests/test_flightways.py
+"$P" -I tests/test_flightpage.py
+"$P" -I tests/test_ready.py
 "$P" -I tests/test_launch.py
 "$P" -I tests/test_forms.py
 "$P" -I tests/test_coverage.py

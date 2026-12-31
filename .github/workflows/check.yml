@@ -22,6 +22,7 @@ on:
       - docs/CHANGELOG.md
       - docs/CRASH_RECOVERY.md
       - docs/INSTALL.md
+      - docs/COMPCONTROL.md
       - docs/KNOWN_ISSUES.md
       - docs/PERFORMANCE.md
       - docs/RELEASE-0.17.0.md
@@ -31,6 +32,7 @@ on:
       - docs/RELEASE-0.19.1.md
       - docs/RELEASE-0.20.0.md
       - docs/RELEASE-0.21.0.md
+      - docs/RELEASE-0.22.0.md
       - docs/MODEL_LAB.md
       - docs/RUNTIMES.md
       - docs/THREAT_MODEL.md
@@ -52,6 +54,7 @@ on:
       - docs/CHANGELOG.md
       - docs/CRASH_RECOVERY.md
       - docs/INSTALL.md
+      - docs/COMPCONTROL.md
       - docs/KNOWN_ISSUES.md
       - docs/PERFORMANCE.md
       - docs/RELEASE-0.17.0.md
@@ -61,6 +64,7 @@ on:
       - docs/RELEASE-0.19.1.md
       - docs/RELEASE-0.20.0.md
       - docs/RELEASE-0.21.0.md
+      - docs/RELEASE-0.22.0.md
       - docs/MODEL_LAB.md
       - docs/RUNTIMES.md
       - docs/THREAT_MODEL.md

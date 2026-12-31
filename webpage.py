@@ -4,10 +4,11 @@ Only https on the normal port. The address is resolved once, refused if any resu
 address, and pinned for the request. No cookies, no account, no proxy or curl settings file. A redirect is
 followed only within the same site.
 """
-import fcntl, ipaddress, json, re, socket, subprocess, sys, tempfile, time, urllib.parse
+import fcntl, ipaddress, json, re, runpy, socket, subprocess, sys, tempfile, time, urllib.parse
 from html.parser import HTMLParser
 from pathlib import Path
 
+FLIGHT = runpy.run_path(str(Path(__file__).with_name('flight.py')))['shared']()
 LIMIT = 16000
 
 
@@ -39,6 +40,7 @@ def address(url):
 
 
 def public(host, resolve=socket.getaddrinfo):
+    if FLIGHT.refused('D5'): raise Refused(str(FLIGHT.Grounded('D5')))   # a question to the DNS server says the name of the site too
     try:
         found = {r[4][0].split('%')[0] for r in resolve(host, 443, type=socket.SOCK_STREAM)}
     except OSError:
@@ -59,8 +61,11 @@ def request(url, host, ip):
     with tempfile.TemporaryDirectory() as t:
         head, body = Path(t, 'h'), Path(t, 'b')
         pin = f'{host}:443:' + (f'[{ip}]' if ':' in ip else ip)
-        p = subprocess.Popen(['/usr/bin/curl', '-q', '-sS', '--noproxy', '*', '--proto', '=https', '--resolve', pin, '--compressed', '--max-filesize', '4000000',
-                              '--max-time', '25', '-A', 'Mozilla/5.0 (compatible; personal reader)', '-D', head, '-o', body, '-w', '%{http_code}', '--', url], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        go = FLIGHT.out('D5'); p = None
+        try: p = subprocess.Popen(['/usr/bin/curl', '-q', '-sS', '--noproxy', '*', '--proto', '=https', '--resolve', pin, '--compressed', '--max-filesize', '4000000',
+                              '--max-time', '25', '-A', 'Mozilla/5.0 (compatible; personal reader)', '-D', head, '-o', body, '-w', '%{http_code}', '--', url], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, pass_fds=(go.fd,)); go.ends(p.kill)
+        finally:
+            if not p: go.close()
         # --max-filesize counts what is sent. A compressed page grows when it is unpacked, so what is written is watched as well
         big = lambda: body.exists() and body.stat().st_size > 8000000
         while p.poll() is None:
@@ -68,7 +73,8 @@ def request(url, host, ip):
                 p.kill()
                 break
             time.sleep(.02)
-        status = p.communicate()[0]
+        status = p.communicate()[0]; cut = go.cut; go.close()
+        if cut: raise Refused(str(FLIGHT.Grounded('D5')))
         if big():
             raise Refused('That page is too large to read.')
         if p.returncode:

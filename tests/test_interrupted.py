@@ -107,7 +107,7 @@ src = (here / 'release.py').read_text(); tree = ast.parse(src)
 code = {n.name: ast.get_source_segment(src, n) for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
 def app(folder, *names, **more):
     told = []; env = dict(os=os, signal=signal, subprocess=subprocess, time=time, threading=threading, json=json, pathlib=pathlib, sys=sys, traceback=types.SimpleNamespace(print_exc=lambda: told.append('error')), told=told,
-        send=told.append, AppHelper=types.SimpleNamespace(callAfter=lambda f, *a: f(*a)), store=types.SimpleNamespace(prefs={}, setting=lambda *a: None, current=1, streamed=lambda s: s), job=None, talk=None, measuring={}, computing={}, compute=types.SimpleNamespace(**runpy.run_path(str(here / 'compute.py'))), voice=None, warm=None, stopped=set(),
+        send=told.append, AppHelper=types.SimpleNamespace(callAfter=lambda f, *a: f(*a)), store=types.SimpleNamespace(prefs={}, setting=lambda *a: None, current=1, streamed=lambda s: s), job=None, talk=None, dictating=None, measuring={}, computing={}, compute=types.SimpleNamespace(**runpy.run_path(str(here / 'compute.py'))), voice=None, warm=None, stopped=set(),
         chatting=lambda: False, agent=types.SimpleNamespace(stop=lambda: told.append('agent'), busy=lambda: False), adding=[None], lastline=[0], unsaved={}, health=types.SimpleNamespace(gone=lambda c: 'ended by %d' % -c)); env.update(more)
     for name in names:
         if name in code: exec(__import__('textwrap').dedent(code[name]), env)
@@ -168,7 +168,7 @@ with tempfile.TemporaryDirectory() as d:
 
 # ---- pictures, sound and video with made-up engines
 def room(d):
-    for n in ('media.py', 'render.py', 'registry.py', 'resolve.py', 'motion.py', 'coordinator.py', 'outgoing.py', 'redact.py', 'servers.py', 'importfile.py', 'backends.py', 'research.py', 'video.py', 'attachments.py'): shutil.copy(here / n, d / n)
+    for n in ('media.py', 'flight.py', 'render.py', 'registry.py', 'resolve.py', 'motion.py', 'coordinator.py', 'outgoing.py', 'redact.py', 'servers.py', 'importfile.py', 'backends.py', 'research.py', 'video.py', 'attachments.py'): shutil.copy(here / n, d / n)
     (d / 'artifacts').mkdir(); (d / 'image/bin').mkdir(parents=True); (d / 'flux').mkdir(); return d
 def engine(d, body):
     f = d / 'image/bin/mflux-generate-flux2'; f.write_text('#!%s -I\n%s' % (sys.executable, body)); f.chmod(0o755)

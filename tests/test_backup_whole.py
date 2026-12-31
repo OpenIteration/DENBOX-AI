@@ -47,7 +47,7 @@ def restored(z):
 # 1. A temporary chat is in no backup
 with app() as b:
     s = b.store; chat(s, 'Recipe for soup', 'Carrots.', 'Harbor-1.txt'); s.manage(dict(action='new', temp=True)); chat(s, 'QUARTZLAMP question', 'QUARTZLAMP answer', 'Harbor-2.txt', 'QUARTZLAMP file', ['Harbor-1.txt'])
-    P('drafts/mqqqqqqqqqq.txt').write_text('QUARTZLAMP draft'); s.stage(s.current, dict(id='mqqqqqqqqqq', file='mqqqqqqqqqq.txt', name='QUARTZLAMP.txt', kind='text')); b.press('backupMake'); b.finish()
+    P('drafts/mqqqqqqqqqq.txt').write_text('QUARTZLAMP draft'); s.stage(s.current, dict(id='mqqqqqqqqqq', file='mqqqqqqqqqq.txt', name='QUARTZLAMP.txt', kind='text')); b.press('backupMake'); b.finish(); check('the time of the last backup is noted', time.time() - 60 < float(b.store.prefs.get('backup.last') or 0) <= time.time(), b.store.prefs.get('backup.last'))
     with zipfile.ZipFile(b.file) as z: names = z.namelist(); found = [n for n in names if b'QUARTZLAMP' in z.read(n)]
     check('temporary chat: no word of it is in the backup, and no file', not found and 'artifacts/Harbor-2.txt' not in names and 'drafts/mqqqqqqqqqq.txt' not in names, (found, names))
     check('a file that another chat also has is in it', 'artifacts/Harbor-1.txt' in names and restored(b.file)[0] == ['Recipe for soup'], names)
@@ -83,7 +83,7 @@ with app() as b:
     b.finish(); check('the backup is then complete', 'Backup saved' in b.said() and restored(b.file) == (['Recipe'], ['artifacts/Harbor-1.txt']), b.said())
     b.alerts = 0; b.press('removeConfirm', groups=['chats']); check('afterwards everything works again', P('remove-pending.json').exists() and any('reopened' in v for v in b.sent)); b.ns['app'].terminate_(None); check('and Quit asks nothing', b.alerts == 0 and b.terminated)
 with app() as b:
-    b.file = str(P('data-out/none/b.zip').resolve()); b.press('backupMake'); b.finish(); b.ns['app'].terminate_(None); check('a backup that failed does not hold anything up', 'could not be written' in b.said() and b.alerts == 0 and b.terminated, b.said())
+    b.file = str(P('data-out/none/b.zip').resolve()); was = b.store.prefs.get('backup.last'); b.press('backupMake'); b.finish(); b.ns['app'].terminate_(None); check('a backup that failed is not noted as the last one', b.store.prefs.get('backup.last') == was, was); check('a backup that failed does not hold anything up', 'could not be written' in b.said() and b.alerts == 0 and b.terminated, b.said())
 for abnormal in (False, True):
     with app() as b:
         b.ns.update(said_boot=False, halfbackup='b.zip.partial', boot=dict(abnormal=abnormal, loop=False, safe=False), set_aside=None, restored=None, quieted=False, removed=None, goon=None, autostart=None); b.ns['AppHelper'].callLater = lambda *a: None

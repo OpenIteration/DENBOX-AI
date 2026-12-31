@@ -69,5 +69,10 @@ try:
     soon(lambda: not on() and not [k for k in keys() if k['name'].startswith('Launched Claude')], 'two that begin at the same moment both work and leave nothing')
     a, pa = begin(there / 'd'); assert cli('server', 'restart').returncode == 0; os.kill(a.pid, signal.SIGTERM); assert a.wait(20) == 143 and on(), 'a service that the owner started meanwhile is not ended'
     ok('a closed terminal, an end by force and two at a time: no key and no service stays behind, and none that another one uses is ended')
+
+    K.revoke('*'); cli('server', 'stop'); assert not on(); assert cli('flight', 'on').returncode == 0; assert 'Flight mode is on' in launch(*L, code=3).stderr and not keys() and not on(), 'nothing is started and no key is made'
+    assert cli('flight', 'on', '--other-programs', 'yes').returncode == 0; a, pa = begin(there / 'g'); v = json.loads(cli('flight', 'on', '--other-programs', 'no').stdout); assert v['left'] == [], v; a.wait(20); assert gone(pa) and not on(); assert cli('flight', 'off').returncode == 0
+    v = json.loads(cli('flight', 'stop', 'web').stdout); assert v['stopped'] == ['web'] and not v['on'] and json.loads(cli('flight', 'status').stdout)['stopped'] == ['web'] and cli('flight', 'stop').returncode == 2 == cli('flight', 'on', 'web').returncode and cli('flight', 'stop', 'all').returncode == 2; assert json.loads(cli('flight', 'allow', 'web').stdout)['stopped'] == []
+    ok('flight mode: not started; with a yes for other programs it runs, and it is ended when that is taken back')
 finally: cli('server', 'stop')
 print('PASS launch')

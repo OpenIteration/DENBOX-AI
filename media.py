@@ -1,5 +1,6 @@
 from pathlib import Path
-import os,subprocess,math,wave,struct,random
+import os,runpy,subprocess,math,wave,struct,random
+FLIGHT=runpy.run_path(str(Path(__file__).with_name('flight.py')))['shared']()
 def make(f,ext,d):
  if ext=='mp4':
   import imageio_ffmpeg as ff  # only in the full video toolkit; not needed for speech
@@ -7,7 +8,7 @@ def make(f,ext,d):
  def engine(f,*a,what='video',**kw):
   try:f(*a,**kw)
   except (OSError,subprocess.SubprocessError) as e:raise RuntimeError('The %s engine %s, so nothing was made. Try again.'%(what,'took too long' if isinstance(e,subprocess.TimeoutExpired) else 'stopped or is damaged'))
- def call(args,**kw):engine(subprocess.run,args,check=True,timeout=300,stdout=subprocess.DEVNULL,what='picture' if args[0].startswith('image/') else 'speech' if args[0].startswith('/usr/bin/') else 'video',**kw)
+ def call(args,**kw):engine(FLIGHT.engine if args[0].startswith('image/') else subprocess.run,args,check=True,timeout=300,stdout=subprocess.DEVNULL,what='picture' if args[0].startswith('image/') else 'speech' if args[0].startswith('/usr/bin/') else 'video',**kw)
  if ext=='mp4' and d.get('_video'):
   import runpy,re
   if not re.fullmatch(r'Harbor-\d+\.mp4',d['_video']):raise ValueError()

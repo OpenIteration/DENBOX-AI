@@ -2326,6 +2326,16 @@
    "files": [
     "purify.min.js"
    ]
+  },
+  "miniskydive": {
+   "name": "MiniSkydive (parts of it, adapted in skydive.py)",
+   "version": "534249b",
+   "licence": "Apache-2.0",
+   "texts": [
+    "vendor:miniskydive.license"
+   ],
+   "files": [],
+   "source": "https://github.com/MiG-NJU/MiniSkydive/tree/534249bbfd4bccb3e56d906384c21806aca17037"
   }
  },
  "left_out": [

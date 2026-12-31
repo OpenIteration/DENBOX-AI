@@ -29,6 +29,15 @@ def fit(model, can, mode):
     return ''
 
 
+def guided(model, can):
+    """Why this model may not do a task with DENBOX CompControl, or ''. It needs the test for controls, or the one for whole tasks by one checked
+    command at a time (skydive.py), which smaller models pass. Nothing else opens it: not a listing, a guess or the tool test."""
+    if model.get('runtime') not in ('bundled', 'llama', 'omlx'): return 'DENBOX CompControl needs a model that DENBOX AI runs itself on this Mac. What is on your screen is not sent to a cloud provider or to another program.'
+    if can.get('controls') is True and can.get('tools') is not False or can.get('commands') is True: return ''
+    if can.get('commands') is False: return 'This model failed the test for DENBOX CompControl on this Mac. Chats still work. Choose another model here, or test it again.'
+    return 'This model has not been tested for DENBOX CompControl on this Mac.'
+
+
 def unproven(model, can):
     """What the owner reads before a task in an app or on the web with the one kind of model that may start it untested: the one in their own oMLX, which did so before there was a test."""
     return 'This model runs with your own oMLX and is not tested by DENBOX AI for working with controls.' if model.get('runtime') == 'omlx' and can.get('controls') is None else ''
@@ -508,7 +517,8 @@ class Agent:
     def busy(self):
         return self.run is not None
 
-    def start(self, task, mode, unsaved=0, think=False, resume=None):
+    def start(self, task, mode, unsaved=0, think=False, resume=None, app=None, commands=False):
+        """app: the one app this task is for, as the owner chose it in the panel (control.py, target). commands: the model is asked for one checked command at a time (skydive.py)."""
         task = str(task).strip()
         root = self.dev.root
         if self.busy():
@@ -535,9 +545,12 @@ class Agent:
             context = self.before(int(resume), mode)
         self.stopping.clear()
         self.holding.clear()
-        self.run = dict(id=cursor.lastrowid, root=root, task=task, mode=mode, steps=[], saved=[], allowed=set(), status='Starting', stream='', waiting=None, refused=[], tools={}, skills=[], open={})
+        self.run = dict(id=cursor.lastrowid, who=getattr(self, 'who', ''), root=root, task=task, mode=mode, steps=[], saved=[], allowed=set(), status='Starting', stream='', waiting=None, refused=[], tools={}, skills=[], open={})
         self.run.update(sees=(self.model or {}).get('kind') == 'vision', given=set(), read=None, wrong=0, row=0, form=mode in self.far and runpy.run_path(str(HERE / 'gate.py'))['wellformed'])   # for steps outside the project: see use()
-        job = dict(mode=mode, sees=self.run['sees'], think=bool(think), task=(context and 'For reference only, from before:\n' + context + 'Current task:\n') + task)
+        self.run.update(app=app, guided=bool(app))
+        if app and not resume:
+            context = ''   # a task of the panel stands by itself
+        job = dict(mode=mode, sees=self.run['sees'], think=bool(think), **(dict(app=app['name'], wish=task) if app and commands else {}), task=(context and 'For reference only, from before:\n' + context + 'Current task:\n') + (app and not commands and 'Work only in the app “%s”.\n' % app['name'] or '') + task)
         if self.extend:
             run = self.run
             run['skills'] = [s for s in self.extend.skills(root if root and self.dev.trusted else None) if not s['manual'] and self.module['fits'](s, root)]
@@ -629,7 +642,7 @@ class Agent:
     def guard(self, run):
         """What the panel shows about the engine at work. Real counts only."""
         g = getattr(run.get('hand'), 'gate', None)
-        return dict(mode=run['mode'], turn=run.get('turn'), **({'team': run['team']} if run.get('team') else {}), paused=self.holding.is_set(), byhand=self.byhand, guard=g and dict(engine=g.engine, where=run['hand'].where(), used=g.used, of=g.actions, minutes=g.seconds // 60))
+        return dict(mode=run['mode'], turn=run.get('turn'), app=(run.get('app') or {}).get('name'), guided=bool(run.get('guided')), model=run.get('who'), **({'team': run['team']} if run.get('team') else {}), paused=self.holding.is_set(), byhand=self.byhand, guard=g and dict(engine=g.engine, where=run['hand'].where(), used=g.used, of=g.actions, minutes=g.seconds // 60))
 
     # ---- steps the owner keeps, to repeat them without an AI model
     @staticmethod
@@ -763,13 +776,13 @@ class Agent:
             (P('checkpoints') / str(run['id']) / 'steps.json').unlink(missing_ok=True)   # they are in the history now, and only now
         except Exception:   # whatever it was, the page is told that the task is over
             self.db.rollback()
-            self.emit({'agent': {'done': run['id'], 'changed': bool(run['saved'])}})
+            self.emit({'agent': {'done': run['id'], 'changed': bool(run['saved']), 'met': run.get('verdict')}})
             raise
         made = getattr(run.get('hand'), 'made', [])
         # Steps can be kept only if all of them can be found again by name and none contains something private.
         fit = state == 'done' and not run.get('again') and len(made) > 1 and all(s['name'] != '?' and not s.get('private') and s.get('label') != '' for s in made)
         self.last = dict(run=run['id'], mode=run['mode'], steps=made) if fit else None
-        self.emit({'agent': {'done': run['id'], 'changed': bool(run['saved'])}})
+        self.emit({'agent': {'done': run['id'], 'changed': bool(run['saved']), 'met': run.get('verdict')}})
 
     def forget(self, run):
         row = self.db.execute("select saved from agent_runs where id=? and state!='running'", (run,)).fetchone()
@@ -847,6 +860,15 @@ class Agent:
                     if self.stopping.is_set():
                         break
                     proc.stdin.write(json.dumps(dict(result=seen)) + '\n')
+                    proc.stdin.flush()
+                    continue
+                if 'plan' in v and run.get('hand'):
+                    says = self.planned(run, v['plan'])
+                    if self.stopping.is_set():
+                        break
+                    run['status'], run['stream'] = 'Thinking', ''
+                    self.push(run)
+                    proc.stdin.write(json.dumps(dict(result=says)) + '\n')
                     proc.stdin.flush()
                     continue
                 if 'call' in v:
@@ -949,6 +971,46 @@ class Agent:
                 step['undone'] = True
                 raise self.Problem('The model process ended, so nothing was done.')
         return reply or (False, False, '')
+
+    def planned(self, run, plan):
+        """Shows the steps of a plan before the first one, with the names the window itself gives its controls. 'all': the owner allows exactly these steps, 'each': every
+        one is asked about, 'no': declined. What can send, delete, buy, save or cannot be told is asked about by itself in any case (control.py, agree)."""
+        hand = run['hand']; held = getattr(hand.gate, 'held', 0)
+        step = dict(n=len(run['steps']) + 1, name='plan', target='', said='', state='working', detail='')
+        run['steps'].append(step)
+        self.push(run)
+        try:
+            hand.agreed = []   # a new plan: nothing of an earlier one counts any more
+            hand.gate and hand.gate.check()
+            lines, cover = hand.outline(plan)
+            step['title'] = 'The plan: %d step%s in %s' % (len(lines), 's' * (len(lines) != 1), hand.where())
+            step['detail'] = '\n'.join(lines)
+            fine = sum(c[4] for c in cover)
+            if fine < 2:   # a single step is shown by its own question
+                step['state'] = 'done'
+                return 'each'
+            alone = len(lines) - fine
+            with hand.gate.owner() if hand.gate else contextlib.nullcontext():
+                reply = self.question(run, step, 'step', title='Do these steps?', facts=[['App', hand.where()]], sent='\n'.join(lines), yes='Allow these steps', always='Ask me at each step instead', note='Nothing else is pressed or typed without asking you. ' + ('The step%s marked “asks again” still ask%s you by itself. ' % (('s', '') if alone > 1 else ('', 's')) if alone else '') + 'If the window changes, DENBOX stops and asks.')
+            if reply is None:   # paused before an answer: that is no answer
+                hand.gate and hand.gate.check()   # waits until the owner goes on, and then ends this question
+                return 'again'
+            if not reply[0]:
+                step['state'] = 'declined'
+                return 'no'
+            step['state'] = 'done'
+            if reply[1]:
+                return 'each'
+            hand.agree(cover)
+            return 'all'
+        except Exception as e:
+            if type(e).__name__ not in ('Trouble', 'Refused', 'Problem', 'Declined'):
+                raise
+            step['state'], step['detail'], step['undone'] = 'failed', str(e), True
+            return 'again' if hand.gate and hand.gate.held != held and not self.stopping.is_set() else 'each'   # after a pause the window is read again and the plan is asked about again
+        finally:
+            self.note(run)
+            self.push(run)
 
     def use(self, run, call):
         """One step the model wants outside the project. What is not well-formed goes no further than here: not to the owner, the app or the page."""
@@ -1087,6 +1149,8 @@ class Agent:
             return reply
         run['hand'] = self.far[run['mode']](self.stopping, ask)
         run['hand'].task = run['task']
+        if run.get('app'):
+            run['hand'].target = run['app']
         if self.gate:
             run['hand'].gate = self.gate(self.stopping, self.journal, run['id'], self.holding, engine={'Browse': 'DENBOX Browser window', 'Computer': 'macOS Accessibility'}.get(run['mode'], run['mode']))
         run['hand'].busy('The agent is working. Stop: ⌃⌥⌘.' if run['mode'] == 'Computer' else 'The agent is using this window. Press Stop Agent or ⌘. to end it.')   # each names the key that works there

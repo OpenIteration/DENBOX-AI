@@ -128,7 +128,7 @@ class Engine:
     short, and as soon as anything else of DENBOX AI takes the engine lock: that needs the room more."""
 
     def __init__(self, start=None, admit=None, tick=.5):
-        self.p = self.key = self.bytes = self.lines = None; self.turn = threading.Lock(); self.n = 0; self.used = time.monotonic(); self.keep = KEEP; self.now = None; self.tick = tick; self.room = 0.0
+        self.p = self.key = self.bytes = self.lines = None; self.turn = threading.Lock(); self.n = 0; self.used = time.monotonic(); self.keep = KEEP; self.now = self.hold = None; self.tick = tick; self.room = 0.0   # hold: what the last question asked for, instead of keep
         self._start, self._admit, self.why = start or self._spawn, admit, ''
 
     def _spawn(self, record):
@@ -136,6 +136,10 @@ class Engine:
                                 env={**os.environ, 'HARBOR_MODEL': json.dumps(record), 'HARBOR_BENCH_LIMIT': str(CONTEXT - 256)})
 
     def alive(self): p = self.p; return p is not None and p.poll() is None   # one look: another thread may let go of it meanwhile
+
+    def left(self):
+        """Seconds until the model is let go, if nobody asks before."""
+        return max(0.0, (self.keep if self.hold is None else self.hold) - (time.monotonic() - self.used))
 
     def drop(self, why=''):
         """Lets go of the model at once, with everything it started."""
@@ -166,10 +170,10 @@ class Engine:
             if self.now:
                 if slow % 4 == 0 and pressure() >= 4: self.now.why = 'memory'; self.now.off.set()   # critical: the answer ends, the Mac goes first
                 continue
-            why = 'idle' if time.monotonic() - self.used >= self.keep else 'memory' if slow % 4 == 0 and pressure() > 1 else 'denbox' if self._taken() else ''
+            why = 'idle' if not self.left() else 'memory' if slow % 4 == 0 and pressure() > 1 else 'denbox' if self._taken() else ''
             if why and self.turn.acquire(blocking=False):   # not while it answers
                 try:
-                    if self.p is p and (why != 'idle' or time.monotonic() - self.used >= self.keep): self.drop(why)
+                    if self.p is p and (why != 'idle' or not self.left()): self.drop(why)
                 finally: self.turn.release()
 
     def _taken(self):
@@ -197,7 +201,7 @@ class Engine:
             gate = self.lock(job, tell)
             if gate is None: return dict(stopped=True, text='')
             try:
-                self.now = job
+                self.now, self.hold = job, job.keep
                 if not self.alive() or self.key != record['key'] or need[1] > self.room:   # pictures need more than what was looked at when the model was loaded
                     self.drop(); tell(state='loading')
                     try: self._admit(*need)
@@ -260,7 +264,7 @@ class Engine:
 
 class Job:
     """One request that takes a while."""
-    def __init__(self, op=None): self.off, self.n, self.op, self.why = threading.Event(), None, op, ''
+    def __init__(self, op=None): self.off, self.n, self.op, self.why, self.keep = threading.Event(), None, op, '', None
 
 
 # ---------- the models ----------
@@ -502,7 +506,7 @@ class Link:
             with open('instance', 'r') as f: fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB); opened = False
         except BlockingIOError: opened = True
         except OSError: opened = False
-        return dict(loaded=key if on else None, memory=size if on else None, answering=bool(e.now), left=None if not on or e.now else max(0, round(e.keep - (time.monotonic() - e.used))), why=e.why, pressure=pressure(), denbox=opened, busy=e._taken(),
+        return dict(loaded=key if on else None, memory=size if on else None, answering=bool(e.now), left=None if not on or e.now else max(0, round(e.left())), why=e.why, pressure=pressure(), denbox=opened, busy=e._taken(),
                     worker=p.pid if on else None)
 
     def work(self, rid, op, x, job):

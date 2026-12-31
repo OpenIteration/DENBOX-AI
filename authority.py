@@ -13,6 +13,7 @@ import html, json, re, runpy, subprocess, tempfile, time, types, unicodedata, ur
 from pathlib import Path
 
 cs = types.SimpleNamespace(**runpy.run_path('casestore.py'))
+FLIGHT = runpy.run_path(str(Path(__file__).with_name('flight.py')))['shared']()
 AGENT = 'HarborLocal/1.0 (interactive legal reference lookup)'
 CFR = re.compile(r'\b(\d{1,2})\s*C\.?\s?F\.?\s?R\.?\s*(?:§+|sections?|sec\.|part)?\s*(\d{1,4}\.\d{1,4}[a-z]?)', re.I)
 COMMON = set('asylum withholding removal convention against torture persecution credibility corroboration nexus political '
@@ -31,7 +32,7 @@ def get(url, post=None):
     if post:
         for key, value in post.items():
             command += ['--data-urlencode', f'{key}={value}']
-    return subprocess.check_output(command + [url], stderr=subprocess.PIPE)
+    return FLIGHT.output('D6', command + [url], stderr=subprocess.PIPE)
 
 
 def online(db, cid):
@@ -216,6 +217,7 @@ def handle(db, cid, question):
         return ('That needs an online lookup, and online legal research is **off** for this case. Nothing was sent. '
                 'If you want it, say “enable online research”. Only the citation or the general legal search words you type are sent, '
                 'never your documents.' + (kept(db, cid, cite.group(1), cite.group(2)) if cite else ''))
+    if FLIGHT.refused('D6'): return str(FLIGHT.Grounded('D6')) + (kept(db, cid, cite.group(1), cite.group(2)) if cite else '')
     try:
         if cite:
             a = cfr_section(db, cid, cite.group(1), cite.group(2))

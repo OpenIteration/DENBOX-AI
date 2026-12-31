@@ -9,9 +9,10 @@ Rules kept here, not in the page:
 - The app's own data folder is never opened here. What lies in it may have come with a backup.
 - A terminal receives only what arrives from the terminal panel's keyboard or paste. Model output never reaches it.
 """
-import base64, codecs, ctypes, fcntl, hashlib, json, os, pathlib, pwd, queue, re, shutil, signal, struct, subprocess, sys, tempfile, termios, threading, time, urllib.parse
+import base64, codecs, contextlib, ctypes, fcntl, hashlib, json, os, pathlib, pwd, queue, re, runpy, shutil, signal, struct, subprocess, sys, tempfile, termios, threading, time, urllib.parse
 
 P = pathlib.Path
+FLIGHT = runpy.run_path(str(P(__file__).with_name('flight.py')))['shared']()
 MAX_TEXT, MAX_IMAGE = 2_000_000, 12_000_000
 IMAGES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp'}
 SKIP = {'.git', 'node_modules', '.venv', 'venv', '__pycache__', '.build', 'DerivedData', 'dist', 'build', '.next', 'target', '.DS_Store'}
@@ -72,8 +73,12 @@ class Terminal:
         # Doing that between fork and exec in this threaded app would not be safe.
         start = 'import fcntl,os,sys,termios;fcntl.ioctl(0,termios.TIOCSCTTY,0);os.umask(int(sys.argv[2]));os.execv(sys.argv[1],["-"+os.path.basename(sys.argv[1])])'
         try:
-            self.proc = subprocess.Popen([sys.executable, '-I', '-c', start, shell, str(own_mask())], cwd=cwd, env=env, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
+            line = [sys.executable, '-I', '-c', start, shell, str(own_mask())]
+            try: self.go = FLIGHT.out('D14')   # held by the shell and all it starts
+            except FLIGHT.Grounded: self.go, line = None, ['/usr/bin/sandbox-exec', '-p', FLIGHT.FENCE, *line]   # one without internet, for as long as it lives
+            self.proc = subprocess.Popen(line, cwd=cwd, env=env, stdin=slave, stdout=slave, stderr=slave, start_new_session=True, pass_fds=(self.go.fd,) if self.go else ())
         except BaseException:
+            if getattr(self, 'go', None): self.go.close()
             os.close(self.master)
             raise
         finally:
@@ -102,6 +107,7 @@ class Terminal:
                     self.behind += len(text)
                 self.emit({'tty': {'id': self.id, 'data': text}})
         self.keys.put(None)
+        if self.go: self.go.close()   # what still runs of it keeps the lock
         try:
             code = self.proc.wait(timeout=3)
         except subprocess.TimeoutExpired:
@@ -492,6 +498,7 @@ class Dev:
         if self.ready():
             return dict(said='Apple’s command line tools are already on this Mac.')
         try:
+            FLIGHT.ask('D13')
             if subprocess.run([self.SELECT, '--install'], capture_output=True, timeout=60).returncode == 0:
                 return dict(said='macOS asks now whether to install Apple’s command line tools. Choose Install there, and come back here when it has finished.')
         except (OSError, subprocess.SubprocessError):
@@ -620,10 +627,15 @@ class Dev:
             raise Problem('Git needs Apple’s free command line tools, and they are not on this Mac yet.')
         env = {**os.environ, 'GIT_ALLOW_PROTOCOL': 'https:ssh', 'GIT_TERMINAL_PROMPT': '0', 'GIT_EDITOR': 'true', 'GIT_OPTIONAL_LOCKS': '0' if args[0] in ('status', 'diff', 'log', 'for-each-ref') else '1', 'LC_ALL': 'en_US.UTF-8'}
         given, moves = None if text is None else text.encode(), '--progress' in args
-        with tempfile.TemporaryFile() as err:   # not a pipe: a step that tells how far it is must not break when DENBOX AI is closed meanwhile
+        try: go = FLIGHT.out('D13')
+        except FLIGHT.Grounded as e:
+            if moves: raise Problem(str(e))
+            go = None; env.update(GIT_ALLOW_PROTOCOL='none', GIT_NO_LAZY_FETCH='1')   # work on this Mac goes on; a file that a partial clone has left on the server is not fetched
+        with go or contextlib.nullcontext(), tempfile.TemporaryFile() as err:   # not a pipe: a step that tells how far it is must not break when DENBOX AI is closed meanwhile
             p = subprocess.Popen([self.PROGRAM, '-C', str(root), *(self.CALM if calm else self.CALM[:4]), *args], stdin=subprocess.DEVNULL if text is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, env=env, start_new_session=True, umask=own_mask())
             began = last = time.monotonic()
             heard = 0
+            if go and moves: go.ends(lambda: self.halt(p))   # anything else on this Mac may finish
             try:
                 while True:
                     try:
@@ -649,6 +661,8 @@ class Dev:
                 raise Problem('Nothing moved any more between this Mac and the other side, so Git was stopped. Check the connection, then try again.' if moves else 'Git took too long and was stopped.' + ' Look at the list of changes, then try again.' * (timeout == self.LONG))
             err.seek(max(0, os.fstat(err.fileno()).st_size - self.TAIL))
             said = err.read()
+        if go and go.cut and moves and p.returncode:
+            raise Problem(str(FLIGHT.Grounded('D13')))
         if p.returncode not in ok:
             # Of a line that was written over again and again, only the last version. All this may come from the other side: whatever it is, reading it must be quick
             said = '\n'.join(x.removesuffix('\r').rsplit('\r', 1)[-1] for x in (said or out[-self.TAIL:]).decode('utf-8', 'replace').split('\n')).strip()

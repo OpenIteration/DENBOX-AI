@@ -24,7 +24,7 @@ const modelName=a=>!a?'No model chosen':(a.repo||a.model||'').split('/').pop()+(
 const shortName=n=>hubState?.short?.[n]||n
 function modelLabel(){let r=routeNow(),a=r?r.model:hubState?.active;return routeWords(r)?routeWords(r)+(r.why?'':' · On this Mac'):!a?setupWords()?.[0]||(hubState?.installed?.length?'No AI model chosen':'No AI model yet'):shortName(modelName(a))+(a.runtime==='cloud'?' · Cloud (Hugging Face)':a.address?' · goes to '+serverAt(a)+(serverHere(a)?' on this Mac':', not this Mac · asks each time'):' · On this Mac')}
 let hubTurn=0,hubSeen=0   // an answer that was asked for earlier can come later: it would say again that nothing has begun
-function hubRefresh(){let turn=++hubTurn;return hubAsk('list').then(v=>{if(turn<hubSeen)return hubState;hubSeen=turn;hubState=v;statusText.parentElement.classList.toggle('nomodel',!v.active);if(v.route)route=v.route;modelLine();routeShow();memLook();setupBar();return v})}
+function hubRefresh(){let turn=++hubTurn;return hubAsk('list').then(v=>{if(turn<hubSeen)return hubState;hubSeen=turn;hubState=v;statusText.parentElement.classList.toggle('nomodel',!v.active);if(v.route)route=v.route;modelLine();routeShow();memLook();compSync();setupBar();return v})}
 const STATE_TEXT={BUSY:'Another download is running',DOWNLOADING:'Downloading',VERIFYING:'Checking files',INSTALLED:'Downloaded',LOADING:'Loading','SMOKE TEST':'Test answer',READY:'Ready',FAILED:'Failed',PAUSED:'Paused',CANCELED:'Canceled'}
 function updateTransferBar(bar,v){
  if(!bar)return

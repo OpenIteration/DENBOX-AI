@@ -110,18 +110,84 @@ def open_helper(path, *more):
     subprocess.run(['/usr/bin/open', '-n', '-g', str(pathlib.Path(HELPER).resolve()), '--args', path, *more], check=True, capture_output=True, timeout=20)
 
 
-def permission(helper=open_helper, wait=10):
+def permission(helper=open_helper, wait=10, ask='check', words=('allowed', 'denied', 'restricted', 'notasked')):
     """What macOS says about the microphone now: allowed, denied, restricted or notasked, or '' if there was no answer. The helper only
     looks: it does not listen, and no question of macOS appears."""
     with tempfile.TemporaryDirectory(prefix='dv') as d, socket.socket(socket.AF_UNIX) as door:
         try:
-            door.bind(d + '/s'); door.listen(1); door.settimeout(wait); helper(d + '/s', 'check'); link, _ = door.accept()
+            door.bind(d + '/s'); door.listen(1); door.settimeout(wait); helper(d + '/s', ask); link, _ = door.accept()
             with link, link.makefile('rb') as f:
                 link.settimeout(wait); head = f.read(5)
                 if len(head) < 5 or head[:1] != b'J' or not 0 < (n := struct.unpack('>I', head[1:])[0]) < 1000: return ''
                 word = json.loads(f.read(n))['status']
-                return word if word in ('allowed', 'denied', 'restricted', 'notasked') else ''
+                return word if word in words else ''
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError): return ''
+
+
+def canwrite(helper=open_helper, wait=10):
+    """Whether this Mac writes speech down by itself in its language. False only if macOS says no; nothing listens and nothing is asked."""
+    return permission(helper, wait, 'canwrite', ('speech', 'nospeech')) != 'nospeech'
+
+
+class Dictation:
+    """One spoken text, written down by the speech recognition of macOS on this Mac (microphone/main.swift, "write"). It needs no model of DENBOX.
+    If this Mac or its language has no recognition on the device, it ends with `nospeech`; nothing is downloaded, and no sound goes to Apple."""
+    WAIT, LONGEST = 20, 150   # seconds for the helper to start, and for one text
+
+    def __init__(self, tell, helper=open_helper):
+        self.tell, self.helper, self.link, self.over = tell, helper, None, False; self.folder = tempfile.mkdtemp(prefix='dv')
+        threading.Thread(target=self.work, daemon=True).start()
+
+    def stop(self):
+        """Ends it at once, without a text."""
+        self.over = True; shutil.rmtree(self.folder, ignore_errors=True)
+        if self.link:
+            try: self.link.shutdown(socket.SHUT_RDWR)
+            except OSError: pass
+
+    def done(self):
+        """The person has finished: what was said so far is written down."""
+        try: self.link and self.link.sendall(b'D')
+        except OSError: pass
+
+    def work(self):
+        end = 'ended'
+        try:
+            with socket.socket(socket.AF_UNIX) as door:
+                door.bind(self.folder + '/s'); door.listen(1); door.settimeout(.2)
+                try: self.helper(self.folder + '/s', 'write')
+                except (subprocess.SubprocessError, OSError): end = 'nohelper'; return
+                by = time.monotonic() + self.WAIT
+                while not self.link and not self.over:
+                    try: self.link, _ = door.accept()
+                    except TimeoutError:
+                        if time.monotonic() > by: end = 'nohelper'; return
+            if not self.over: end = self.hear()
+        except Exception: end = 'broken'   # whatever the helper answered
+        finally:
+            if self.over: end = 'ended'
+            self.stop()
+            if self.link: self.link.close()
+            self.tell(dict(ended=end))
+
+    def hear(self):
+        with self.link.makefile('rb') as f:
+            self.link.settimeout(self.LONGEST)
+            while not self.over:
+                head = f.read(5)
+                if len(head) < 5: return 'lost'
+                if head[:1] != b'J' or not 0 < (n := struct.unpack('>I', head[1:])[0]) < 100000: return 'broken'
+                v = json.loads(f.read(n)); word = v.get('status')
+                if word in ('asking', 'listening', 'hearing', 'writing'): self.link.settimeout(None if word == 'asking' else self.LONGEST); self.tell(dict(state=word))
+                elif word in ('denied', 'restricted', 'nodevice', 'changed', 'nospeech', 'speechdenied', 'nothing'): return word
+                elif isinstance(v.get('partial'), str): self.tell(dict(partial=v['partial'][:4000]))
+                elif isinstance(v.get('final'), str):
+                    if self.over: return 'ended'
+                    text = v['final'].strip()[:4000]
+                    if not text: return 'nothing'
+                    self.tell(dict(heard=text)); return 'ended'
+                else: return 'broken'
+        return 'ended'
 
 
 class Voice:

@@ -107,7 +107,7 @@ for what in sys.argv[2].split(','):
     with open('tests-run', 'a') as f: f.write(what + '\\n')
     print(json.dumps(dict(what=what, ok=True, load_s=1, tokens_per_s=9.0, peak_gb=1.0, kind='text')), flush=True)'''
 src = (here / 'studio.py').read_text(); tree = ast.parse(src)
-code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('supported', 'probe', 'trial', 'smoke', 'abilities', 'modelhub', 'begun', 'offered', 'goon', 'lost', 'received', 'usable', 'refrain', 'away', 'autostart', 'autoclaim', 'calloff', 'autocancel', 'autoend', 'nomore', 'samefolder')], []), 'studio.py', 'exec')
+code = compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('supported', 'probe', 'trial', 'smoke', 'abilities', 'modelhub', 'begun', 'offered', 'goon', 'lost', 'received', 'usable', 'refrain', 'away', 'autostart', 'autoclaim', 'calloff', 'autocancel', 'autoend', 'grounded', 'visit', 'nomore', 'samefolder')], []), 'studio.py', 'exec')
 
 
 class App:
@@ -121,7 +121,7 @@ class App:
         ns = types.SimpleNamespace; self.prefs = {}
         self.g = dict(sqlite3=sqlite3, hub=hub, admit=lambda *a: None, firstrun=ns(**F), RUNTIME=sys.executable, json=json, subprocess=subprocess, fcntl=__import__('fcntl'), shutil=shutil, pathlib=pathlib, os=os, re=re, time=__import__('time'), threading=ns(Thread=Thread, Timer=threading.Timer), shownroute=lambda: None, checking={}, measuring={}, bench=ns(BenchError=type('BenchError', (ValueError,), {})), warm=None, Trouble=RuntimeError, machine_info={}, downloads={}, download_gate=threading.Lock(), suggested=[], _supported={}, doctorlast=[None, None],
                       costly=lambda: self.dear, enough=lambda gb: self.room, TEST_FOLDERS=True, testpick=lambda: self.pick, job=None, boot=dict(safe=False), answerwaiting=lambda: self.waited.append(self.hub.active() and self.hub.active()['key']), quitting=threading.Event(), hubvault=ns(get=lambda n: None), servertoken=lambda k: '', send=self.sent.append, AppHelper=ns(callAfter=lambda f, *a: f(*a), callLater=lambda s, f, *a: self.later.append((s, f, a))), onmain=lambda f: f(), endtest=lambda k=None: None, cool=lambda: None,
-                      health=ns(record=lambda *a: None, sysctl=lambda n: 'made-up chip'), link=ns(mb=lambda: None), thismac=dict(chip=lambda: dict(cores=40, limit=36.0, system=27)), chip={}, auto=dict(busy=False, lost=False, error='', larger={}, skip=[], turn=1, key=None),
+                      health=ns(record=lambda *a: None, sysctl=lambda n: 'made-up chip'), link=ns(mb=lambda: None), thismac=dict(chip=lambda: dict(cores=40, limit=36.0, system=27)), chip={}, auto=dict(busy=False, lost=False, error='', larger={}, skip=[], turn=1, key=None, flown=False), flights=runpy.run_path(str(here / 'flight.py'))['shared'](),
                       store=ns(waiting=lambda: [(1, 'x')] if self.why is not None else [], waits=lambda r: dict(why=self.why), setting=self.prefs.__setitem__, prefs=self.prefs, diskfull=M_store['diskfull'], FULL=M_store['Store'].FULL)); self.pick = None; exec(code, self.g)
     def get(self, url, token=None, timeout=20, headers=None):
         self.asked.append(url)
@@ -140,7 +140,7 @@ M_store = runpy.run_path('store.py')
 def folder():
     with tempfile.TemporaryDirectory() as t:
         t = P(t).resolve()
-        for f in ('models.py', 'backends.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py'): shutil.copy(here / f, t)
+        for f in ('models.py', 'flight.py', 'backends.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py'): shutil.copy(here / f, t)
         os.chdir(t); P('tested.json').write_text('{"rows": []}'); P('modelcheck.py').write_text(CHECK)
         for n in ('mlx', 'mlx-lm', 'transformers'): d = P(M['TESTED']['SITE'], n.replace('-', '_') + '-1.0.dist-info'); d.mkdir(parents=True); (d / 'METADATA').write_text('Metadata-Version: 2.1\nName: %s\nVersion: 1.0\n' % n)
         try: yield t

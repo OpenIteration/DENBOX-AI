@@ -209,6 +209,62 @@ def verdict(text):
         return dict(met='unclear', missing='', evidence='')
 
 
+def command(model, job, sight):
+    """A task with DENBOX CompControl for a model that did not pass the test for calling tools with controls: the app holds it to one checked JSON command (skydive.py)."""
+    K = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'skydive.py'))
+    room = min(SHORT, getattr(model, 'context', SHORT))
+
+    def tell(messages, limit, schema, images=()):
+        size = model.count(messages, False)
+        if size + limit > room:
+            raise ValueError('This window holds more than the model can read at once. Choose a model that can read more, or a smaller window.')
+        signal.alarm(300 + size // 40)
+        text = ''
+        for n, r in enumerate(steady(model.stream(messages, limit, images=images, schema=schema)), 1):
+            text += r.text
+            if n % 16 == 0: emit(status=now[0], stream=now[1], tokens=n, context=size)
+        signal.alarm(0)   # what comes next may wait for the owner
+        return re.sub(r'<\|[\w-]+\|>|</s>', '', text.rpartition('</think>')[2]).strip()
+
+    def ask(**v):
+        signal.alarm(0)
+        emit(**v)
+        line = sys.stdin.readline()
+        return json.loads(line) if line else None
+
+    def step(name, args, said):
+        reply = ask(call=dict(name=name, args=args, said=said))
+        return reply and reply['result']
+
+    def point(what):
+        """Where something is in a picture of the window: (x, y) in the grid from 0 to 1000, or None. Only for a model that reads pictures."""
+        reply = ask(call=dict(name='look', args=dict(question=what), said='Looking for %s.' % what))
+        if not reply or not reply.get('image'):
+            return None
+        from qwen import pictures
+        grid = dict(type='integer', minimum=0, maximum=1000)
+        got = tell([dict(role='user', content=K['WHERE'] % what)], 60, dict(anyOf=[dict(type='object', properties=dict(x=grid, y=grid), required=['x', 'y'], additionalProperties=False), dict(type='object', properties=dict(missing=dict(const=True)), required=['missing'], additionalProperties=False)]), pictures([reply['image']], 1024))
+        return K['place'](got)
+
+    now = ['Planning', '']
+
+    def say(text):
+        now[:] = [text, ''] if len(text) < 30 else ['Planning', text]
+        emit(status=now[0], stream=now[1])
+
+    def agree(steps):
+        reply = ask(plan=steps)
+        return reply and reply['result']
+    opened = step('use_app', dict(app=job['app']), '')
+    if opened is None:
+        return
+    if '--- window text' not in opened:
+        return emit(answer='The app could not be used. ' + opened.removeprefix('Not done: '), stopped=True)
+    v = K['Task'](job['wish'], job['app'], tell, step, say, point if sight else None, agree).run(opened)
+    if v:
+        emit(answer=v['answer'], verdict=dict(met=v['met'], missing=v['missing'], evidence=v['evidence']))
+
+
 def memory(need, entry, mode):
     """(who, GB) asked for before the model is loaded: a task can fill the whole conversation, and only one outside the project looks at pictures."""
     return need(entry, ROOM, int(mode in FAR and entry.get('kind') == 'vision'))
@@ -304,7 +360,7 @@ def main():
     signal.alarm(240)
     from backends import chosen, need
     entry = chosen()
-    runpy.run_path('resources.py')['admit'](*(need(entry, SHORT) if job['mode'] == 'Work' else memory(need, entry, job['mode'])))
+    runpy.run_path('resources.py')['admit'](*(need(entry, SHORT) if job['mode'] == 'Work' or job.get('app') and not job.get('sees') else memory(need, entry, job['mode'])))
     emit(status='Loading the model')
     from qwen import load4
     model, _ = load4()
@@ -318,6 +374,8 @@ def main():
     room = min(ROOM, getattr(model, 'context', 32768) - 68)
     whole = 2 if job['mode'] in FAR else 6 if room == ROOM else 1  # newest results that are never shortened
     far, sight = job['mode'] in FAR, bool(model.sees and job.get('sees'))
+    if job.get('app'):
+        return command(model, job, sight)
     tools, mode, rules = offered(job['mode'], sight)
     tools = extended(tools, job.get('tools') or [], job.get('skills') or [])
     if job.get('tools'):
