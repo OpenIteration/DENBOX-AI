@@ -10,11 +10,13 @@ This is a preview for people who like to try things. Apple has not checked this 
 
 These problems are in 0.23.0 only. They matter most if Preferences → Privacy has **Always** for looking things up. With **Ask first**, the default, you saw the words before the first search of a message.
 
-- **Files and documents in a chat.** After a few more messages, words from a file in the same chat could go into a web search without the question that is asked for private things. For files opened with “Read file”, edited files and answers from Knowledge this could happen at once. Now everything of yours in the whole chat counts, however long ago.
-- **Access keys.** Something in a message that looks like an access key could go into a search. Now such a search is refused, as it already was in tasks.
-- **“Do not go online.”** Several ways of saying this were not understood, in English and in German, and some questions that only speak of having no internet were taken for it. Both are better now. It is still a list of wordings: the sure way is **Never** in Preferences → Privacy.
+- **Files and documents in a chat.** After a few more messages, words from a file in the same chat could go into a web search without the question that is asked for private things. For files opened with “Read file”, edited files and answers from Knowledge this could happen at once. Now everything of yours in the whole chat counts, however long ago, also when the message with the file was deleted, is shown in another version, or came with an imported chat. And whatever is noted about a chat, a word of a search that stands earlier in it, and neither in your message nor in what the web brought, is asked about first.
+- **Access keys and passwords.** A key or a password in a message could go into a search. Now a search with a known kind of key, a long random word, or something that you call a password, a PIN, a key or a recovery phrase is not made, also if only a part of it is in there.
+- **“Do not go online.”** Several ways of saying this were not understood, in English and in German, and some questions that only speak of having no internet were taken for it. Now a command to DENBOX counts (“work offline”, “no web search please”), and what you say about yourself or a thing does not (“I never shop online”). If DENBOX takes your message for such a command, nothing is looked up and the answer says so. It is still a list of wordings: the sure way is **Never** in Preferences → Privacy.
 
-If you had **Always** on and private things in such a chat, words from them may have reached the search service, Wikipedia or Crossref. What was sent cannot be called back. If an access key was in such a message, make a new one where it came from.
+If you had **Always** on and private things in such a chat, words from them may have reached the search service, Wikipedia or Crossref. What was sent cannot be called back. If an access key or a password was in such a message, make a new one where it came from.
+
+**What can still be missed:** a password or a PIN that nothing calls one, a short random password, and a word that the model translated or wrote in other words. With **Always**, DENBOX now asks more often in a chat that goes on about the same thing: it shows the words that come from earlier messages.
 
 ## New in 0.23.0
 

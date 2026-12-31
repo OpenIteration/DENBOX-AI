@@ -15,6 +15,8 @@ New in 0.23.0, a developer preview. There is one place to begin: the message box
 | Give these files better names | [DO_THE_REST.md](DO_THE_REST.md) |
 | Explain how search engines work | A plain answer, as before. |
 
+Before a search goes out, DENBOX asks about words that stand earlier in the chat and neither in your message nor in what the web brought, and about every word that is not yours once something private was in the chat. Known kinds of keys, long random words and what you call a password are not searched for. A password that nothing calls one, or a word that the model translated, can be missed.
+
 “Don't go online” or “use only this PDF” in a message is kept before anything goes out, also a name lookup. Never looked up: legal cases, temporary chats, and messages to a cloud model. Preferences → Privacy has **Ask first**, **Always** and **Never**.
 
 ## Without a connection

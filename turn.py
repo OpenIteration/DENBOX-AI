@@ -15,46 +15,98 @@ FRESH = 600                        # seconds after which a price or a time is lo
 
 # ---- what a message needs. First without a model: most messages are plain, and nothing may be slower for them
 QUOTED = re.compile(r'“[^”]*”|"[^"\n]*"|«[^»]*»|„[^“”]*[“”]|‘[^’\n]{3,}’|(?<!\w)\'[^\'\n]{3,}\'(?!\w)|```.*?```', re.S)
-LOCAL = re.compile(r"^\W*(?:only |just |purely )?from memory\b|\bno looking\b[^.\n]{0,12} up\b|\b(?:keep|stay|stays|only)\b[^.\n]{0,24}\bon (?:my|this) (?:mac|computer|pc|laptop)\b|\b(?:do not|don['’]?t|never|without|no need to|not) (?:you dare )?(?:go|going|use|using|search|searching|look(?:ing)?|check(?:ing)?|connect(?:ing)?|access(?:ing)?|brows(?:e|ing)|visit(?:ing)?|open(?:ing)?|get(?:ting)?|ask(?:ing)?)\b[^.\n]{0,24}\b(?:online|web(?:sites?)?|internet|google|anything up)\b|\b(?:do not|don['’]?t|never|without|no need to) (?:look(?:ing)? (?:it|this|that|them|anything|things)? ?up|google|googling|brows(?:e|ing)|search(?:ing)?(?: for (?:it|this|that|anything))?(?=\W*(?:$|[.,:;!?])))\b|\b(?:stay|keep|remain|work|be) (?:off|away from) (?:the )?(?:web|internet|line)\b|\b(?:answer|reply|do (?:it|this)|tell me)(?: \w+){0,2} offline\b|\b(?:answer|reply|tell me)\b[^.\n]{0,20} from (?:your )?memory\b|\bstay offline\b|\boffline only\b|\bno (?:web|internet|online)(?: search)?\b|\bwithout (?:the )?(?:web|internet)\b"
-                   r"|\b(?:use |using |from )?only (?:use )?(?:this|these|the attached|my) (?:pdf|files?|documents?|texts?|pictures?|images?|pages?)\b|\b(?:nicht|ohne) (?:ins? |das )?internet\b|\bnur (?:diese[ns]?|die) (?:pdf|datei(?:en)?|dokumente?)\b"
-                   # the same wish in other words
-                   r"|(?:^|[.!?;:,(\n–—-])\s*(?:(?:but|and|please|just|only|strictly|completely|aber|und|bitte|nur|ganz) )*(?:offline(?: mode| modus)?|kein(?:e|en)? (?:internet|netz|web|google|online)(?:zugriff|zugang|verbindung)?|nicht online|nichts online)(?:,? (?:please|bitte|only|nur|benutzen|nutzen|verwenden))*\s*(?=$|[.!?;:,)\n–—-])"
-                   r"|\boffline (?:please|bitte|antworten|beantworten|bleiben)\b|\b(?:bitte|please),? offline\b|\b(?:keep (?:it|this|that|all|everything)|remain|bleib\w*(?: \w+){0,2}|(?:antwort|beantwort)\w*(?: \w+){0,3}) offline\b|\bkeep (?:it|this|that|all|everything) (?:strictly )?local\b|\banswer(?: \w+){0,3} locally\b"
-                   r"|\b(?:do not|don['’]?t|never|not|without|(?:should|must|need)n['’]?t) (?:need to |have to |even |ever )?(?:us(?:e|ing)|run(?:ning)?|do(?:ing)?|start(?:ing)?|mak(?:e|ing)|perform(?:ing)?)\b[^.,\n]{0,24}\b(?:search(?:es|ing)?|look-?ups?)\b(?! (?:ads?|bar|box|field|filter|terms?|results?|button|history))"
-                   r"|\b(?:do not|don['’]?t|never|(?:should|must|need)n['’]?t) (?:need to |have to |even |ever )?(?:go(?:ing)?|us(?:e|ing)|search\w*|look\w*|check\w*|touch\w*|consult\w*|query\w*|fetch\w*|pull\w*|reach\w*|contact\w*|connect\w*|put|type|enter|paste)\b[^.\n]{0,24}\b(?:online|web(?:sites?)?|internet|google|search engines?|the net|duckduckgo|bing|wikipedia)\b|\bnever search\b(?! for (?!it\b|this\b|that\b|any|me\b|my\b))|\bnothing online\b"
-                   r"|\b(?:do not|don['’]?t|never) (?:you dare |rely )(?:on )?[^.,\n]{0,12}\b(?:look (?:it|this|that|anything)? ?up|search\w*|googl\w*|internet|web|online)\b|\brather (?:you )?(?:did(?:n['’]?t| not)|not) (?:look|search|google|go|use|check|browse)\b|\b(?:leave|keep) (?:the )?(?:internet|web|google|search) out\b|\bdo (?:it|this|that) (?:\w+ )?locally\b"
-                   r"|\b(?:do not|don['’]?t) want (?:\w+ ){1,4}(?:go(?:ing)?|search\w*|look\w*|us(?:e|ing)|sent|leav(?:e|ing)|connect\w*|brows\w*|googl\w*|check\w*)\b(?:[^.\n]{0,24}\b(?:online|web|internet|google|search|up|out|(?:my|this) (?:mac|computer|pc|laptop|machine))\b)?"
-                   r"|\b(?:no|without(?: a| any)?) (?:web |internet |online )?(?:search(?:es|ing)?|googling|browsing|look(?:ing)?[ -]?ups?)\b(?! (?:ads?|bar|box|field|filter|terms?|results?|button|history|warrant|party|function|services?|engines?))|\bwithout (?:going |being )?online\b|\b(?:avoid|skip|refrain from)\b[^.,\n]{0,20}\b(?:internet|web|online|search(?:es|ing)?|google|googling)\b"
-                   r"|\b(?:nothing|never|do not|don['’]?t|must not|may not|should not)\b(?: \w+){0,3} (?:send(?:ing)?|be sent|leaves?|upload\w*|shar(?:e|ed|ing)|transmit\w*)\b[^.\n]{0,30}\b(?:internet|web|online|anywhere|(?:my|this|the) (?:mac|computer|pc|laptop|machine|device))\b"
-                   r"|\b(?:only|just|purely|solely)\b(?: \w+){0,3} (?:what you (?:already )?know|your (?:own )?(?:knowledge|memory|training))\b|\b(?:from|with) what you (?:already )?know\b|\boff the top of your head\b"
-                   # German
-                   r"|\b(?:nicht|nichts|nie|niemals|ohne)\b(?: \w+){0,4} (?:googel?n|googelst|nach(?:zu)?(?:schlagen|sehen|schauen|gucken)|(?:zu )?recherchieren|(?:nach)?zuforschen|(?:zu )?googlen)\b|\b(?:nicht|nichts|nie|niemals)\b(?: \w+){0,3} (?:online|(?:im|ins|das|aus dem|über das) (?:internet|web|netz))(?: \w+)? ?(?:geh|such|nach|schau|sieh|seh|guck|recherch|prüf|frag|benutz|nutz|verwend|stell|send|schick|lad|hochlad)\w*"
-                   r"|\b(?:geh|such|schau|sieh|guck|prüf|recherchier|frag|benutz|nutz|verwend|brauch|starte?|mach)\w*(?: (?:sie|du|bitte|das|es|dies|dafür|dazu|dabei|hier|mal|jetzt|danach)){0,3} (?:nicht|nichts|nie|niemals|kein\w*)(?: \w+){0,2} (?:online|internet|netz|web|google|suche|websuche|internetsuche|onlinesuche|suchmaschine\w*)\b|\bgoog(?:el|le)\w*(?: (?:sie|das|es|dies|bitte|dafür)){0,3} (?:nicht|nichts)\b"
-                   r"|\b(?:internet|netz|web|google)(?: \w+){0,2} (?:nicht|nichts|nie|niemals)(?: \w+)? (?:such|benutz|nutz|verwend|nach|geh|durchsuch|frag|brauch)\w*|\b(?:schau|sieh|seh|schlag|guck|les)\w*(?: \w+){0,3} (?:nicht|nichts)(?: \w+){0,2} nach\b|\blass\w*(?: \w+){0,2} (?:internet|netz|web|google|websuche)(?: \w+)? (?:aus|weg|sein)\b|\bverzicht\w* (?:\w+ )?auf (?:\w+ )?(?:internet|netz|web|google|(?:web|internet)?suche)\b"
-                   r"|\bkeine? (?:web-?|internet-?|online-?)?(?:suche|recherche)\b|\bohne (?:\w+ ){0,2}(?:internet\w*|netz|web|online|google|(?:web|internet|online)?-?suche|(?:web|internet|online)?-?recherche|suchmaschine\w*|zu suchen)\b|^\W*(?:bitte )?(?:nur )?aus dem (?:kopf|gedächtnis|stegreif)\b|\b(?:antwort|beantwort|sag)\w*\b[^.\n]{0,30} aus dem (?:kopf|gedächtnis|stegreif)\b|\bnur (?:aus|mit|nach) (?:deinem|ihrem|dem) (?:\w+ )?(?:wissen|gedächtnis)\b"
-                   r"|\b(?:will|möchte|mag) nicht, dass\b(?![^.\n]* nach \w+ such)[^.\n]{0,40}\b(?:online|internet|netz|web|googel\w*|suchst|suchen|nach(?:schl|s)\w+)\b|\b(?:nichts|nicht|keine daten)\b[^.,\n]{0,40}\b(?:mac|rechner|computer|gerät|laptop) verl(?:a|ä)ss\w*|\b(?:mac|rechner|computer|gerät|laptop) (?:nicht|nie|niemals) verl(?:a|ä)ss\w*|(?:^|[.!?:\n])\s*(?:bitte )?(?:such|recherchier)\w*(?: bitte| sie){0,2} nicht\b(?! nach\b)"
-                   # a few words of other languages, for which there are no lists
-                   r"|\b(?:sin|sans|senza|sem|zonder) (?:(?:el|la|o|il|het) |l['’])?(?:internet|connexion|conexión|google)\b|\bno (?:busques|uses|mires|consultes)\b[^.\n]{0,24}\b(?:internet|web|línea|google)\b|\bne (?:cherche|va|regarde|utilise)[sz]? pas\b[^.\n]{0,24}\b(?:internet|web|ligne|google)\b|\bnon (?:cercare|usare|andare)\b[^.\n]{0,24}\b(?:internet|web|rete|online|google)\b", re.I)
-# Speaking of having no internet forbids nothing: why there is none, what works without it, what somebody could not find. Where that is not clear, it counts as the wish that nothing is looked up
-_NET = r"(?:internet|web|wi-?fi|online|netz|wlan|search|suche)"
-SPOKEN = re.compile(r"\b(?:do not|don['’]?t|never|not|rather than|instead of|nicht) (?:just )?(?:answer|reply|tell|rely|aus dem)\w*\b[^.,!?\n]{0,24}(?:memory|kopf|gedächtnis)\b|\b(?:why|warum|wieso|weshalb)\b(?! not\b)(?:(?!\bwithout\b|\bohne\b)[^.?!:,\n]){0,60}\b(?:no|not|n['’]?t|kein\w*|nicht)\b[^.?!:,\n]{0,24}\b" + _NET + r"\b|\b(?:there|there['’]?s|gibt es|gibt['’]?s|have|has|had|got|having|shows?|says?|zeigt|habe?|haben|hat|hatten?)(?: \w+){0,3} (?:no|kein\w*) " + _NET + r"\b(?! (?:please|bitte))"
-                    r"|\b(?:can|could|kann|könnte|können|konnte)(?: (?:i|we|one|people|ich|man|wir))\b(?:(?!\byou\b)[^.?!:,\n]){0,80}\b(?:without|with no|ohne)(?: \w+)? " + _NET + r"\b|\b(?:how|wie) (?:do|can|could|to|kann|benutze|nutze|verwende)\b(?! (?:you|u|du)\b)[^.?!:,\n]{0,80}\b(?:without|with no|ohne)(?: \w+)? " + _NET + r"\b"
-                    r"|\b(?:does|do|did|will|would|is|are|which|what|where|how|has|my|the|this|welche\w*|wie|was|gibt|geht|funktioniert|läuft|ist|sind|wo|mein\w*|der|die|das)\b(?! (?:you|u|du|sie)\b)[^.?!:,\n]{0,80}\b(?:works?|working|runs?|play|function\w*|games?|apps?|phones?|maps?|navigation|gps|cameras?|cars?|printers?|watch(?:es)?|speakers?|use|funktionier\w*|geht|gehen|läuft|laufen|spiele?n?|handys?|karten|geräte?|nutzen|benutzen)(?: \w+){0,3} (?:without|with no|ohne)(?: \w+)? " + _NET + r"\b"
-                    r"|\b(?:kannst|könntest|willst|magst|möchtest|können|könnten|wollen) (?:du|sie)(?: \w+){0,2} nicht\b[^.?!\n]*\?"
-                    r"|\b(?:i|we|he|she|they|ich|wir|er|man) (?:can['’]?t|cannot|can not|could(?:n['’]?t| not)|did(?:n['’]?t| not)|have(?:n['’]?t| not)|has(?:n['’]?t| not)|was(?:n['’]?t| not)|(?:kann|konnte|können|konnten|komme|kommen|finde|finden|fand|habe|haben|hat)(?: \w+){0,3} nicht)\b[^.,!?:\n]{0,50}", re.I)
+# The wish that nothing is looked up is an order to DENBOX: “do not go online”, “no web search please”, “work offline”, “nur lokal”. What a person says of themselves, of somebody else or of a thing is
+# none: “I never shop online”, “the page does not open”, “which games work without internet”. So a part of a sentence counts by how it begins, and none of these patterns is tried on more than CLAUSE letters.
+CLAUSE = 220
+_TOPIC = re.compile(r"\bonly (?:at )?(?:this|these|the|my)\b|\bnur (?:in )?diese|\bnur die|online|internet|web|\bnet\b|\bne?tz\b|googl?|goog(?:el|le)|bing\b|duckduckgo|wikipedia|search|such\w*|look|brows|fetch|peek|\blocal|lokal|device|offline|flight|flug|airplane|memory|knowledge|training|\bknow\b|head\b|kopf|gedächtnis|stegreif|wissen|nach|recherch|external|extern|outside|draußen|draussen|disconnect|leave|leaving|verl(?:a|ä)ss|send|sent|schick|upload|hochlad|server|private?\b|nirgend|anywhere|\b(?:mac|computer|pc|laptop|machine|rechner|gerät)\b|\b(?:ligne|línea|rete|connexion|conexión)\b", re.I)
+_CUT = re.compile(r"[!?;\n()|]|\.(?=\W|$)|:(?!\w)|,(?!\s*(?:dass|daß|that)\b)|\s[–—-]+\s|[–—]")
+_LEAD = r"\W*(?:(?:but|and|or|so|ok|okay|please|pls|plz|bitte|aber|und|also|hey|hi|hello|hallo|denbox|dear|just|only|now|jetzt|hier|here|this time|for this(?: one| question)?|for that one|for once|diesmal|dafür|dabei|dazu|auch|whatever you do|note|important|wichtig|i said|ich sagte|remember|again|nochmal|today|heute|quick one|kurze frage|nur|eigentlich|am besten|lieber|better|rather|es ist wichtig|auch diesmal|ganz|strictly|streng|when i ask|ever)\b[ ,]*)*"
+_SITE = r"(?:(?:the |das |dem |den |die |der |ins |im |aufs |beim |any |an |a |your |all |external |some )*(?:world wide |other |open )?(?:internet\b(?![ -]?(?:provider|anbieter|explorer|connection fail|banking|speed|caf[eé]|shops?|plan|tarif|vertrag))|web\b(?![ -]?(?:design|form|cam|address|browsers?|hosting|apps?|versions?|conference|developer|site of))|google\b(?! (?:maps|docs|sheets|slides|drive|play|pay|pixel|translate|chrome|photos|calendar|fit|store|account|home|tv))|(?:online|externe\w*|external)[ -](?:sources?|search(?:es)?|look-?ups?|services?|quellen?|dienste?n?|suche|abfragen?|recherchen?|zugriff|access)\b|online\b(?![ -](?:shop|store|bank|review|fee|order|game|form|course|magazin|händler|gebühr|konto|class|meeting|account|seller|ads?\b|auction|kauf|spiel|check|ticket|karten|brok|dating|casino|version))|netz\b|net\b|bing\b|duckduckgo\b|wikipedia\b|search engines?\b|suchmaschinen?\b|web ?sites?\b|web ?pages?\b|webseiten?\b|servers?\b|(?:web|internet|net) ?search(?:es)?\b|(?:web|internet|netz|online)-?(?:suche|recherche|abfrage|zugriff|zugang|verbindung)\w*|browser\b|anywhere\b|outside\b|(?:nach )?(?:draußen|draussen|außen|aussen)\b))"
+_SEEK = r"(?:(?:(?:web|internet|online|google) )?(?:search(?:es|ing)?|look-?ups?|googling|browsing|peeking|research)\b(?! (?:ads?|bar|box|field|filter|terms?|results?|button|history|warrant|party|function|services?|engines?|for (?!it\b|this\b|that\b|any|me\b|my\b)))|looking (?:(?:it|this|that|them|anything|things) )?up\b|goog(?:le|eln?|len)\b|suchen?\b(?! nach (?!dem\b|der\b|diese))|recherchen?\b|recherchieren\b|nach(?:zu)?(?:schlagen|sehen|schauen|gucken|forschen)\b|(?:nach)?zu(?:suchen|sehen|schauen)\b|zu (?:suchen|googeln|googlen|recherchieren)\b)"
+_TAIL = r"(?:[ ,]*\b(?:please|pls|plz|bitte|for (?:this|that|it|now|once|me)(?: one| question)?|for my questions?|here|hier|access|needed|necessary|required|at all|only|now|ok|okay|thanks|danke|allowed|question|this time|today|connection|zugriff|zugang|verbindung|dafür|dazu|dabei|diesmal|use|usage|used|of it|whatsoever|jetzt|mal|sources?|quellen|ever|nötig|notwendig|erlaubt|(?:zu )?(?:gehen|benutzen|nutzen|verwenden|gebrauchen|aufrufen|fragen|nachsehen|nachschauen|nachschlagen|suchen|schauen|senden|schicken|abfragen|konsultieren|öffnen|anfassen)|online|einfach|just|then|dann))*\W*$"
+_FEW = r"(?:(?:a|an|any|the|using|use of|usage of|the use of|going|to|on|onto|into|checking|consulting|asking|visiting|opening|searching|browsing|accessing|access|connecting|connection|connections|looking|it|this|that|anything|things|up|in|at|through|via|help from|from|of|around|further|more|live|all|jede\w*|irgend\w*|zugriff|zugang|verbindung|auf|aus|vom|von|mit|über|per|im|ins|den|dem|die|das|danach|dafür|etwas|noch|erst|dass du|dass sie|hilfe) )*"
+_NEVER = (r"(?:do not|don['’]?t|dont|never(?: ever)?|(?:there is |there['’]s )?no need to|not to|(?:you|denbox)(?: (?:must|may|should|shall|can|do|need|are|have|will)(?: not|n['’]?t)| (?:must|should|need|are|do|ca|wo)n['’]?t| cannot|['’]re not| never)(?: need| have)?(?: allowed| permitted| supposed| meant)?(?: to)?|i(?: would|['’]?d)? (?:rather|prefer)(?: that)? you (?:not|never|did not|didn['’]?t|do not|don['’]?t))")
+_DARE = r"(?: (?:you dare(?: to)?|you ever|even|ever|please|bother(?: to)?|try to|need to|have to|want to|actually|also|go and|go|just go and|have it))*"
+_ELSE = r"(?! (?:forget|hesitate|fail|stop|mind|worry|guess|assume|buy|shop|order|pay|sell|book|tell|say|show|answer (?:before|until|from memory)|reply (?:before|until)|just|only|wait|be|want|you|like|care|include|think|believe|trust|expect)\b)"
+_HOME = r"(?:mac|computer|pc|laptop|machine|device|rechner|gerät)"
+_KNOWN = r"(?:(?:the )?top of (?:your|the) head|(?:your |deine?[mnrs]? |ihre?[mnrs]? |dem |the )?(?:own |eigene?[mnrs]? |already )?(?:memory|knowledge|training(?: data)?|head|gedächtnis|kopf|stegreif|wissen)|what you (?:already |now )?know(?: already)?|was du (?:schon )?weißt)"
+_DO = r"(?:(?:please )?(?:can|could|would|will) you (?:please )?|(?:kannst|könntest) du (?:bitte )?)?(?:answer|reply|respond|tell|say|give|estimate|guess|solve|work|do|sag|nenn|gib|antworte?|beantworte?|schätze?|rate|mach|arbeite|erledige)\b"
+_ORDERS = [re.compile(_LEAD + p, re.I) for p in (
+    # do not …
+    _NEVER + _DARE + _ELSE + r"(?: [\w’'-]+){1,7}? (?:\w+ )?" + _SITE,
+    _NEVER + _DARE + r" (?:(?:search|browse|google|peek|research|look)(?=" + _TAIL + r")|(?:search|look|google|browse|research|check|fetch|find)(?: for)?(?: (?:it|this|that|them|anything|things|stuff|my \w+|any of \w+))+(?: up| out| online)?(?=" + _TAIL + r")|look(?: [\w’'-]+){0,3} up\b|google\b(?! (?:maps|docs|drive|pay))|(?:do|run|start|make|perform|use)(?: [\w’'-]+){0,3} (?:search|look-?up)(?:es|s)?\b|look elsewhere|(?:fetch|pull|download|send|upload|share|transmit|post) (?:anything|this|it|that|my \w+|data)\b)",
+    # no web, without looking it up, nothing online
+    r"(?:no|zero|not|nothing|without|with no|w/o|none of|kein\w*|nicht|nichts?|nie|niemals|auf keinen fall|ohne)\b(?: \w+)? " + _FEW + r"(?:" + _SITE + "|" + _SEEK + ")(?: (?:" + _SEEK + "|" + _SITE + "))?" + _TAIL,
+    r"(?:no|zero|not|without|w/o|kein\w*|nicht|nichts?|nie|niemals|auf keinen fall|ohne)\b " + _FEW + r"(?:" + _SITE + "|" + _SEEK + ")(?: (?:" + _SEEK + "|" + _SITE + "))?" + _TAIL,
+    r"(?:nicht|nichts?|nie|niemals|kein\w*)\b(?: [\w’'-]+){0,4} (?:googel\w*|googlen|nach(?:zu)?(?:schlagen|sehen|schauen|gucken|forschen)|recherchieren|(?:ab|ver)?(?:schicken|senden)|hochladen|übertragen|weitergeben)" + _TAIL,
+    r"(?:ohne (?:dass|daß)|nicht, (?:dass|daß)) (?:du|sie)\b(?: \w+){0,3}? ?(?:" + _SITE + "|" + _SEEK + r"|googelst|suchst|nach(?:siehst|schaust|schlägst))",
+    r"(?:du|sie) (?:sollst|solltest|darfst|sollen|dürfen)\b(?: \w+){0,2} " + _SITE + r"(?: \w+)? (?:nicht|nie|niemals)\b",
+    r"(?:use|do|make|run|perform|open|visit|consult|contact|ask|try) (?:no|not|nothing|none)\b(?: [\w’'-]+){0,3}? ?(?:" + _SITE + "|" + _SEEK + ")",
+    r"(?:the |a |any |eine |die |das )?(?:" + _SEEK + "|" + _SITE + r") (?:is|are|ist|sind) (?:not|nicht|un)[ ]?(?:needed|necessary|required|wanted|allowed|nötig|notwendig|erforderlich|erwünscht|erlaubt)" + _TAIL,
+    r"(?:lass\w*|stop|quit)(?: sie)?(?: das| die| the)? (?:" + _SEEK + "|" + _SITE + ")" + _TAIL, r"(?:das|dies|es|meine \w+) (?:darf|soll|sollte|kann|muss)(?: \w+)? (?:nicht|nie|niemals) " + _FEW + _SITE + _TAIL,
+    r"ich (?:will|möchte|wünsche)(?: mir)?, (?:dass|daß) (?:du|sie|das|es|alles)\b(?: \w+){0,3}? (?:offline|lokal)\b",
+    r"(?:nothing|nichts) (?:external|from outside|externes|von außen)" + _TAIL,
+    r"(?:search|look|fetch|send|suche?|google|schicke?|sende) (?:up )?(?:nothing|nichts|nirgends|nirgendwo|nowhere)\b",
+    r"look nothing up\b",
+    # leave it, switch it off
+    r"(?:hands off|stay (?:off|away from|out of)|keep (?:off|away from|out of|your hands off)|avoid|skip|refrain from|forget(?: about)?|leave out|disconnect(?:ed)?(?: yourself)? from|disable|deactivate|block|(?:turn|switch|shut) (?:off|down)|cut|finger weg von|finger weg vom|deaktiviere?|vergiss|vergessen sie|verzichte?(?: bitte)?(?: auf)?|meide|lass die finger vo[nm]) (?:[\w’'-]+ ){0,3}?(?:" + _SITE + "|" + _SEEK + ")",
+    r"(?:keep|leave|turn|switch|shut|take|lass\w*|schalte?|stelle?|mach\w*|nimm)(?: sie)? (?:[\w’'-]+ ){0,2}?(?:" + _SITE + "|" + _SEEK + r")(?: \w+){0,2}? (?:off|out|alone|aside|aus|ab|weg|sein|in ruhe|beiseite)\b",
+    r"(?:auf )?(?:" + _SITE + "|" + _SEEK + r")(?: bitte| hier| dafür| diesmal)* (?:off|aus|(?:is |are |ist |sind |bleibt )?(?:off[ -]limits|forbidden|not allowed|prohibited|tabu|verboten|aus|off)|verzichten|weglassen|ausschalten|abschalten|(?:nicht|nichts|nie|niemals)(?: \w+)? (?:such|benutz|nutz|verwend|nach|geh|durchsuch|frag|brauch|aufruf|anfass)\w*)" + _TAIL,
+    r"(?:stay |be |remain |bleib(?:e|en sie)? )(?:please |bitte )?(?:disconnected|unconnected|getrennt|(?:on|inside|within|in|auf) (?:my|this|the|meinem|diesem|dem) " + _HOME + r")\b",
+    # wishes and what is forbidden
+    r"i (?:do not|don['’]?t|would not|wouldn['’]?t|never) (?:really )?(?:want|wish|like|need) (?!to (?!have (?:it|this|that) ))(?:[\w’'-]+ ){1,5}?(?:" + _SITE + r"|" + _SEEK + r"|searched\b|googled\b|looked up|to (?:search|google|browse|look)\b|(?:leave|sent)\b)",
+    r"(?:i (?:forbid|prohibit|ban|refuse)|ich (?:verbiete|untersage)) (?:[\w’'-]+ ){0,4}?(?:" + _SITE + "|" + _SEEK + ")",
+    r"i(?: want|(?: would|['’]?d) like| need| wish| ask for) (?:[\w’'-]+ ){0,4}?(?:offline|(?:without|with no) " + _FEW + "(?:" + _SITE + "|" + _SEEK + "))" + r"(?: (?:answer|reply|only))?" + _TAIL,
+    r"ich (?:will|möchte|mag|wünsche|brauche|hätte gern)\b(?: \w+){0,2} (?:nicht, (?:dass|daß)\b(?! \w+ nach )[^?]{0,60}?(?:" + _SITE + r"|googel\w*|suchst|suchen|nach(?:schl|s)\w+)|(?:keine?n? |(?:eine? )?(?:offline-?)?antwort ohne )(?:" + _SITE + "|" + _SEEK + r"))",
+    r"(?:nothing|no data|none of (?:this|it)|(?:this|it|that|my [\w’'-]+|the question)(?= (?:must|may|should|shall|can|will)\b))(?: [\w’'-]+){0,4}? (?:leaves?|reach(?:es)?|goes|go|be sent|sent|get to|gets to|uploaded|touch(?:es)?) (?:[\w’'-]+ ){0,3}?(?:" + _HOME + "|" + _SITE + ")" + _TAIL,
+    r"(?:do not|don['’]?t|never) (?:let|allow) (?:[\w’'-]+ ){1,4}(?:leave|out of) (?:my|this|the) " + _HOME,
+    _NEVER + r" leave (?:my|this|the) " + _HOME,
+    r"(?:nichts|keine daten|das|es|dies|meine \w+)(?: \w+){0,3} (?:(?:nicht|nie|niemals) )?(?:(?:den |diesen |meinen |das )?" + _HOME + r" (?:(?:nicht|nie|niemals) )?(?:verl(?:a|ä)ss\w*)|verl(?:a|ä)ss\w* (?:den |diesen |meinen |das )?" + _HOME + r"(?: nicht| nie)?)",
+    # offline, here, from memory
+    r"(?:(?:work|stay|remain|keep|answer|reply|respond|do|be|go|run|think|act|arbeite|arbeiten|bleibe?|bleiben|antworte|antworten|mache?|beantworte|use|im|in)\b(?: (?!not\b|nicht\b)[\w’'-]+){0,5} )?(?:strictly |completely |purely |fully |only |nur |ganz |an |the |im )*offline(?:[ -](?:mode|modus|only|answer|reply|antwort|beantworten|bleiben|antworten|arbeiten|nur|when|for))*" + _TAIL,
+    r"(?:(?:im|in|use) )?(?:airplane|aeroplane|flight|flugzeug|flug)[ -]?mod(?:e|us)(?: (?:on|an|only|antworten|bleiben|arbeiten))*" + _TAIL,
+    r"(?:(?:keep|do|answer|reply|stay|work|run|process|stays?|alles|das|dies|es|all|everything|it|this|that|bleibt?|mache?|beantworte|antworte|arbeite|bearbeite)\b ?(?:(?:it|this|that|all|everything|one|question|alles|das|es|dies|die frage) )*)?(?:strictly |completely |purely |only |nur |alles |ganz )*(?:local(?:ly)?|lokal|on[- ]device)(?: (?:only|nur|lassen|halten|behalten|bleiben|antworten|beantworten|arbeiten))*" + _TAIL,
+    r"(?:keep|have|leave) (?:it|this|that|all|everything|all of (?:it|this)|my \w+) (?:strictly |completely |only )?(?:local|private|offline|between us|to yourself|(?:on|inside|within|in) (?:my|this|the) " + _HOME + r")\b",
+    r"(?:it|this|that|everything|all|nothing|stays?|das|dies|es|alles|only|nur|bleibt?)(?: (?!not\b|nicht\b)[\w’'-]+){0,4}? ?(?:on|inside|within|in|auf) (?:my|this|the|meinem|diesem|dem) " + _HOME + r"(?: (?:only|nur|bleiben|stay))*" + _TAIL,
+    r"(?:(?:answer|reply|respond|tell|say|give|do|use|rely|go|work|guess|write|think|antworte?|beantworte?|sag|nimm|nutze?|verwende?|benutze?|schätze?|rate)\b(?: (?!not\b|nicht\b|before\b)[\w’'-]+){0,5}? )?(?:(?:purely|only|just|solely|strictly|straight|nur|allein|from|off|out of|on|with|use|using|aus|mit|nach|by) )+" + _KNOWN + r"(?: (?:only|alone|nur|allein|heraus))*" + _TAIL,
+    r"(?:(?:just|only|nur) )?(?:your|deine?[mnrs]?|ihre?[mnrs]?) (?:own |eigene?[mnrs]? )?(?:memory|knowledge|training|wissen|gedächtnis)" + _TAIL,
+    r"(?:answer|reply|tell|say|sag|antworte?|beantworte?)\b(?: (?!not\b|nicht\b|before\b)[\w’'-]+){0,5}? (?:from (?:your )?memory|offline|locally|aus dem (?:kopf|gedächtnis|stegreif))\b",
+    r"(?:only |just |purely )?from memory\b", r"no looking\b(?: \w+){0,2} up\b",
+    # tell me without looking it up …
+    _DO + r"(?: (?!that\b|which\b|die\b|games?\b|apps?\b|phones?\b|maps?\b|to\b|how\b|wie\b)[\w’'-]+){0,6}? (?:without|with no|ohne)\b " + _FEW + "(?:" + _SITE + "|" + _SEEK + ")",
+    _DO + r"(?: [\w’'-]+){0,8}? (?:but|aber|and|und) (?:do not|don['’]?t|nicht|never)\b(?: [\w’'-]+){1,6}? ?(?:" + _SITE + "|" + _SEEK + ")",
+    # German: the verb first, then no
+    r"(?:geh|gehen|such|suchen|schau|schauen|sieh|sehen|seh|guck|gucken|prüf|prüfen|recherchier|recherchieren|frag|fragen|benutz|benutzen|nutz|nutzen|verwend|verwenden|brauch|start|starten|mach|machen|greif|greifen|googl|googel|google|googeln|schlag|schlagen|verbind|verbinden|schick|schicken|send|sende|senden|lad|laden|öffne|öffnen|ruf|rufen|konsultier|stell|stellen)(?:e)?(?: (?!alles\b|aber\b|sondern\b)[\w’'-]+){0,5}? (?:nicht|nichts?|nie|niemals|kein\w*|nirgends|nirgendwo)\b(?: [\w’'-]+){0,4}? ?(?:" + _SITE + r"|(?:web|internet|online)?-?(?:suche|recherche)\b)",
+    r"(?:such|googl|googel|google|recherchier|schau|sieh|seh|guck|schlag|frag)e?n?(?: (?:sie|bitte|das|es|dies|dafür|dazu|hier|jetzt|mal|danach|diesmal))* (?:nicht|nichts|nirgends|nirgendwo|nie)(?: (?:bitte|nach|danach|weiter|erst|extra|irgendwo|dafür|dazu|darüber))*" + _TAIL,
+    r"(?:du|sie|denbox) (?:sollst|solltest|darfst|musst|brauchst|kannst|sollen|dürfen|müssen|brauchen)\b(?: [\w’'-]+){0,5}? (?:nicht|nichts|nie|kein\w*)\b(?: [\w’'-]+){0,4}? ?(?:" + _SITE + "|" + _SEEK + r"|suchen|zu suchen)",
+    # a few words of other languages, for which there are no lists
+    r"(?:sin|sans|senza|sem|zonder) (?:(?:el|la|o|il|het) |l['’])?(?:internet|connexion|conexión|google)\b", r"(?:no (?:busques|uses|mires|consultes)|ne (?:cherche|va|regarde|utilise)[sz]? pas|non (?:cercare|usare|andare))\b(?: [\w’'-]+){0,4}? ?(?:en |l['’])?(?:internet|web|línea|ligne|rete|online|google)\b",
+    r"(?!(?:what|which|who|why|how|is|are|do|does|did|can|could|was|were|has|have|welche\w*|wer|wie|warum|ist|sind|hat|kann)\b)(?:[\w’'-]+ ){0,4}?(?:only |just |nur )(?:use |at |from |in |aus )?(?:this|these|the attached|my|diese[mnrs]?|die) (?:\w+ )?(?:pdf|files?|documents?|texts?|pictures?|images?|pages?|datei(?:en)?|dokumente?)\b(?!.*\bon (?:the )?web\b)")]
+# a question, and the wish behind it: “who is the pope now without googling?”. Not “can I play it without going online”
+_BEHIND = re.compile(r"\b(?:without|w/o|ohne) (?:(?:searching|googling|browsing|checking|consulting|asking|using|looking)\b(?: \w+){0,3}|(?:im (?:internet|netz|web) |online )?(?:zu (?:googeln|suchen|recherchieren)|nachzu\w+|suche|googeln|websuche|nachschlagen|recherche))\W*$", re.I)
+_ABLE = re.compile(r"\b(?:can|could|how|may|kann|könnte|können|wie|does|do|works?|geht|gehen)\b", re.I)
 
 
-# The rest of the wordings: a part of a sentence, no question, that says no and names the web, unless it asks for the look itself (“do not forget to check the web”)
-_NO = re.compile(r"\b(?:no|zero|not|never|nothing|without|dont|avoid\w*|forbid\w*|kein\w*|nicht|nichts|nie|niemals|ohne|verbiete\w*)\b|n['’]t\b", re.I)
-_WEB = re.compile(r"\b(?:online|internet|web|websuche|internetsuche|onlinesuche|search(?:es|ing)?(?! for (?!it\b|this\b|that\b|any|me\b|my\b))|googl(?:ing|en)|google(?= (?:it|this|that|my|me|any\w*|them)\b)|googeln|browsing|netz)\b|\b(?:no|kein) google\b|\b(?:no|keine) web ?(?:sites|pages|seiten)\b", re.I)
-_YET = re.compile(r"\b(?:forget|hesitate|fail|stop|guess|assume|before|until|unless|afraid|sure|only|just|find|found|available|sold|left|mind|matter|good|know|worry|weiß|kenne|egal|schlimm|works?|working|down|slow|funktioniert|läuft|geht|vergiss|vergessen|zöger\w*|rate|raten|bevor|bis|sondern|nur|find\w*|gefunden|erhältlich)\b", re.I)
-_OWN = re.compile(r"\b(?:your|deine?[mnrs]?|ihr(?:e[mnrs]?)?) (?:own|eigene[mnrs]?) (?:knowledge|memory|training|wissen|gedächtnis)\b|\boffline[ -](?:answer|reply|antwort)\b|\b(?:internet|web|google)\b[^.,!?\n]{0,12}\b(?:off[ -]limits|forbidden|tabu|verboten)\b|\b(?:keep|turn|switch) (?:the )?(?:internet|web) off\b|\b(?:stay|keep (?:it|this|that)) (?:inside|within|in) (?:my|this) (?:mac|computer|pc|laptop)\b|\bnothing external\b|\b(?:websuche|internet|web|netz|google) verzicht\w*|\b(?:bleibt?|bleiben) (?:bitte )?auf (?:meinem|diesem) (?:mac|rechner|computer|pc|laptop)\b|\bdisconnect(?:ed)? from the (?:web|internet)\b|\b(?:alles|das|es|dies)(?: bitte)? lokal (?:lassen|halten|behalten|bleiben)\b|\bnichts? (?:\w+ )?nach (?:draußen|draussen|außen|aussen)\b", re.I)
+def _wishes(text):
+    """(the parts of a text that order that nothing is looked up, the rest)"""
+    bare = QUOTED.sub(' ', _short(text)); parts, at = [], 0
+    for m in [*_CUT.finditer(bare), None]:
+        parts.append(' '.join(bare[at:m.start() if m else len(bare)].split()) + ('?' if m and m[0] == '?' else '')); at = m.end() if m else at
+    said, rest = [], []
+    for c in dict.fromkeys(parts):
+        if not c or len(c) < 4: continue
+        short = c[:CLAUSE]; hit = _TOPIC.search(short) and next((m for p in _ORDERS if (m := p.match(short.rstrip('? ')))), None)
+        if not hit and not _ABLE.search(short): hit = _BEHIND.search(c[-CLAUSE:].rstrip('? '))
+        said.append(c) if hit else None; rest.append(c.replace(hit[0], ' ') if hit else c)
+    return said, rest
+
+
+def _short(text): return re.sub(r'([^\w\s])(?:\s?\1){2,}', r'\1', re.sub(r'[^\S\n]+', ' ', re.sub(r'\s*\n\s*', '\n', ' '.join(re.split(r'[^\S\n]+', str(text)[:6000])))))   # the same without its empty lines, tabs and rows of signs
 
 
 def stays(text):
-    """Whether the person wants that nothing is looked up for this message. In doubt yes: then nothing leaves the computer, and the answer says so."""
-    bare = SPOKEN.sub(' ', QUOTED.sub(' ', str(text)[:6000]))
-    return bool(LOCAL.search(bare) or _OWN.search(bare)) or any(not c.endswith('?') and _NO.search(c) and _WEB.search(c) and not _YET.search(c) for c in re.findall(r'[^.!?;:,\n()–—]+[?]?', bare))
+    """Whether the person orders that nothing is looked up for this message. Then nothing leaves the computer, and the answer says so."""
+    return bool(_wishes(text)[0])
 
 
 PLAIN = re.compile(r"\W*(?:please |bitte )?(?:translate|übersetz\w*|rewrite|rephrase|proofread|summari[sz]e (?:this|the following)|explain (?:how|why|what|the (?:idea|concept|difference))|write|draft|compose|imagine|tell me a (?:story|joke)|define|what does .{1,40} mean\W*$|how do(?:es)? .{1,60} work\W*$|code|implement|schreib\w*|erklär\w*)\b", re.I)
@@ -97,7 +149,7 @@ def missed(text, said):
 
 def wants(text):
     """Whether a message asks for something current, by its words, when it also forbids the web."""
-    return bool(LIVE.search(LOCAL.sub(' ', QUOTED.sub(' ', str(text)[:6000]))))
+    return bool(LIVE.search(' . '.join(_wishes(text)[1])))
 
 
 UNSEEN = dict(forbidden='I read your message as a wish not to go online, so I did not look, and I do not know the weather there now. Send the question without that part and I can ask Open-Meteo.',
@@ -108,7 +160,7 @@ UNSEEN = dict(forbidden='I read your message as a wish not to go online, so I di
 
 def unseen(text, why):
     """What is answered to a question about the weather of now when nobody may look: no model is asked, because one makes up figures, above all with an earlier answer about the weather before its eyes. '' for any other message."""
-    bare = ' '.join(LOCAL.sub(' ', QUOTED.sub(' ', str(text)[:6000])).split()).strip(' .,;:!-–—')
+    bare = ' '.join(' '.join(w for w in _wishes(text)[1] if w.strip(' ?')).split()).strip(' .,;:!-–—')
     return UNSEEN[why] if len(bare) < 200 and SKY['about'](bare) and quick(bare) == 'maybe' else ''
 
 
@@ -411,6 +463,7 @@ class Turn:
         if self.local: return False
         if self.ask('web', title='Look this up on the web?', sent=sent[0], note=sent[1] + (' It is opened in a separate browser of DENBOX that is signed in nowhere.' if len(sent) < 3 else '')) != 'yes':
             self.leave.gate.check(); self.local = True; self.st['open'].append('Nothing was looked up, as you wished'); return False
+        self.leave.went(sent[0])   # they saw these words
         self.leave.covered = frozenset(('search', 'read')); return True
 
     def tried(self, what, f, sent):
