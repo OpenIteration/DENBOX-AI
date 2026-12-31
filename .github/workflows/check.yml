@@ -36,6 +36,7 @@ on:
       - docs/RELEASE-0.21.0.md
       - docs/RELEASE-0.22.0.md
       - docs/RELEASE-0.23.0.md
+      - docs/RELEASE-0.23.1.md
       - docs/MODEL_LAB.md
       - docs/RUNTIMES.md
       - docs/THREAT_MODEL.md
@@ -71,6 +72,7 @@ on:
       - docs/RELEASE-0.21.0.md
       - docs/RELEASE-0.22.0.md
       - docs/RELEASE-0.23.0.md
+      - docs/RELEASE-0.23.1.md
       - docs/MODEL_LAB.md
       - docs/RUNTIMES.md
       - docs/THREAT_MODEL.md

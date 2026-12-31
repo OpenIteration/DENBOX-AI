@@ -1884,6 +1884,9 @@ def lookup(q,i,slot,model,route,env,chosen,past,plain):
  hidden=db.execute('select temp from rooms where id=?',(store.current,)).fetchone()[0];never=store.prefs.get('chat.web')=='Never'
  if never or hidden or boot['safe'] or turnfit(model):return dict(kinds=[],closed=1,say='' if chosen else TURN['unseen'](q,'never' if never else 'hidden' if hidden else 'unable'))
  meant='' if chosen else TURN['meant'](q,past);q=meant or q   # “look it up”: the question before it
+ def private(kept):
+  """What of the person's own stands in this chat so far. The whole chat counts, not only the messages that go along: an answer can repeat what an earlier one had from a file."""
+  return list(dict.fromkeys(TURN['knew'](kept,())+store.owned()))
  run_,kept=turns.before(store.current,slot);how=TURN['quick'](q,bool(kept),bool(chosen))
  if how=='local' and (say:='' if chosen else TURN['unseen'](q,'forbidden')):return dict(kinds=[],closed=1,say=say)
  if how=='local' and TURN['wants'](q):lookups[i]=dict(athome=True)   # forbidden, though it asks for something current: the answer says so
@@ -1896,7 +1899,7 @@ def lookup(q,i,slot,model,route,env,chosen,past,plain):
    out.append((a['name'],text,path if a['kind']=='image' and model.get('kind')=='vision' else None))
   return out
  talked=[t for a,b,_ in past[-2:] for t in ('Owner: '+a[:280],'Answer: '+str(b or '')[:280])]
- lookups[i]=dict(text=q,env=env,who=route['name'],seen=seen if chosen else (),kept=kept,past=talked,knew=TURN['knew'](kept,past[-2:]))
+ lookups[i]=dict(text=q,env=env,who=route['name'],seen=seen if chosen else (),kept=kept,past=talked,knew=private(kept))
  if how!='maybe':return dict(kinds=[])
  return dict(kinds=TURN['offered'](q,bool(kept),bool(chosen),store.prefs.get('comporder')!='Off'),earlier=turns.brief(kept) if kept else '',meant=meant)
 def finish(p,i,result):
@@ -1913,7 +1916,7 @@ def finish(p,i,result):
     if not isinstance(e,(Problem,Trouble)):traceback.print_exc()
     db.rollback();result['answer']=str(e) if isinstance(e,(Problem,Trouble)) else 'This could not be looked up (%s). Send the message again.'%type(e).__name__
  if (lookups.pop(i,None) or {}).get('athome'):
-  if p not in stopped and result.get('answer') and result.get('stats'):result['answer']+='\n\n*Nothing was looked up, as you asked. This is only what the model knows.*'
+  if p not in stopped and result.get('answer') and result.get('stats'):result['answer']+='\n\n*Nothing was looked up, because your message seems to ask for that. This is only what the model knows.*'
  rc=result.pop('_rc',0);broke=result.pop('broke',0);noteover(i,'cancelled' if p in stopped else 'failed' if broke or rc not in (0,None) or not result.get('stats') and result.get('answer','').startswith(('Worker failed','Could not finish')) else 'done',result.get('stats'));perf.remember(result.get('stats'),powermode()[0])
  try:
   if p in stopped:stopped.discard(p)

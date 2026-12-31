@@ -15,7 +15,9 @@ New in 0.23.0, a developer preview. There is one place to begin: the message box
 | Give these files better names | [DO_THE_REST.md](DO_THE_REST.md) |
 | Explain how search engines work | A plain answer, as before. |
 
-“Don't go online” or “use only this PDF” in a message is kept before anything goes out, also a name lookup. Never looked up: legal cases, temporary chats, and messages to a cloud model. Preferences → Privacy has **Ask first**, **Always** and **Never**.
+Before a search goes out, DENBOX asks about words that stand earlier in the chat and neither in your message nor in what the web brought, and about every word that is not yours once something private was in the chat. Usual words, short dates, translations and other spellings are not checked in this way. The same goes for the address of a link, except for the first five results of a search. Known kinds of keys, long random words and what you clearly call a password are not searched for; other languages and unusual wordings can be missed.
+
+“Don't go online” or “use only this PDF” in a message is kept before anything goes out, also a name lookup. If a message may as well only speak of the internet (“find me a radio without internet”), DENBOX asks first, also with **Always**. English and German are understood best, and an unusual wording can be missed: **Never** is the sure way. Never looked up: legal cases, temporary chats, and messages to a cloud model. Preferences → Privacy has **Ask first**, **Always** and **Never**.
 
 ## Without a connection
 

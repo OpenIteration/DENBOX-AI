@@ -132,11 +132,13 @@ vision tests/test_assistants.py
 "$P" -I tests/test_steady.py
 "$P" -I tests/test_record.py
 "$P" -I tests/test_gate.py
+"$P" -I tests/test_oncenamed.py
 "$P" -I tests/test_evidence.py
 "$P" -I tests/test_said.py
 "$P" -I tests/test_watch.py
 "$P" -I tests/test_netuse.py
 "$P" -I tests/test_turn.py
+"$P" -I tests/test_beforelookup.py
 "$P" -I tests/test_turnpage.py
 "$P" -I tests/test_webforms.py
 "$P" -I tests/test_formpage.py
