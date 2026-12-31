@@ -127,7 +127,7 @@ class Turns:
         gate = WORK['GATE']['Gate'](agent.stopping, agent.journal, run, agent.holding, WORK['ACTIONS'], WORK['SECONDS'], engine='DENBOX')
         ask = lambda **shown: self.permission(this, gate, shown)
         leave = WORK['GATE']['Leave'](gate, ask, text); leave.hears(*self.reads(turn, kept, past))
-        if self.prefs().get('chat.web') == 'Always': leave.covered = frozenset(('search', 'read'))
+        if self.prefs().get('chat.web') == 'Always' and not TURN['unsure'](text): leave.covered = frozenset(('search', 'read'))
         self.pages = pages = self.PAGES['Pages'](web, self.window, self.browse, agent.stopping, local=self.local)
         self.turn = t = TURN['Turn'](text, needs, lambda *a: self.tell(model, *a), leave, pages, lambda kind, **shown: self.question(this, gate, kind, shown), show=lambda **v: self.show(this, v), screen=self.screen(ask, agent.stopping),
                                      kept=kept if needs in ('earlier', 'further', 'watch', 'form') else None, past=past,   # a new question starts anew: no limit of the one before counts for it

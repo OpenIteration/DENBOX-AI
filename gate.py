@@ -699,12 +699,17 @@ class Leave:
             self.addresses[address] = how
         if label: self.labels.setdefault(address, label)
 
+    def spelt(self, address):
+        """The words of an address, with those of its site unless that one was opened or stands among the first results."""
+        u = urllib.parse.urlsplit(address); seen = {urllib.parse.urlsplit(a).hostname for a in (*self.opened, *self.results[:PLACES])}
+        return urllib.parse.unquote_plus(' '.join((*(() if u.hostname in seen else re.split(r'[.-]', u.hostname or '')), *u[2:])))
+
     def doubt(self, address):
         """Why opening an address that is known has to be asked about, or ''."""
         if self.turned_down(address): return 'You said no to this address, or to one like it, before.'
         how = self.addresses.get(address)
         label = self.labels.get(address, '') if how == 'page' else ''
-        if self.earlier and how != 'owner' and address not in self.results[:PLACES] and (words_ := self.told(urllib.parse.unquote_plus(' '.join(urllib.parse.urlsplit(address)[2:])))): return 'This address holds words that stand earlier in this chat and not in your message: %s.' % ', '.join(words_)   # which link is taken can tell as much as a search
+        if self.earlier and how != 'owner' and address not in self.results[:PLACES] and (words_ := self.told(self.spelt(address))): return 'This address holds words that stand earlier in this chat and not in your message: %s.' % ', '.join(words_)   # which link is taken can tell as much as a search
         why = acting(address, label) or ('Its name on the page is “%s”.' % LABELS['tidy'](label, 60) if label and LABELS['on_link'](label) else '')
         if why and (how != 'result' or urllib.parse.urlsplit(address).query): return 'This address may do more than show a page. ' + why   # also one that the owner wrote: “do not open …” names it too
         if not (secret := self.secret()) or how == 'owner': return ''
