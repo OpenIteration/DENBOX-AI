@@ -127,7 +127,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     // ---- where pages may go
     func plain(_ u: URL) -> Bool {
         if test != nil, u.scheme == "http", ["127.0.0.1", "localhost"].contains(u.host ?? "") { return true }
-        guard u.scheme == "https", let h = u.host?.lowercased(), u.user == nil, u.port == nil || u.port == 443 else { return false }
+        guard u.scheme == "https", var h = u.host?.lowercased(), u.user == nil, u.port == nil || u.port == 443 else { return false }
+        if h.hasSuffix(".") { h.removeLast() }   // the same name, written out in full
         return h.contains(".") && h.range(of: #"^[0-9.]+$|:|\.(local|localhost|internal|lan|home|arpa|onion)$"#, options: .regularExpression) == nil
     }
     func webView(_ v: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

@@ -67,6 +67,21 @@ class Player:
     def write(self, d, form): return json.dumps(dict(clauses=[dict(text='It is ready by %s.' % d['facts'][0]['value'], facts=[d['facts'][0]['ref']])], open=[]))
 
 
+# ---- “the newest version” is one that is finished: the first line of such a list is often a pre-release, and small models take it
+LIST = '''Download Python 3.15.3
+- 3.16 pre-release Download 2027-10-06 (planned)
+- 3.15 bugfix Download 2026-10-09
+Want to help test development versions of Python 3.16? Pre-releases'''
+def shown(message, text=LIST):
+    got = []
+    def tell(messages, limit, form, images=()): got.append(json.loads(messages[1]['content'])); return json.dumps(dict(things=[]))
+    t = T.Turn(message, 'web', tell, types.SimpleNamespace(gate=types.SimpleNamespace(stop=threading.Event(), check=lambda: None), knows=lambda *a: None, holds=lambda *a: None), None, None); t.take(text, dict(kind='page', title='Downloads', url='https://python.example/'), 0); return ' '.join(got[0]['lines'].values()), t.st['remarks']
+for q in ('What is the newest version of Python right now?', 'latest python version', 'Which version of Python is the newest?', 'the current release of python'):
+    l, r = shown(q); assert '3.15.3' in l and '3.15 bugfix' in l and '3.16' not in l and r == ['Versions that are not finished yet, such as pre-releases, were left out.'], (q, l, r)
+for q in ('What is the latest pre-release version of Python?', 'Is there a newer beta of the latest version?', 'When does Python 3.16 come out?'): l, r = shown(q); assert '3.16 pre-release' in l and not r, (q, l, r)
+assert '0.9 beta' in shown('What is the newest version of Gull?', 'Gull 0.9 beta is out\nThanks to all 12 helpers')[0]   # there is no other one
+
+
 def refs(*words): return lambda d: dict(kind='open', refs=[r['ref'] for w in words for r in d['can_open'] if w in r['title']])
 
 

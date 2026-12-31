@@ -32,7 +32,7 @@ btn = "[...document.querySelectorAll('#comp button')].find(b=>b.innerText.trim()
 def press(label): assert js('!!' + btn % json.dumps(label)), 'no button ' + label + '\n' + txt(); js((btn % json.dumps(label)) + '.click();1')
 def write(i, t): js("%s.value=%s;%s.oninput&&%s.oninput();1" % (i, json.dumps(t), i, i))
 def enter(i): js("%s.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));1" % i)
-idle = "rest.v&&!rest.v.busy"; row = lambda i: js("document.querySelector('[data-row=\"%s\"] .restitem').innerText.replace(/\\s+/g,' ')" % i)
+idle = "rest.v&&!rest.v.busy"; row = lambda i: js("document.querySelector('[data-row=\"%s\"] .restitem').innerText.replace(/\\s+/g,' ').trim()" % i)   # macOS 15 ends the text of a row with a line break
 
 i = store.insert('Do the rest', kind='agent'); store.db.execute('update turns set response=?,stats=? where id=?', ('Show me one file, and I name the others the same way.', json.dumps(dict(rest=dict(over=0))), i)); store.db.commit(); p.say(dict(store.packet(), route=None))
 until("rest.v"); check('it opens in the message that asked for it', 'Choose files' in txt() and js("compEl.closest('section').id") == 't%d' % i, txt()); shot('rest-start')
