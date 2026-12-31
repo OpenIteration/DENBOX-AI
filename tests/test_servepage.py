@@ -10,7 +10,7 @@ for f in HERE.glob('*.py'): (home / f.name).symlink_to(f)
 subprocess.run([PY, '-I', str(HERE / 'tests/tinymodel.py'), str(home / 'models/tiny'), 'qwen3', '73'], check=True, capture_output=True); KEY = 'made-here/Tiny-Model@' + 'a' * 12
 row = dict(repo='made-here/Tiny-Model', commit='a' * 40, path=str(home / 'models/tiny'), runtime='bundled', kind='text', state='READY', installed=time.time(), license='mit', size=sum(p.stat().st_size for p in (home / 'models/tiny').iterdir()))
 (home / 'models/registry.json').write_text(json.dumps({KEY: row})); (home / 'active-model.json').write_text(json.dumps(dict(key=KEY, repo=row['repo'], commit=row['commit'], path=row['path'], runtime='bundled', kind='text'))); os.environ['DENBOX_HOME'] = str(home); os.chdir(home)
-src = (HERE / 'studio.py').read_text(); block = src[src.index("   elif op=='serving':"):]; block = block[:block.index("   elif op=='flight':")]; block = textwrap.dedent(block).replace("elif op=='serving':", 'def handle(x,reply,fail):', 1)
+src = (HERE / 'studio.py').read_text(); block = src[src.index("   elif op=='serving':"):]; block = block[:block.index("\n   elif op==") + 1]; block = textwrap.dedent(block).replace("elif op=='serving':", 'def handle(x,reply,fail):', 1)
 store = runpy.run_path(str(HERE / 'store.py'))['Store'](); store.setting('setup.done', '1'); g = dict(serving=runpy.run_path(str(HERE / 'serve.py')), store=store, onmain=None, outlive=lambda p: free.append(p.pid)); free = []; exec(compile(block, 'studio.py', 'exec'), g); copied, box, later = [], [], []
 def onmain(f):
     done, got = threading.Event(), []; later.append(lambda: (got.append(f()), done.set())); assert done.wait(20); return got[0]

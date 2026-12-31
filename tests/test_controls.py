@@ -102,6 +102,8 @@ with tempfile.TemporaryDirectory(prefix='controls-') as t:
     db = sqlite3.connect('a.db', check_same_thread=False); out = queue.Queue(); hands = []; journal = G['Journal']()
     def far(stop, ask): hands.append(Helper()); return C['Control'](hands[-1], stop, ask)
     agent = A['Agent'](db, types.SimpleNamespace(root=None, trusted=False), out.put, Problem, command=(sys.executable, '-c', "import sys, runpy; sys.path.insert(0, '.'); runpy.run_path('agentworker.py', run_name='__main__')"), far={'Computer': far}, gate=G['Gate'], journal=journal)
+    agent.far.update({'M%d' % n: far for n in range(7)}); assert agent.view()['runs'] == []   # any number of ways to work: the list of tasks is still read
+    for n in range(7): agent.far.pop('M%d' % n)
     def play(plan, kind='text', answer=True, sees=None):
         P('plan.json').write_text(json.dumps(plan)); P('sees.json').write_text(json.dumps(kind == 'vision' if sees is None else sees)); agent.model = dict(kind=kind); agent.start('Save the note.', 'Computer'); done, asked, end = set(), [], time.time() + 25
         while agent.run and time.time() < end:

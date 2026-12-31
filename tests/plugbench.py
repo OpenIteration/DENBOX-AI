@@ -21,7 +21,7 @@ class Vault(dict):
 
 class Bench:
     def __init__(self, t):
-        self.t = t = P(t).resolve(); self.bad = 0; (t / 'app').mkdir(exist_ok=True); [shutil.copy(f, t / 'app') for f in ('webpage.py', 'flight.py')]; os.chdir(t / 'app'); P('fake.py').write_text(WORKER)
+        self.t = t = P(t).resolve(); self.bad = 0; (t / 'app').mkdir(exist_ok=True); [shutil.copy(f, t / 'app') for f in ('webpage.py', 'flight.py', 'online.py')]; os.chdir(t / 'app'); P('fake.py').write_text(WORKER)
         self.vault, self.go, self.out = Vault(), threading.Event(), queue.Queue(); self.db = sqlite3.connect('h.db', check_same_thread=False)
         self.trash = lambda p: shutil.move(str(p), str(t / ('trash%d' % time.time_ns()))); self.x = M['Extend'](self.db, self.trash, self.vault)
         if self.x.vault is not self.vault: sys.exit('FAIL the test passwords were replaced by the Keychain')

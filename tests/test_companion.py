@@ -133,7 +133,7 @@ env['job'] = first; v = reload(); assert not v['done'] and v['busy'] and env['wa
 env['job'] = Proc(); assert not reload()['done'] and first.poll() is None
 env['job'] = None; v = reload(); assert v['done'] and not v['busy'] and first.poll() is not None and env['warm'] is not first and env['warm'].poll() is None and len(started) == 2
 settle(); env['cool'](); assert env['warm'] is None and not reload()['done']
-assert src.count("link.born('answer',job)") == 4 and src.count("link.born('voice',warm)") == 1 and "agent.born=lambda p:link.born('agent',p)" in src and 'self.born(self.proc)' in (here / 'agent.py').read_text()
+assert src.count("link.born('answer',job)") == 5 and src.count("link.born('voice',warm)") == 1 and "agent.born=lambda p:link.born('agent',p)" in src and 'self.born(self.proc)' in (here / 'agent.py').read_text()
 assert "Link'](store.prefs.get('perflimiter')=='1')" in src                         # off unless the owner connected it
 # In all of the app's code one place knows PerfLimiter, and it can ask one question
 app = [f for f in here.glob('*.py') if f.name != 'studio.py']; assert len(app) > 30 and [f.name for f in app if re.search(r'plctl', f.read_text())] == ['companion_perf.py'], [f.name for f in app if 'plctl' in f.read_text()]

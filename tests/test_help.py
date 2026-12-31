@@ -19,7 +19,7 @@ page = code(read('studio.html')); listed = re.findall(r"\['([^']+)','[^']+'\]", 
 def source(name):
     if name in FILES: return '\n'.join(code(read(f)) for f in FILES[name])
     own = page[page.index('PAGES={General'):page.index('const SETTINGS_INDEX')]; m = re.search(r'(?:^|[{,])%s\(\)\{(.*?)(?=^\w+\(\)\{|,\w+\(\)\{el\(pane|\Z)' % re.escape(name), own, re.S | re.M)
-    assert m, 'Preferences has no page ' + name; return m[1] + (code(read('flight.js')) if name == 'Privacy' else '')
+    assert m, 'Preferences has no page ' + name; return m[1] + (code(read('flight.js')) + code(read('safe.js')) if name == 'Privacy' else '')
 everything = '\n'.join(code(read(f)) for f in ['studio.html', 'studio.py', *(p.name for p in pathlib.Path('.').glob('*.js') if p.name != 'help.js')])
 there = lambda label, text: any(q % label in text for q in ("'%s'", '"%s"', '`%s`', '>%s<', "'%s '"))
 MAC = ('System Settings', 'Finder', 'Get Info', 'Ollama', 'LM Studio', 'DENBOX', 'PerfLimiter', 'Accessibility', 'Help')   # names of macOS and of other programs, not of a control here
@@ -73,8 +73,8 @@ QUESTIONS = {
     'what permissions does it want': 'permissions', 'microphone not allowed': 'microphone', 'connect perflimiter': 'perflimiter', 'perflimiter missing': 'perflimiter-missing', 'back up my chats': 'backup',
     'restore a backup': 'backup', 'my restore is waiting': 'restore-waiting', 'disk full': 'disk-full', 'not enough space': 'disk-full', 'model damaged': 'model-damaged', 'engine missing': 'engine-missing', 'why is it so slow?': 'slow',
     'battery': 'performance', 'my mac gets hot': 'performance', 'uninstall': 'remove-data', 'download stopped': 'download-stopped', 'safe mode': 'safe-mode', 'the app crashed': 'ends-unexpectedly', 'ask about a pdf': 'documents',
-    'voice chat': 'voice', 'mcp': 'tools', 'hugging face token': 'cloud', 'does it run on an intel mac': 'this-mac', 'microfone': 'microphone', 'perflimitr': 'perflimiter', 'bakcup': 'backup', 'RESTAURÉ BACKUP': 'backup'}
-NONE = ['', '   ', '?!…', 'zzzz qqqq', 'how do i', 'recipe for pancakes', 'weather tomorrow', '🙂', '<script>alert(1)</script>', 'Größe über Österreich', '今日の天気', '[[', '\\', 'constructor __proto__ toString']
+    'voice chat': 'voice', 'mcp': 'tools', 'weather tomorrow': 'look-up', 'hugging face token': 'cloud', 'does it run on an intel mac': 'this-mac', 'microfone': 'microphone', 'perflimitr': 'perflimiter', 'bakcup': 'backup', 'RESTAURÉ BACKUP': 'backup'}
+NONE = ['', '   ', '?!…', 'zzzz qqqq', 'how do i', 'recipe for pancakes', 'horoscope of my cat', '🙂', '<script>alert(1)</script>', 'Größe über Österreich', '今日の天気', '[[', '\\', 'constructor __proto__ toString']
 LONG = [('zebra ' * 50_000, None), ('x' * 400_000, None), ('backup ' + 'lorem ipsum ' * 30_000, 'backup'), ('microphone ' * 40_000, 'microphone')]
 stub = "const PAGES={};\n" + js.replace('/*HELP*/null', json.dumps(HELP)) + "\nconst asked=/*ASKED*/;print(JSON.stringify(asked.map(q=>{let t=Date.now(),r=helpSearch(q).map(a=>a.id);return [r,Date.now()-t]})))"
 with tempfile.TemporaryDirectory() as d:

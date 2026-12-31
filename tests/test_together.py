@@ -13,10 +13,10 @@ def alive(pid): return subprocess.run(['/bin/ps', '-o', 'stat=', '-p', str(pid)]
 src = P('release.py').read_text(); tree = ast.parse(src); code = {n.name: textwrap.dedent(ast.get_source_segment(src, n)) for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
 def app(*names, **more):
     """Functions of the app as they are, around stand-ins. What the app would tell the page is in env['said']."""
-    said = []; quiet = types.SimpleNamespace(close=lambda *a: None, stop=lambda *a: None, busy=lambda: False, shut=lambda *a: None)
+    said = []; quiet = types.SimpleNamespace(close=lambda *a: None, stop=lambda *a: None, busy=lambda: False, ends=lambda q: None, shut=lambda *a: None)
     env = dict(os=os, signal=signal, subprocess=subprocess, time=time, threading=threading, json=json, pathlib=pathlib, sys=sys, fcntl=fcntl, shutil=shutil, re=re, said=said, send=said.append, RUNTIME=sys.executable,
         traceback=types.SimpleNamespace(print_exc=lambda: said.append('error')), AppHelper=types.SimpleNamespace(callAfter=lambda f, *a: f(*a)), onmain=lambda f: f(), Trouble=RuntimeError, job=None, talk=None, voice=None, warm=None, background=None, stopped=set(), adding=[None],
-        checking={}, measuring={}, computing={}, compute=types.SimpleNamespace(**runpy.run_path(str(here / 'compute.py'))), bench=types.SimpleNamespace(BenchError=type('BenchError', (ValueError,), {})), MEASURES='Two models are being measured.', chatting=lambda: False, agent=quiet, link=quiet, webwin=quiet, appwin=quiet, dev=quiet, typed={}, quitting=threading.Event(), downloads={}, suggested=[], machine_info=dict(chip='x'), shownroute=lambda: None, answerwaiting=lambda: None, offered=lambda skip=(): None, costly=lambda: '', auto=dict(busy=False, lost=False, error='', larger={}, skip=[], turn=1, key=None), refrain=lambda o: 'have', autoend=lambda **k: None, routes=types.SimpleNamespace(planned=lambda tasks, app: tasks), talkstop=lambda *a: None, servertoken=lambda k: '',
+        checking={}, measuring={}, computing={}, compute=types.SimpleNamespace(**runpy.run_path(str(here / 'compute.py'))), bench=types.SimpleNamespace(BenchError=type('BenchError', (ValueError,), {})), MEASURES='Two models are being measured.', chatting=lambda: False, agent=quiet, turns=quiet, meter=quiet, folders=runpy.run_path(str(here / 'folder.py')), folderword=lambda q: '', restdesk=dict(wanted=lambda q: False), link=quiet, webwin=quiet, appwin=quiet, dev=quiet, typed={}, quitting=threading.Event(), downloads={}, suggested=[], machine_info=dict(chip='x'), shownroute=lambda: None, answerwaiting=lambda: None, offered=lambda skip=(): None, costly=lambda: '', comptask=lambda q: None, auto=dict(busy=False, lost=False, error='', larger={}, skip=[], turn=1, key=None), refrain=lambda o: 'have', autoend=lambda **k: None, routes=types.SimpleNamespace(planned=lambda tasks, app: tasks), talkstop=lambda *a: None, servertoken=lambda k: '',
         hubvault=types.SimpleNamespace(get=lambda k: None), unsaved={}, health=types.SimpleNamespace(record=lambda *a: None, end=lambda: None, gone=lambda c: 'ended by %d' % -c)); env.update(more)
     for name in ('heavy', *names):
         if name in code: exec(code[name], env)
@@ -33,7 +33,7 @@ def place(takes):
     """A data folder with one model of nine bytes, chosen as the active one."""
     with tempfile.TemporaryDirectory() as t:
         t = os.path.realpath(t)
-        for f in ('models.py', 'flight.py', 'backends.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py'): shutil.copy(here / f, t)
+        for f in ('models.py', 'flight.py', 'online.py', 'backends.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py'): shutil.copy(here / f, t)
         os.chdir(t); P('tested.json').write_text('{"rows": []}'); P('modelcheck.py').write_text(TEST); P('takes').write_text(str(takes)); P('denbox-runtime/bin').mkdir(parents=True); site = P(runpy.run_path('models.py')['TESTED']['SITE'])
         for n in ('mlx', 'mlx_lm', 'mlx_vlm', 'transformers'): d = site / (n + '-1.0.dist-info'); d.mkdir(parents=True); (d / 'METADATA').write_text('Metadata-Version: 2.1\nName: %s\nVersion: 1.0\n' % n.replace('_', '-'))
         P('denbox-runtime/bin/python3').touch()
@@ -193,11 +193,26 @@ for name, more in (('an answer is written', dict(job=object())), ('a task of a c
 # ---- spoken words that are checked in the message box before they are sent
 kept = []; e = app('talkheard', comps=dict(opening=lambda text: None), heard=[], TASK=re.compile('(?!)'), store=types.SimpleNamespace(prefs=dict(talksend='Let me check first'), keep_local=kept.append), talkstate=lambda s: None); e['talk'] = s = dict(room=1, turn=0); e['talkheard'](s, dict(heard='made up words'))
 check('spoken words put into the message box keep their chat on this Mac too', kept == ['voice'] and dict(talk=dict(draft='made up words')) in e['said'], (kept, e['said']))
+# ---- a sentence that names a task and an app, typed or spoken
+CC = runpy.run_path(str(here / 'compcontrol.py')); looked = []; have = [dict(name='Calculator', bundle='c', path='/c'), dict(name='Notes', bundle='n', path='/n')]; CC['choices'].__globals__['installed'] = lambda: []
+tasks = lambda no='': app('comptask', comps=CC, compno=lambda: no, openapps=lambda: looked.append(1) or have, control=dict(refusal=lambda *a: ''))['comptask']
+def twice(name):
+    seen, bad = {}, []
+    for n in ast.parse((here / name).read_text()).body:
+        for k in [n.name] if isinstance(n, (ast.FunctionDef, ast.ClassDef)) else [t.id for t in n.targets if isinstance(t, ast.Name)] if isinstance(n, ast.Assign) else [(a.asname or a.name).split('.')[0] for a in n.names] if isinstance(n, (ast.Import, ast.ImportFrom)) else []:
+            if k in seen and (seen[k] == 'def') != (isinstance(n, (ast.FunctionDef, ast.ClassDef))) and k not in ('stopped', 'flying'): bad.append(k)   # those two are replaced on purpose, each right behind its last use
+            seen[k] = 'def' if isinstance(n, (ast.FunctionDef, ast.ClassDef)) else 'value'
+    return bad
+check('no name of the app stands for two things', not twice('release.py'), twice('release.py'))
+check('a task that names its app goes to the panel, with that app', tasks()('Multiply 24 by 7 in Calculator') == dict(text='Multiply 24 by 7 in Calculator', app='c', go=True, said='Multiply 24 by 7 in Calculator', sure=True), tasks()('Multiply 24 by 7 in Calculator'))
+looked.clear(); check('an ordinary message stays one, and nobody looks which apps are open for it', tasks()('What is the capital of France?') is None and tasks()('Tell me about notes') is None and not looked, looked)
+check('where no task may run, such a sentence is a message', tasks('not in a temporary chat')('Multiply 24 by 7 in Calculator') is None)
+check('“Computer use, …” still only opens the panel', 'go' not in tasks()('Computer use, multiply 24 by 7 in Calculator') and tasks()('Computer use')['text'] == '', tasks()('Computer use, multiply 24 by 7 in Calculator'))
 # ---- an answer that comes after its chat was deleted for good
 with tempfile.TemporaryDirectory() as t:
     for f in ('store.py', 'own.py', 'agent.py', 'characters.py', 'backup.py'): shutil.copy(here / f, t)
     os.chdir(t); P('artifacts').mkdir(); S = runpy.run_path('store.py')['Store']; s = S(); room = s.db.execute("insert into rooms(title,updated) values('Every morning',1)").lastrowid; i = s.insert('Write it as a file', room=room); p = object()
-    e = app('sweep', 'putanswer', 'keepanswer', 'finish', unsaved={}, store=s, db=s.db, job=p, background=(room, 'Every morning'), perf=types.SimpleNamespace(remember=lambda *a: None), powermode=lambda: [0], breaker=types.SimpleNamespace(worked=lambda: None), answered_by={}, stayed={}, noteover=lambda *a: None, heard=[], history=lambda: None, talkanswer=lambda *a: None, companion=lambda *a: None)
+    e = app('sweep', 'putanswer', 'keepanswer', 'finish', unsaved={}, lookups={}, store=s, db=s.db, job=p, background=(room, 'Every morning'), perf=types.SimpleNamespace(remember=lambda *a: None), powermode=lambda: [0], breaker=types.SimpleNamespace(worked=lambda: None), answered_by={}, stayed={}, noteover=lambda *a: None, heard=[], history=lambda: None, talkanswer=lambda *a: None, companion=lambda *a: None)
     s.manage(dict(action='trash', ids=[room])); s.manage(dict(action='purge', ids=[room])); (P('artifacts') / ('Harbor-%d.docx' % i)).write_text('private'); keep = P('artifacts/Harbor-9.docx'); keep.write_text('another chat'); e['finish'](p, i, dict(answer='Done', files=['Harbor-%d.docx' % i]))
     check('a file made for a chat that was deleted for good is not left behind', [f.name for f in P('artifacts').iterdir()] == [keep.name], list(P('artifacts').iterdir())); check('and nobody is told that the chat has finished', not any('finished' in v for v in e['said'] if isinstance(v, dict)), e['said'])
     room = s.db.execute("insert into rooms(title,updated) values('Every morning',1)").lastrowid; i = s.insert('Write it', room=room); f = P('artifacts/Harbor-%d.docx' % i); f.write_text('x'); e.update(job=p, background=(room, 'x')); e['finish'](p, i, dict(answer='Done', files=[f.name]))

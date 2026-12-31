@@ -4,11 +4,12 @@ Only https on the normal port. The address is resolved once, refused if any resu
 address, and pinned for the request. No cookies, no account, no proxy or curl settings file. A redirect is
 followed only within the same site.
 """
-import fcntl, ipaddress, json, re, runpy, socket, subprocess, sys, tempfile, time, urllib.parse
+import ipaddress, json, re, runpy, socket, subprocess, tempfile, time, urllib.parse
 from html.parser import HTMLParser
 from pathlib import Path
 
 FLIGHT = runpy.run_path(str(Path(__file__).with_name('flight.py')))['shared']()
+ONLINE = __import__('runpy').run_path(str(__import__('pathlib').Path(__file__).with_name('online.py')))   # what to say when there is no internet
 LIMIT = 16000
 
 
@@ -44,7 +45,7 @@ def public(host, resolve=socket.getaddrinfo):
     try:
         found = {r[4][0].split('%')[0] for r in resolve(host, 443, type=socket.SOCK_STREAM)}
     except OSError:
-        raise Refused('That site could not be found. Check the address and your connection.')
+        raise Refused(ONLINE['why']('That site could not be found. Check the address.'))
     ips = [ipaddress.ip_address(a) for a in found]
     if not ips or not all(i.is_global and not i.is_multicast and not getattr(i, 'ipv4_mapped', None) and not getattr(i, 'sixtofour', None) for i in ips):
         raise Refused('That address leads to a private network, so it was not opened.')
@@ -61,7 +62,7 @@ def request(url, host, ip):
     with tempfile.TemporaryDirectory() as t:
         head, body = Path(t, 'h'), Path(t, 'b')
         pin = f'{host}:443:' + (f'[{ip}]' if ':' in ip else ip)
-        go = FLIGHT.out('D5'); p = None
+        go = FLIGHT.out('D5', to=url); p = None
         try: p = subprocess.Popen(['/usr/bin/curl', '-q', '-sS', '--noproxy', '*', '--proto', '=https', '--resolve', pin, '--compressed', '--max-filesize', '4000000',
                               '--max-time', '25', '-A', 'Mozilla/5.0 (compatible; personal reader)', '-D', head, '-o', body, '-w', '%{http_code}', '--', url], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, pass_fds=(go.fd,)); go.ends(p.kill)
         finally:
@@ -78,7 +79,7 @@ def request(url, host, ip):
         if big():
             raise Refused('That page is too large to read.')
         if p.returncode:
-            raise Refused({63: 'That page is too large to read.', 60: 'The site has no valid security certificate, so it was not opened.', 28: 'The site took too long to answer.'}.get(p.returncode, 'The site could not be reached.'))
+            raise Refused({63: 'That page is too large to read.', 60: 'The site has no valid security certificate, so it was not opened.', 28: 'The site took too long to answer.'}.get(p.returncode) or ONLINE['why']('The site could not be reached.'))
         raw = body.read_bytes() if body.exists() else b''
         headers = {}
         for line in head.read_text('latin-1').splitlines():

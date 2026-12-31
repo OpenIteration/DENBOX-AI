@@ -142,18 +142,18 @@ with tempfile.TemporaryDirectory() as d:
     for how, line, counted in (('broke', 'print(json.dumps(dict(answer="Could not finish: no memory",broke=1)),flush=True)\nsys.stdin.readline()', 'failed'), ('refused', 'print(json.dumps(dict(answer="Could not finish: too long")),flush=True)\nsys.stdin.readline()', 'worked'),
                                ('answered', 'print(json.dumps(dict(answer="Hello.")),flush=True)\nsys.stdin.readline()', 'worked'), ('killed', 'os.kill(os.getpid(),9)', 'failed')):
         p = own('import json,os,sys\nsys.stdin.readline()\n' + line); started.append(p.pid); order = []; kept = []; note = lambda n, back=None: lambda *a: (order.append(n), back)[1]; none = lambda *a: None; far = types.SimpleNamespace
-        e = app(d, 'quell', 'cool', 'cutshort', 'converse', 'finish', job=p, warm=p, talk=dict(state='thinking'), background=None, answered_by={}, stayed={}, noteover=none, sweep=none, history=none, talkanswer=none, companion=none, answerwaiting=none, powermode=lambda: ('Auto', ''), perf=far(remember=none),
+        e = app(d, 'quell', 'cool', 'cutshort', 'converse', 'finish', lookups={}, job=p, warm=p, talk=dict(state='thinking'), background=None, answered_by={}, stayed={}, noteover=none, sweep=none, history=none, talkanswer=none, companion=none, answerwaiting=none, powermode=lambda: ('Auto', ''), perf=far(remember=none),
                 breaker=far(failed=note('failed', 'HEALTHY'), worked=note('worked')), heat=note('heat'), db=far(execute=lambda *a: far(fetchone=none)), keepanswer=lambda i, text, *a: (kept.append(text), True)[1])
         e['store'].plain = str; e['converse'](p, 1, []); stays = p.poll() is None and e['warm'] is p
         check('voice chat: an engine that %s is counted right' % how, order == [counted, 'heat'], order); check('voice chat: an engine that %s %s' % (how, 'stays' if counted == 'worked' else 'is let go'), stays is (counted == 'worked'), e['warm']); p.kill(); p.wait()
     # Quit: one step that fails must not keep the rest from ending
     end = types.SimpleNamespace; e = app(d, 'quell', 'sweep', 'keeptyped', 'applicationWillTerminate_'); order = []; step = lambda n, fail=False: lambda *a: (order.append(n), 1 / 0 if fail else None)
     say = own('import time;time.sleep(60)'); started.append(say.pid)
-    e.update(typed={}, link=end(close=step('link', True)), health=end(end=step('health')), quitting=threading.Event(), talkstop=step('talk', True), agent=end(stop=step('agent', True)), webwin=end(close=step('web')), appwin=end(close=step('app')), stop=step('stop', True),
+    e.update(typed={}, link=end(close=step('link', True)), health=end(end=step('health')), quitting=threading.Event(), talkstop=step('talk', True), agent=end(stop=step('agent', True)), turns=end(close=step('turns')), meter=end(close=step('meter')), webwin=end(close=step('web')), appwin=end(close=step('app')), stop=step('stop', True),
         endmeasure=step('measurement', True), endtest=step('test'), knowstop=step('know'), cool=step('cool'), dev=end(shut=step('dev')), voice=say, db=end(commit=step('commit'), close=step('close')), store=end(current=1, drop_temporary=step('temporary')))
     try: e['applicationWillTerminate_'](None, None)
     except ZeroDivisionError: pass
-    check('Quit goes through every step, whatever fails', order == ['measurement', 'link', 'health', 'talk', 'agent', 'web', 'app', 'stop', 'test', 'know', 'cool', 'dev', 'temporary', 'commit', 'close'] and e['quitting'].is_set(), order)
+    check('Quit goes through every step, whatever fails', order == ['measurement', 'link', 'health', 'talk', 'agent', 'turns', 'meter', 'web', 'app', 'stop', 'test', 'know', 'cool', 'dev', 'temporary', 'commit', 'close'] and e['quitting'].is_set(), order)
     check('Quit ends the reading aloud', until(lambda: say.poll() is not None, 1)); say.kill(); say.wait()
     # a voice session in the app: how it ends for every reason
     for why in ('ended', 'moved', 'denied', 'restricted', 'nodevice', 'changed', 'lost', 'broken', 'nohelper'):
@@ -168,7 +168,7 @@ with tempfile.TemporaryDirectory() as d:
 
 # ---- pictures, sound and video with made-up engines
 def room(d):
-    for n in ('media.py', 'flight.py', 'render.py', 'registry.py', 'resolve.py', 'motion.py', 'coordinator.py', 'outgoing.py', 'redact.py', 'servers.py', 'importfile.py', 'backends.py', 'research.py', 'video.py', 'attachments.py'): shutil.copy(here / n, d / n)
+    for n in ('media.py', 'flight.py', 'online.py', 'render.py', 'registry.py', 'resolve.py', 'motion.py', 'coordinator.py', 'outgoing.py', 'said.py', 'redact.py', 'servers.py', 'importfile.py', 'backends.py', 'research.py', 'video.py', 'attachments.py'): shutil.copy(here / n, d / n)
     (d / 'artifacts').mkdir(); (d / 'image/bin').mkdir(parents=True); (d / 'flux').mkdir(); return d
 def engine(d, body):
     f = d / 'image/bin/mflux-generate-flux2'; f.write_text('#!%s -I\n%s' % (sys.executable, body)); f.chmod(0o755)
@@ -208,7 +208,8 @@ with tempfile.TemporaryDirectory() as d:
     # what is missing is said before a model is loaded
     shutil.rmtree('image'); (d / 'active-model.json').write_text('{}'); q = d / 'q4run'; q.write_text('#!/bin/sh\ntouch loaded\n'); q.chmod(0o755); (d / 'research.py').write_text('def search(q,*a):return None\n')
     (d / 'backends.py').write_text('def chosen():return dict(runtime="bundled",kind="text")\ndef need(e,*a):return "a model",1\nLONGEST=32768\ndef tokens(*t):return 1\ndef own(r):return True\n')
-    if (here / 'outgoing.py').exists(): shutil.copy(here / 'outgoing.py', d / 'outgoing.py')
+    for n in ('outgoing.py', 'said.py'):
+        if (here / n).exists(): shutil.copy(here / n, d / n)
     def ask(q, past=()):
         (d / 'loaded').unlink(missing_ok=True); r = subprocess.run([sys.executable, '-I', 'coordinator.py'], input=json.dumps([7, q, past]) + '\n', capture_output=True, text=True, timeout=30, env={k: v for k, v in os.environ.items() if not k.startswith('HARBOR')})
         return ''.join(json.loads(l).get('answer', '') for l in r.stdout.splitlines()), (d / 'loaded').exists(), r.stderr

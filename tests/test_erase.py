@@ -136,7 +136,7 @@ with tempfile.TemporaryDirectory() as t:
 
     # everything the app writes at the top of its folder is gone after all four groups, but for what belongs to no data
     M = runpy.run_path(str(here / 'models.py')); H = runpy.run_path(str(here / 'health.py')); R = runpy.run_path(str(here / 'repairs.py'))
-    KEPT = {'instance', 'gpu.lock', 'safe-mode'}; folders = ('artifacts', 'drafts', 'imports', 'cases', 'knowledge', 'agent-journal', 'checkpoints', 'skills', 'plugins', 'tooldata', 'repair-holding', 'models', 'hf-local', 'Backups')
+    KEPT = {'instance', 'gpu.lock', 'safe-mode'}; folders = ('artifacts', 'drafts', 'imports', 'cases', 'knowledge', 'agent-journal', 'checkpoints', 'rest', 'skills', 'plugins', 'tooldata', 'repair-holding', 'models', 'hf-local', 'Backups')
     M['set_active'](cloud=dict(model='org/some-cloud-model'))
     for d in folders: pathlib.Path(d).mkdir(exist_ok=True); pathlib.Path(d, 'x').write_text('x')
     for f in (*KEPT, 'history.db', 'servers.json', 'app.log', 'resources.jsonl', 'speed.json', H['SESSION'], R['LAST']): pathlib.Path(f).write_text('{}')

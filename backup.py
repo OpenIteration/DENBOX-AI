@@ -697,9 +697,9 @@ def settle_earlier():
 # never touched. The removal runs at the next start, before any database is opened.
 REMOVE = pathlib.Path('remove-pending.json')
 GROUPS = (
-    ('chats', 'Chats, files, legal cases, knowledge, skills, plugins, connections, Model Lab and settings',
+    ('chats', 'Chats, files, legal cases, knowledge, the Secure Folder, skills, plugins, connections, Model Lab and settings',
      ('history.db', 'history.db-wal', 'history.db-shm', 'history.db-journal', 'history.before-v2.db', 'session.json',
-      'artifacts', 'drafts', 'imports', 'cases', 'knowledge', 'agent-journal', 'checkpoints', 'skills', 'plugins', 'tooldata', 'servers.json', 'lab',
+      'artifacts', 'drafts', 'imports', 'cases', 'knowledge', 'agent-journal', 'checkpoints', 'rest', 'secure', 'skills', 'plugins', 'tooldata', 'servers.json', 'lab',
       'repair-holding', 'repair-undo.json', 'repair-doing.json')),
     ('models', 'Downloaded AI models and the model cache', ('models', 'hf-local')),
     ('logs', 'Logs and diagnostic records',

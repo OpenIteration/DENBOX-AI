@@ -79,7 +79,7 @@ mac(48, 9); text = refused('image', 13); assert 'picture' in text and '13.0 GB' 
 count = runpy.run_path(str(here / 'backends.py'))['tokens']; assert count('') == 0 and count('word ' * 100) >= 125 and count('1234567890') >= 10 and count('1,2,3,4') >= 7 and count('漢字' * 50) >= 100 and count('x' * 10**6) == 32768
 
 # An answer from start to end, by the program that answers chats and scheduled tasks, with a stand-in for the worker: 16 GB, a small model, a long chat, pictures
-for f in ('coordinator.py', 'flight.py', 'backends.py', 'models.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py', 'outgoing.py', 'redact.py', 'research.py', 'registry.py', 'resolve.py', 'characters.py'): shutil.copy(here / f, start.name)
+for f in ('coordinator.py', 'flight.py', 'online.py', 'backends.py', 'models.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py', 'outgoing.py', 'said.py', 'redact.py', 'research.py', 'registry.py', 'resolve.py', 'characters.py'): shutil.copy(here / f, start.name)
 pathlib.Path('q4run').write_text('#!/bin/zsh\ncat > /dev/null; print -r -- "{\\"answer\\": \\"It answered, context $HARBOR_CONTEXT\\"}"\n'); os.chmod('q4run', 0o755); pathlib.Path('denbox-runtime/bin').mkdir(parents=True); pathlib.Path('denbox-runtime/bin/python3').touch()
 pathlib.Path('denbox-runtime/llama').mkdir(); pathlib.Path('denbox-runtime/llama/llama-server').touch()
 def answer(entry, total, free, past=(), **env):
@@ -92,10 +92,10 @@ def answer(entry, total, free, past=(), **env):
     said = [json.loads(l) for l in r.stdout.splitlines()]; assert said and 'answer' in said[-1], r.stderr[-800:]; return said[-1]['answer'], float(pathlib.Path('asked').read_text())
 said, quick = answer(record('small'), 16, 9.0, HARBOR_DEPTH='Quick'); assert said.startswith('It answered') and 3.3 < quick < 3.6, (said, quick)
 auto = answer(record('small'), 16, 9.0)[1]; deep = answer(record('small'), 16, 9.0, HARBOR_THINK='16384')[1]; assert abs(auto - quick - 4096 * 114688 / GB) < 1e-6 and abs(deep - auto - 8192 * 114688 / GB) < 1e-6
-long = answer(record('small'), 16, 9.0, [['Tell me more. ' * 80, 'The tide is high. ' * 150, '[]']] * 8)[1]; assert auto + .8 < long < auto + 3.4, (auto, long)   # the earlier messages count
+long = answer(record('small'), 16, 9.0, [['Tell me more. ' * 80, ' '.join('The tide of day %d is high.' % n for n in range(115)), '[]']] * 8)[1]; assert auto + .8 < long < auto + 3.4, (auto, long)   # the earlier messages count
 said, _ = answer(record('middle'), 16, 3.0); assert 'middle needs about' in said and '3.0 GB is free now' in said, said
 # A long chat never asks for more than a new one when memory is short: then the conversation is held shorter (worker4.py leaves out what is oldest). What the new message and its answer need is kept
-chat = [['Is this right? ' + 'The tide is high. ' * 660, 'It is. ' * 400, '[]']] * 8; _, most = answer(record('small'), 16, 14.0, chat); said, part = answer(record('small'), 16, 4.5, chat); held = int(said.split()[-1])
+chat = [['Is this right? ' + ' '.join('Tide %d was high.' % n for n in range(620)), ' '.join('Yes %d.' % n for n in range(330)), '[]']] * 8; _, most = answer(record('small'), 16, 14.0, chat); said, part = answer(record('small'), 16, 4.5, chat); held = int(said.split()[-1])
 assert most > 6 and 4.2 < part <= 4.5 and abs(part - (1.08 + 1.75 + 114688 * held / GB)) < 1e-6 and held > 14000, (most, said, part)
 said, _ = answer(record('small'), 16, 4.5, chat, HARBOR_CONTEXT='32768'); assert 'small needs about' in said, said                     # a length the owner chose is not changed behind their back
 pathlib.Path('models/small/config.json').write_text(json.dumps(dict(SHAPE['small'][1], vision_config=eyes))); sees = dict(record('small'), kind='vision'); said, part = answer(sees, 16, 5.2, chat, HARBOR_IMAGES='["photo.png"]'); held = int(said.split()[-1])

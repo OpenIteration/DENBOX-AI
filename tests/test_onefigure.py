@@ -3,7 +3,7 @@ need(entry, tokens, pictures) in backends.py. The real functions of the app and 
 import ast, json, os, pathlib, re, runpy, shutil, subprocess, sys, tempfile, types
 here = pathlib.Path.cwd(); GB = 2**30; start = tempfile.TemporaryDirectory(); base = pathlib.Path(start.name).resolve(); os.chdir(base)
 for k in [k for k in os.environ if k.startswith('HARBOR_')]: del os.environ[k]
-for f in ('coordinator.py', 'flight.py', 'backends.py', 'models.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py', 'outgoing.py', 'redact.py', 'research.py', 'registry.py', 'resolve.py', 'characters.py', 'budget.py'): shutil.copy(here / f, base)
+for f in ('coordinator.py', 'flight.py', 'online.py', 'backends.py', 'models.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py', 'outgoing.py', 'said.py', 'redact.py', 'research.py', 'registry.py', 'resolve.py', 'characters.py', 'budget.py'): shutil.copy(here / f, base)
 # The memory of the Mac is made up too, for this process and for coordinator.py: the result must not depend on the Mac that runs this test
 total = lambda gb: (base / 'total').write_text(str(gb * GB)); own = "os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE')"; engine = (base / 'llamacpp.py').read_text(); assert engine.count(own) == 1; total(64)
 (base / 'llamacpp.py').write_text(engine.replace(own, 'int(open(%r).read())' % str(base / 'total')))

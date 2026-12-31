@@ -9,6 +9,18 @@ SKY = runpy.run_path(str(HERE / 'skydive.py'))
 opening, aloud = SKY['opening'], SKY['aloud']
 
 
+def order(text, apps):
+    """dict(text, app) when a sentence wants something done in one of these apps, else None. apps: a function, asked only when the words look like it."""
+    if not SKY['orders'](text): return None
+    have = apps(); name = SKY['order'](text, [a['name'] for a in have])
+    return dict(text=text.strip()[:4000], app=next(a['bundle'] for a in have if a['name'] == name)) if name else None
+
+
+def certain(text):
+    """Whether the sentence can only be meant for the app. For any other, like “Make a list of what I need to know in Numbers”, the person is asked before that app is opened and read."""
+    return SKY['certain'](' '.join(str(text).split()))
+
+
 def installed(places=PLACES):
     """The apps on this Mac: [dict(name, bundle, path)]."""
     out = []

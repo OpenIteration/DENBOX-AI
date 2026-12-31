@@ -14,6 +14,7 @@ from pathlib import Path
 
 cs = types.SimpleNamespace(**runpy.run_path('casestore.py'))
 FLIGHT = runpy.run_path(str(Path(__file__).with_name('flight.py')))['shared']()
+ONLINE = __import__('runpy').run_path(str(__import__('pathlib').Path(__file__).with_name('online.py')))   # what to say when there is no internet
 AGENT = 'HarborLocal/1.0 (interactive legal reference lookup)'
 CFR = re.compile(r'\b(\d{1,2})\s*C\.?\s?F\.?\s?R\.?\s*(?:§+|sections?|sec\.|part)?\s*(\d{1,4}\.\d{1,4}[a-z]?)', re.I)
 COMMON = set('asylum withholding removal convention against torture persecution credibility corroboration nexus political '
@@ -250,6 +251,7 @@ def handle(db, cid, question):
     except LookupError as error:
         return str(error)
     except Exception as error:
+        if ONLINE['connected']() is False: return ONLINE['AGAIN'] + ' Nothing was stored.' + (kept(db, cid, cite.group(1), cite.group(2)) if cite else '')
         if cite:
             return (f'eCFR could not be reached or did not answer as expected ({type(error).__name__}), so nothing new is known about {int(cite.group(1))} CFR {cite.group(2)}. Nothing was stored. Try again later.'
                     + kept(db, cid, cite.group(1), cite.group(2)))

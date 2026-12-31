@@ -10,6 +10,7 @@ import http.client, json, os, pathlib, runpy, ssl, urllib.error, urllib.request
 import outgoing, redact, servers
 
 FLIGHT = runpy.run_path(str(pathlib.Path(__file__).with_name('flight.py')))['shared']()
+ONLINE = __import__('runpy').run_path(str(__import__('pathlib').Path(__file__).with_name('online.py')))   # what to say when there is no internet
 ROUTER = 'https://router.huggingface.co/v1/chat/completions'
 MOST = 4096   # tokens of one answer, what the model thinks included: they are paid by the owner
 CUT = 'Going online was switched off, so the connection to the provider was ended in the middle of the answer.'
@@ -49,7 +50,7 @@ def request(model, messages, limit, temperature, token, stream=True):
                            max_tokens=int(limit), temperature=float(temperature), stream=stream)).encode()
     req = urllib.request.Request(ROUTER, data=body, method='POST',
                                  headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'User-Agent': 'DENBOX-AI/1.0'})
-    try: go = FLIGHT.out('D1')
+    try: go = FLIGHT.out('D1', to=ROUTER)
     except FLIGHT.Grounded as e: raise CloudError(str(e))
     try:
         r = _open(req, timeout=120); FLIGHT.hold(go, r, lambda r: r.fp.raw._sock); go.check(); return r
@@ -62,7 +63,7 @@ def request(model, messages, limit, temperature, token, stream=True):
                           404: 'This model is not available from any inference provider right now.',
                           429: 'The provider is limiting requests. Wait a moment and try again.'}.get(e.code, 'The provider answered %d: %s' % (e.code, redact.redact(detail.replace(token, '[removed]'))[:160])))
     except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-        go.close(); raise CloudError(str(FLIGHT.Grounded('D1')) if go.cut else 'The connection to Hugging Face failed, so no answer arrived. Check your connection and try again.')
+        go.close(); raise CloudError(str(FLIGHT.Grounded('D1')) if go.cut else ONLINE['why']('The connection to Hugging Face failed, so no answer arrived. Check your connection and try again.'))
 
 
 class Model(servers.Told):

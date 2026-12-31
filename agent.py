@@ -492,6 +492,9 @@ class Agent:
                 saved = '[]'
             end = journal and journal.open_end(i)
             says = 'The app closed before this task finished.' + (' What it had already done there stays.' if mode in self.far else ' Changes made until then are listed.') + (' The last step was: %s. It may or may not have happened, so look before you start again.' % end['title'].rstrip('?') if end else '')
+            if mode == 'Chat':   # an ordinary message that was being looked up or filled in (turnroom.py)
+                did = [x for x in (journal.steps(i) if journal else []) if x['state'] not in ('declined', 'canceled', 'failed')]; last = next((x for x in reversed(did) if x.get('risk') == 'grave'), None)
+                says = 'DENBOX AI closed before this message was answered. ' + ('I couldn’t confirm whether this worked: %s. I won’t do it again. Look at the page or your email first.' % last['title'].rstrip('?') if last else 'No form was sent, but the site can have seen what was filled in.' if any(x.get('risk') == 'type' for x in did) else 'Nothing was sent. Send the message again to go on.')
             try:
                 steps = stored((P('checkpoints') / str(i) / 'steps.json').read_text())
             except (OSError, ValueError):
@@ -621,7 +624,7 @@ class Agent:
             if self.run and self.run['waiting'] and self.run['waiting']['ask'] == asked and self.reply is None and not self.holding.is_set() and not self.stopping.is_set():
                 if hasattr(self.run.get('hand'), 'person'):
                     self.run['hand'].person.forget()
-                self.reply = (bool(ok), bool(always), str(note)[:1000])
+                self.reply = (bool(ok), bool(always), str(note)[:60000 if self.run['waiting'].get('kind') == 'chatform' else 1000])
                 self.answer.notify_all()
                 return True
         return False
@@ -629,7 +632,7 @@ class Agent:
     def view(self):
         root = str(self.dev.root) if self.dev.root else ''
         far = [*self.far] + [''] * (4 - len(self.far))
-        runs = [dict(id=i, task=t, mode=m, state=s, started=b, answer=a, steps=stored(st) or [], saved=[[x['path'], x['existed'], x.get('undone', False)] for x in stored(sv) or [] if x.get('after') != x.get('before')], noted=noted(m, s, known(s, st, k), stored(sv))) for i, t, m, s, b, a, st, sv, k in self.db.execute('select id,task,mode,state,started,answer,steps,saved,noted from agent_runs where folder in (?,?,?,?,?) order by id desc limit 20', (root, *far))]
+        runs = [dict(id=i, task=t, mode=m, state=s, started=b, answer=a, steps=stored(st) or [], saved=[[x['path'], x['existed'], x.get('undone', False)] for x in stored(sv) or [] if x.get('after') != x.get('before')], noted=noted(m, s, known(s, st, k), stored(sv))) for i, t, m, s, b, a, st, sv, k in self.db.execute('select id,task,mode,state,started,answer,steps,saved,noted from agent_runs where folder in (%s) order by id desc limit 20' % ','.join('?' * (1 + len(far))), (root, *far))]
         live = None
         if self.run:
             r = self.run
@@ -642,12 +645,12 @@ class Agent:
     def guard(self, run):
         """What the panel shows about the engine at work. Real counts only."""
         g = getattr(run.get('hand'), 'gate', None)
-        return dict(mode=run['mode'], turn=run.get('turn'), app=(run.get('app') or {}).get('name'), guided=bool(run.get('guided')), model=run.get('who'), **({'team': run['team']} if run.get('team') else {}), paused=self.holding.is_set(), byhand=self.byhand, guard=g and dict(engine=g.engine, where=run['hand'].where(), used=g.used, of=g.actions, minutes=g.seconds // 60))
+        return dict(mode=run['mode'], turn=run.get('turn'), app=(run.get('app') or {}).get('name'), guided=bool(run.get('guided')), model=run.get('who'), **({'team': run['team']} if run.get('team') else {}), **({'chat': run['chat']} if run.get('chat') else {}), paused=self.holding.is_set(), byhand=self.byhand, guard=g and dict(engine=g.engine, where=run['hand'].where(), used=g.used, of=g.actions, minutes=g.seconds // 60))
 
     # ---- steps the owner keeps, to repeat them without an AI model
     @staticmethod
     def told(s):
-        what = {'use_app': 'Use {app}', 'open_page': 'Open {address}', 'go_back': 'Go back', 'click': 'Press “{label}”', 'press': 'Press “{label}”', 'type_text': 'Type “{text}” into “{label}”', 'press_enter': 'Send the form at “{label}”', 'choose_menu': 'Choose {menu}', 'press_key': 'Press the {key} key'}
+        what = {'use_app': 'Use {app}', 'open_page': 'Open {address}', 'go_back': 'Go back', 'click': 'Press “{label}”', 'press': 'Press “{label}”', 'type_text': 'Type “{text}” into “{label}”', 'press_enter': 'Send the form at “{label}”', 'choose_menu': 'Choose {menu}', 'press_key': 'Press the {key} key', 'pick_item': 'Choose “{item}” in “{label}”'}
         return what[s['name']].format(**{k: tidy(v) if isinstance(v, str) else v for k, v in s.items()})   # names from a page or a window
 
     def before(self, run, mode):
@@ -726,7 +729,7 @@ class Agent:
         state, sure = 'done', 0
         self.hands(run)
         for n, s in enumerate(steps):
-            args = {k: s[k] for k in ('address', 'app', 'text', 'menu', 'key') if k in s}
+            args = {k: s[k] for k in ('address', 'app', 'text', 'menu', 'key', 'item') if k in s}
             gate = getattr(run['hand'], 'gate', None)
             while True:   # a step that was dropped by a pause is done anew, with its questions, after the owner goes on
                 why, held = '', getattr(gate, 'held', 0)

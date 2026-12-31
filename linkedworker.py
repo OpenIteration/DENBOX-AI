@@ -27,6 +27,7 @@ def main():
         from backends import chosen, need, own, tokens
         entry = chosen()
         if not own(entry.get('runtime')): return emit(error='Only a model that DENBOX runs on this Mac reads these files.')
+        emit(used=entry.get('key'))   # which model answers here, for the owner of the job to compare
         size = max((tokens(p['text']) + p['limit'] for p in job['prompts']), default=0)
         runpy.run_path('resources.py')['admit'](*need(entry, size))
         emit(status='Loading the model')

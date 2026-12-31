@@ -130,7 +130,7 @@ const held = t => t.trim() ? ` = "${t.slice(0, MOST).toWellFormed().replace(/\r?
 // A part that only reacts to clicks, around other controls or more words than a name holds: it is listed, and what it holds is read as well.
 const wraps = (n, k) => k === 'button' && !['button', 'summary', 'input', 'a', 'area'].includes(n.localName) && ([n.shadowRoot, n].some(r => r?.querySelector('a[href],button,input,select,textarea,summary,[onclick],[role="button"],[role="link"]')) || squash(said(n), 1e6).length > 160)
 function read() {
-  let out = [], frames = new Set(), gate = false
+  let out = [], frames = new Set(), gate = false, links = []
   const walk = n => {
     if (n.nodeType === 3) { let t = n.data.replace(/\s+/g, ' '), p = n.assignedSlot || n.parentElement || n.parentNode.host; if (t.trim() && !(p && parseFloat(getComputedStyle(p).fontSize) < 5)) out.push(t); return }   // too small to be seen
     if (n.nodeType !== 1 || ['script', 'style', 'noscript', 'template', 'svg', 'head', 'canvas'].includes(n.localName)) return
@@ -141,6 +141,7 @@ function read() {
     if (k && !sized(n) && parseFloat(getComputedStyle(n).fontSize) < 5) return
     if (k && !(around && n === document.body)) {
       let d = describe(n), r = refOf(n); if (!d.label && k === 'button' && !sized(n) && !around) return
+      if (k === 'link' && d.label && links.length < 150) links.push([d.label, d.href])
       out.push(` [${r} ${k} "${d.label}"` + (d.secret ? ', private: only the owner fills it' : k === 'text field' ? held(whole(n)) : d.value ? ` = "${d.value.slice(0, 200).toWellFormed()}"` : '') + (k === 'list' ? ' options: ' + d.options.slice(0, 25).join(' | ') : '') + (d.off ? ', switched off' : '') + '] ')
     }
     if (k && !around) return
@@ -149,7 +150,7 @@ function read() {
     for (let c of inside(n)) walk(c); if (n.localName === 'td' || n.localName === 'th') out.push(' | '); if (block) out.push('\n')
   }
   if (document.body) walk(document.body)
-  return { text: out.join('').replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{2,}/g, '\n').replace(/\u2028/g, '\n').trim().toWellFormed(), frames: [...frames], gate: gate || !!document.querySelector('.g-recaptcha,.h-captcha,.cf-turnstile') }
+  return { text: out.join('').replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{2,}/g, '\n').replace(/\u2028/g, '\n').trim().toWellFormed(), frames: [...frames], links, gate: gate || !!document.querySelector('.g-recaptcha,.h-captcha,.cf-turnstile') }
 }
 const found = r => { let e = S.refs.get(r)?.deref(); return e?.isConnected && shown(e) ? e : null }
 // Many pages let a part fade in only once it has been scrolled to, and some let it fade out again when it is left. If something waits like that outside what is
@@ -189,6 +190,33 @@ async function reveal() {
   S.faded = [...seen].filter(e => ends(e) === '0').map(e => new WeakRef(e))
   return short
 }
+// All questions of the page at once, for webforms.py: what each asks for, what stands in it, what the page says is wrong with it, and the buttons that send. Choices of one group are one question.
+function form() {
+  let all = [], out = [], groups = new Map(), sends = [], head = null, forms = new Map()   // head: the heading above. forms: which question belongs to which form
+  const find = root => { for (let e of root.querySelectorAll('*')) { if (/^h[1-6]$/.test(e.localName) && shown(e)) head = e; let k = kindOf(e); if (k && k !== 'link' || e.type === 'file') all.push([e, head]); if (e.shadowRoot) find(e.shadowRoot) } }
+  find(document)
+  const seen = e => shown(e) || [...e.labels || []].some(l => shown(l) && sized(l))   // a tick box that is drawn by its label
+  const group = e => { let f = e.closest('fieldset,[role="group"],[role="radiogroup"]'); return f ? squash(f.getAttribute('aria-label') || (f.localName === 'fieldset' && f.querySelector('legend') ? said(f.querySelector('legend')) : '') || (f.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map(i => { let x = e.getRootNode().getElementById?.(i); return x ? said(x) : '' }).join(' '), 120) : '' }
+  const told = e => (e.getAttribute('aria-errormessage') || e.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean).map(i => { let x = e.getRootNode().getElementById?.(i); return x && shown(x) ? squash(said(x), 200) : '' }).filter(Boolean).join(' ')
+  const wrong = e => e.getAttribute('aria-invalid') === 'true' ? told(e) || e.validationMessage || 'The page does not accept this.' : e.matches(':user-invalid') ? e.validationMessage : ''
+  for (let [e, above] of all.slice(0, 1200)) {
+    let kind = kindOf(e); if (!seen(e)) continue
+    let d = describe(e), f = e.form || e.closest('form'), of = f ? refOf(f) : 0
+    if (kind === 'button') { if (d.submit || !f && !d.off) sends.push({ ref: refOf(e), of, label: d.label.slice(0, 160), to: d.to || '', off: !!d.off, form: !!d.submit, get: !!f && (e.getAttribute('formmethod') || f.method) === 'get' }); continue }
+    if (d.off) continue
+    let q = { ref: refOf(e), of, under: above && (!f || f.contains(above)) ? squash(said(above), 120) : '', kind, label: d.label.slice(0, 200), type: e.localName === 'textarea' ? 'long' : e.type || '', auto: e.autocomplete || '', group: group(e), required: !!e.required || e.getAttribute('aria-required') === 'true' || /\*\s*$|\((?:required|pflichtfeld)\)/i.test(caption(e.labels?.[0])), secret: !!d.secret, value: (d.value || '').slice(0, 6000).toWellFormed(), hint: squash([e.placeholder, told(e)].filter(Boolean).join(' '), 200), wrong: wrong(e), max: e.maxLength > 0 ? e.maxLength : 0, low: e.min || '', high: e.max || '', long: !!d.long, rich: !!d.rich }
+    if (kind === 'list') { q.options = d.options; if (e.options[0] && !e.options[0].value) q.empty = d.options[0] }
+    if (e.type === 'radio') {
+      let key = e.name || q.group, g = groups.get(key), o = { ref: q.ref, label: q.label, on: e.checked }
+      if (g) { g.options.push(o.label); g.refs.push(o.ref); g.required ||= q.required; g.wrong ||= q.wrong; if (o.on) g.value = o.label; continue }
+      q = { ...q, kind: 'choice', label: q.group || e.name || q.label, options: [o.label], refs: [o.ref], value: o.on ? o.label : '' }; groups.set(key, q)
+    }
+    out.push(q)
+  }
+  let alerts = [...document.querySelectorAll('[role="alert"],[aria-live="assertive"]')].filter(shown).map(e => squash(said(e), 300)).filter(Boolean).slice(0, 5)
+  return { questions: out.slice(0, 150), sends: sends.slice(0, 60), alerts, more: out.length > 150 || all.length > 1200, gate: !!document.querySelector('.g-recaptcha,.h-captcha,.cf-turnstile'), born: performance.timeOrigin, at: location.href }
+}
+if (op === 'form') return laidOut(form)
 if (op === 'read') { let short = await reveal(); return { ...laidOut(read), short } }
 let e = laidOut(() => found(ref)); if (!e) return { gone: true }
 if (op === 'describe') return laidOut(() => ({ ...describe(e), at: location.href, near: near(e) }))

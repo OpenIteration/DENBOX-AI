@@ -9,10 +9,10 @@ A row counts as *verified* only if every row of ours that it names is. “Does n
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Features of the others, on the Mac | 198 | 499 | 0 | 11 | 445 | 0 | 121 | 1274 |
 | Features of the others, on Windows | 0 | 71 | 0 | 0 | 1082 | 0 | 121 | 1274 |
-| Features of DENBOX AI, on the Mac | 66 | 49 | 1 | 1 | 1 | 0 | 0 | 118 |
-| Features of DENBOX AI, on Windows | 0 | 52 | 0 | 8 | 56 | 0 | 2 | 118 |
+| Features of DENBOX AI, on the Mac | 66 | 53 | 1 | 1 | 1 | 0 | 0 | 122 |
+| Features of DENBOX AI, on Windows | 0 | 52 | 0 | 8 | 60 | 0 | 2 | 122 |
 
-Mac: DENBOX AI 0.22.0, made from commit `c992a2a391a6`. Windows: 0.2.0, commit `4892f386dd37`.
+Mac: DENBOX AI 0.23.0, made from commit `c992a2a391a6`. Windows: 0.2.0, commit `4892f386dd37`.
 
 ## Where the rows come from
 
@@ -188,7 +188,7 @@ Mac: DENBOX AI 0.22.0, made from commit `c992a2a391a6`. Windows: 0.2.0, commit `
 | `mac.web_page` | Read one web page | verified | unbuilt | https and public addresses only; no sign-in, no pages that need scripts. |
 | `mac.browse` | Browser task with approval | verified | unbuilt | Needs a model that passed the control test; none of the recommended ones did. No cookies are kept, no frames of other sites. A false button name is not noticed. |
 | `mac.computer` | Computer use in Mac apps | partial | unbuilt | Same need of the control test. Terminals, browsers, password, finance and AI apps are never available. No dragging. One monitor tried. |
-| `mac.compcontrol` | DENBOX CompControl | partial | unbuilt | Only models of this Mac that passed one of two tests. The microphone is off while a task runs. No dragging. |
+| `mac.compcontrol` | DENBOX CompControl | partial | unbuilt | Only models of this Mac that passed one of two tests. The microphone is off while a task runs. No drawing. |
 | `mac.agent_code` | Coding agent: Ask, Plan, Edit, Agent | partial | unbuilt | Commands run without internet. One task at a time, none without questions. A real small model did 8 of 12 small tasks. MLX text models read everything again at each step. |
 | `mac.workspace` | Code workspace | verified | unbuilt | No language server, debugger, extensions or split view. |
 | `mac.git` | Git in the Code workspace | verified | unbuilt | Only https or ssh; no Git LFS or hooks. Push and pull have no Stop. No pull requests. |
@@ -225,6 +225,10 @@ Mac: DENBOX AI 0.22.0, made from commit `c992a2a391a6`. Windows: 0.2.0, commit `
 | `mac.upgrade` | Data of older versions, and going back | verified | partial | Before going back from 0.20.0 a trained version has to be left first. |
 | `mac.api` | Local API for other programs | verified | unbuilt | No sound, video or files; embeddings only by the sentence model of macOS, for texts up to 255 tokens; tools not together with pictures or a schema, and never forced. A turn with tools comes in one piece. One answer at a time. Tools and pictures were tried with one model only, on the MLX engine; not with a real GGUF model. The example for PowerShell ran only on a Mac of GitHub. |
 | `mac.cli` | Command line | verified | unbuilt | The model of the app is not chosen in the terminal, no tools there, and no models that need approval on Hugging Face. The command was tried inside a built app. launch knows Claude Code only, and was tried with -p, not as a conversation. |
+| `mac.chat_agent` | Look something up from an ordinary message | partial | unbuilt | Without a search service of its own Wikipedia, Crossref and given addresses only. Never the own browser of the person. Local models only. |
+| `mac.web_forms` | Fill in a web form from a message | partial | unbuilt | No passwords, cards, files or paying. No frames of other sites or drawn fields. No real form was sent. |
+| `mac.secure_folder` | Secure Folder | partial | unbuilt | No provider gives references to ways of paying. Attached files are not looked through. |
+| `mac.do_the_rest` | Do the rest | partial | unbuilt | Copies only; named values in documents only. |
 | `mac.flight` | Flight mode | verified | unbuilt | A switch for DENBOX AI, not for the Mac. An open terminal keeps its internet until it is closed. |
 | `mac.presets` | Presets of a model | verified | unbuilt | In the app they are in Preferences, Local API, and count for the command line and other programs, not for chats. Settings of an answer, not those of the engine. No template, adapter or files. |
 | `mac.runs` | One record of answers | verified | unbuilt | Agent tasks, pictures, sound and video are not in it. The app shows only the last eight of other programs and the command line. |

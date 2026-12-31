@@ -10,6 +10,7 @@ import base64, contextlib, ctypes, ctypes.util, hashlib, http.client, json, os, 
 
 P = pathlib.Path
 FLIGHT = runpy.run_path(str(P(__file__).with_name('flight.py')))['shared']()
+ONLINE = __import__('runpy').run_path(str(__import__('pathlib').Path(__file__).with_name('online.py')))   # what to say when there is no internet
 OWN = runpy.run_path(str(P(__file__).with_name('own.py')))   # what a stored connection looks like
 VERSION = '2025-06-18'
 KNOWN = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
@@ -429,7 +430,7 @@ class Site:
         self.path = (p.path or '/') + ('?' + p.query if p.query else '')
 
     def open(self, seconds):
-        try: go = FLIGHT.out('D12', here=self.local)
+        try: go = FLIGHT.out('D12', here=self.local, to=self.url)
         except FLIGHT.Grounded as e: raise Trouble(str(e))
         try: return FLIGHT.hold(go, self.line(seconds))
         except BaseException: go.close(); raise
@@ -554,7 +555,7 @@ class Site:
             v = json.loads(raw)
             return next((x for x in v if x.get('id') == m['id']), {}) if isinstance(v, list) else v
         except (OSError, http.client.HTTPException, ValueError, AttributeError) as e:
-            raise unsure('Stopped.' if stop.is_set() else 'The site did not answer in time.' if late.is_set() else 'The site could not be used: %s.' % (self.cover(str(e))[:200] or type(e).__name__), sent)
+            raise unsure('Stopped.' if stop.is_set() else 'The site did not answer in time.' if late.is_set() else ONLINE['AGAIN'] if ONLINE['told'](e) == ONLINE['AGAIN'] else 'The site could not be used: %s.' % (self.cover(str(e))[:200] or type(e).__name__), sent)
         finally:
             done.set()
             c.close()                                     # for a server of 2026-07-28 or later this is the message to stop

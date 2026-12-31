@@ -90,7 +90,11 @@ def running():
         return None
     except BlockingIOError: pass
     except OSError: return None
-    try: v = json.loads(STATE.read_text()); return v if type(v.get('pid')) is int and type(v.get('port')) is int else dict(pid=None, port=None)
+    try:
+        v = json.loads(STATE.read_text())
+        # A new service holds the lock a moment before it has put away what one before it had written. Until then that number may belong to anybody.
+        if type(v.get('pid')) is int and type(v.get('port')) is int and ('born' not in v or list(born(v['pid']) or ()) == v['born']): return v   # one of before 0.23.0 did not write it down
+        return dict(pid=None, port=None)
     except (OSError, ValueError, AttributeError): return dict(pid=None, port=None)
 
 
@@ -397,7 +401,7 @@ def main(port=PORT, window=None, keep=None, say=lambda **v: None, launched=False
     try: desk = M['Desk']('api', **{k: v for k, v in dict(window=window, keep=keep).items() if v is not None}); server = Server(port, desk, link['appversion'](), M['No'])
     except M['No'] as e: say(refused=str(e)); return 2
     except OSError: say(refused='Port %d is already used by another program. Choose another one with --port.' % port); return 1
-    v = dict(pid=os.getpid(), address=HOST, port=server.server_address[1], since=int(time.time()), context=desk.window, keep=desk.engine.keep, version=server.version, **(dict(launched=True) if launched else {})); shown = [None]
+    v = dict(pid=os.getpid(), born=born(os.getpid()), address=HOST, port=server.server_address[1], since=int(time.time()), context=desk.window, keep=desk.engine.keep, version=server.version, **(dict(launched=True) if launched else {})); shown = [None]
     def show():
         """serve.json: where it runs, and which model is loaded. For the owner's own look at it, so without a secret and without a word of a request."""
         l = desk.loaded(); x = dict(v, waiting=max(0, len(desk.line) - 1), loaded=l and dict(key=l['key'], name=l['key'].split('@')[0].split('/')[-1], memory=l['memory'], answering=l['answering']))

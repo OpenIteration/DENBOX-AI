@@ -30,7 +30,7 @@ for high in (None,): assert reading(page(fit=dict(FIT, high=high)), 'need')['val
 # The upper end is the figure of the check before an answer, need(model, tokens, pictures), for every length, engine and kind of model
 import os, tempfile; here = pathlib.Path.cwd()
 with tempfile.TemporaryDirectory() as t:
-    os.chdir(t); [pathlib.Path(n).write_text((here / n).read_text()) for n in ('models.py', 'flight.py', 'backends.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py')]; M = runpy.run_path('models.py'); shape = dict(model_type='llama', num_hidden_layers=32, num_attention_heads=32, num_key_value_heads=8, hidden_size=4096, dtype='bfloat16')
+    os.chdir(t); [pathlib.Path(n).write_text((here / n).read_text()) for n in ('models.py', 'flight.py', 'online.py', 'backends.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py')]; M = runpy.run_path('models.py'); shape = dict(model_type='llama', num_hidden_layers=32, num_attention_heads=32, num_key_value_heads=8, hidden_size=4096, dtype='bfloat16')
     for key, kind, more in (('small', 'text', {}), ('sees', 'vision', dict(vision_config=dict(patch_size=16, hidden_size=1024, num_heads=16, spatial_merge_size=2)))):
         d = pathlib.Path('models', key); d.mkdir(parents=True); (d / 'config.json').write_text(json.dumps(dict(shape, **more))); (d / 'model.safetensors').write_bytes(b'0'); M['update'](key, repo='maker/' + key, commit='a' * 40, path=str(d.resolve()), runtime='bundled', kind=kind, state='READY', size=2 * G30)
     d = pathlib.Path('models/gguf'); d.mkdir(); (d / 'm.gguf').write_bytes(b'0'); M['update']('gguf', repo='maker/gguf', commit='a' * 40, path=str(d.resolve()), file='m.gguf', runtime='llama', kind='text', state='READY', size=3 * G30, context=32768, kv=100000)

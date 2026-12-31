@@ -105,8 +105,10 @@ def trash(path):
 dev=space['Dev'](db,emit,trash)
 agents=runpy.run_path('agent.py')
 comps=runpy.run_path('compcontrol.py')   # DENBOX CompControl, the panel "Computer use" beside the message box
+TURN=runpy.run_path('turn.py');turnfit=runpy.run_path('turnroom.py')['fit']
 def fromagent(v):
  if 'ended' in v['agent']:AppHelper.callAfter(agentdone,*v['agent']['ended'])
+ elif v['agent'].get('news'):AppHelper.callAfter(watchnews,v)
  else:emit(v)
 extends=runpy.run_path('extend.py');Trouble=extends['Trouble']
 extend=extends['Extend'](db,trash)
@@ -128,6 +130,7 @@ serving=runpy.run_path('serve.py')   # the local API for other programs, a proce
 lending=runpy.run_path('assistantlink.py')['Permission']()   # whether the assistant of PerfLimiter may use the models here. It asks, and this can say no
 companion_perf=runpy.run_path('companion_perf.py');link=companion_perf['Link'](store.prefs.get('perflimiter')=='1')   # PerfLimiter, only if the owner connected it
 flights=runpy.run_path('flight.py')['shared']()   # flight mode: one switch for every way to the internet
+meter=runpy.run_path('netuse.py')['Meter'](flights.AT,lambda v:AppHelper.callAfter(send,{'net':v}))   # the sign beside the plane: how fast, and with whom
 ready=runpy.run_path('ready.py')   # Preferences, Privacy: “Ready without internet?”
 guide=runpy.run_path('guide.py')   # what Help sees: fixed texts, no model
 LINKED=runpy.run_path('linked.py')   # projects with linked documents (Make something)
@@ -142,6 +145,22 @@ def usedup(ids):
  for c in filter(None,map(store.unstage,ids)):(attachments.DRAFTS/pathlib.Path(c['file']).name).unlink(missing_ok=True)
  send({'staged':store.staged()})
 works=runpy.run_path('workroom.py')['Works'](agent,agents,lambda:store.staged(),usedup,lambda p:A.NSWorkspace.sharedWorkspace().activateFileViewerSelectingURLs_([A.NSURL.fileURLWithPath_(str(p))]),lambda u:visit(u),attachments.DRAFTS,vault=lambda:hubvault,store=lambda:store)   # tasks DENBOX does alone (workroom.py), in the place of the agent: this block and the two lines marked "works" in agentask
+def turnscreen(ask,stop):
+ """The way to a window for an ordinary message (turnroom.py): which apps are open, and the text of one of them after a yes for it."""
+ return turnmodule['Screen'](lambda:onmain(screenapps),appwin,ask,stop,browse['PRIVATE'])
+turnmodule=runpy.run_path('turnroom.py')
+folders=runpy.run_path('folder.py')   # the Secure Folder. It is off until its owner switches it on
+folderkeys=type('FolderKeys',(extends['Vault'],),dict(SERVICE=b'DENBOX AI Secure Folder'))   # never beside the keys of models and connections
+class folderkey:   # in the Keychain; asked only when the folder is used
+ get=staticmethod(lambda:folderkeys().get('key'));set=staticmethod(lambda t:folderkeys().put('key',t));delete=staticmethod(lambda:folderkeys().drop('key'))
+webnames=runpy.run_path('webforms.py')['DETAILS']
+safe=folders['Folder'](pathlib.Path('secure').resolve(),folderkey,folders['person'])
+def folderview():
+ """What Preferences show. While it is closed only that there is one."""
+ if not safe.exists:return dict(state='off',names=webnames)
+ if not safe.opened:return dict(state='closed',names=webnames)
+ v=safe.view();return dict(state='open',names=webnames,details=v['details'],methods=[safe.shown(m) for m in v['methods']],receipts=v['receipts'][::-1])
+turns=turnmodule['Turns'](agent,agents,lambda:works.web(),lambda:browse['Window'](lambda e:None,quiet=True),browse,lambda:store.prefs,lambda k,v:store.setting(k,v),lambda u:visit(u),grounded=lambda:bool(flights.refused('D4')),screen=lambda ask,stop:turnscreen(ask,stop),folder=safe)   # an ordinary message that needs something current (turnroom.py)
 teams=runpy.run_path('team.py')['Teams'](agent,agents,lambda:store.staged(),usedup,attachments.DRAFTS,know=runpy.run_path('knowledge.py'),read=attachments.read_all)   # one model in several roles (team.py), in the same place
 def record():
  """What the agent did in apps and on the web, newest task first, with the task's own words."""
@@ -235,6 +254,18 @@ def diagnose(x):
     elif do=='presets':return reply(serving['presets'](x.get('put'),x.get('drop')))
     elif do is not None:return fail('Unknown request')
     reply(dict(serving['view'](),**more))
+   elif op=='folder':
+    # Only its owner, here in Preferences. Nothing an answer, a page or a model says comes this way.
+    do=x.get('do')
+    if do=='on':safe.on()
+    elif do=='open':safe.open()
+    elif do=='close':safe.close()
+    elif do=='keep':safe.keep({str(k):str(v) for k,v in dict(x.get('values') or {}).items()},webnames)
+    elif do=='forget':safe.forget(x.get('kind'),x.get('which'))
+    elif do=='wipe':
+     if safe.wipe()['left']:reply(dict(folderview(),notice='The folder is removed. Its key could not be taken out of the Keychain; without the folder it opens nothing.'));return
+    elif do is not None:return fail('Unknown request')
+    reply(folderview())
    elif op=='flight':
     # Only the owner turns it: here, in the menu or with “denbox flight” in a terminal.
     now=flights.state()
@@ -1091,6 +1122,10 @@ def tools(x):
  try:work()
  except Problem as e:db.rollback();emit({'dev':{'id':x.get('id'),'error':str(e)}})
  except Exception as e:traceback.print_exc();db.rollback();emit({'dev':{'id':x.get('id'),'error':'That did not work (%s).'%type(e).__name__}})
+def watchnews(v):
+ """Something that was waited for has happened. The message shows it, a line says it in any chat, and the icon in the Dock jumps once if another app is in front."""
+ send(v);send({'notice':v['agent']['news']})
+ if not app.isActive():app.requestUserAttention_(A.NSInformationalRequest)
 def agentdone(run,answer,state,again=False):
  """A task has ended. One that was started in a chat leaves its report there. A report that the disk has no room for is tried again until it is saved."""
  answer=agents['sound'](answer)
@@ -1101,7 +1136,8 @@ def agentdone(run,answer,state,again=False):
   if not again and not run.get('turn'):send({'notice':'The report of this task is not saved yet. '+(store.FULL if store.diskfull(e) else 'The chat database cannot be written.')})
  finally:
   if run.get('turn') and not again:
-   if db.execute('select 1 from turns where id=? and response is null',(run['turn'],)).fetchone():keepanswer(run['turn'],answer or 'The task ended without a report.',None,json.dumps(dict(run=run['id'],mode=run['mode'],state=state,steps=len(run['steps']),noted=agents['noted'](run['mode'],state,run['steps'],run['saved']))))
+   if db.execute('select 1 from turns where id=? and response is null',(run['turn'],)).fetchone():keepanswer(run['turn'],answer or 'The task ended without a report.',None,json.dumps(dict(run=run['id'],mode=run['mode'],state=state,steps=len(run['steps']),**(dict(guided=1) if run.get('guided') else {}),noted=agents['noted'](run['mode'],state,run['steps'],run['saved']),**(run.get('stats') or {}))))
+   if run.get('watch'):turns.watch(run)   # before the message is drawn
    history()
  if run.get('guided') and not again:compsaid(run,answer,state)
 def chatting():
@@ -1132,13 +1168,18 @@ def compno():
  if store.db.execute('select temp from rooms where id=?',(store.current,)).fetchone()[0]:return 'Tasks keep a record, so they do not run in a temporary chat. Open a normal chat.'
  if caseenv().get('HARBOR_CASE'):return 'Tasks do not run in a legal case. Open a normal chat.'
  return ''
-def compview(a):
+def compview(a):   # what “Do the rest” and the tests ask for
  """What the panel shows: the apps, the model with where the choice came from, and the other models that could do it."""
  usual=comproute({});r=comproute(a) if a.get('model') else usual;m=r['model'] or {};bad=r['why'] or (compable(m) if m else hub.trouble() or 'Choose an AI model first.');rows=[]
  for k,e in hub.installed().items():
   if e.get('state')=='READY' and hub.ENGINE['own'](e.get('runtime')):can=hub.TESTED['look'](k,e)['can'];why=agents['guided'](dict(e,key=k),can);rows.append(dict(key=k,name=ROUTING['name'](k,e),why=why,failed=can.get('commands') is False))
  about={'app':'the model of this app','once':'only for this task'}.get(r['source'],r['about'])
  return dict(apps=comps['choices'](openapps(),control['refusal']),no=compno(),route=dict(key=r['key'],name=r['name'],source=r['source'],about=about,why=bad,test=bool(m and not r['why'] and bad and hub.ENGINE['own'](m.get('runtime')))),usual=dict(key=usual['key'],name=usual['name']),models=sorted(rows,key=lambda x:(bool(x['why']),x['name'].casefold())),dictate=dictates())
+def comptask(text):
+ """What a sentence wants done in an app, for the panel: dict(text, app, go), or None when it is a message."""
+ if (opened:=comps['opening'](text)) is not None:return dict(comps['order'](opened,lambda:comps['choices'](openapps(),control['refusal'])) or dict(text=opened),said=text)
+ task=None if compno() else comps['order'](text,lambda:comps['choices'](openapps(),control['refusal']))
+ return task and dict(task,go=True,said=text,sure=comps['certain'](text))
 def compstart(a):
  """Starts a task from the panel: with exactly the model and the app that were shown."""
  if a.get('mode')!='Computer' or a.get('room')!=store.current:raise Problem('That panel belonged to another chat, so nothing was started.')
@@ -1153,6 +1194,84 @@ def compstart(a):
  if why:raise Problem(why)
  agent.model=m;agent.who=route['name'];agent.env={**os.environ,**routes.env(route)}
  agentchat(a['room'],lambda:agent.start(a.get('task',''),'Computer',app=app,commands=not(can.get('controls') is True and can.get('tools') is not False)));return agent.view()
+def frontfirst(apps):
+ """The same apps, the one whose window is in front first. Only the order of the windows is asked for, not what is in them."""
+ order={int(p.processIdentifier()):n for n,p in enumerate(A.NSWorkspace.sharedWorkspace().runningApplications())}
+ try:
+  import Quartz
+  for n,w in enumerate(Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly|Quartz.kCGWindowListExcludeDesktopElements,0) or ()):
+   pid=int(w.get('kCGWindowOwnerPID',0))
+   if not w.get('kCGWindowLayer',1) and order.get(pid,0)>=0:order[pid]=n-100000
+ except Exception:traceback.print_exc()
+ return sorted(apps,key=lambda a:order.get(a['pid'],1<<30))
+def screenapps():
+ """The open apps that DENBOX may work in at all, the front one first: [dict(name,bundle,pid)]."""
+ return [dict(name=comps['shown'](a['name']),bundle=a['bundle'],pid=a['pid']) for a in frontfirst(openapps()) if a['name'] and not control['refusal'](a['bundle'],a['name'],a['path'])]
+def compcard(turn,said,says,**card):
+ """A message that cannot begin yet: it says what is missing, and its buttons do exactly that (compcontrol.js)."""
+ turn=turn or store.insert(said,kind='agent')
+ db.execute("update turns set kind='agent',partial=null where id=?",(turn,));db.commit()
+ keepanswer(turn,says,None,json.dumps(dict(mode='Computer',comp=dict(card,said=said))));typed.pop(store.current,None);history()
+def compturn(task,model='',over=None):
+ """A sentence that wants something done in an app, as a message of the open chat. It begins, and its plan is asked about there; or the message says what is missing first. over: the message whose place it takes."""
+ room=store.current;said=str(task.get('said') or task['text']).strip()[:6000]
+ if why:=compno():
+  if over:return compcard(over,said,why,needs='again',text=task['text'],app=task.get('app',''),model=model)
+  return send(dict(notice=why,keep=said,retryRoom=room))
+ def look():
+  allowed=True
+  if task['text'] and task.get('app') and not agent.busy():   # what macOS allows; the helper is closed again before the task starts its own
+   try:allowed=bool(appwin.ask('status',quitting).get('access'))
+   except Exception:traceback.print_exc()   # then the task itself says what is wrong
+   finally:appwin.close()
+  AppHelper.callAfter(begin,allowed)
+ def begin(allowed):
+  card=dict(text=task['text'],app=task.get('app',''),model=model);name=next((a['name'] for a in comps['choices'](openapps(),control['refusal']) if a['bundle']==card['app']),'the app')
+  if store.current!=room or job or agent.busy() or measuring:
+   why='This was not started, because %s. Press Go on.'%('another chat was open' if store.current!=room else 'the AI model was busy')
+   if over or store.current!=room:
+    if over:keepanswer(over,why,None,json.dumps(dict(mode='Computer',comp=dict(card,needs='again',said=said))));history()
+    else:send(dict(notice=why.replace(' Press Go on.',''),keep=said,retryRoom=room))
+    return
+   return compcard(None,said,why,needs='again',**card)
+  if not card['text']:return compcard(over,said,'Say what should be done and in which app, for example: Multiply 24 by 7 in Calculator.',needs='say',**card)
+  if not card['app']:
+   near=screenapps();rest=[a for a in comps['choices'](openapps(),control['refusal']) if a['bundle'] not in {n['bundle'] for n in near[:3]}]
+   return compcard(over,said,'In which app should I do this? I read the windows of the one you choose, on this Mac only, and show you my plan before anything is pressed.',needs='app',apps=[dict(name=a['name'],bundle=a['bundle']) for a in near[:3]],others=[dict(name=a['name'],bundle=a['bundle']) for a in rest[:60]],**card)
+  if task.get('sure') is False:return compcard(over,said,'Shall I do this in %s? I would open it, read its window on this Mac only, and show you my plan before anything is pressed. If you only wanted an answer, choose that instead.'%name,needs='again',**card)
+  r=comproute(dict(model=model));m=r['model'] or {}
+  if r['why'] or not m:
+   if r['fit']:routes.tried.add(r['key']);return compcard(over,said,r['why']+' Press Go on to try it anyway.',needs='again',**card)
+   return compcard(over,said,r['why'] or hub.trouble() or 'This needs an AI model on this Mac.',needs='model',**card)
+  if bad:=compable(m):
+   own=hub.ENGINE['own'](m.get('runtime'));return compcard(over,said,'%s: %s'%(r['name'],bad),needs='test' if own else 'model',key=r['key'],name=r['name'],**card)
+  if not allowed:return compcard(over,said,'macOS does not allow DENBOX Control yet. It is what reads the window of %s and presses its buttons. Only you can allow it.'%name,needs='access',**card)
+  try:compstart(dict(mode='Computer',room=room,shown=r['key'],model=model,app=dict(bundle=card['app']),task=card['text']))
+  except Problem as e:return compcard(over,said,str(e),needs='again',**card)
+  except Exception as e:traceback.print_exc();db.rollback();return compcard(over,said,'This could not be started (%s). Nothing was done.'%type(e).__name__,needs='again',**card)
+  if over:db.execute('delete from turns where id=? and room=?',(over,room));db.commit();history()   # the message with the task has taken its place
+ threading.Thread(target=look,daemon=True).start()
+def compgo(a):
+ """A button of such a message. Only what the message itself recorded is started; the page adds at most which app."""
+ row=db.execute('select stats from turns where id=? and room=?',(int(a['turn']),store.current)).fetchone()
+ try:card=json.loads(row[0])['comp']
+ except (TypeError,KeyError,ValueError):raise Problem('That message is no longer here.')
+ app=card.get('app') or ''
+ if a.get('app'):
+  if str(a['app']) not in {x['bundle'] for x in comps['choices'](openapps(),control['refusal'])}:raise Problem('That app is not on this Mac any more. Choose another one.')
+  app=str(a['app'])
+ compturn(dict(text=card['text'],app=app,said=card['said']),card.get('model') or '',over=int(a['turn']));return True
+def restturn(said):
+ """“Do the rest”, as a message: its box stands in this message until it is closed."""
+ if why:=compno():return send(dict(notice=why,keep=said,retryRoom=store.current))
+ for i,s in db.execute("select id,stats from turns where stats like '{\"rest\"%'").fetchall():db.execute('update turns set stats=? where id=?',(json.dumps(dict(rest=dict(over=1))),i))   # one box at a time
+ i=store.insert(said,kind='agent');db.commit();keepanswer(i,'Show me one file, and I name the others the same way. Your originals stay as they are.',None,json.dumps(dict(rest=dict(over=0))));typed.pop(store.current,None);history()
+def restover(a):
+ """The box was closed. What came of it stays as the text of the message."""
+ row=db.execute('select stats from turns where id=?',(int(a.get('turn') or 0),)).fetchone()
+ if not row or not str(row[0]).startswith('{"rest"'):return False
+ if (rests.busy or {}).get('copying'):raise Problem('The copies are being made. Wait a moment, or press Stop first.')
+ keepanswer(int(a['turn']),rests.outcome(),None,json.dumps(dict(rest=dict(over=1))));history();return True
 def compover():
  """Take over: nothing is done until Resume, and the window comes to the front for the owner."""
  v=agent.pause(True);app=(agent.run or {}).get('app')
@@ -1162,11 +1281,13 @@ def compover():
 def compsaid(run,answer,state):
  """The result of a task from the panel, read aloud if the owner chose that. Only what was checked is said as done."""
  if store.prefs.get('compsay')!='On' or talk or dictating or voice and voice.poll() is None:return
- text=comps['aloud'](answer.split('\n')[0]) if state=='done' and run.get('verdict')=='yes' else {'stopped':'The task was stopped.','failed':'The task did not work. The panel says why.'}.get(state,'The task has ended. Please read in the panel what is still open.')
+ text=comps['aloud'](answer.split('\n')[0]) if state=='done' and run.get('verdict')=='yes' else {'stopped':'The task was stopped.','failed':'The task did not work. Its message says why.'}.get(state,'The task has ended. Please read in the panel what is still open.')
  saying(text)
 def agentask(x):
  op,a=x.get('op'),x.get('args') or {}
  if op=='comp':return compview(a)
+ if op=='compgo':return compgo(a)
+ if op=='restover':return restover(a)
  if op=='takeover':return compover()
  if op=='start':
   if dictating:raise Problem('The microphone is still on. Finish or stop the dictation first.')
@@ -1183,6 +1304,8 @@ def agentask(x):
   if bad:raise Problem(bad)
   if a.get('shown') and a['shown']!=route['key']:raise Problem('The model for this task changed after it was shown: “%s” would do it now. Nothing was started. Start it again to use that one.'%route['name'])
   agent.model=m;agent.who=route['name'];agent.env={**os.environ,**routes.env(route)}
+  a['task'],hidden=folders['out'](str(a.get('task') or ''))   # as in a message: before anything keeps it or reads it
+  if hidden:send({'notice':folders['leftout'](hidden)})
   go=lambda:agent.start(a.get('task',''),a.get('mode'),dev.unsaved,a.get('think',False),a.get('resume'))
   if a.get('mode')=='Team':go=lambda:teams.start(a,m,resume=a.get('resume'))
   if a.get('mode')=='Work':go=lambda:works.start(a.get('task',''),resume=a.get('resume'))   # works
@@ -1190,6 +1313,7 @@ def agentask(x):
   if a.get('mode') not in far:raise Problem('Only tasks in Mac apps or on the web start in a chat.')
   agentchat(a['room'],go);return agent.view()
  if op in works.OPS:return works.do(op,a)   # works
+ if op in turns.OPS:return turns.do(op,a)
  if op=='teamview':
   route=routes.decide(a.get('room'),'coding',hub.active() or {});m=route['model'] or {};bad=route['why'] or m and agents['fit'](m,hub.TESTED['look'](m.get('key',''),m)['can'],'Team')
   if bad:raise Problem(bad)
@@ -1197,7 +1321,12 @@ def agentask(x):
  if op=='teamrun':return teams.do(op,a)
  if op=='run':return agent.one(int(a['run']))
  if op=='stop':agent.stop();return True
- if op=='decide':return agent.decide(a.get('ask'),a.get('ok') is True,a.get('always') is True,a.get('note',''))
+ if op=='decide':
+  note=str(a.get('note') or '')
+  if ((agent.run or {}).get('waiting') or {}).get('kind')!='chatform':   # words for the chat, not for a field of a page
+   note,hidden=folders['out'](note)
+   if hidden:send({'notice':folders['leftout'](hidden)})
+  return agent.decide(a.get('ask'),a.get('ok') is True,a.get('always') is True,note)
  if op=='undo':return agent.undo(int(a['run']))
  if op=='forget':return agent.forget(int(a['run']))
  if op=='pause':return agent.pause(a.get('on') is True)
@@ -1413,9 +1542,9 @@ def talkheard(session,v):
  if 'ended' in v:return talkstop(v['ended'])
  if 'heard' in v:
   text=v['heard'][:4000]
-  opened=comps['opening'](text)
-  if opened is not None:   # “Computer use, …”: the panel opens with the task written into it. Nothing starts before Start is pressed.
-   store.keep_local('voice');talkstop('task');return send({'talk':{'comp':{'text':opened}}})
+  task=comptask(text) if store.prefs.get('comporder')!='Off' or comps['opening'](text) is not None else None
+  if task:   # “Computer use, …” opens the panel with the task written into it. A task that names its app goes on to the plan, where the person is asked.
+   store.keep_local('voice');talkstop('task');return compturn(task)
   spoken=TASK.match(text)
   if spoken:
    # An explicit call ("Computer, ...") is a task for the agent. Voice ends first: both need the model. Every step is still asked on screen.
@@ -1487,7 +1616,7 @@ def leave():
  alert.addButtonWithTitle_('Cancel');alert.addButtonWithTitle_('Quit Anyway')
  leaving=alert.runModal()==A.NSAlertSecondButtonReturn
  return leaving
-def folders(x):
+def workfolder(x):
  """The two workspace requests that need macOS itself."""
  if x['op']=='choose':
   panel=A.NSOpenPanel.openPanel();panel.setCanChooseDirectories_(True);panel.setCanChooseFiles_(False);panel.setCanCreateDirectories_(True);panel.setPrompt_('Open Folder')
@@ -1696,7 +1825,7 @@ def about():
  a=hub.active() or {}
  packs=[('image','Pictures'),('flux','Picture editing'),('video','Video'),('ltx','Video'),('gemma','Video prompts'),('speech','Speech'),('whisper','Transcription')]
  emit({'about':dict(version=VERSION,folder=str(pathlib.Path('.').resolve()),model=dict(id=a.get('repo') or a.get('model') or 'No model chosen',revision=str(a.get('commit') or '')[:12],bytes=a.get('size') or 0 if a.get('runtime')=='llama' else size(a['path']) if a.get('path') else 0,where='Cloud · '+a.get('provider','') if a.get('runtime')=='cloud' else hub.ENGINE['ENGINES'][a['runtime']]['name']+' at '+a['address'].split('://')[1] if a.get('address') else 'On this Mac'),packs=[[n,u,size(n)] for n,u in packs if pathlib.Path(n).exists()],
-  stored=[[label,size(p)] for label,p in (('Chats, notes and settings','history.db'),('Files made in chats','artifacts'),('Legal cases','cases'),('Knowledge (your documents)','knowledge'),('Dropped files','imports'),('Agent undo copies','checkpoints'),('Set aside by repairs','repair-holding'),('Copy from an earlier upgrade','history.before-v2.db'))])})
+  stored=[[label,size(p)] for label,p in (('Chats, notes and settings','history.db'),('Files made in chats','artifacts'),('Legal cases','cases'),('Knowledge (your documents)','knowledge'),('Dropped files','imports'),('Agent undo copies','checkpoints'),('Do the rest: rules and lists of copies','rest'),('Set aside by repairs','repair-holding'),('Copy from an earlier upgrade','history.before-v2.db'))])})
 unsaved={}   # turn → (answer, files, statistics) that the disk had no room for. Shown all the same, and tried again until it is saved
 def putanswer(i,row):
  there=db.execute('update turns set partial=null,response=?,files=coalesce(?,files),stats=? where id=?',(*row,i)).rowcount;db.commit();return there
@@ -1740,11 +1869,51 @@ def noteborn(i,name,key):
  if r and not r[0] and not (r[1] or '').startswith('Case: ') and 'case' not in (r[2] or ''):notes_.put(('begin',i,dict(name=name,key=key)))
 def noteover(i,state,stats):
  s=stats if isinstance(stats,dict) else {};notes_.put((state,i,{k:s[k] for k in ('tokens','read','speed','cut') if k in s}))
+lookups={}   # turn → what turnroom.py needs if the model says that this message needs something current
+def folderword(q):
+ """“Open my Secure Folder” and “Close my Secure Folder”, as a message: the sentence that answers it, or ''. What is in it never comes into a chat."""
+ m=folders['ASKED'].fullmatch(q.strip())
+ if not m:return ''
+ if m[1]:
+  if not safe.exists:return 'The Secure Folder is switched off, so there is nothing to close.'
+  safe.close();return 'The Secure Folder is closed.'
+ send({'folder':1});return 'The Secure Folder is in Preferences, Privacy. I opened that page. What is in it stays out of this chat.'
+def lookup(q,i,slot,model,route,env,chosen,past,plain):
+ """Whether the model is asked what this message needs, before it answers: a word for the worker, or None. Most messages are plain, and nothing changes for them."""
+ if plain or caseenv().get('HARBOR_CASE'):return None
+ hidden=db.execute('select temp from rooms where id=?',(store.current,)).fetchone()[0];never=store.prefs.get('chat.web')=='Never'
+ if never or hidden or boot['safe'] or turnfit(model):return dict(kinds=[],closed=1,say='' if chosen else TURN['unseen'](q,'never' if never else 'hidden' if hidden else 'unable'))
+ meant='' if chosen else TURN['meant'](q,past);q=meant or q   # “look it up”: the question before it
+ run_,kept=turns.before(store.current,slot);how=TURN['quick'](q,bool(kept),bool(chosen))
+ if how=='local' and (say:='' if chosen else TURN['unseen'](q,'forbidden')):return dict(kinds=[],closed=1,say=say)
+ if how=='local' and TURN['wants'](q):lookups[i]=dict(athome=True)   # forbidden, though it asks for something current: the answer says so
+ if how=='local':return None
+ def seen():
+  """The files of the message as text, read on this Mac; of a picture the words in it. A model that sees gets the picture too."""
+  out=[]
+  for a in chosen:
+   path='artifacts/'+a['file'];text=attachments.read_all([dict(path=path,name=a['name'],kind=a['kind'],sha256=a.get('sha256',''))],vision=False)[0]
+   out.append((a['name'],text,path if a['kind']=='image' and model.get('kind')=='vision' else None))
+  return out
+ talked=[t for a,b,_ in past[-2:] for t in ('Owner: '+a[:280],'Answer: '+str(b or '')[:280])]
+ lookups[i]=dict(text=q,env=env,who=route['name'],seen=seen if chosen else (),kept=kept,past=talked,knew=TURN['knew'](kept,past[-2:]))
+ if how!='maybe':return dict(kinds=[])
+ return dict(kinds=TURN['offered'](q,bool(kept),bool(chosen),store.prefs.get('comporder')!='Off'),earlier=turns.brief(kept) if kept else '',meant=meant)
 def finish(p,i,result):
  global job,background
  if job!=p:return
  job=None;done,background=background,None
  sweep()   # also after Stop
+ if needs_:=result.pop('handoff',''):
+  more=lookups.pop(i,None);more=None if (more or {}).get('athome') else more
+  if p not in stopped and more and needs_=='act':noteover(i,'done',{});answered_by.pop(i,None);computing.pop(i,None);return compturn(dict(text=more['text'],said=more['text']),str((more.get('model') or '')),over=i)
+  if p not in stopped and more:
+   try:noteover(i,'done',{});answered_by.pop(i,None);computing.pop(i,None);turns.start(i,needs=needs_,**more);return history()
+   except Exception as e:
+    if not isinstance(e,(Problem,Trouble)):traceback.print_exc()
+    db.rollback();result['answer']=str(e) if isinstance(e,(Problem,Trouble)) else 'This could not be looked up (%s). Send the message again.'%type(e).__name__
+ if (lookups.pop(i,None) or {}).get('athome'):
+  if p not in stopped and result.get('answer') and result.get('stats'):result['answer']+='\n\n*Nothing was looked up, as you asked. This is only what the model knows.*'
  rc=result.pop('_rc',0);broke=result.pop('broke',0);noteover(i,'cancelled' if p in stopped else 'failed' if broke or rc not in (0,None) or not result.get('stats') and result.get('answer','').startswith(('Worker failed','Could not finish')) else 'done',result.get('stats'));perf.remember(result.get('stats'),powermode()[0])
  try:
   if p in stopped:stopped.discard(p)
@@ -1985,6 +2154,90 @@ def linkedended(mine,made,p,outputs,why):
   linkedmade(mine,made,outputs)
   if why:send({'notice':('The model helped only in part. ' if outputs else 'The files were read without the model. ')+why})
  AppHelper.callAfter(answerwaiting)
+# ---------- Do the rest (rest.py, restdesk.py): this gives it the file panels, the text of files, the model on this Mac, the window of another app and the voice
+restdesk=runpy.run_path('restdesk.py')
+def restpick(kind):
+ """The paths the owner picks in a panel of macOS, or None. files: to be named; named: files with good names already; folder: for the copies; rule: a rule from another computer."""
+ if TEST_FOLDERS:return (testpick() or '').splitlines() or None
+ panel=A.NSOpenPanel.openPanel();panel.setCanChooseFiles_(kind!='folder');panel.setCanChooseDirectories_(kind=='folder');panel.setCanCreateDirectories_(kind=='folder');panel.setAllowsMultipleSelection_(kind in ('files','named'))
+ if kind!='folder':panel.setAllowedFileTypes_(['json'] if kind=='rule' else list(restdesk['KINDS']))
+ panel.setMessage_({'files':'Choose the files that should get better names. They are only read, and stay as they are.','named':'Choose files that you have already named well. DENBOX reads how you did it. They stay as they are.','folder':'Choose where the copies go. No file there is replaced.','rule':'Choose a rule file of DENBOX.'}[kind])
+ return [str(u.path()) for u in panel.URLs()] if panel.runModal()==A.NSModalResponseOK else None
+def restroute(which=''):
+ """The model for this work: the one chosen for the panel, if DENBOX runs it itself on this Mac."""
+ r=comproute({'model':which});m=r['model'] or {};why=r['why'] or ('' if m else hub.trouble() or 'No AI model is chosen.')
+ if m and not why and not hub.ENGINE['own'](m.get('runtime')):why='Only a model that DENBOX runs on this Mac reads these files. The names can still be made without it.'
+ return dict(key=r['key'],name=r['name'],why=why)
+def restask(prompts,shown,done,status):
+ """Asks the model that was shown, once, in a program of its own. Returns a way to stop it."""
+ global job,background
+ if linkedbusy():raise ValueError(linkedbusy())
+ route=comproute({'model':shown['key']});model=route['model']
+ if not model or route['key']!=shown['key'] or restroute(shown['key'])['why']:raise ValueError('The model changed after it was shown. Try again to use the one that is shown now.')
+ cool();giveway();p=job=subprocess.Popen(['./q4run','linkedworker.py'],env={**os.environ,**tuned(),**routes.env(route)},stdin=-1,stdout=-1,text=True,start_new_session=True);background=(store.current,'Do the rest')
+ if ours(model):link.born('answer',job)
+ def restrun():
+  answers={};why='The model ended without an answer.'
+  try:
+   p.stdin.write(json.dumps(dict(prompts=prompts))+'\n');p.stdin.close()
+   for line in p.stdout:
+    lastline[0]=time.monotonic()
+    try:v=json.loads(line)
+    except ValueError:continue
+    if not isinstance(v,dict):continue
+    if 'used' in v and v['used']!=shown['key']:answers={};why='Another model than the one shown was loaded, so its answer was not used.';stopped.add(p);quell(p);break
+    if isinstance(v.get('outputs'),dict):answers.update({str(k):str(t) for k,t in v['outputs'].items()});why='' if all(q['name'] in answers for q in prompts) else 'The model ended before it had answered everything.'
+    elif isinstance(v.get('error'),str):why=v['error']
+    elif isinstance(v.get('status'),str):AppHelper.callAfter(status,{'Reading your files':'The model on this Mac is looking'}.get(v['status'],v['status']))
+   p.wait(timeout=10)
+  except Exception:traceback.print_exc();quell(p)
+  def restended():
+   global job,background
+   if job is p:job=None;background=None
+   stopped.discard(p)
+   if talk:heat()
+   done(answers,why);AppHelper.callAfter(answerwaiting)
+  AppHelper.callAfter(restended)
+ threading.Thread(target=restrun,daemon=True).start()
+ def halt():
+  if job is p:stopped.add(p);quell(p)
+ return halt
+def restopen(path,bundle,stop):
+ """Opens the index in the app the owner chose, behind the others, and reads what its window says now. (name of the app, text)"""
+ app=onmain(lambda:next((dict(a) for a in comps['choices'](openapps(),control['refusal']) if a['bundle']==bundle),None))
+ if not app:raise ValueError('This app cannot be used for it. Choose another one.')
+ def go():
+  url=A.NSWorkspace.sharedWorkspace().URLForApplicationWithBundleIdentifier_(bundle)
+  if url is None:return False
+  c=A.NSWorkspaceOpenConfiguration.configuration();c.setActivates_(False);c.setAddsToRecentItems_(False);A.NSWorkspace.sharedWorkspace().openURLs_withApplicationAtURL_configuration_completionHandler_([A.NSURL.fileURLWithPath_(path)],url,c,None);return True
+ if not onmain(go):raise ValueError('That app is not on this Mac any more.')
+ text='';name=os.path.basename(path)
+ try:
+  for _ in range(24):
+   if stop.wait(.5):raise ValueError('You stopped it.')
+   pid=onmain(lambda:next((p['pid'] for p in openapps() if p['bundle']==bundle),0))
+   if not pid:continue
+   v=appwin.ask('read',stop,pid=pid)
+   if v.get('noaccess'):raise ValueError('macOS does not allow DENBOX Control to read windows yet. Allow it under Computer use, then try again. The index is open for you to look at.')
+   if v.get('barred') or v.get('stranger'):raise ValueError('This app cannot be read. Choose another one.')
+   mine=[w for w in re.split(r'(?m)^## Window: ',v.get('text') or '') if w.split('\n',1)[0].startswith((name,name.rsplit('.',1)[0]))]
+   if mine and len(mine[0])>len(name)+40:text=mine[0].split('\n',1)[1];break
+ except (browse['Trouble'],control['Trouble']) as e:raise ValueError(str(e))
+ finally:appwin.close()
+ if not text:raise ValueError('The window of %s did not show the index in time. Nothing was compared.'%app['name'])
+ return app['name'],text
+def resttext(path,going):
+ return attachments.extracted(path,going=going)
+def restsay(text):
+ if store.prefs.get('compsay')=='On' and not talk and not dictating:saying(text)
+rests=restdesk['Desk']('rest',__import__('types').SimpleNamespace(pick=restpick,text=resttext,later=lambda f:AppHelper.callAfter(f),tell=lambda v:send({'rest':v}),model=restroute,ask=restask,openfile=restopen,reveal=lambda p:A.NSWorkspace.sharedWorkspace().activateFileViewerSelectingURLs_([A.NSURL.fileURLWithPath_(p)]),say=restsay))
+def restdo(x):
+ """Everything the panel “Do the rest” can ask. Each is one press or one sentence of the owner."""
+ op,a=x.get('op'),x.get('args') or {}
+ if op in ('choose','more','show','make','learn') and (why:=compno()):raise Problem(why.replace('Tasks','These tasks',1))
+ try:v=rests.do(op,a if isinstance(a,dict) else {})
+ except (restdesk['Bad'],restdesk['Refused'],ValueError) as e:raise Problem(str(e))
+ return dict(v,apps=comps['choices'](openapps(),control['refusal']),dictate=dictates(),no=compno()) if op=='view' else v
 def linkedmade(mine,made,outputs):
  linking[0]=None;room=mine['room'];send({'linked':{'busy':None}})
  try:pages=LINKED['finish'](store.db,room,made,outputs)
@@ -2099,6 +2352,7 @@ def run(p,i,payload,grant=None):
    except ValueError:continue
    if not isinstance(v,dict):continue
    if isinstance(v.get('died'),int):code=v['died'];continue
+   if v.get('handoff') and not complete and v['handoff'] in TURN['HANDED']:result=dict(cutshort(''),handoff=v['handoff']);complete=True;continue
    if isinstance(v.get('answer'),str):
     result=cutshort(partial,v=v,quiet=p in stopped);partial='';complete=True
     if not isinstance(v.get('files'),list) or not all(isinstance(f,str) for f in v['files']):result['files']=[]
@@ -2193,12 +2447,14 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
   if action=='unsent':   # Return while an answer is written: the text waits in the page, and nothing has read it
    if cast.danger(x.get('text')):send({'help':True})
    return
+  if action in('typing','draft') and isinstance(x.get('text'),str):x['text']=folders['out'](x['text'])[0]   # a draft is stored too
   if action=='opened':return send({'opened':1})   # after 'new' and 'select', so the page knows that they are done, whatever became of them
   if action=='typing':
    room=x.get('id')
    if type(room) is int and room==store.current and isinstance(x.get('text'),str):
     typed[room]=x['text'][:200000]
    return
+  if action=='net':return send({'net':meter.view()})
   if action=='load':
    global said_boot
    zoomed();history()
@@ -2230,9 +2486,10 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
     if visit(url):send({'supportOpened':x.get('kind')})
    except Exception as e:send({'notice':str(e)})
   elif action=='dev':
-   if x.get('op')=='choose' or x.get('op')=='reveal' and dev.root:folders(x)
+   if x.get('op')=='choose' or x.get('op')=='reveal' and dev.root:workfolder(x)
    else:dev.handle(x)
   elif action=='agent':dev.answer(x.get('id'),lambda:agentask(x),{})
+  elif action=='rest':dev.answer(x.get('id'),lambda:restdo(x),{})
   elif action=='tools':tools(x)
   elif action=='knowledge':
    if x.get('op') in ('search','page'):threading.Thread(target=dev.answer,args=(x.get('id'),lambda:knowledge(x),{}),daemon=True).start()
@@ -2523,12 +2780,22 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if job:return retry('“%s” is using the model. Open its chat to stop it, or wait.'%background[1]) if background else None
    if agent.busy():return retry('The agent is using the model. Stop it or wait for it to finish.')
    if measuring:return retry(heavy())
-   q=str(x.get('q','')).strip()[:12000];wanted=[str(v) for v in x.get('files') or []]
+   q,hidden=folders['out'](str(x.get('q','')).strip()[:12000])   # before anything keeps it or reads it
+   if hidden:send({'notice':folders['leftout'](hidden)})
+   wanted=[str(v) for v in x.get('files') or []]
    if x.get('room') is not None and x['room']!=store.current:return retry('That message belonged to another chat, so it was not sent.')
    cards={c['id']:c for c in store.staged(held=bool(waited))};chosen=[cards[v] for v in wanted if v in cards]
    if len(chosen)!=len(wanted) or len(set(wanted))!=len(wanted):return retry('An attachment is no longer there. Check the message and send again.')
    if chosen and caseenv().get('HARBOR_CASE'):return retry('In a legal case, use Attach evidence.')
    if not q and not chosen and not x.get('replace'):return
+   if q and not chosen and not waited and not x.get('replace') and not x.get('skill') and not x.get('plain') and not x.get('made') and store.prefs.get('comporder')!='Off' and (task:=comptask(q)):
+    # “Multiply 24 by 7 in Calculator”: DENBOX reads that app and shows its plan in this message. Nothing is pressed before the person agrees there, and one button makes it a plain message after all.
+    typed.pop(store.current,None);db.execute("update rooms set draft='' where id=?",(store.current,));db.commit()
+    return compturn(task,str(x.get('model') or ''))
+   if q and not chosen and not waited and not x.get('replace') and not x.get('skill') and not x.get('plain') and not x.get('made') and (over:=turns.ends(q) or folderword(q)):
+    i=store.insert(q,kind='agent');db.commit();typed.pop(store.current,None);keepanswer(i,over,None,json.dumps(dict(mode='Chat',chat=dict(clauses=[dict(text=over,places=[])],places=[],open=[],remarks=[]))));db.execute("update rooms set draft='' where id=?",(store.current,));db.commit();return history()
+   if q and not chosen and not waited and not x.get('replace') and not x.get('skill') and not x.get('plain') and not x.get('made') and restdesk['wanted'](q):
+    db.execute("update rooms set draft='' where id=?",(store.current,));db.commit();return restturn(q)
    model=hub.active()
    # One decision for every way to ask (routing.py): a model for this message only, for the project and kind of task, or the usual one.
    route=routes.decide(store.current,routes.kind(store.current,chosen,x.get('replace')),model,once=x.get('model'),turn=x.get('replace'),anyway=x.get('anyway') is True)
@@ -2649,6 +2916,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
    if type(x.get('room')) is int and not waited:typed.pop(x['room'],None)
    if attached:
     env['HARBOR_ATTACH']=json.dumps([dict(path='artifacts/'+a['file'],name=a['name'],kind=a['kind'],sha256=a.get('sha256','')) for a in attached])
+   if offer:=lookup(q,i,slot,model,route,{**env},attached,past,bool(x.get('plain') or x.get('made') or x.get('style')=='Spoken' or skill or helper or useknow or away)):env['HARBOR_NEEDS']=json.dumps(offer)
    history()
    # Files, search, sums and deep thinking take the normal route, after the voice model has been unloaded. So does a chat whose model is not the loaded one.
    same=not talk or talk.get('key')==route['key']
@@ -2689,7 +2957,7 @@ class Controller(A.NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandl
   def hush():
    if voice and voice.poll() is None:voice.terminate()
   def forget():store.current=-1;store.drop_temporary()
-  for end in (lambda:keepanswers(False),endmeasure,link.close,health.end,quitting.set,talkstop,agent.stop,webwin.close,appwin.close,stop,endtest,knowstop,cool,dev.shut,hush,sweep,forget,db.commit,db.close):
+  for end in (lambda:keepanswers(False),endmeasure,link.close,health.end,quitting.set,talkstop,agent.stop,turns.close,meter.close,webwin.close,appwin.close,stop,endtest,knowstop,cool,dev.shut,hush,sweep,forget,db.commit,db.close):
    try:end()   # one that fails must not keep the others from ending what they started
    except Exception:traceback.print_exc()
  def windowWillClose_(self,n):stop();app.terminate_(None)
@@ -2728,7 +2996,7 @@ for title,items in [('DENBOX AI',[('Hide DENBOX AI','hide:','h'),('Hide Others',
   if s=='hideOtherApplications:':entry.setKeyEquivalentModifierMask_(A.NSEventModifierFlagCommand|A.NSEventModifierFlagOption)
  if title=='Window':app.setWindowsMenu_(sub)
  item=A.NSMenuItem.new();menu.addItem_(item);item.setSubmenu_(sub)
-app.setMainMenu_(menu);flights.tell(flightnews);threading.Thread(target=speech['voices'],daemon=True).start();onscreen();AppHelper.callLater(20,tick);sweep();heartbeat();threading.Thread(target=watchdog,daemon=True).start();window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)
+app.setMainMenu_(menu);flights.tell(flightnews);meter.start();boot['safe'] or AppHelper.callLater(6,turns.resume);threading.Thread(target=speech['voices'],daemon=True).start();onscreen();AppHelper.callLater(20,tick);sweep();heartbeat();threading.Thread(target=watchdog,daemon=True).start();window.makeKeyAndOrderFront_(None);app.activateIgnoringOtherApps_(True)
 def ended_by_signal(number,frame=None):
  """A terminate signal (kill, a forced log-out, an updater) ends the app the way Quit does: text typed a moment ago
  is saved, temporary chats are removed and the ending counts as clean. No question is asked, because nobody may be

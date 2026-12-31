@@ -87,7 +87,7 @@ def slides(path):
 SHOWN = {1: 1, 2: 12, 3: 2, 4: 3, 6: 5, 11: 10, 12: 11}   # place in the presentation: number the slide was made as
 
 with tempfile.TemporaryDirectory() as folder:
-    for name in ('knowledge.py', 'own.py', 'caseingest.py', 'casestore.py', 'attachments.py', 'importfile.py', 'legalflow.py', 'authority.py', 'flight.py', 'store.py', 'agent.py', 'characters.py', 'video.py', 'coordinator.py', 'registry.py', 'resolve.py', 'outgoing.py', 'redact.py', 'servers.py', 'research.py', 'resources.py', 'backends.py', 'models.py', 'tested.py', 'llamacpp.py', 'doctor.py'):
+    for name in ('knowledge.py', 'own.py', 'caseingest.py', 'casestore.py', 'attachments.py', 'importfile.py', 'legalflow.py', 'authority.py', 'flight.py', 'online.py', 'store.py', 'agent.py', 'characters.py', 'video.py', 'coordinator.py', 'registry.py', 'resolve.py', 'outgoing.py', 'said.py', 'redact.py', 'servers.py', 'research.py', 'resources.py', 'backends.py', 'models.py', 'tested.py', 'llamacpp.py', 'doctor.py'):
         shutil.copy(source / name, folder)
     REAL['put'](folder, source)
     os.chdir(folder); P('own').mkdir(); own = P('own')

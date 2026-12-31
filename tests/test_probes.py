@@ -83,7 +83,7 @@ for what in what.split(','):
     ok = how.get(what, True); print(json.dumps(dict(error='x', ok=False) if ok == 'error' else dict(what=what, ok=ok, why='' if ok else 'It pretended.', load_s=1, tokens_per_s=9.0, peak_gb=1.0, kind=kind)), flush=True)
     if ok == 'error' or not ok and what in ('text', 'picture'): break'''
 with tempfile.TemporaryDirectory() as t:
-    for f in ('models.py', 'flight.py', 'backends.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py'): shutil.copy(f, t)
+    for f in ('models.py', 'flight.py', 'online.py', 'backends.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py'): shutil.copy(f, t)
     os.chdir(t); P('tested.json').write_text('{"rows": []}'); P('modelcheck.py').write_text(CHECK); hub = types.SimpleNamespace(**runpy.run_path('models.py')); sent = []
     for n in ('mlx', 'mlx-lm', 'mlx-vlm', 'transformers'): d = P(hub.TESTED['SITE'], n.replace('-', '_') + '-1.0.dist-info'); d.mkdir(parents=True); (d / 'METADATA').write_text('Metadata-Version: 2.1\nName: %s\nVersion: 1.0\n' % n)
     P('denbox-runtime/llama').mkdir(); P('denbox-runtime/llama/VERSION').write_text('llama.cpp 1 (b1)'); P('denbox-runtime/llama/llama-server').touch(); P('denbox-runtime/bin').mkdir(); P('denbox-runtime/bin/python3').touch()
@@ -153,7 +153,7 @@ with tempfile.TemporaryDirectory() as t:
 # The coding agent needs tools: a model that failed that test gets no task, one that was never tested still does
 # The app itself, on the way to a task: nothing starts without a passed tool test, and the reason is said
 class Stop(Exception): pass
-began = []; now = {}; fn = {}; exec(compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'agentask'], []), 'studio.py', 'exec'), dict(dictating=None,
+began = []; now = {}; fn = {}; exec(compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'agentask'], []), 'studio.py', 'exec'), dict(folders=runpy.run_path(str(here / 'folder.py')), dictating=None,
     job=None, talk=None, measuring={}, MEASURES='busy', Problem=Stop, agents=runpy.run_path(str(here / 'agent.py')), dev=types.SimpleNamespace(unsaved=0), far={}, agent=types.SimpleNamespace(start=lambda *a: began.append(a[1])), os=os, folderscope=lambda: '',
     routes=types.SimpleNamespace(tried=set(), env=lambda route: {}, decide=lambda room, task, app, **k: dict(model=app or None, source='app', why='', key='k', name='K', fit=None)),
     hub=types.SimpleNamespace(active=lambda: now['model'], trouble=lambda: 'No AI model is chosen.', TESTED=dict(look=lambda key, m: dict(can=dict(tools=now['tools']))))), fn)

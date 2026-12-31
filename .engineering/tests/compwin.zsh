@@ -1,5 +1,5 @@
 #!/bin/zsh
-# DENBOX CompControl from its button to its result in the REAL app (release.py's twin, page, helper) with a REAL model, on the MADE-UP app Comp Trial.
+# A task in an app, from an ordinary message to its result, in the REAL app (release.py's twin, page, helper) with a REAL model, on the MADE-UP app Comp Trial.
 # Both windows are transparent, so nothing is seen. The helper has the macOS permissions of the program that starts this test. Changed for the test: the app's list of open
 # apps also names Comp Trial, which has no icon in the Dock.        Usage: compwin.zsh <folder of Qwen3-VL-4B-Instruct-4bit> [folder for pictures]
 set -eu
@@ -51,8 +51,9 @@ try:
 finally:
  alarm.cancel();made.kill();p.poll() is None and p.kill()
 time.sleep(.5);check('no helper is left running',not subprocess.run(['pgrep','-f',str(P('.').resolve())+'.*DENBOX Control'],capture_output=True).stdout)
+if bad:print(P('err.log').read_text()[-2500:])
 if out:
  P(out).mkdir(parents=True,exist_ok=True)
  for f in P('.').glob('compwin-*.png'):shutil.copy(f,out)
-print(('PASS' if not bad else 'FAIL')+' DENBOX CompControl in the real app with a real model');sys.exit(1 if bad else 0)
+print(('PASS' if not bad else 'FAIL')+' a task in an app from an ordinary message, in the real app with a real model');sys.exit(1 if bad else 0)
 PY

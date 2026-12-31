@@ -111,11 +111,11 @@ class Model:
         """An answer to one question without the conversation, and with some chance in it: the same question gets several independent answers."""
         return self.ask([dict(role='user', content=prompt)], limit, heat=.7)
 
-    def ask(self, messages, limit, tools=None, heat=0):
+    def ask(self, messages, limit, tools=None, heat=0, form=None, images=()):
         """One answer: said, calls [[name, inputs]], broken (a call that cannot be read), cut, tokens. With tools the messages are one growing conversation."""
         self.open()
         try:
-            self.p.stdin.write(json.dumps(dict(messages=messages, limit=limit, tools=tools or [], **(dict(heat=heat) if heat else {}))) + '\n')
+            self.p.stdin.write(json.dumps(dict(messages=messages, limit=limit, tools=tools or [], **(dict(heat=heat) if heat else {}), **(dict(form=form) if form else {}), **(dict(images=list(images)) if images else {}))) + '\n')
             self.p.stdin.flush()
         except OSError: raise Gone('The model process ended.')
         return self._next('said')

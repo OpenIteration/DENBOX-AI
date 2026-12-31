@@ -335,8 +335,8 @@ def _(d):
 
 @case('the worker checks again: an undecided secret or an unseen text is not sent')
 def _(d):
-    view = d.ask('Is hunter2 a good password? password=hunter2222'); grant = dict(runtime='cloud', address='', token=TOKEN, model=MODEL, mark=view['mark'], secrets=[], block=None); d.store.manage(dict(action='new')); i = d.turn('Is it?', '')
-    def direct(grant, q='Is hunter2 a good password? password=hunter2222'):
+    view = d.ask('Is hunter2 a good password? api_key=hunter2222'); grant = dict(runtime='cloud', address='', token=TOKEN, model=MODEL, mark=view['mark'], secrets=[], block=None); d.store.manage(dict(action='new')); i = d.turn('Is it?', '')
+    def direct(grant, q='Is hunter2 a good password? api_key=hunter2222'):
         r = subprocess.run([sys.executable, '-I', 'coordinator.py'], input=json.dumps([i, q, [], *([grant] if grant else [])]) + '\n', capture_output=True, text=True, timeout=100, env={**os.environ, 'PATH': str(d.d / 'bin') + ':/usr/bin:/bin:/usr/sbin:/sbin', 'HARBOR_CLOUD_TOKEN': TOKEN})
         assert not Service.seen, Service.seen; return json.loads(r.stdout.strip().splitlines()[-1])['answer']
     assert 'password' in direct(grant) and 'not' in direct(dict(grant, secrets=[s['id'] for s in view['secrets']]), 'Another text').lower()
@@ -638,10 +638,11 @@ for kind in ('ollama', 'lmstudio'):
         assert d.yes(view) is None and len(d.got()) == 1 and d.last() == 'Made-up test answer.', d.answers
         view = d.ask('And the next?'); assert view and len(d.got()) == 1; d.b.handle(dict(action='cloudNo', mark=view['mark'])); d.yes(view); assert len(d.got()) == 1, 'sent after a no'
         view = d.ask('And the next?'); d.connect(kind, False); d.yes(view); assert not d.got(), 'a yes for one address was used for another'
-        d.connect(kind, True); word = 'made-up-pass-7'; view = d.ask('password: ' + word); assert view['secrets'] and word not in json.dumps(view['secrets']); d.yes(view); assert not d.got(), 'an undecided secret was sent'
-        d.store.manage(dict(action='new')); i = d.turn('x', ''); d.fake.seen.clear(); g = dict(runtime=kind, address=d.active['address'], model=d.active['model'], token='', mark=d.g['outgoing'].mark(d.active, 'password: ' + word, []), block='')
-        out = worker(d, i, 'password: ' + word, dict(g, secrets=[])); assert not d.got() and 'you have not decided' in out, out   # the worker looks again
-        out = worker(d, i, 'password: ' + word, dict(g, secrets=[s['id'] for s in view['secrets']])); assert len(d.got()) == 1 and 'Made-up test answer.' in out, out; d.fake.seen.clear(); d.store.manage(dict(action='new'))
+        d.connect(kind, True); word = 'made-up-pass-7'; view = d.ask('password: ' + word); assert view and not view['secrets'] and word not in json.dumps(view) and 'left out' in d.told(), view; d.b.handle(dict(action='cloudNo', mark=view['mark']))   # a password is gone before anybody is asked
+        view = d.ask('api_key: ' + word); assert view['secrets'] and word not in json.dumps(view['secrets']); d.yes(view); assert not d.got(), 'an undecided secret was sent'
+        d.store.manage(dict(action='new')); i = d.turn('x', ''); d.fake.seen.clear(); g = dict(runtime=kind, address=d.active['address'], model=d.active['model'], token='', mark=d.g['outgoing'].mark(d.active, 'api_key: ' + word, []), block='')
+        out = worker(d, i, 'api_key: ' + word, dict(g, secrets=[])); assert not d.got() and 'you have not decided' in out, out   # the worker looks again
+        out = worker(d, i, 'api_key: ' + word, dict(g, secrets=[s['id'] for s in view['secrets']])); assert len(d.got()) == 1 and 'Made-up test answer.' in out, out; d.fake.seen.clear(); d.store.manage(dict(action='new'))
         c = d.attach('plan.txt', 'The boat leaves at nine.'); view = d.ask(files=[c['id']]); assert view and any('leaves at nine' in p['text'] for p in view['parts']) and not d.got(); d.yes(view); assert len(d.got()) == 1, d.answers
 
 

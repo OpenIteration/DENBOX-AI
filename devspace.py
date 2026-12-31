@@ -13,6 +13,7 @@ import base64, codecs, contextlib, ctypes, fcntl, hashlib, json, os, pathlib, pw
 
 P = pathlib.Path
 FLIGHT = runpy.run_path(str(P(__file__).with_name('flight.py')))['shared']()
+ONLINE = __import__('runpy').run_path(str(__import__('pathlib').Path(__file__).with_name('online.py')))   # what to say when there is no internet
 MAX_TEXT, MAX_IMAGE = 2_000_000, 12_000_000
 IMAGES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp'}
 SKIP = {'.git', 'node_modules', '.venv', 'venv', '__pycache__', '.build', 'DerivedData', 'dist', 'build', '.next', 'target', '.DS_Store'}
@@ -627,7 +628,7 @@ class Dev:
             raise Problem('Git needs Apple’s free command line tools, and they are not on this Mac yet.')
         env = {**os.environ, 'GIT_ALLOW_PROTOCOL': 'https:ssh', 'GIT_TERMINAL_PROMPT': '0', 'GIT_EDITOR': 'true', 'GIT_OPTIONAL_LOCKS': '0' if args[0] in ('status', 'diff', 'log', 'for-each-ref') else '1', 'LC_ALL': 'en_US.UTF-8'}
         given, moves = None if text is None else text.encode(), '--progress' in args
-        try: go = FLIGHT.out('D13')
+        try: go = FLIGHT.out('D13', to='' if moves else None)
         except FLIGHT.Grounded as e:
             if moves: raise Problem(str(e))
             go = None; env.update(GIT_ALLOW_PROTOCOL='none', GIT_NO_LAZY_FETCH='1')   # work on this Mac goes on; a file that a partial clone has left on the server is not fetched
@@ -670,6 +671,7 @@ class Dev:
             if lock:
                 raise Locked(lock[1])
             said = '\n'.join(x for x in said.split('\n') if not moves or not re.match(r'(remote: )?(Enumerating|Counting|Compressing|Writing|Receiving|Resolving|Unpacking|Updating) [\w ]+: |Delta compression using|Total \d+ \(', x))
+            if moves and ONLINE['told'](said) == ONLINE['AGAIN']: raise Problem(ONLINE['AGAIN'])
             raise Problem('Git: ' + re.sub(r'(://)[^/@\s]+@', r'\1', said)[-600:])  # never show a password kept in a remote address
         return out.decode('utf-8', 'replace')
 

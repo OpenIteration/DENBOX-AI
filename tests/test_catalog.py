@@ -34,7 +34,7 @@ class Hub:
 
 
 with tempfile.TemporaryDirectory() as t:
-    for f in ('models.py', 'flight.py', 'backends.py', 'servers.py', 'tested.py', 'tested.json', 'llamacpp.py', 'doctor.py'): shutil.copy(f, t)
+    for f in ('models.py', 'flight.py', 'online.py', 'backends.py', 'servers.py', 'tested.py', 'tested.json', 'llamacpp.py', 'doctor.py'): shutil.copy(f, t)
     os.chdir(t); M = runpy.run_path('models.py'); G = M['catalog'].__globals__; G['_opener'] = Hub(); G['memory_gb'] = lambda: 32.0; clock = [1_800_000_000.0]; G['time'] = types.SimpleNamespace(time=lambda: clock[0], sleep=lambda s: None); catalog = M['catalog']; names = lambda v: [r['repo'] for r in v['rows']]
     assert not asked and not P('models').exists()   # loading the module asks nothing
 

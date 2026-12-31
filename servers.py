@@ -74,7 +74,7 @@ class Link:
         u = urllib.parse.urlsplit(self.where)
         c = http.client.HTTPSConnection(u.hostname, u.port, timeout=5, context=ssl.create_default_context()) if u.scheme == 'https' else http.client.HTTPConnection(u.hostname, u.port, timeout=5)
         there = False   # whether something took the connection
-        try: FLIGHT.hold(FLIGHT.out('D30', here=u.hostname in ('127.0.0.1', '::1', 'localhost')), c)
+        try: FLIGHT.hold(FLIGHT.out('D30', here=u.hostname in ('127.0.0.1', '::1', 'localhost'), to=self.where), c)
         except FLIGHT.Grounded as e: raise self.fail(str(e))
         try:
             c.connect(); there = True; c.sock.settimeout(wait)
