@@ -2,7 +2,7 @@
 is, nothing breaks off, and a result never counts for another model. Where the packaged llama.cpp is there, it is asked too. No model code is involved."""
 import json, os, pathlib, random, runpy, shutil, struct, sys, tempfile
 P = pathlib.Path; HERE = P.cwd(); rng = random.Random(20); SUP = dict(lm=['qwen3', 'llama'], vlm=['qwen3_vl'], gguf=True); GB = 2**30
-T = P(tempfile.mkdtemp()).resolve(); os.chdir(T); [shutil.copy(HERE / f, T) for f in ('models.py', 'flight.py', 'backends.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py', 'modelcheck.py', 'probes.py')]; P('tested.json').write_text('{"rows": []}')
+T = P(tempfile.mkdtemp()).resolve(); os.chdir(T); [shutil.copy(HERE / f, T) for f in ('models.py', 'flight.py', 'online.py', 'backends.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py', 'modelcheck.py', 'probes.py')]; P('tested.json').write_text('{"rows": []}')
 hub = runpy.run_path('models.py'); hub['estimate'].__globals__['memory_gb'] = lambda: 48   # the same Mac everywhere: the result must not depend on the one that runs this test
 D, L, X = hub['doctor'](), hub['llama'](), hub['TESTED']; look = lambda p: D['inspect'](p, SUP, 48); texts = lambda r, level='blocker': ' '.join(f['text'] for f in r['findings'] if f['level'] == level)
 

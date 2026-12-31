@@ -377,7 +377,11 @@ def launch(a):
         given['ANTHROPIC_BASE_URL'] = 'http://127.0.0.1:%d' % r['port']
         note('Claude Code answers with %s on this Mac. What it reads, changes and runs follows its own rules and questions, not those of DENBOX AI. A small model makes more mistakes than the ones it was made for.' % m['name'])
         env = {k: v for k, v in os.environ.items() if not re.match(r'ANTHROPIC_|AWS_BEARER_TOKEN_BEDROCK$|CLAUDE_CODE_(USE|SKIP)_|CLAUDE_.*(OAUTH|TOKEN|KEY|AUTH|CREDENTIAL)', k)} | given
-        go = flight().out('D35', here=True); p = subprocess.Popen([path, *line[1:]], env=env, cwd=a.cwd, umask=a.umask, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL), pass_fds=(go.fd,)); go.ends(p.terminate); return p.wait() % 256
+        signal.pthread_sigmask(signal.SIG_BLOCK, ends)   # until the program stands: an end in between would leave it alone. And the thread that watches flight mode never gets one, or this one would sleep on in wait()
+        def fresh(): signal.signal(signal.SIGINT, signal.SIG_DFL); signal.pthread_sigmask(signal.SIG_UNBLOCK, ends)
+        try: go = flight().out('D35', here=True); p = subprocess.Popen([path, *line[1:]], env=env, cwd=a.cwd, umask=a.umask, preexec_fn=fresh, pass_fds=(go.fd,)); go.ends(p.terminate)
+        finally: signal.pthread_sigmask(signal.SIG_UNBLOCK, ends)
+        return p.wait() % 256
     except Over as e: return 128 + e.args[0]
     finally:
         for s in ends: signal.signal(s, signal.SIG_IGN)

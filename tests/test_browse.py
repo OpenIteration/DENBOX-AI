@@ -77,6 +77,7 @@ with tempfile.TemporaryDirectory() as t:
         p, q = do('click', number=ref(r, 'All pots')); assert 'Tall green pot' in p and '31 EUR' in p and not q, p
         r, q = do('go_back'); assert 'Fern' in r; answers[:] = [NO]; no(lambda: b.act('click', dict(number=ref(r, 'Partner shop'))), 'declined', Declined); no(lambda: b.act('click', dict(number=ref(r, 'Router'))), ''); answers[:] = [NO]; no(lambda: b.act('click', dict(number=ref(r, 'My old data'))), 'declined', Declined); assert not visits('/other') and not visits('/account/delete')
         j, q = do('click', number=ref(r, 'Surprise')); assert 'tried to go to localhost' in j and not visits('/steal') and not q, j
+        r = go(U); j, q = do('click', number=ref(r, 'Printer page')); assert 'not a public https page' in j, j   # a name of the home network, written with a dot at its end
         r = go(U); n, _ = do('click', number=ref(r, 'New things')); assert 'brass mister' in n, n
         r = go(U); f, _ = do('click', number=ref(r, 'Price list')); end = time.time() + 15
         while 'Saved the file' not in f and time.time() < end: time.sleep(.3); f += do('read_page')[0]   # the page stays as it is, and a busy Mac takes a moment to save

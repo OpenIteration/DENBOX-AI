@@ -10,6 +10,7 @@ already-installed checkpoint that runs through their own oMLX installation (see 
 import errno, fcntl, hashlib, http.client, json, os, pathlib, random, re, shutil, socket, ssl, threading, time, traceback, urllib.error, urllib.parse, urllib.request
 
 FLIGHT = __import__('runpy').run_path(str(pathlib.Path(__file__).with_name('flight.py')))['shared']()
+ONLINE = __import__('runpy').run_path(str(pathlib.Path(__file__).with_name('online.py')))   # what to say when there is no internet
 HUB = 'https://huggingface.co'
 ENGINE = __import__('runpy').run_path(str(pathlib.Path(__file__).resolve().parent / 'backends.py'))   # engine IDs and what is wrong with one
 SERVER = __import__('runpy').run_path(str(pathlib.Path(__file__).resolve().parent / 'servers.py'))     # other AI programs the owner connected
@@ -126,7 +127,7 @@ def _get(url, token=None, timeout=20, headers=None):
         raise HubError('Refused an address outside huggingface.co')
     h = {'User-Agent': UA, **(headers or {})}
     if token: h['Authorization'] = 'Bearer ' + token
-    try: go = FLIGHT.out('D3' if '/resolve/' in u.path else 'D2')
+    try: go = FLIGHT.out('D3' if '/resolve/' in u.path else 'D2', to=url)
     except FLIGHT.Grounded as e: raise HubError(str(e), grounded=True)
     r = None
     try:
@@ -143,7 +144,7 @@ def _get(url, token=None, timeout=20, headers=None):
     except OSError as e:   # also "the network is down" and "no route to the host", which arrive as plain errors of the system
         if isinstance(getattr(e, 'reason', e), ssl.SSLCertVerificationError): raise HubError(UNSAFE, retry=True)   # a company network, a sign-in page, a security program, a wrong date: it may pass
         if (refused := _refusal(e)): raise refused
-        raise HubError('No connection to Hugging Face. Check your internet connection and try again.', retry=True)
+        raise HubError(ONLINE['why']('No connection to Hugging Face. Check your internet connection and try again.'), retry=True)
     finally:
         if getattr(r, 'flight', None) is not go: go.close()
 
@@ -167,7 +168,7 @@ def _json(url, token=None, tries=4, *, links=None, most=None):   # most: bytes t
             except (ValueError, RecursionError):   # not JSON: the sign-in page of a Wi-Fi network, an answer that was cut off, or lists inside each other without end
                 raise HubError('Hugging Face sent an answer that could not be read. Try again.')
             except (OSError, http.client.HTTPException):   # the connection dropped while the answer was arriving
-                raise HubError('No connection to Hugging Face. Check your internet connection and try again.', retry=True)
+                raise HubError(ONLINE['why']('No connection to Hugging Face. Check your internet connection and try again.'), retry=True)
         except HubError as e:
             wait = min(30, 2 ** attempt) + random.random() if e.wait is None else e.wait
             if not e.retry or attempt == tries - 1 or wait > 30:   # asked to wait longer than that: asking again sooner only adds to it

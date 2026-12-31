@@ -3,6 +3,7 @@
 Services are the ones DENBOX already asks (research.py), and those the owner added (searchers.py). Pages come by the rules of webpage.py: https, public addresses, no cookies, no
 redirect to another site. Everything that comes back is data."""
 import pathlib, re, runpy, time, urllib.parse
+ONLINE = __import__('runpy').run_path(str(__import__('pathlib').Path(__file__).with_name('online.py')))   # what to say when there is no internet
 
 _of = lambda name: runpy.run_path(str(pathlib.Path(__file__).resolve().with_name(name)))
 PAGE = _of('webpage.py')
@@ -76,7 +77,7 @@ class Web:
                 if a and a not in seen:
                     seen.add(a)
                     out.append(dict(title=' '.join(str(title).split())[:160], text=' '.join(str(about).split())[:300], url=a, service=name, keep=s.get('keep', True)))
-        if failed and failed == len(self.services): raise Refused('The search did not answer. Check the connection. ' + ' '.join('%s: %s' % l for l in self.last))
+        if failed and failed == len(self.services): raise Refused(ONLINE['why']('The search did not answer. ' + ' '.join('%s: %s' % l for l in self.last)))
         return out
 
     def read(self, address, stopped=lambda: False, may=lambda url: None):

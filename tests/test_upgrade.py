@@ -20,7 +20,7 @@ def check(name, ok, detail=''):
 def data():
     """A folder as 0.16.0 left it. It is the current folder."""
     with tempfile.TemporaryDirectory() as d:
-        [shutil.copy(source / f, d) for f in ('webpage.py', 'flight.py')]   # read from the current folder, as in the app
+        [shutil.copy(source / f, d) for f in ('webpage.py', 'flight.py', 'online.py')]   # read from the current folder, as in the app
         for n, raw in made['files'].items(): (P(d) / n).parent.mkdir(parents=True, exist_ok=True); (P(d) / n).write_bytes(base64.b64decode(raw))
         db = sqlite3.connect(P(d) / 'history.db'); db.executescript(made['databases']['history.db']); db.close()
         os.chdir(d)

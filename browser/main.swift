@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 
 signal(SIGPIPE, SIG_IGN)
 let test = ProcessInfo.processInfo.environment["DENBOX_BROWSER_TEST"]   // a folder: local pages are allowed and panels answer themselves
+let quiet = ProcessInfo.processInfo.environment["DENBOX_BROWSER_QUIET"] == "1"   // reads for an answer in a chat: nobody sees the window until the person presses “Show the page”
 func emit(_ v: [String: Any]) {
     // An answer that cannot be written down, because of a text from the page, is answered all the same, so that DENBOX does not wait for it.
     guard let d = (try? JSONSerialization.data(withJSONObject: v)) ?? v["id"].flatMap({ try? JSONSerialization.data(withJSONObject: ["id": $0, "unreadable": true]) }) else { return }
@@ -25,6 +26,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     var window: NSWindow!, view: WKWebView!, field = NSTextField(), bar = NSTextField(labelWithString: ""), stopper = NSButton()
     let world = WKContentWorld.world(name: "denbox")
     let script = try! String(contentsOf: Bundle.main.url(forResource: "page", withExtension: "js")!, encoding: .utf8)
+    var status = 0   // what the site answered with, for the newest page
     var allowed: [String] = [], working = false, touched = Date.distantPast, blocked = "", notes: [String] = [], failed = "", ready = false, waiting: [[String: Any]] = []
     var saving: [ObjectIdentifier: Saving] = [:], settled: Set<ObjectIdentifier> = []   // settled: downloads that were ended here, with a word about why
     var watches: [NSKeyValueObservation] = [], committed: URL?
@@ -57,7 +59,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         }, view.observe(\.title) { [weak self] v, _ in self?.window.title = (v.title ?? "").isEmpty ? "DENBOX Browser" : v.title! }]
         // Only real mouse and key presses in this window count as the owner acting.
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { e in if e.window === self.window { self.touched = Date() }; return e }
-        if test != nil { window.orderBack(nil) } else { window.center(); window.orderFront(nil) }
+        if quiet { hide() } else if test != nil { window.orderBack(nil) } else { window.center(); window.orderFront(nil) }
         var rules = [#"^https?://127\."#, #"^https?://0\."#, #"^https?://10\."#, #"^https?://192\.168\."#, #"^https?://169\.254\."#, #"^https?://172\.1[6-9]\."#, #"^https?://172\.2[0-9]\."#, #"^https?://172\.3[01]\."#, #"^https?://\["#, #"^https?://localhost[:/]"#, #"^https?://[^/]*\.local[:/]"#, #"^wss?://127\."#, #"^wss?://localhost[:/]"#]
         if test != nil { rules = [#"^https?://blocked\.invalid"#] }
         let json = String(data: try! JSONSerialization.data(withJSONObject: rules.map { ["trigger": ["url-filter": $0], "action": ["type": "block"]] }), encoding: .utf8)!
@@ -66,6 +68,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
             self.view.configuration.userContentController.add(list); self.ready = true
             let q = self.waiting; self.waiting = []; for r in q { self.take(r) }
         }
+    }
+    /// Drawn like any window, so that pages show all they have, but see-through, behind everything and out of the way of the mouse.
+    func hide() { window.alphaValue = 0; window.ignoresMouseEvents = true; window.hasShadow = false; window.collectionBehavior = [.transient, .ignoresCycle]; window.orderBack(nil) }
+    func reveal() {
+        guard window.alphaValue == 0 else { return }
+        window.alphaValue = 1; window.ignoresMouseEvents = false; window.hasShadow = true; window.collectionBehavior = []; window.center(); app.setActivationPolicy(.regular)
     }
     func menus() {
         let main = NSMenu()
@@ -119,7 +127,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     // ---- where pages may go
     func plain(_ u: URL) -> Bool {
         if test != nil, u.scheme == "http", ["127.0.0.1", "localhost"].contains(u.host ?? "") { return true }
-        guard u.scheme == "https", let h = u.host?.lowercased(), u.user == nil, u.port == nil || u.port == 443 else { return false }
+        guard u.scheme == "https", var h = u.host?.lowercased(), u.user == nil, u.port == nil || u.port == 443 else { return false }
+        if h.hasSuffix(".") { h.removeLast() }   // the same name, written out in full
         return h.contains(".") && h.range(of: #"^[0-9.]+$|:|\.(local|localhost|internal|lan|home|arpa|onion)$"#, options: .regularExpression) == nil
     }
     func webView(_ v: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -151,6 +160,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         again { $0 ? go() : decisionHandler(.cancel) }
     }
     func webView(_ v: WKWebView, decidePolicyFor r: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if r.isForMainFrame { status = (r.response as? HTTPURLResponse)?.statusCode ?? 0 }
         let h = (r.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition") ?? ""
         decisionHandler(r.isForMainFrame && (!r.canShowMIMEType || h.lowercased().hasPrefix("attachment")) ? .download : .allow)
     }
@@ -216,7 +226,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     /// keep: an answer in which nobody looks for what happened meanwhile. It is told with the next one.
     func state(_ more: [String: Any] = [:], keep: Bool = false) -> [String: Any] {
         defer { if !keep { blocked = ""; notes = [] } }
-        return ["url": view.url?.absoluteString ?? "", "title": String((view.title ?? "").prefix(200)), "blocked": blocked, "notes": notes, "failed": failed].merging(more) { $1 }
+        return ["url": view.url?.absoluteString ?? "", "title": String((view.title ?? "").prefix(200)), "blocked": blocked, "notes": notes, "failed": failed, "status": status].merging(more) { $1 }
     }
     func settle(_ least: Double, _ done: @escaping () -> Void) {
         let began = Date()
@@ -234,7 +244,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         let id = q["id"] ?? 0, op = q["op"] as? String ?? "", reply = { (v: [String: Any]) in self.working = false; emit(v.merging(["id": id]) { $1 }) }
         let step = ["open", "back", "click", "enter", "fill"].contains(op)
         if !view.isLoading { way = 0 }
-        if way == 2 && (step || ["read", "describe", "shot"].contains(op)) {   // the agent waits for what the person sent or opened
+        if way == 2 && (step || ["read", "describe", "form", "shot"].contains(op)) {   // the agent waits for what the person sent or opened
             let since = q["since"] as? Date ?? Date()
             if Date().timeIntervalSince(since) < 30 { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.take(q.merging(["since": since]) { $1 }) } }
             if step { return reply(["pending": true]) }
@@ -248,7 +258,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
             working = true; failed = ""; view.load(URLRequest(url: URL(string: q["url"] as? String ?? "about:blank")!)); settle(0.8) { reply(self.state()) }
         case "back":
             working = true; failed = ""; let can = view.canGoBack; view.goBack(); settle(0.8) { reply(self.state(["can": can && !self.resend])) }
-        case "read", "describe", "words": js(given) { reply(self.state($0, keep: op != "read")) }
+        case "read", "describe", "words", "form": js(given) { reply(self.state($0, keep: op != "read")) }
         case "click", "enter", "fill":
             working = true; js(given) { r in self.settle(op == "fill" ? 0.3 : 1) { reply(self.state(r)) } }
         case "shot":
@@ -259,7 +269,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         case "busy":
             words = q["text"] as? String ?? ""; hand = q["hand"] as? Bool ?? false; stopper.isHidden = words.isEmpty
             if told == 0 { bar.stringValue = words; bar.isHidden = words.isEmpty }; reply([:])
-        case "front": NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil); reply([:])
+        case "front": reveal(); NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil); reply([:])
         case "test" where test != nil:   // what the owner would do by hand
             if q["look"] != nil { return reply(["bar": bar.isHidden ? "" : bar.stringValue, "at": view.url?.absoluteString ?? ""]) }
             touched = Date()
@@ -271,7 +281,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
 }
 
 let app = NSApplication.shared, browser = Browser()
-app.delegate = browser; app.setActivationPolicy(test != nil ? .accessory : .regular)
+app.delegate = browser; app.setActivationPolicy(test != nil || quiet ? .accessory : .regular)
 Thread.detachNewThread {
     while let line = readLine() { if let v = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] { DispatchQueue.main.async { browser.take(v) } } }
     DispatchQueue.main.sync { browser.dropDownloads() }

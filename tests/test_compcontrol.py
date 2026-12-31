@@ -94,4 +94,10 @@ swift = (here / 'microphone/main.swift').read_text(); assert 'request.requiresOn
 app = here / 'microphone/DENBOX Microphone.app'; info = plistlib.loads((app / 'Contents/Info.plist').read_bytes()); assert info['NSSpeechRecognitionUsageDescription'] and subprocess.run(['codesign', '--verify', '--strict', app], capture_output=True).returncode == 0
 src = (here / 'studio.py').read_text(); part = src[src.index('def dictate():'):src.index('def talkheard(')]; assert 'agent.start' not in part and 'compdraft' in part   # words become a draft and nothing else
 print('ok   a dictated task: words as they come, one text, every way it can end, and nothing starts by itself')
+order = lambda t: V_['order'](t, lambda: [dict(name=n, bundle=n) for n in ('Calculator', 'Notes', 'Numbers', 'Logic Pro', 'Xcode', 'Slack')]); V_ = runpy.run_path(str(here / 'compcontrol.py'))
+for t in ('Multiply 24 by 7 in Calculator', 'Open Notes and write “Hi”', 'In Notes, write a list', 'Type “Hi” in Notes', 'Write “Hi” in Notes', 'Click Bold in Notes', 'What is 24 times 7 in Calculator'): assert order(t) and V_['certain'](t), t
+for t in ('Write a cover letter that mentions my experience with Logic Pro', 'Make a list of the pros and cons of tracking work in Slack', 'Create a plan for learning to sort in Numbers', 'Find me arguments against using Slack'): assert not order(t) or not V_['certain'](t), t   # asked first: nothing is opened or read before
+for t in ('Show me how to sort a column in Numbers', 'Do I need a licence to develop in Xcode?', 'Do formulas work the same way in Numbers?'): assert not order(t), t
+body = src[src.index('def compturn('):src.index('def compgo(')]; assert body.index("task.get('sure') is False") < body.index('compstart(')
+print('ok   a sentence that could also be a message is asked about before any app is opened or read')
 print('PASS compcontrol')

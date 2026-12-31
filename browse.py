@@ -11,11 +11,12 @@ import contextlib, json, os, pathlib, re, runpy, subprocess, tempfile, threading
 
 P = pathlib.Path
 FLIGHT = runpy.run_path(str(P(__file__).with_name('flight.py')))['shared']()
+ONLINE = __import__('runpy').run_path(str(__import__('pathlib').Path(__file__).with_name('online.py')))   # what to say when there is no internet
 APP = 'browser/DENBOX Browser.app/Contents/MacOS/DENBOX Browser'
-WEB = runpy.run_path('webpage.py')
-GATE = runpy.run_path('gate.py')
+WEB = runpy.run_path(str(P(__file__).with_name('webpage.py')))
+GATE = runpy.run_path(str(P(__file__).with_name('gate.py')))
 plain, changed, acting = GATE['plain'], GATE['changed'], GATE['acting']
-LABELS = runpy.run_path('labels.py')
+LABELS = runpy.run_path(str(P(__file__).with_name('labels.py')))
 GRAVE, PRIVATE, weigh, hides, odd, tidy, on_link, looks_private = (LABELS[k] for k in ('GRAVE', 'PRIVATE', 'weigh', 'hides', 'odd', 'tidy', 'on_link', 'looks_private'))
 PART = 8000
 # Words on a control that mean its effect reaches beyond the page. These ask every time, whatever was allowed before.
@@ -75,7 +76,8 @@ class Person:
 class Window:
     """The browser program. One request at a time, from a worker thread."""
     pass_ = None   # its right to be online (flight.py)
-    def __init__(self, tell, test=None):
+    def __init__(self, tell, test=None, quiet=False):   # quiet: its window is not seen until 'front' is asked for (pages.py)
+        self.quiet = quiet
         self.tell, self.test, self.p, self.n, self.replies, self.news = tell, test, None, 0, {}, threading.Condition()
         self.life, self.lock = 0, threading.RLock()   # life: how often it was started
 
@@ -88,6 +90,8 @@ class Window:
         env = {k: v for k, v in os.environ.items() if not k.startswith(('HARBOR_', 'DENBOX_'))}
         if self.test:
             env['DENBOX_BROWSER_TEST'] = self.test
+        if self.quiet:
+            env['DENBOX_BROWSER_QUIET'] = '1'
         try:
             go = FLIGHT.out('D8')
         except FLIGHT.Grounded as e:
@@ -124,6 +128,7 @@ class Window:
             p = self.p
             self.n += 1
             n = self.n
+            if op == 'open' and self.pass_: self.pass_.at(k.get('url', ''))   # shown beside the plane
             if stop.is_set():
                 raise untouched('Stopped.')
             try:
@@ -141,7 +146,9 @@ class Window:
                 if time.time() > end:
                     raise Trouble('The page did not respond.')
                 self.news.wait(.2)
-            return self.replies.pop(n)
+            v = self.replies.pop(n)
+        if self.pass_ and p is self.p and v.get('url'): self.pass_.at(v['url'])
+        return v
 
     def close(self):
         if self.alive():
@@ -245,7 +252,7 @@ class Browse:
 
     def send(self, op, **k):
         self.last(op)
-        if op in ('read', 'describe', 'click', 'enter', 'fill'):
+        if op in ('read', 'describe', 'form', 'click', 'enter', 'fill'):
             k['secrets'] = PRIVATE
         v = self.w.ask(op, self.stop, allow=self.sites, **k)
         if v.get('unreadable'):
@@ -388,7 +395,7 @@ class Browse:
         if d.get('gone') or not d.get('kind'):
             raise untouched('There is no control with that number now. Read the page again.', True)
         self.url, self.spot_ = d.get('url'), dict(at=d.get('at'), near=d.get('near'))   # the address and what stands beside it
-        d = {k: v for k, v in d.items() if k not in ('url', 'title', 'blocked', 'notes', 'failed', 'id', 'at', 'near')}
+        d = {k: v for k, v in d.items() if k not in ('url', 'title', 'blocked', 'notes', 'failed', 'status', 'id', 'at', 'near')}
         if d.get('off'):
             raise Trouble('That control is switched off on the page.')
         if kinds and d['kind'] not in kinds:
@@ -474,7 +481,7 @@ class Browse:
             if v.get('url', '') in ('', 'about:blank'):
                 if v.get('blocked'):   # the window is still empty, so this is all there is to tell, and where it led
                     raise Trouble(' '.join(self.report(v)))
-                raise Trouble('The page could not be loaded%s. It may be offline. Do not keep trying.' % (': ' + v['failed'] if v.get('failed') else ''))
+                raise Trouble(ONLINE['why']('The page could not be loaded%s. It may be offline. Do not keep trying.' % (': ' + v['failed'] if v.get('failed') else '')))
             self.keep(name, address=url)
             return *self.page(v), {}
         if name == 'read_page':

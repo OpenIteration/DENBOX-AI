@@ -27,6 +27,16 @@ Only the owner turns it: no model, task, connection or program that uses the loc
 Under the main switch, “Switch off single ways online”: cloud models, models from Hugging Face, web search and pages, law lookup, browser tasks, connections, Git, links into your browser, terminal. In a terminal: `denbox flight stop web`, `denbox flight allow web`.
 They are in the same file and are asked in the same place. What is switched off is refused, and ended if it was connected. Flight mode counts before them and leaves them as they are. Ollama, LM Studio, Claude Code and services on this Mac belong to flight mode only.
 
+## The sign beside the plane
+
+New in 0.23.0. The Wi-Fi sign beside the plane shows how fast DENBOX AI is using the internet right now, in kbps or Mbps, and at the bottom right stands the address it is connected with, as in a browser. Pressed, it lists with whom, now and before, and how much was received and sent since the app was opened.
+
+- Only what DENBOX AI does: the app, its browser and the programs it started. Not other apps, and not work inside this Mac.
+- The figures come from macOS, once a second while something is connected. A connection that is over in less than a second or two can be missing in them; its address is still listed. Names that macOS looks up for DENBOX AI are not counted.
+- What stands behind “?” in an address is never shown or written down, because it can hold your words or a key.
+- The addresses are forgotten when the app is closed. A terminal, Git or a connected program is shown by its name, because DENBOX AI does not know its addresses.
+- An address in the list says that DENBOX AI connected with it, not that anything there was true or safe.
+
 ## Ready without internet?
 
 Preferences, Privacy, the button Check now (`ready.py`). It looks at six things and says yes, no or not known for each: a model that answers, voice that listens and speaks, the engines for pictures and videos, Knowledge, and the last backup.
@@ -61,4 +71,4 @@ A restored backup does not change the switch, and removing the data of DENBOX AI
 - Whisper, ffmpeg and MLX work on files of this Mac and get offline settings, but no sandbox.
 - A file that is damaged while DENBOX AI runs is noticed at the next connection, not at once.
 
-Tests: `tests/test_flight.py` (the switch, over several programs), `tests/test_flightways.py` (each way out), `tests/test_flightpage.py` (the page), `tests/test_pull.py` (a download), `tests/test_ready.py` (ready without internet), `tests/test_launch.py` (Claude Code). They use servers on this Mac; nothing outside is contacted.
+Tests: `tests/test_flight.py` (the switch, over several programs), `tests/test_flightways.py` (each way out), `tests/test_flightpage.py` (the page), `tests/test_netuse.py` (the sign beside the plane), `tests/test_pull.py` (a download), `tests/test_ready.py` (ready without internet), `tests/test_launch.py` (Claude Code). They use servers on this Mac; nothing outside is contacted.

@@ -91,6 +91,6 @@ with tempfile.TemporaryDirectory() as t:
         assert not any(x in text for x in ('4111', 'DE89', 'geheim', 'tulipe')) and '"Name" = "Ada"' in text and '"Search tan colours" = "beige"' in text and '"Country" = "DE"' in text, text
         says.clear(); n = re.search(r'\[(\d+) button "Show"', text)[1]; text = b.act('click', dict(number=n))[0]; assert len(says) == 1 and '"Secret word", private' in text and 'geheim' not in text, text
         for x, kind in (('Script link', 'button'), ('Menü', 'button'), ('Real link', 'link')): assert '%s "%s"' % (kind, x) in text, (x, text)
-        for x in ('Script link', 'Menü'): assert set(b.send('describe', ref=int(re.search(r'\[(\d+) button "%s"' % x, text)[1]))) <= {'kind', 'label', 'at', 'near', 'url', 'title', 'blocked', 'notes', 'failed', 'id'}, x   # what a button claims to do does not count
+        for x in ('Script link', 'Menü'): assert set(b.send('describe', ref=int(re.search(r'\[(\d+) button "%s"' % x, text)[1]))) <= {'kind', 'label', 'at', 'near', 'url', 'title', 'blocked', 'notes', 'failed', 'status', 'id'}, x   # what a button claims to do does not count
     finally: w.close(); site.shutdown()
 print('PASS fields: what was not read whole or is more than plain text is not replaced, and the question says what is')

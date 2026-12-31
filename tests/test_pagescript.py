@@ -158,6 +158,10 @@ check('a cut emoji leaves no half behind', not lone and 'x' * 159 in text, lone)
 ok = p.js(SCRIPT.replace("if (op === 'read') { let short = await reveal(); return { ...laidOut(read), short } }", "if (op === 'read') return JSON.stringify(laidOut(read)).search(/\\\\ud[89a-f]/i)"), op='read', ref=0, value='', expect='', secrets='')
 check('nowhere in what is read', ok == -1, ok)
 
+# ---- parts side by side in one line stay apart, as they are on the screen, and a name in the page does not get in the way of the script
+p = Page('<p id="denbox">Releases</p><ol><li><span class="c">3.16</span> <span class="c">pre-release</span> <a href="https://made-up.example/a">Download</a></li><li><span class="c">3.15</span> <span class="c">bug fixes</span></li></ol><p>4<b>2</b> EUR</p>', '.c{display:inline-block;width:120px}'); text = p.read()
+check('words side by side stay apart', '3.16 pre-release' in text and '3.15 bug fixes' in text and '42 EUR' in text and p.number(text, 'Download'), text)
+
 check('the built browser carries the same script', (HERE / 'browser/DENBOX Browser.app/Contents/Resources/page.js').read_text() == SCRIPT)
 if wrong: sys.exit('%d failed' % len(wrong))
 print('PASS page script')

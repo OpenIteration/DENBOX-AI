@@ -46,13 +46,18 @@ COMPUTER = [
     tool('list_apps', 'List the open apps that can be used.'),
     tool('use_app', 'Choose the app to work in, opening it if needed, and read its windows. The owner approves each app.', app='Name of the app'),
     tool('read_app', 'Read the windows of the chosen app again, or a later part.', part='(optional) Which part, from 1'),
-    tool('press', 'Press a button, link, tick box or list, or select a row, by its number in the window text.', number='The number in brackets'),
+    tool('press', 'Press a button, link or tick box, or select a row, by its number in the window text.', number='The number in brackets'),
     tool('type_text', 'Replace the text of a text field by its number.', number='The number in brackets', text='The complete new text of the field'),
     tool('scroll', 'Scroll a scroll area of the window, by its number. Use it when a list or page goes on outside the visible part.', number='The number in brackets', direction='up, down, left, right, top or bottom'),
     tool('adjust', 'Move a slider or stepper by its number.', number='The number in brackets', direction='up or down', times='(optional) How many steps, 1 to 20'),
+    tool('pick_item', 'Choose one item of a list by the number of the list. If there is no such item, you get the names of all items.', number='The number of the list', item='The exact name of the item'),
+    tool('right_click', 'Right-click something and choose one item of the menu that opens. If there is no such item, you get the names of all items.', number='The number in brackets', item='The exact name of the item'),
+    tool('double_click', 'Double-click something, for example to open a row.', number='The number in brackets'),
+    tool('drag', 'Drag something to something else with the mouse.', number='The number of what to drag', to='The number of where to drop it'),
+    tool('wait', 'Wait until the window changes, for something that takes time.', seconds='(optional) How long at most, 1 to 30'),
     tool('read_menu', 'List the menus of the app, or the items in one menu.', menu='(optional) Menu to look in, for example File or File > Export'),
     tool('choose_menu', 'Choose one menu item.', menu='Full path, for example File > New'),
-    tool('press_key', 'Press one key in the app.', key='return, escape, tab, space, up, down, left, right, page up, page down, home or end'),
+    tool('press_key', 'Press one key or one shortcut in the app.', key='return, escape, tab, space, up, down, left, right, page up, page down, home, end, or a shortcut like command+n'),
     tool('look', 'Look at a picture of the app window, for layout or images that the text does not show. To find something without a name, ask where it is, in percent across and down.', question='What to find out'),
     tool('read_picture', 'Find text in the picture of the window, with numbers for press. Only for apps or parts where read_app shows no controls.'),
     tool('press_place', 'Press one place in the window. Last resort, only for something that has no number in read_app or read_picture. Use look first to find the place.', across='Percent from the left edge of the window', down='Percent from the top edge of the window', what='What is there, in a few words'),
@@ -321,6 +326,7 @@ def serve(model):
         messages, tools, limit, most = v['messages'], v.get('tools') or [], int(v['limit']), min(SHORT, getattr(model, 'context', SHORT))
         if not tools or not eyes:
             size = model.size(messages, tools, False) if tools else model.count(messages, False)
+            size += 1024 * len(v.get('images') or [])
         else:
             ids = model.ids(messages, False, tools=tools)
             size = len(ids)
@@ -331,7 +337,11 @@ def serve(model):
         signal.alarm(300 + size // 40)   # a slow Mac needs minutes to read a long conversation, before the first word
         text, n, cut, got, broken = '', 0, False, [], False
         if not tools:
-            for r in steady(model.stream(messages, limit, float(v.get('heat') or 0.0), False)):
+            more = dict(schema=v['form']) if v.get('form') else {}   # an answer in a set form (turn.py)
+            if v.get('images') and model.sees:
+                from qwen import pictures
+                more['images'] = pictures(v['images'], 1024)
+            for r in steady(model.stream(messages, limit, float(v.get('heat') or 0.0), False, **more)):
                 text, n, cut = text + r.text, r.count, r.cut
         elif eyes:
             for n, r in enumerate(steady(model.run(ids, limit, prompt_cache_state=cache)), 1):

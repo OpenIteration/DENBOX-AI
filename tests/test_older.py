@@ -9,7 +9,7 @@ class Old(Desk):
         super().__init__(); g = self.g; stub = g['finish']; self.ended = []
         for n in ast.parse((here / 'release.py').read_text()).body:   # the real end of an answer, and the lists it keeps
             if isinstance(n, ast.FunctionDef) and n.name in ('finish', 'talkheard', 'perform') or isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') in ('stayed', 'heard', 'answered_by', 'TASK'): exec(compile(ast.Module(body=[n], type_ignores=[]), 'release.py', 'exec'), g)
-        real = g['finish']; g.update(comps=runpy.run_path(str(here / 'compcontrol.py')), noteborn=lambda *a: None, noteover=lambda *a: None, stopped=set(), background=None, sweep=lambda: None, talkanswer=lambda *a: None, companion=lambda *a: None, talkstate=lambda *a: None, heat=lambda: None, powermode=lambda: ('Balanced',), breaker=types.SimpleNamespace(worked=lambda: None, failed=lambda w: ''))
+        real = g['finish']; g.update(lookups={}, comps=runpy.run_path(str(here / 'compcontrol.py')), noteborn=lambda *a: None, noteover=lambda *a: None, stopped=set(), background=None, sweep=lambda: None, talkanswer=lambda *a: None, companion=lambda *a: None, talkstate=lambda *a: None, heat=lambda: None, powermode=lambda: ('Balanced',), breaker=types.SimpleNamespace(worked=lambda: None, failed=lambda w: ''))
         g['perf'].remember = lambda *a: None
         def finish(p, i, result): real(p, i, result); self.answers.append(self.store.db.execute('select response from turns where id=?', (i,)).fetchone()[0])
         g['finish'] = finish; self.store.current == 1 or self.store.manage(dict(action='new'))

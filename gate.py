@@ -101,12 +101,24 @@ def _one(*words):
     return take
 
 
+KEYS = ('return', 'escape', 'tab', 'space', 'up', 'down', 'left', 'right', 'page up', 'page down', 'home', 'end')
+
+
+def _key(v):
+    """One key by its name, or a shortcut such as command+shift+n."""
+    *mods, key = v.lower().split('+') if isinstance(v, str) else ('',)
+    if len(set(mods)) < len(mods) or not set(mods) <= {'command', 'shift', 'option', 'control'} or key not in KEYS and not (re.fullmatch(r'[a-z0-9,./;=\[\]-]', key) and {'command', 'control'} & set(mods)):
+        raise Malformed('has to be one of these: %s. Or a shortcut with command, shift, option and control before one key, like command+n' % ', '.join(KEYS))
+    return '+'.join((*mods, key))
+
+
 NUMBER, PART, SKILL, LOOK = (True, _whole(0, 999999)), (False, _whole(1, 999999)), dict(name=(True, _text(200))), dict(question=(True, _text(500)))
 STEPS = dict(   # the tools of agentworker.py: {input: (needed, check)}
     Browse=dict(open_page=dict(address=(True, _text(2000))), read_page=dict(part=PART), click=dict(number=NUMBER), type_text=dict(number=NUMBER, text=(True, _text(5000, True))), press_enter=dict(number=NUMBER), go_back={}, look=LOOK),
     Computer=dict(list_apps={}, use_app=dict(app=(True, _text(200))), read_app=dict(part=PART), press=dict(number=NUMBER), type_text=dict(number=NUMBER, text=(True, _text(20000, True))),
                   scroll=dict(number=NUMBER, direction=(True, _one('up', 'down', 'left', 'right', 'top', 'bottom'))), adjust=dict(number=NUMBER, direction=(True, _one('up', 'down')), times=(False, _whole(1, 20))),
-                  read_menu=dict(menu=(False, _text(300))), choose_menu=dict(menu=(True, _text(300))), press_key=dict(key=(True, _one('return', 'escape', 'tab', 'space', 'up', 'down', 'left', 'right', 'page up', 'page down', 'home', 'end'))),
+                  pick_item=dict(number=NUMBER, item=(True, _text(200))), right_click=dict(number=NUMBER, item=(True, _text(200))), double_click=dict(number=NUMBER), drag=dict(number=NUMBER, to=NUMBER), wait=dict(seconds=(False, _whole(1, 30))),
+                  read_menu=dict(menu=(False, _text(300))), choose_menu=dict(menu=(True, _text(300))), press_key=dict(key=(True, _key)),
                   look=LOOK, read_picture={}, press_place=dict(across=(True, _percent), down=(True, _percent), what=(True, _text(120)))))
 EYES = ('look', 'press_place')   # tools for a model that reads pictures. Without it, where something is would be a guess
 
@@ -134,7 +146,7 @@ def wellformed(mode, call, sees=True, given=None):
                 raise Malformed('“%s” %s.' % (k, e))
         elif needed:
             raise Malformed('The input “%s” is missing.' % k)
-    if given is not None and 'number' in out and out['number'] not in given:
+    if given is not None and any(k in out and out[k] not in given for k in ('number', 'to')):
         raise Malformed('“number” is not in the newest text you got. Read it again and use a number from there.')
     return out
 
@@ -248,10 +260,11 @@ class Gate:
         finally:
             self.waited += self.clock() - began
 
-    def permit(self, op, title, where, risk='ordinary', same='', **bound):
+    def permit(self, op, title, where, risk='ordinary', same='', often=2, **bound):
         """One use, for exactly this step, for a short time. Given only by the rules in browse.py and control.py.
+        often: how often in a row it may be sent without a visible effect: twice, or as often as the plan says that the owner agreed to.
         same: what else tells this step from another one of the same name, such as where a link leads."""
-        self.grant = dict(op=op, bound=bound, until=self.clock() + FRESH, title=title, where=where, risk=risk, same=same)
+        self.grant = dict(op=op, bound=bound, until=self.clock() + FRESH, title=title, where=where, risk=risk, same=same, often=max(2, min(int(often), 40)))
 
     def doubtful(self, title, where):
         """True if the same step was sent before in this task and nobody knows whether it worked."""
@@ -269,12 +282,12 @@ class Gate:
             raise Refused('The permission for this step is too old. Look at the window again and ask once more.')
         spot = (plain(g['title']), plain(g['where']), g['same'])
         last = self.tried.get(spot)
-        if last and last['before'] == mark(before) and last['times'] >= 2:
+        if last and last['before'] == mark(before) and last['times'] >= g['often']:
             raise Refused('The same step was already done twice from this same state without getting further. Do something else, or finish and say what is in the way.')
         # Sent twice and never confirmed: a third time could send the same message again, however the window looks and whichever way
         # leads to it (by number, by text in the picture or by place). Moving about in a window and looking something up do no such harm.
         harmless = op in ('scroll', 'adjust', 'search', 'read') or op == 'key' and values.get('key') != 'return'
-        if not harmless and self.doubts.get(spot, 0) >= 2:
+        if not harmless and self.doubts.get(spot, 0) >= g['often']:
             raise Refused('This was already sent twice and nothing shows whether it worked. Doing it again could repeat it, so it was not done. Do not try another way. Finish and say that it is not confirmed.')
         self.n += 1
         key = '%d-%d' % (self.run, self.n)
@@ -766,10 +779,52 @@ class Leave:
             if again > 1 or not getattr(e, 'busy', False): self.opened.add(address)   # its turn in the order of the results is over
             raise
         self.opened.add(address)
+        self.learnt(web, address, page)
+        return page
+
+    def learnt(self, web, address, page):
         self.foreign, self.shown = True, self.shown or address in self.results
         page['links'] = [(t, a) for t, a in page['links'] if web.same_site(web.host(a), page['host'])]   # a page cannot send the task to another site; only a search or the owner can
         for t, a in page['links']: self.knows(a, 'page', t)
-        return page
+
+    def read_all(self, web, addresses):
+        """Several pages at the same time: {address: page or the error}. Every address is judged as in read(). Those that need no question are one step of the record, with each address
+        in it; a question is still asked for one address at a time."""
+        out, free = {}, []
+        for a in dict.fromkeys(addresses):
+            if 'read' in self.covered and a in self.addresses and not self.doubt(a) and not self.secret() and ('read', a, web.host(a)) not in self.refused: free.append(a)
+            else:
+                try: out[a] = self.read(web, a)
+                except Exception as e:
+                    if self.gate.stop.is_set(): raise
+                    out[a] = e
+        if len(free) < 2: return {**out, **{a: self._quiet(web, a) for a in free}}
+
+        def send():
+            got = {}
+
+            def one(a):
+                try: got[a] = web.read(a, self.gate.stop.is_set, lambda to: self.onward(a, to))
+                except Exception as e: got[a] = e
+            crew = [threading.Thread(target=one, args=(a,), daemon=True) for a in free]
+            for t in crew: t.start()
+            for t in crew:
+                while t.is_alive():
+                    if self.gate.stop.is_set(): raise Refused('Stopped.')
+                    t.join(.05)
+            return got
+        fine = lambda v: sum(not isinstance(p, Exception) for p in v.values())
+        got = self._do('read', 'Read %d web pages' % len(free), ', '.join(dict.fromkeys(web.host(a) for a in free)), send, lambda v: ('verified' if fine(v) else 'failed', '%d of %d pages were read.' % (fine(v), len(v))), sent='\n'.join(free))
+        for a, page in got.items():
+            self.opened.add(a)
+            if not isinstance(page, Exception): self.learnt(web, a, page)
+        return {**out, **got}
+
+    def _quiet(self, web, a):
+        try: return self.read(web, a)
+        except Exception as e:
+            if self.gate.stop.is_set(): raise
+            return e
 
     ASKED = re.compile(r'(?i)\b(write|save|put|make|create|store|sort|draw up|prepare|collect|copy|export|file|table|list|spreadsheet|document|schreib\w*|speicher\w*|erstell\w*|leg\w*|mach\w*|sortier\w*|datei|tabelle|liste)\b')
 

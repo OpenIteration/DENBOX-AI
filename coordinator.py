@@ -75,6 +75,10 @@ if expr:
  try:answer=str(runpy.run_path('calc.py')['calc'](expr.group(1)))
  except Exception:answer='Unsupported or invalid arithmetic expression.'
  print(json.dumps(dict(answer=answer)),flush=True);sys.exit(0)
+asked=None if attached or found else re.match(r'(?:search (?:the )?web for|search online for|research online:|web search:|look up online:?)\s+\S',question.strip(),re.I)
+offer=json.loads(os.environ.get('HARBOR_NEEDS') or '{}')
+if offer.get('say') and not attached and not found:print(json.dumps(dict(answer=offer['say'])),flush=True);sys.exit(0)   # the weather of now, and nobody may look: a model would make it up
+if asked and offer.get('kinds'):print(json.dumps(dict(handoff='web')),flush=True);sys.exit(0)   # they said so: no model has to find out
 online=None if attached or found else runpy.run_path('research.py')['search'](question,bool(os.environ.get('HARBOR_CASE')))
 if online is not None:
  print(json.dumps(dict(answer=online)),flush=True)

@@ -1,5 +1,6 @@
 import re,subprocess,json,html,pathlib,urllib.parse,runpy
 FLIGHT=runpy.run_path(str(pathlib.Path(__file__).with_name('flight.py')))['shared']()
+ONLINE = __import__('runpy').run_path(str(__import__('pathlib').Path(__file__).with_name('online.py')))   # what to say when there is no internet
 UNFIT=r'@|://|/Users/|\d{8}'   # what is never searched for
 NAMES=r'(?<![^\W_])(?:secret|token)(?![^\W_])'   # they can name a key, and are words like any other
 ABOUT=r'\bpass(?:word|code|phrase)s?[ -](?:manager|generator|hash|security|strength|polic|crack|requirement)\w*'   # passwords as a topic
@@ -38,4 +39,4 @@ def search(q,case=False):
   try:
    for found in ask(term):results.append('\n'.join(x for n,x in enumerate(found) if x or n!=1 or ask is wikipedia))
   except Exception:pass
- return 'Online reference results · '+term+'\n\n'+'\n\n'.join(results) if results else 'No online results available. Check your connection or try another public topic.'
+ return 'Online reference results · '+term+'\n\n'+'\n\n'.join(results) if results else ONLINE['why']('No online results available. Try another public topic.')

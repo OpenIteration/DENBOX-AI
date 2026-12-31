@@ -116,6 +116,11 @@ Four licence texts in 0.16.3 were not those of the versions it contains. They ca
 The conditions are the same in both. The next version has the text of exactly the version inside, and names the versions of libffi and mpdecimal,
 which 0.16.3 called "not stated".
 
+## Data from the internet
+
+Weather in the chat: weather data by [Open-Meteo.com](https://open-meteo.com/), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It is asked only for a message about the weather, and is
+free for non-commercial use ([terms](https://open-meteo.com/en/terms)). None of its data is in the app.
+
 ## AI models
 
 No model weights are in this repository or in the app. Models are downloaded by the person using the app, from their

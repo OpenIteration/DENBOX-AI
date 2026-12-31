@@ -6,7 +6,7 @@ starts hold the same lock, so it is there until the last of them is gone, howeve
 who comes later is refused, and "on" is only said when nobody holds one any more.
 
 It is a switch for DENBOX AI. It changes nothing for other programs, for macOS or for the network of this Mac."""
-import contextlib, fcntl, json, os, pathlib, select, socket, subprocess, sys, threading, time, types, weakref
+import contextlib, fcntl, itertools, json, os, pathlib, select, socket, subprocess, sys, threading, time, types, urllib.parse, weakref
 
 AT = pathlib.Path('flight')
 # Ways out by the rows of docs/DATA_PATHS.md, with what the person reads. HERE: another program on this Mac that DENBOX AI cannot look into.
@@ -50,9 +50,29 @@ def ask(way, here=False):
     if refused(way, here): raise Grounded(way, '' if not here else 'Flight mode is on, so DENBOX AI did not use %s: it cannot see what another program on this Mac sends on. You can allow that in Preferences, Privacy.' % WAYS[way])
 
 
+_count = itertools.count()
+
+
+def plain(address):
+    """An address as the person may see it: without a login in it and without what stands behind “?” or “#”, which can hold words of theirs or a key. '' for one inside this Mac."""
+    try: u = urllib.parse.urlsplit(str(address)); host = u.hostname or ''; port = ':%d' % u.port if u.port else ''
+    except ValueError: return ''
+    return '%s://%s%s%s' % (u.scheme, host, port, u.path[:240]) if host and u.scheme in ('http', 'https') and host not in ('127.0.0.1', '::1', 'localhost') else ''
+
+
 class Pass:
     """The right to be connected, until close(). fd goes to a program that is started for it (pass_fds): then the lock lasts as long as that program and all it starts."""
-    def __init__(self, way, here, f): self.way, self.here, self._f, self._ends, self.cut, self.fd = way, here, f, [], False, f.fileno()
+    def __init__(self, way, here, f): self.way, self.here, self._f, self._ends, self.cut, self.fd = way, here, f, [], False, f.fileno(); self._note = None
+
+    def at(self, address=''):
+        """Says which address it is connected with now, for the sign beside the plane (netuse.py). The line is gone when the connection is. It never stands in the way of the connection."""
+        if self.here: return self
+        with contextlib.suppress(OSError):
+            now = AT.resolve() / 'now'; now.mkdir(mode=0o700, exist_ok=True); self._note = self._note or now / ('%d-%d.json' % (os.getpid(), next(_count)))
+            new = self._note.with_suffix('.new')
+            with open(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f: json.dump(dict(way=self.way, to=plain(address)), f)
+            os.replace(new, self._note)
+        return self
 
     def ends(self, how):
         """What closes the connection when flight mode is turned on. If that has happened already, it is done now."""
@@ -73,6 +93,8 @@ class Pass:
 
     def close(self):
         with _gate: _open.discard(self)
+        if self._note:
+            with contextlib.suppress(OSError): self._note.unlink()
         self._ends = []; self._f.close()   # closed, never unlocked: a program that was started for it keeps the lock
 
     def __enter__(self): return self
@@ -82,8 +104,8 @@ class Pass:
 _open, _gate, _eye, _told = weakref.WeakSet(), threading.Lock(), [None], []
 
 
-def out(way, here=False):
-    """Before a connection is made. Raises Grounded if flight mode is on."""
+def out(way, here=False, to=''):
+    """Before a connection is made. Raises Grounded if flight mode is on. to: the address, for the person to see; None: nothing goes out by itself, so nothing is shown."""
     ask(way, here); AT.mkdir(mode=0o700, exist_ok=True)
     f = open(os.open(AT / (way + '.lock'), os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600), 'r+')
     try:
@@ -92,7 +114,7 @@ def out(way, here=False):
     except BaseException: f.close(); raise
     with _gate: _open.add(p); _watch()
     if refused(way, here): p.ground()   # turned on before the look-out was there
-    return p
+    return p if to is None else p.at(to)
 
 
 def _watch():

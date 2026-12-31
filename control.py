@@ -199,10 +199,15 @@ def moved_to(before, after, ref):
     return new[j][1] if lines[0] == lines2[0] or lines[1] == lines2[1] or controls == controls2 else None
 
 
+PATIENCE = 120   # seconds that a click waits for a pause of the owner
+BY = dict(mouse='The app gives no direct way to press it, so it is clicked with the mouse. The app comes to the front for a moment, once you pause.', keys='The app gives no direct way to fill it in, so it is clicked and typed with the keyboard. The app comes to the front for a moment, once you pause.')
+
+
 class Control(SHARED['Browse']):
     def __init__(self, window, stop, ask, find=installed):
         super().__init__(window, stop, ask)
         self.find, self.app, self.good, self.spots, self.target, self.agreed, self.tried, self.view = find, None, {}, '', None, [], None, None
+        self.often, self.times = collections.Counter(), 1
 
     def program(self):
         return self.app['pid'] if self.app else 0
@@ -218,17 +223,39 @@ class Control(SHARED['Browse']):
         """What a plan would do, in the words of the window itself, and what one yes can do: [(kind, name, window, text or None, whether it covers this step)]. Not covered: what can send,
         delete, buy or save, a name that is hidden, odd, missing or there more than once in the app, links, and a field that is not empty."""
         lines, cover = [], []
-        for i, (ref, text) in enumerate(plan[:40], 1):
-            d = self.on('describe', ref=int(ref))['thing']; name = tidy(d['label']) or 'a control without a name'; typing = d['kind'] == 'text field'
+        for i, part in enumerate(plan[:40], 1):
+            if isinstance(part, dict):   # a menu, a key, the mouse: always asked about by itself, and shown here in its place
+                says = self.phrase(part.get('name'), part.get('args') or {}); lines.append('%d. %s (asks again)' % (i, says)); cover.append(('alone', says, '', None, False)); continue
+            ref, text = part; d = self.on('describe', ref=int(ref))['thing']; name = tidy(d['label']) or 'a control without a name'; typing = d['kind'] == 'text field'
             try: old = self.replaced(int(ref), d) if typing else ''
             except Trouble: old = 'not known'   # its own question, or its own refusal, comes with the step
             one = len(re.findall(r'^\[\d+ %s(?=[\], ])' % re.escape('%s "%s"' % (d['kind'], d['label'])), self.seen, re.M)) == 1 and d['label'] and not hides(d['label'])   # by its whole name, in all windows: a text that looks like a control makes it two
-            fine = one and not d.get('secret') and (not old and not looks_private(text or '') if typing else d['kind'] not in ('link',) and weigh(d['label'], d['kind'] == 'tick box', app=True) != 'grave')
-            lines.append('%d. %s%s' % (i, 'Type “%s” into “%s”' % (re.sub(r'\s*\n\s*', ' ⏎ ', text or ''), name) if typing else 'Press “%s”' % name, '' if fine else ' (asks again)'))
-            cover.append((d['kind'], d['label'], d.get('window') or '', text if typing else None, bool(fine)))
+            picks = d['kind'] == 'list' and text is not None   # one item of a list, by its name
+            fine = one and not d.get('secret') and (not old and not looks_private(text or '') if typing else d['kind'] not in ('link',) and weigh(d['label'], d['kind'] == 'tick box', app=True) != 'grave' and not (picks and (hides(text) or weigh(text, True, app=True) == 'grave')))
+            lines.append('%d. %s%s' % (i, 'Type “%s” into “%s”' % (re.sub(r'\s*\n\s*', ' ⏎ ', text or ''), name) if typing else 'Choose “%s” in “%s”' % (tidy(text), name) if picks else 'Press “%s”' % name, (' (%s)' % dict(mouse='by mouse', keys='by keyboard')[d['by']] if d.get('by') in BY else '') + ('' if fine else ' (asks again)')))
+            cover.append((d['kind'], d['label'], d.get('window') or '', text if typing or picks else None, bool(fine)))
         return lines, cover
 
-    def agree(self, cover): self.agreed, self.tried = list(cover), None
+    def phrase(self, name, args):
+        """One step in words, with the names that the window itself gives."""
+        def of(k):
+            try: return tidy(self.on('describe', ref=int(re.sub(r'\D', '', str(args.get(k, ''))) or 0))['thing']['label']) or 'a control without a name'
+            except Trouble: return 'something that is not there now'
+        a = {k: tidy(str(v)) for k, v in args.items()}
+        if name == 'choose_menu': return 'Choose %s' % a.get('menu', '').replace(' > ', ' › ')
+        if name == 'press_key': return 'Press %s' % a.get('key', '')
+        if name == 'right_click': return 'Right-click “%s” and choose “%s”' % (of('number'), a.get('item', ''))
+        if name == 'double_click': return 'Double-click “%s”' % of('number')
+        if name == 'drag': return 'Drag “%s” to “%s”' % (of('number'), of('to'))
+        if name == 'adjust': return 'Move “%s” %s by %s' % (of('number'), a.get('direction', ''), a.get('times') or 1)
+        if name == 'press_place': return 'Press %s in the picture of the window' % (a.get('what') or 'a place')
+        if name == 'scroll': return 'Scroll %s' % a.get('direction', '')
+        if name == 'wait': return 'Wait until the window changes'
+        return 'Another step'
+
+    def agree(self, cover):
+        self.agreed, self.tried = list(cover), None
+        self.often = collections.Counter(c[:4] for c in cover if c[4])   # “Next” three times in one plan is meant three times, also if the window shows no difference
 
     def covered(self, d, line, text=None):
         """Whether the owner said yes to exactly this step, and it is the next one of the plan. Each yes counts once. Any other step ends the plan: what is left of it is asked about again."""
@@ -238,7 +265,8 @@ class Control(SHARED['Browse']):
             self.tried = None
             return False
         self.tried, fine = step, self.agreed.pop(0)[4]
-        return fine and not self.gate.doubtful(line, self.where()) and not any(t[0][1:] == (self.where(), plain(tidy(d['label']))) for t in self.refused)
+        self.times = self.often[step] if fine else 1
+        return fine and (self.times > 1 or not self.gate.doubtful(line, self.where())) and not any(t[0][1:] == (self.where(), plain(tidy(d['label']))) for t in self.refused)
 
     def send(self, op, **k):
         self.last(op)
@@ -248,14 +276,23 @@ class Control(SHARED['Browse']):
         for wait in (.1, .3, .6, 1):    # now and then macOS says for a moment that an open app has quit. The helper answers that before it does anything, so asking again is safe
             if not v.get('quit') or not lives(k.get('pid')): break
             time.sleep(wait); v = self.w.ask(op, self.stop, **k)
+        until = time.time() + PATIENCE
+        waits, usual = v.get('inuse'), self.words
+        if waits: self.busy('Waiting until you pause, to click in %s. Stop: ⌃⌥⌘.' % tidy(self.app['name'], 40))
+        while v.get('inuse') and time.time() < until and not self.stop.wait(.4): v = self.w.ask(op, self.stop, **k)   # nothing was sent yet: the owner is typing or using the mouse
+        if waits: self.busy(usual)
+        if v.get('inuse'): raise untouched('You were using the Mac all the time, and this step needs the app in front for a moment, so nothing was pressed.')
         if v.get('quit') and lives(k.get('pid')):
             raise untouched('macOS gives no access to that app right now, though it is running. Read the app again.')
         for key, says in (('stopped', 'Stopped.'), ('locked', 'The screen is locked.'), ('quit', 'That app is no longer running.'), ('gone', 'There is no control with that number now. Read the app again.'),
                           ('changed', 'The control changed before this could be done, so nothing was pressed. Read the app again.'), ('off', 'That control is switched off in the app.'),
                           ('secret', 'That field is private. Only the owner fills it in. Finish and tell them.'), ('fixed', 'That field cannot be filled in.'), ('unknown', 'That key is not available.'),
-                          ('behind', 'The app did not come to the front, so nothing was pressed.'), ('end', 'It is already at that end.'), ('outside', 'That place is outside the window.'), ('covered', 'Another window of the app covers that place, so nothing was pressed. Read the app again.'), ('noscreen', 'No picture of the window could be taken. The owner can allow Screen Recording in Preferences, Computer use.')):
+                          ('behind', 'The app did not come to the front, so nothing was pressed.'), ('end', 'It is already at that end.'), ('outside', 'That place is outside the window.'), ('unseen', 'That is out of sight in the window, so nothing was pressed. Scroll to it first.'), ('covered', 'Another window of the app covers that place, so nothing was pressed. Read the app again.'), ('noscreen', 'No picture of the window could be taken. The owner can allow Screen Recording in Preferences, Computer use.')):
             if v.get(key):
                 raise untouched(says, key in ('gone', 'changed', 'off', 'covered'))
+        if v.get('nolist'): raise untouched('It has no list or menu to choose from.')
+        if 'items' in v and op in ('pick', 'context'):   # nothing was chosen: the list is closed again
+            raise untouched('There is no single item with exactly that name, so nothing was chosen. There are: %s.' % ', '.join('“%s”' % tidy(i) for i in v['items'])[:1500])
         if v.get('barred') or v.get('stranger'):
             raise untouched('DENBOX Control does not work in that app.' if v.get('barred') else 'DENBOX Control works only for the DENBOX AI app it came with. Finish and tell the owner.')
         if v.get('noaccess'):
@@ -333,11 +370,15 @@ class Control(SHARED['Browse']):
     def make(self, op, did, title, risk, thing=None, front=None, **k):
         """Sends one approved step if its target is still the same, and reads the window again to see what came of it."""
         k['pid'], now, at = self.app['pid'], {}, dict(ref=k.get('ref'), was=self.seen)
-        self.gate.permit(op, title, self.where(), risk, **k)
+        self.gate.permit(op, title, self.where(), risk, often=self.times, **k); self.times = 1
 
         def send():
             if op == 'choose' or thing and op != 'scroll':
                 at['ref'], at['was'] = self.still(front, thing, k.get('ref'))
+            if op == 'drag' and at['ref'] != k['ref']:   # the reading just now gave new numbers, also to where it goes
+                to = moved_to(self.seen, at['was'], k['to'])
+                if to is None: raise untouched('The place to drag it to is not certain any more, so nothing was moved. Read the app again.', True)
+                return self.send(op, **dict(k, ref=at['ref'], to=to))
             return self.send(op, **(dict(k, ref=at['ref']) if thing else k))
 
         def shut():
@@ -373,6 +414,8 @@ class Control(SHARED['Browse']):
                     return 'unknown', 'It was sent, but then its position could not be read.'
                 return ('verified', 'It is now at %s.' % tidy(after['value'], 60)) if after.get('value', thing['value']) != thing['value'] else ('unknown', 'Its position looks the same as before.')
             if op == 'fill':
+                if v.get('partly'):
+                    return 'unknown', 'It was stopped after %d of %d characters.' % (v['partly'], len(k['value']))
                 if 'value' in after and ' '.join(after['value'].split()) == ' '.join(k['value'].split()):
                     return 'verified', 'The field now holds the text.'
                 return 'failed' if 'value' in after else 'unknown', 'The field shows something else than what was typed.' if 'value' in after else 'The field is no longer there.'
@@ -380,6 +423,8 @@ class Control(SHARED['Browse']):
                 now.update(self.on('read'))
             except Trouble as e:
                 return 'unknown', 'It was sent, but then the window could not be read: ' + str(e)
+            if op == 'pick' and after:
+                return ('verified', 'It now shows %s.' % tidy(after.get('value') or '', 60)) if ' '.join((after.get('value') or '').split()) == ' '.join(k['choice'].split()) else shut() or changed(at['was'], now.get('text', ''))
             if thing and thing['kind'] == 'tick box' and after.get('value') != thing.get('value') and after:
                 return 'verified', 'It is now %s.' % after.get('value')
             return shut() or changed(at['was'], now.get('text', ''))
@@ -388,7 +433,9 @@ class Control(SHARED['Browse']):
         return *self.page(did=self.said(did), v=now or None), {}
 
     def act(self, name, args):
-        if name not in ('press', 'type_text', 'use_app', 'read_app', 'list_apps'): self.agreed = []   # not a step of a plan
+        if name not in ('press', 'type_text', 'pick_item', 'use_app', 'read_app', 'read_menu', 'list_apps'):   # it covers nothing itself. In its place in the plan the rest goes on, anywhere else the plan ends
+            self.times = 1
+            self.agreed = self.agreed[1:] if self.agreed and self.agreed[0][:2] == ('alone', self.phrase(name, args)) else []
         try: r = self.does(name, args)
         except Exception as e:
             if not getattr(e, 'stale', False): self.agreed = []   # a plan that breaks off is over. A control that only moved is looked for once more
@@ -431,6 +478,12 @@ class Control(SHARED['Browse']):
         if name == 'read_app':
             part = int(re.sub(r'\D', '', args.get('part', '')) or 1)
             return *self.page(part, v=self.view if part > 1 and self.view and self.view.get('text', '') == self.seen else None), {}   # further parts belong to the same reading: a new one would give every control another number
+        if name == 'wait':
+            until, had = time.monotonic() + min(30, max(1, int(re.sub(r'\D', '', args.get('seconds', '')) or 5))), SHARED['GATE']['shape'](self.seen)
+            v = self.on('read')
+            while time.monotonic() < until and SHARED['GATE']['shape'](v.get('text', '')) == had and not self.stop.wait(.5): v = self.on('read')
+            self.gate.check()
+            return *self.page(did='The window %s.' % ('changed' if SHARED['GATE']['shape'](v.get('text', '')) != had else 'is still the same'), v=v), {}
         if name == 'look':
             path = str(P(self.folder.name).resolve() / 'window.png')
             if not self.on('shot', path=path).get('ok'):
@@ -448,10 +501,14 @@ class Control(SHARED['Browse']):
             return self.place(dict(x=x, y=y), args.get('what', '').strip()[:120])
         here = self.app and self.app['name']
         app, called = ('App', here), here and tidy(here)
-        steps = [s.strip() for s in re.split(r'\s*[>›→]\s*', args.get('menu', '')) if s.strip()]
+        steps = args.get('steps') or [s.strip() for s in re.split(r'\s*[>›→]\s*', args.get('menu', '')) if s.strip()]
         # The helper finds a menu also when dots or an ellipsis stand around its name, so the name is compared without them.
         if name in ('read_menu', 'choose_menu') and steps and (steps[0].strip(' …. ').lower() in ('apple', '') or re.search(r'\bservices\b', ' '.join(steps), re.I) or any(unicodedata.normalize('NFC', re.sub(r'[\u200e\u200f]', '', s)).strip(' …. ').casefold() in SERVICES for s in steps)):
             raise Trouble('That menu is not available.')
+        if name == 'read_menu' and args.get('menu') == '*':   # all of them at once, for a model that chooses by their names (skydive.py)
+            own = lambda p: any(unicodedata.normalize('NFC', re.sub(r'[\u200e\u200f]', '', s)).strip(' …. ').casefold() in SERVICES for s in p)
+            all_ = [' > '.join(p) for p in self.on('paths')['paths'] if not own(p) and not any(map(hides, p)) and not any(re.search(r'[>›→\n]', s) for s in p)][:300]
+            return 'Menu items that can be chosen now:\n' + '\n'.join(all_), '%d menu items' % len(all_), {}
         if name == 'read_menu':
             v = self.on('menu', path=steps)
             return ('Items: ' if v['found'] else 'Not found. At that level there are: ') + ', '.join(v['items']), ' › '.join(steps) or 'Menu bar', {}
@@ -465,12 +522,15 @@ class Control(SHARED['Browse']):
             self.seen = self.on('read').get('text', '')
             front = self.front()
             line = 'Choose %s in %s' % (tidy(path), called)
-            self.consent(('act', here, plain(steps[-1])), line, content=path, title='Choose this menu item?', facts=[('Menu item', path), app, ('Window', front[0] if front else '')], sent='', note='', yes='Choose once')
+            self.consent(('act', here, plain(steps[-1])), line, content=path, title='Choose this menu item?', facts=[('Menu item', path), ('Shortcut', args.get('key', '')), app, ('Window', front[0] if front else '')], sent='', note='', yes='Choose once')
             r = self.make('choose', 'Chose %s.' % tidy(path), line, 'grave', front=front, path=steps)
             self.keep(name, menu=' > '.join(steps))
             return r
         if name == 'press_key':
-            key = args.get('key', '').strip().lower()
+            key = '+'.join(p.strip() for p in args.get('key', '').strip().lower().split('+')); mods, main = set(key.split('+')[:-1]), key.split('+')[-1]
+            if {'command', 'control', 'option'} <= mods or 'command' in mods and main in ('tab', 'space'): raise Trouble('That shortcut belongs to macOS or stops DENBOX, so it is not available.')
+            if mods - {'shift'} and (path := self.on('meant', key=key).get('path')):   # the menu item it stands for: the owner reads its name, and the app stays where it is
+                return self.does('choose_menu', dict(steps=path, key=key))
             self.seen = self.on('read').get('text', '')
             at = self.on('focus')['thing']   # the helper remembers this and gives up if something else is in front by the time of the answer
             goes = (at.get('focus') or {}).get('label') or (at.get('focus') or {}).get('kind') or ''
@@ -478,7 +538,7 @@ class Control(SHARED['Browse']):
                 raise Trouble(OWNERS)
             no = [t[2] for t, _, _ in self.refused if t[:2] == ('act', here)]
             line, can, again = 'Press the %s key in %s' % (key, called), at.get('button') if key == 'return' else '', no[-1] or 'a control without a name' if no and key in ('return', 'space') else ''
-            note = ['' if goes else 'It goes to whatever is selected in the app.', 'It can press the button that is named here.' if can else '', 'You declined something before. This key could have the same effect.' if again else '']
+            note = ['' if goes else 'It goes to whatever is selected in the app.', 'It can press the button that is named here.' if can else '', 'You declined something before. This key could have the same effect.' if again else '', 'It puts in what you copied last, and the agent can then read it.' if mods - {'shift'} and main == 'v' else '']
             self.consent(('key', here, key), line, title='Press this key?', facts=[('Key', key), app, ('Window', at.get('window')), ('Goes to', goes), ('Can press', can), ('Declined before', again)], sent='', note=' '.join(filter(None, note)), yes='Press once')
             r = self.make('key', 'Pressed %s.' % key, line, 'grave', front=(at.get('window') or '', at.get('sheets') or 0), key=key)
             self.keep(name, key=key)
@@ -505,6 +565,39 @@ class Control(SHARED['Browse']):
             r = self.make('adjust', 'Moved “%s” %s.' % (label, way), line, 'ordinary', d, front, ref=ref, expect=d, direction=way, times=times)
             self.made.append(dict(name='?'))
             return r
+        if name in ('pick_item', 'right_click', 'double_click', 'drag'):
+            try: ref, to = (int(args.get(k, '0').strip(' []')) for k in ('number', 'to'))
+            except ValueError: raise Trouble('Give the number shown in brackets.')
+            d = self.on('describe', ref=ref)['thing']; label = tidy(d['label']) or 'a control without a name' + (' (%s)' % tidy(d['hint'], 60) if d.get('hint') else ''); item = ' '.join(args.get('item', '').split())
+            if d['kind'] in ('scroll area', 'slider', 'stepper') or name == 'pick_item' and d['kind'] != 'list': raise Trouble('That is a %s. This tool does not work on it.' % (d['kind'] or 'control'))
+            if d.get('enabled') is False: raise untouched('That control is switched off in the app.')
+            if d.get('secret'): raise Trouble('That field is private. Only the owner fills it in. Finish and tell them.')
+            if hides(d['label']) or hides(item): raise Trouble(OWNERS)
+            front = self.front(); over, ahead = self.over(d, front); facts = [app, ('Window', d.get('window')), *ahead]; kind = (d['kind'] or 'control').capitalize(); window = d.get('window') or ''; more = {}
+            if name == 'pick_item':
+                op, line, did, title, yes_ = 'pick', 'Choose “%s” in “%s” in %s' % (tidy(item), label, called), 'Chose “%s” in “%s”.' % (tidy(item), label), 'Choose this in the list?', 'Choose it'
+                facts, more, note = [(kind, d['label']), ('Choose', item), ('Now', d.get('value')), *facts], dict(choice=item), ''
+            elif name == 'right_click':
+                op, line, did, title, yes_ = 'context', 'Right-click “%s” and choose “%s” in %s' % (label, tidy(item), called), 'Chose “%s” in the menu of “%s”.' % (tidy(item), label), 'Choose this in the menu of a right click?', 'Choose once'
+                facts, more, note = [(kind, d['label']), ('Choose', item), *facts], dict(choice=item), 'The app may come to the front for a moment, once you pause.'
+            elif name == 'double_click':
+                op, line, did, title, yes_ = 'double', 'Double-click “%s” in %s' % (label, called), 'Double-clicked “%s”.' % label, 'Double-click this?', 'Double-click once'
+                facts, note = [(kind, d['label']), *facts], 'The app may come to the front for a moment, once you pause.'
+            else:
+                end = self.on('describe', ref=to)['thing']; there = tidy(end['label']) or 'a control without a name'
+                if hides(end['label']) or end.get('secret'): raise Trouble(OWNERS)
+                op, line, did, title, yes_ = 'drag', 'Drag “%s” to “%s” in %s' % (label, there, called), 'Dragged “%s” to “%s”.' % (label, there), 'Drag this with the mouse?', 'Drag it'
+                facts, note = [(kind, d['label']), ('To', end['label']), *facts], 'The app comes to the front for a moment, once you pause.'
+            yes = self.covered(d, line, item) if op == 'pick' else False
+            grave = op != 'pick' or over or not d['label'] or 'grave' in (weigh(d['label'], app=True), weigh(item, True, app=True))
+            if grave or not yes: self.consent(('act', here, plain(item or label)), line, content=window, title=title, facts=facts, sent='', note=' '.join(filter(None, (over, note))), yes=yes_)
+            if op == 'drag':   # where it goes has to be the same too
+                if self.on('describe', ref=to)['thing'] != end: raise untouched('The place to drag it to changed before this could be done, so nothing was moved. Read the app again.', True)
+                more = dict(to=to, aim=end)
+            r = self.make(op, did, line, 'grave' if grave else 'ordinary', d, front, ref=ref, expect=d, **more)
+            if op == 'pick': self.keep(name, kind=d['kind'], label=d['label'], window=window, item=item)
+            else: self.made.append(dict(name='?'))
+            return r
         if name in ('press', 'type_text'):
             try:
                 ref = int(args.get('number', '').strip(' []'))
@@ -518,6 +611,8 @@ class Control(SHARED['Browse']):
                 raise Trouble('That is a text field. Use type_text to write in it. If the text must be confirmed, use press_key with return, which asks the owner.')
             if d.get('enabled') is False:
                 raise untouched('That control is switched off in the app.')
+            if name == 'press' and d['kind'] == 'list':
+                raise Trouble('That is a list. Use pick_item with the number and the name of what to choose.')
             front = self.front()
             over, ahead = self.over(d, front)   # then every step is asked about, also if showing and hiding were allowed
             facts = [app, ('Window', d.get('window')), *ahead]
@@ -533,7 +628,7 @@ class Control(SHARED['Browse']):
                 yes = self.covered(d, line)   # always asked: it also keeps the place in the plan
                 if over or level == 'grave' or not yes: self.consent(('act', here, plain(label)), line, content=d.get('window') or '', **more, title='%s this %s?' % ('Select' if picks else 'Follow' if leads else 'Press', d['kind'] or 'control'),
                              facts=[((d['kind'] or 'control').capitalize(), d['label']), ('macOS says', '' if d['label'] else d.get('hint')), ('Now', d.get('value') if d['kind'] == 'tick box' else ''), *facts], sent=d.get('to') or '',
-                             note=' '.join(filter(None, ('' if d['label'] else 'It has no name.', over, about))), yes='Select it' if picks else 'Press once')
+                             note=' '.join(filter(None, ('' if d['label'] else 'It has no name.', over, about, BY.get(d.get('by'))))), yes='Select it' if picks else 'Press once')
                 r = self.make('press', 'Pressed “%s”.' % label, line, 'grave' if level == 'grave' else 'ordinary', d, front, ref=ref, expect=d)
                 self.keep(name, kind=d['kind'], label=d['label'], window=d.get('window') or '')
                 return r
@@ -545,12 +640,14 @@ class Control(SHARED['Browse']):
             if looks_private(text):
                 raise Trouble('That is the number of a card or account. Only the owner fills it in. Finish and tell them.')
             lost = self.replaced(ref, d)
+            if d.get('by') and (lost or not text or any(unicodedata.category(c)[0] == 'C' or c in '\u2028\u2029' for c in text)):
+                raise untouched('That field can only be typed into with the keyboard. DENBOX does that only for one line of text in an empty field, so nothing was typed.')
             if lost and d.get('unsure'):
                 lost += ' If it has formatting, such as bold text, that is lost.'
             line = 'Type into “%s” in %s' % (label, called)
             yes = self.covered(d, line, text)
             if over or lost or not yes: self.consent(('type', here, plain(label)), line, content=text, always=None if lost or over else 'Allow typing into empty fields of this app for the rest of this task', title='Type into this field?', facts=[('Field', d['label']), *facts], sent=text,
-                         note=' '.join(filter(None, ('' if d['label'] else 'The field has no name.', lost, over))), yes='Type it')
+                         note=' '.join(filter(None, ('' if d['label'] else 'The field has no name.', lost, over, BY.get(d.get('by'))))), yes='Type it')
             r = self.make('fill', 'Typed into “%s”.' % label, line, 'type', d, front, ref=ref, expect=d, value=text)
             self.keep(name, kind=d['kind'], label=d['label'], window=d.get('window') or '', text=text)
             return r
@@ -568,7 +665,7 @@ class Control(SHARED['Browse']):
         self.seen = self.on('read').get('text', '') + '\n[look %s]' % v.get('look')   # what is drawn counts as the state too
         line = 'Press %s in %s' % (label if tidy(name) else 'the marked place', tidy(here))
         pic = 'data:image/png;base64,' + base64.b64encode(path.read_bytes()).decode() if v.get('picture') else ''
-        note = 'The red ring in the picture shows the exact place. The app may come to the front for this.'
+        note = 'The red ring in the picture shows the exact place. The app may come to the front for a moment, once you pause.'
         # An unnamed place cannot be told apart from another by name, so one refusal without a reason closes them all for this task.
         self.consent(('act', here, plain(name)) if name else ('place', here), line, content='%s %s' % (at.get('x', ''), at.get('y', '')), title='Press this place?', facts=[('Place', name), ('App', here), ('The agent says', '' if name else what)], sent='', note=note, picture=pic, yes='Press once')
         r = self.make('click', 'Pressed %s.' % label, line, 'grave')

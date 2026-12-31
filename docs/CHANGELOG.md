@@ -1,4 +1,36 @@
 # Changelog
+## 0.23.0 (developer preview) — 2026-12-30
+
+**In short.** The message box is the only place to begin. A message can look something up, watch a page, work in an app, fill in a form or name files, and DENBOX asks inside that message.
+
+**New**
+
+- **Something current from an ordinary message**, with numbered sources, the words that were read and the time. Following messages use what is known. Preferences → Privacy: Ask first, Always or Never.
+- **The weather** from Open-Meteo, for any place. “u check”, “look it up” and the like go back to the question before.
+- **Watch a page** until a time, with its last look, gaps and its own Stop. It only looks.
+- **Forms**: a draft in the message with the origin of each answer, typed after a yes, compared with the page, sent once after a last look. Passwords, cards, files and paying are left to the person.
+- **Secure Folder**: encrypted details for forms and receipts, with its key in the Keychain, opened by Touch ID or password. Off until it is switched on.
+- **Do the rest**: names files after one example, as copies, with one question where it could misunderstand.
+- **The internet beside the plane**: speed now, the address at the bottom right, and a list.
+- Tasks in apps press in the background where macOS allows it, and wait for a pause of yours before a real click.
+
+**Changed**
+
+- The button “Computer use” beside the message box and its panel are gone. Write the task as a message.
+- Card numbers, security codes, PINs and passwords that DENBOX knows as such are left out of a message before it is stored.
+- Without an internet connection DENBOX says so in plain words and goes on when it is back.
+
+**Corrected**
+
+- An answer that went round in circles ran on until it was stopped. It now ends by itself, and says so.
+- A model could say that it had made, opened or sent something although nothing was done. DENBOX says below the answer that it was not, and no longer gives the model such sentences to read again.
+- After the local API had ended by force, a new start could for a moment take a number that by then belonged to another program for its own.
+- An answer that failed in its first moments could lose the sentence that says why.
+- `denbox launch claude` could, rarely, stay behind after its terminal window was closed.
+- After the app had closed in the middle of a task from a message, the message says what is known about it.
+
+How to use it, and its limits: [CHAT_AGENT.md](CHAT_AGENT.md), [SECURE_FOLDER.md](SECURE_FOLDER.md), [DO_THE_REST.md](DO_THE_REST.md), [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
 ## 0.22.0 (developer preview) — 2026-12-30
 
 **In short.** A panel that does small tasks in one of your apps, after you agree to its plan, and a flight mode that keeps DENBOX AI off the internet. Without them the app works as it did.

@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as t:
     out, calls, _ = run('worker4.py', 'text', ask, HARBOR_VARY='1', HARBOR_DEPTH='Deep'); assert calls[1][2]['enable_thinking'] is True and calls[2][3] == dict(max_tokens=8192, sampler=['sampler', dict(temp=0.9)])
     out, calls, _ = run('worker4.py', 'text', ask, HARBOR_BENCH_LIMIT='50'); assert 'too long' in last(out)['answer'] and calls[-1][0] == 'template'   # nothing reaches the model
     # A chat that is longer than the model can hold goes on: the oldest messages leave and the answer says how many. A single message that is too long gets advice, not a word of a program
-    many = [['Question %d. ' % n + 'word ' * 230, 'Answer %d. ' % n + 'word ' * 590, '[]'] for n in range(8)]; chat = lambda q='What colours are there?', *more: json.dumps([1, q, many, *more]) + '\n'
+    many = [['Question %d. ' % n + 'word ' * 230, 'Answer %d. ' % n + ''.join('w%03d ' % k for k in range(590)), '[]'] for n in range(8)]; chat = lambda q='What colours are there?', *more: json.dumps([1, q, many, *more]) + '\n'
     out, calls, err = run('worker4.py', 'text', chat()); v, sent = last(out), calls[-1][2]; assert v['answer'] == 'Hello ready' and v['stats']['older'] == 1, (v, err[-300:])
     assert len(sent) <= 32768 and all(('Question %d.' % n in sent) is (n > 0) and ('Answer %d.' % n in sent) is (n > 0) for n in range(8)) and calls[-1][3]['max_tokens'] == 3072, len(sent)
     out, calls, _ = run('worker4.py', 'text', json.dumps([1, 'Sum it up', [], 'number ' * 6000]) + '\n'); assert last(out)['answer'] == 'Could not finish: This is too long for this AI model to read at once. Send a shorter message or fewer files, or ask about one part at a time.' and calls[-1][0] == 'template', last(out)
@@ -91,6 +91,8 @@ with tempfile.TemporaryDirectory() as t:
     said = json.dumps(dict(q='What did I ask first?', past=many)) + '\n'; out, calls, err = run('talkworker.py', 'text', said); v, sent = last(out), calls[-1][2]; assert v['answer'] == 'Hello ready' and v['stats']['older'] == 7 and len(sent) + calls[-1][3]['max_tokens'] <= 8192, (out[-300:], err[-300:])
     P('config.json').unlink(); out, calls, _ = run('talkworker.py', 'text', said, HARBOR_BENCH_LIMIT='15000'); v, sent = last(out), calls[-1][2]; assert v['answer'] == 'Hello ready' and 0 < v['stats']['older'] < 7 and len(sent) <= 15000, (v, len(sent))
     out, calls, _ = run('talkworker.py', 'text', json.dumps(dict(q='And now?', past=one)) + '\n'); assert one[0][0] in calls[-1][2] and last(out)['answer'] == 'Hello ready' and 'older' not in last(out)['stats']
+    for script, line in (('worker4.py', ask), ('talkworker.py', json.dumps(dict(q='And now?', past=one)) + '\n')):   # an answer that goes round in circles ends long before the limit, and says so
+        out, _, err = run(script, 'text', line, TIMES='300'); v = last(out); assert v['answer'].count('ready') < 12 and 'began to repeat itself' in v['answer'], (script, v, err[-300:])
     # Pictures: placed before the words of the last message, 1024 points at most, a sheet of stills 1536
     out, calls, err = run('worker4.py', 'vision', ask, HARBOR_IMAGES='["known.png", "sheet-1.png"]'); chat = [c for c in calls if c[0] == 'vlm' and c[3]]
     assert calls[0][2] == dict(trust_remote_code=False) and last(out)['answer'] == 'I see red then blue and red then blue.', (out, err)

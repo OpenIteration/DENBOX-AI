@@ -44,14 +44,16 @@ def main():
         fcntl.flock(gate, fcntl.LOCK_EX)
         signal.alarm(240)
         try:
-            text = ''; job = json.loads(line); O = _of('outgoing.py')
+            text = ''; job = json.loads(line); O, S = _of('outgoing.py'), _of('said.py'); round_, watch = None, not S['WANTED'].search(str(job.get('q')))
             asked, limit, older = _of('budget.py')['fitted'](lambda more: messages(job, more), 1200, model, steps=(O['MORE'], *O['LESS']))   # a long chat gets shorter instead of failing
             older = older or asked[1:-1] != O['history'](job['past'], None) or bool(job.get('left'))
             for n, r in enumerate(predict(model, processor, asked, limit)):
                 text += r.text
                 signal.alarm(240)   # the limit is for a model that is silent; while it writes it may go on
+                if watch and n % 16 == 15 and (round_ := S['loop'](text)) is not None: r.cut = False; break   # it goes round in circles, and would be read aloud to the limit
                 if n % 8 == 0:
                     emit(stream=text.split('</think>')[-1].strip())
+            if round_ is not None: text = S['ended'](text, round_) + S['AGAIN']
             emit(answer=text.split('</think>')[-1].replace('<|im_end|>', '').strip(), stats=dict(tokens=r.count, speed=round(r.generation_tps, 1), read=r.prompt_tokens, cut=r.cut, **(dict(older=older) if older else {})))
         except Exception as e:
             emit(answer='Could not finish: ' + str(e)[:200], **(dict(broke=1) if getattr(e, 'broke', 0) else {}))   # broke: the engine itself could not go on, so the app starts it anew (studio.py, finish)

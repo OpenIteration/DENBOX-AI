@@ -1,76 +1,111 @@
-"""The panel DENBOX CompControl on the real page in WebKit without a window: opening, the model and the app shown, the plan, Pause, Take over, Stop, the result, dictation and the keyboard. What the app would say
-is made up here; its rules are tested in tests/test_routing.py, tests/test_compcontrol.py and tests/test_skydive.py.    build/runtime/bin/python3 -I tests/test_comppage.py [folder for pictures]"""
-import json, os, pathlib, runpy, sys, tempfile
-HERE = pathlib.Path(__file__).resolve().parents[1]; SHOTS = pathlib.Path(sys.argv[1]).resolve() if sys.argv[1:] else None; os.environ['DENBOX_NO_KEYCHAIN'] = '1'
-R = runpy.run_path(str(HERE / 'tests/pagerig.py')); AppKit = R['AppKit']; bad = 0; room = tempfile.TemporaryDirectory(); os.chdir(room.name)
+"""Work in apps from an ordinary message: the real page in WebKit without a window, the real store.py and the lines of studio.py that make a sentence into a task (compturn, compcard, compgo, restturn, restover, comptask).
+The task itself, the model and the helper are played here; their rules are tested in tests/test_compcontrol.py and tests/test_skydive.py.    build/runtime/bin/python3 -I tests/test_comppage.py [folder for pictures]"""
+import ast, json, os, pathlib, runpy, sys, tempfile, threading, time, traceback, types
+HERE = pathlib.Path(__file__).resolve().parents[1]; SHOTS = pathlib.Path(sys.argv[1]).resolve() if sys.argv[1:] else None; os.environ['DENBOX_NO_KEYCHAIN'] = '1'; os.chdir(HERE); sys.path.insert(0, str(HERE / 'tests')); import pagerig
+SOURCE = (HERE / 'studio.py').read_text(); bad = 0; ns = types.SimpleNamespace
 def check(name, ok, d=''):
     global bad; print('PASS ' if ok else 'FAIL ', name, '' if ok else '| ' + str(d)[:900], flush=True); bad += not ok
-APPS = [dict(name='Calculator', bundle='com.apple.calculator', open=True), dict(name='Notes', bundle='com.apple.Notes', open=True), dict(name='TextEdit', bundle='com.apple.TextEdit', open=False)]
-SMALL, OTHER = dict(key='small', name='Qwen3-VL-4B-Instruct-4bit', why='', failed=False), dict(key='other', name='Llama-3-8B', why='This model has not been tested for DENBOX CompControl on this Mac.', failed=False)
-class App:
-    no, access, once, usual, dead = '', True, '', SMALL, ''; asked = []
-    def view(self, a):
-        m = next(m for m in (SMALL, OTHER) if m['key'] == (a.get('model') or self.usual['key'])); src = 'once' if a.get('model') else 'app'
-        return dict(apps=APPS, no=self.no, route=dict(key=m['key'], name=m['name'], source=src, about='only for this task' if src == 'once' else 'the model of this app', why=m['why'], test=bool(m['why'])), usual=dict(key=self.usual['key'], name=self.usual['name']), models=[SMALL, OTHER], dictate=True)
-A = App(); live = dict(id=7, folder='', task='Multiply 24 by 7 in Calculator', status='Planning', stream='', steps=[], waiting=None, saved=[], mode='Computer', turn=None, app='Calculator', guided=True, model=SMALL['name'], paused=False, byhand=False, guard=None)
-def now(**k): live.update(k); return dict(runs=[], live=dict(live), repeats=[], keep=None)
-def app(page, x):
-    ok = lambda v: page.say(dict(dev=dict(id=x['id'], ok=v)))
-    if x['action'] == 'hands': ok(dict(access=A.access, screen=True))
-    elif x['action'] == 'models' and x['op'] == 'controls': A.asked.append(x); OTHER['why'] = ''; ok(dict(installed=[], downloads=[], notice='Passed. This model can do tasks with DENBOX CompControl.'))
-    elif x['action'] == 'agent':
-        a = x.get('args') or {}; A.asked.append(dict(x))
-        if x['op'] == 'comp': ok(A.view(a))
-        elif x['op'] == 'start': page.say(dict(dev=dict(id=x['id'], error=A.dead))) if A.dead else ok(now())
-        elif x['op'] in ('pause', 'takeover'): ok(now(paused=x['op'] == 'takeover' or a.get('on'))); page.say(dict(agent=dict(live=dict(live))))   # agent.py pushes the state too
-        elif x['op'] == 'run': ok(dict(id=7, mode='Computer', state=A.state, steps=[dict(n=1, name='plan', title='The plan: 5 steps in Calculator', target='', said='', state='done', detail='1. Press “2”')], answer=A.answer, noted=[dict(text='Pressed 5 controls in Calculator', names=[])]))
-        elif x['op'] in ('stop', 'decide', 'view'): ok(True if x['op'] != 'view' else dict(runs=[], live=None, repeats=[], keep=None))
-store = runpy.run_path(str(HERE / 'store.py'))['Store'](); store.setting('setup.done', '1'); p = R['Page'](app, store.packet(), (1180, 900)); js, turn = p.js, p.turn; until = lambda c, w='', s=10: p.until('!!(%s)' % c, w or c, s)
-js("addEventListener('error',e=>(window.errs=window.errs||[]).push(e.message));addEventListener('unhandledrejection',e=>(window.errs=window.errs||[]).push(String(e.reason)));1"); B = "document.getElementById('comp')"; txt = lambda s=B: js('%s.innerText' % s); q = lambda s: "%s.querySelector(%s)" % (B, json.dumps(s))
-def shot(name, dark=False, size=(1180, 900)):
-    if not SHOTS: return
-    SHOTS.mkdir(parents=True, exist_ok=True); p.view.setFrame_(AppKit.NSMakeRect(0, 0, *size)); p.view.setAppearance_(AppKit.NSAppearance.appearanceNamed_('NSAppearanceNameDarkAqua' if dark else 'NSAppearanceNameAqua')); js("document.body.classList.add('reduce');1"); turn(.5); js("document.getAnimations().forEach(a=>{try{a.finish()}catch{}});1")
-    rep = AppKit.NSBitmapImageRep.imageRepWithData_(p.picture()); (SHOTS / (name + '.png')).write_bytes(bytes(rep.representationUsingType_properties_(AppKit.NSBitmapImageFileTypePNG, {}))); p.view.setFrame_(AppKit.NSMakeRect(0, 0, 1180, 900)); p.view.setAppearance_(AppKit.NSAppearance.appearanceNamed_('NSAppearanceNameAqua')); turn(.1)
+OPEN = [dict(name='Notes', bundle='com.apple.Notes', path='/System/Applications/Notes.app', pid=11), dict(name='Calculator', bundle='com.apple.calculator', path='/System/Applications/Calculator.app', pid=12), dict(name='Safari', bundle='com.apple.Safari', path='/Applications/Safari.app', pid=13)]
+class Problem(Exception): pass
+class Desk:
+    """What the app has around the lines that are tested."""
+    def __init__(self, home):
+        self.access, self.why, self.route, self.asked, self.later_, self.no, self.sent, self.ended = True, '', '', [], [], '', [], []; os.chdir(home)
+        store = self.store = runpy.run_path(str(HERE / 'store.py'))['Store'](); store.setting('setup.done', '1'); os.chdir(HERE); me = self
+        comps, control = runpy.run_path('compcontrol.py'), runpy.run_path('control.py'); comps['choices'].__globals__['installed'] = lambda *a: []
+        class Agent:
+            run = None
+            def busy(self): return bool(self.run)
+            def start(self, task, mode, app=None, commands=False): self.run = dict(id=7, task=task, mode=mode, app=app, guided=True, who='Qwen3-VL-4B', steps=[], saved=[]); me.asked.append(('start', task, app['bundle']))
+            def link(self, i): self.run['turn'] = i; me.later_.append((lambda: me.later_.append((me.push, ())), ()))   # agent.py tells the page as soon as it works
+            def view(self): return dict(runs=[], live=me.live() if self.run else None, repeats=[], keep=None)
+            def stop(self): me.asked.append(('stop',))
+        agent = self.agent = Agent(); self.waiting = None; self.paused = False
+        def later(f, *a): self.later_.append((f, a))
+        def send(v): self.sent.append(v); self.page.say(v)
+        g = self.g = dict(json=json, os=os, threading=threading, traceback=traceback, store=store, db=store.db, agent=agent, comps=comps, control=control, boot=dict(safe=False), caseenv=lambda: {}, job=None, measuring={}, quitting=None, typed={}, Problem=Problem, AppHelper=ns(callAfter=later), send=send,
+            openapps=lambda: [dict(a) for a in OPEN], frontfirst=lambda apps: apps, appwin=ns(ask=lambda op, stop, **k: dict(access=self.access, screen=True), close=lambda: None), history=lambda: self.page.say(dict(store.packet(), route=None)), keepanswer=lambda i, *row: self.put(i, row),
+            routes=ns(tried=set(), env=lambda r: {}, decide=lambda *a, **k: dict(key='small', name='Qwen3-VL-4B', source='app', about='the model of this app', why=self.route, fit='', model=dict(key='small', runtime='bundled'))), hub=ns(active=lambda: {}, trouble=lambda: 'No AI model can answer yet.', ENGINE=dict(own=lambda r: True), TESTED=dict(look=lambda k, m: dict(can=dict(commands=True)))),
+            agents=dict(guided=lambda m, can: self.why), rests=ns(busy=None, outcome=lambda: '8 copies are in the folder “receipts, renamed”.'), restdesk=runpy.run_path('restdesk.py'), TURN=None)
+        for n in ast.parse(SOURCE).body:
+            if isinstance(n, ast.FunctionDef) and n.name in ('comptask', 'compno', 'compable', 'comproute', 'compstart', 'compcard', 'compturn', 'compgo', 'restturn', 'restover', 'agentchat', 'screenapps'): exec(compile(ast.get_source_segment(SOURCE, n), 'studio.py', 'exec'), g)
+        self.page = pagerig.Page(self.hear, store.packet(), (1180, 900)); self.page.js("addEventListener('error',e=>(window.errs=window.errs||[]).push(e.message));addEventListener('unhandledrejection',e=>(window.errs=window.errs||[]).push(String(e.reason)));1")
+    def put(self, i, row): self.store.db.execute('update turns set response=?,stats=? where id=?', (row[0], row[2], i)); self.store.db.commit()
+    def live(self): r = self.agent.run; return dict(id=7, folder='', task=r['task'], status='Planning', stream='', steps=r['steps'], waiting=self.waiting, saved=[], mode='Computer', turn=r.get('turn'), app=r['app']['name'], guided=True, model=r['who'], paused=self.paused, byhand=False, guard=None)
+    def push(self): self.page.say(dict(agent=dict(live=self.live()))); self.turn()
+    def end(self, answer, state='done', met='yes'):
+        r, self.agent.run, self.waiting, self.paused = self.agent.run, None, None, False; self.put(r['turn'], (answer, None, json.dumps(dict(run=7, mode='Computer', state=state, steps=2, guided=1, noted=[], model='Qwen3-VL-4B')))); self.g['history'](); self.page.say(dict(agent=dict(done=7, met=met))); self.turn(.2)
+    def hear(self, page, x):
+        a, ok = x.get('action'), lambda v: page.say(dict(dev=dict(id=x['id'], ok=v)))
+        if a == 'ask': self.ask(x)
+        elif a == 'hands': self.asked.append(('hands', x['op'])); self.access = self.access or x['op'] == 'ask'; ok(dict(access=self.access, screen=True))
+        elif a == 'models' and x.get('op') == 'controls': self.asked.append(('test', (x.get('args') or x).get('key'))); self.why = ''; ok(dict(installed=[], downloads=[], notice='Passed. This model can do tasks.'))
+        elif a == 'rest': ok(dict(id='', state='', items=[], learned=[], earlier=[], dictate=True, no='', apps=[]))
+        elif a == 'agent':
+            op, args = x['op'], x.get('args') or {}; self.asked.append((op, args))
+            try:
+                if op in ('compgo', 'restover'): ok(self.g[op](args))
+                elif op == 'decide': self.waiting = None; ok(True); self.later_.append((self.push, ()))
+                elif op in ('pause', 'takeover'): self.paused = op == 'takeover' or bool(args.get('on')); ok(self.agent.view()); self.later_.append((self.push, ()))
+                elif op == 'run': ok(dict(id=7, mode='Computer', state='done', steps=[dict(n=1, name='plan', title='The plan: 5 steps in Calculator', target='', said='', state='done', detail='1. Press “2”')], answer='168', noted=[]))
+                else: ok(self.agent.view())
+            except Problem as e: page.say(dict(dev=dict(id=x['id'], error=str(e))))
+    def ask(self, x):
+        """The lines of studio.py for a message that names a task, in short."""
+        if not x.get('plain') and (task := self.g['comptask'](x['q'])): return self.g['compturn'](task)
+        if not x.get('plain') and self.g['restdesk']['wanted'](x['q']): return self.g['restturn'](x['q'])
+        self.asked.append(('message', x['q'], x.get('replace'))); i, _ = self.store.submit(x['q'], x.get('replace'), [], [], None); self.put(i, ('A plain answer.', None, '')); self.g['history']()
+    def turn(self, s=.06):
+        end = time.monotonic() + s
+        while True:
+            self.page.turn(.01)
+            while self.later_: f, a = self.later_.pop(0); f(*a)
+            if time.monotonic() >= end: return
+    def until(self, code, s=8):
+        end = time.monotonic() + s
+        while not self.page.js('!!(' + code + ')'):
+            if time.monotonic() > end: print('     waited in vain for', code, '|', self.text()[-500:]); return False
+            self.turn(.02)
+        return True
+    def text(self): return self.page.js("document.querySelector('#thread>section:last-of-type')?.innerText||''")
+    def say(self, text): self.page.js('q.value=%s;q.oninput();go.click();1' % json.dumps(text)); self.turn(.3)
+    def press(self, label): got = self.page.js("(()=>{let b=[...document.querySelectorAll('#thread>section:last-of-type button,#chatguard button,#menu button')].filter(b=>(b.innerText.trim()||b.title)===%s&&!b.disabled).at(-1);b?.click();return !!b})()" % json.dumps(label)); self.turn(.3); return got
+    def count(self): return self.page.js("document.querySelectorAll('#thread>section').length")
+    def shot(self, name):
+        if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True); self.turn(.3); rep = pagerig.AppKit.NSBitmapImageRep.imageRepWithData_(self.page.picture()); (SHOTS / (name + '.png')).write_bytes(bytes(rep.representationUsingType_properties_(pagerig.AppKit.NSBitmapImageFileTypePNG, {})))
 
-# ---- opening it
-p.type('a draft that stays'); check('a quiet button beside the message box', js("compButton.innerText.trim()") == 'Computer use' and js("compButton.getAttribute('aria-expanded')") == 'false' and js(B + '.hidden'))
-js("compButton.click();1"); check('it opens at once, before the app has answered', js("!%s.hidden" % B) and 'DENBOX CompControl' in txt() and js("document.activeElement.id") == 'comptask', txt())
-until("comp.data&&comp.perms"); check('the model and where it comes from', 'Qwen3-VL-4B' in txt() and 'the model of this app' in txt(), txt()); check('nothing can start without a task and an app', js("compgo.disabled")); check('the draft in the message box is untouched', js('q.value') == 'a draft that stays')
-js("comptask.value='Multiply 24 by 7 in Calculator';comptask.oninput();1"); check('the app that the task names is filled in, and Start is there', js("compapp.value") == 'com.apple.calculator' and not js("compgo.disabled")); shot('comp-ready'); shot('comp-ready-dark', True); shot('comp-ready-small', size=(700, 620))
-js("compapp.value='com.apple.Notes';compapp.onchange();comptask.oninput();1"); check('an app chosen by hand stays', js("compapp.value") == 'com.apple.Notes'); js("compapp.value='com.apple.calculator';compapp.onchange();1")
-check('every control has a name', js("[...%s.querySelectorAll('button,select,textarea,input')].every(n=>(n.getAttribute('aria-label')||n.closest('label')?.innerText||n.innerText||'').trim())" % B))
-# ---- the model
-js("compModels({preventDefault(){},stopPropagation(){},currentTarget:compmodel,clientX:200,clientY:200});1"); until("document.getElementById('menu')"); m = txt("document.getElementById('menu')"); check('other models are offered with what is known about them', 'Llama-3-8B' in m and 'not tested' in m, m)
-js("closeMenu();comp.model='other';compLoad();1"); until("comp.data.route.key==='other'"); turn(.05); check('an untested model says so, offers the test and cannot start', 'has not been tested' in txt() and 'only for this task' in txt() and js("compgo.disabled") and 'Test it now' in txt(), txt()); shot('comp-untested')
-js("[...%s.querySelectorAll('button')].find(b=>b.innerText.includes('Test it now')).click();1" % B); until("comp.testing===''&&!comp.data.route.why"); check('the test runs only when asked, for this model', [x['what'] for x in A.asked if x['action'] == 'models'] == ['commands'] and not js("compgo.disabled")); js("comp.model='';compLoad();1"); until("comp.data.route.key==='small'"); turn(.05)
-# ---- refused at the start: the task stays
-A.dead = 'The model for this task changed after it was shown.'; js("compgo.click();1"); until("comp.error"); check('a refused start says why and keeps the task', 'changed after it was shown' in txt() and js("comptask.value") == 'Multiply 24 by 7 in Calculator' and not js("compgo.disabled")); A.dead = ''
-A.access = False; js("compLoad();1"); until("comp.perms.access===false"); turn(.05); check('without the permission of macOS it says what to do and does not start', 'Ask macOS' in txt() and js("compgo.disabled"), txt()); A.access = True; js("compLoad();1"); until("comp.perms.access===true"); turn(.05)
-A.no = 'Tasks keep a record, so they do not run in a temporary chat. Open a normal chat.'; js("compLoad();1"); until("comp.data.no"); check('no task in a temporary chat', 'temporary chat' in txt() and js("compgo.disabled")); A.no = ''; js("compLoad();1"); until("!comp.data.no"); turn(.05)
-# ---- a task
-js("compgo.focus();compgo.click();1"); until("compLive()"); s = next(x for x in A.asked[::-1] if x['op'] == 'start')['args']; check('Start sends exactly what was shown', (s['mode'], s['app'], s['shown'], s['model'], s['task']) == ('Computer', dict(bundle='com.apple.calculator'), 'small', '', 'Multiply 24 by 7 in Calculator'), s)
-turn(.05); check('while it runs: the task, the model, the app and three buttons', all(w in txt() for w in ('Multiply 24 by 7', 'Qwen3-VL-4B', 'Calculator', 'Stop', 'Pause', 'Take over')), txt())
-PLAN = dict(ask=1, kind='step', title='Do these steps?', facts=[['App', 'Calculator']], sent='1. Press “2”\n2. Press “4”\n3. Press “Multiply”\n4. Press “7”\n5. Press “Equals”', yes='Allow these steps', always='Ask me at each step instead', note='Nothing else is pressed or typed without asking you.')
-p.say(dict(agent=dict(live=dict(live, waiting=PLAN)))); until("comp&&%s.innerText.includes('Do these steps?')" % B); check('the plan is asked about in the panel, and the state says so', js(q('.compstate') + '.textContent') == 'Reviewing' and 'Press “Equals”' in txt() and 'Allow these steps' in txt() and js("!!%s" % q('.approval')), txt()); check('it is read from its first line', js("(a=>{let l=a.closest('.complog').getBoundingClientRect(),b=a.querySelector('b').getBoundingClientRect();return b.top>=l.top-1&&b.bottom<=l.bottom+1})(%s)" % q('.approval'))); shot('comp-plan'); shot('comp-plan-dark', True); shot('comp-plan-small', size=(700, 620))
-box = lambda s: js("(r=>[r.top,r.bottom,r.width])(%s.getBoundingClientRect())" % s); st, cp = box('compstop'), box(B); check('Stop is in sight while a question is open, also in a low window', cp[0] - 1 <= st[0] and st[1] <= cp[1] + 1 and st[2] > 20, (st, cp)); p.view.setFrame_(AppKit.NSMakeRect(0, 0, 760, 540)); turn(.2); st, cp = box('compstop'), box(B); check('… at the smallest size', cp[0] - 1 <= st[0] and st[1] <= cp[1] + 1 and st[1] <= 540, (st, cp)); p.view.setFrame_(AppKit.NSMakeRect(0, 0, 1180, 900)); turn(.1)
-js("[...%s.querySelectorAll('.approval button')].find(b=>b.innerText.includes('Allow these steps')).focus();1" % B); p.say(dict(agent=dict(live=dict(live, waiting=PLAN, status='Loading')))); turn(.1); check('news does not take the keyboard from a question', js("!!document.activeElement.closest('.approval')"))
-js("[...%s.querySelectorAll('.approval button')].find(b=>b.innerText.includes('Allow these steps')).click();1" % B); turn(.05); d = [x for x in A.asked if x['op'] == 'decide']; check('the answer goes to the app once', len(d) == 1 and d[0]['args']['ok'] is True, d)
-for state, k in (('Acting', dict(steps=[dict(n=1, name='press', target='2', title='', said='', state='working', detail='')])), ('Observing', dict(steps=[dict(n=1, name='read_app', target='', title='', said='', state='working', detail='')])), ('Verifying', dict(steps=[], status='Checking the result')), ('Paused', dict(steps=[], paused=True))):
-    p.say(dict(agent=dict(live=dict(live, **k)))); turn(.05); check('state: ' + state, js(q('.compstate') + '.textContent') == state, js(q('.compstate') + '.textContent'))
-check('paused: Resume, and nothing about acting', 'Resume' in txt() and 'Nothing is done until you press Resume' in txt() and 'Take over' not in txt(), txt()); js("comppause.click();1"); turn(.05); js("comptake.click();1"); turn(.05); js("compstop.click();1"); turn(.05); check('Resume, Take over and Stop reach the app', [x['op'] for x in A.asked[-3:]] == ['pause', 'takeover', 'stop'] and A.asked[-3]['args'] == dict(on=False), A.asked[-3:])
-js("compclose.click();1"); check('the panel does not close over a running task', js("!%s.hidden" % B))
-A.state, A.answer = 'done', '168\n\nChecked: the display shows 168.'; p.say(dict(agent=dict(done=7, met='yes'))); until("comp.result"); turn(.1); check('the result with what was checked', js(q('.compstate') + '.textContent') == 'Completed' and '168' in txt() and 'Checked' in txt() and js("comptask.value") == '', txt()); shot('comp-done')
-check('it was announced', 'finished' in js('announce.textContent'), js('announce.textContent'))
-A.state, A.answer = 'stopped', 'You stopped this task.'; js("comp.ran='Press Bold in Notes';1"); p.say(dict(agent=dict(live=dict(live)))); turn(.05); p.say(dict(agent=dict(done=7))); until("comp.result?.state==='stopped'"); turn(.1); check('a stopped task gives its words back', js("comptask.value") == 'Press Bold in Notes' and 'Stopped' in txt())
-# ---- the microphone: words are a draft
-n = len([x for x in A.asked if x['op'] == 'start']); js("comptask.value='';comptask.oninput();compmic.click();1"); turn(.05); check('Dictate asks the app for the microphone', p.heard[-1].get('op') == 'dictate' or any(x.get('op') == 'dictate' for x in p.heard[-3:]), p.heard[-3:])
-T = lambda **v: (p.say(dict(talk=dict(v, to='comp'))), turn(.05)); T(state='listening'); check('the microphone is said to be on', 'microphone is on' in txt() and js(q('.compstate') + '.textContent') == 'Listening', txt()); T(partial='multiply 24'); check('the words are shown as they come', 'multiply 24' in txt()); shot('comp-listening')
-T(compdraft='Multiply 24 by 7 in Calculator'); T(ended='ended'); check('they become a task that can be corrected, and nothing starts', js("comptask.value") == 'Multiply 24 by 7 in Calculator' and js("compapp.value") == 'com.apple.calculator' and len([x for x in A.asked if x['op'] == 'start']) == n and js('q.value') == 'a draft that stays')
-T(state='listening'); T(ended='nospeech'); check('a Mac that cannot write speech down says what else works', 'dictation of macOS' in txt() and js("!talk.on"), txt())
-js("compShut();1"); check('closed with the keyboard back on its button', js("%s.hidden" % B) and js("document.activeElement.id") == 'compButton')
-p.say(dict(talk=dict(comp=dict(text='write “Hi” in Notes')))); until("comp.on&&comptask.value"); turn(.1); check('a spoken “Computer use, …” opens it with the task, ready for review', js("comptask.value") == 'write “Hi” in Notes' and js("compapp.value") == 'com.apple.Notes' and len([x for x in A.asked if x['op'] == 'start']) == n, js("[comptask.value,compapp.value]"))
-js("comptask.focus();comptask.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));1"); check('Escape closes it', js("%s.hidden" % B))
-A.state, A.answer = 'done', 'You did not allow these steps.'; js("compOpen();comp.ran='x';1"); p.say(dict(agent=dict(live=dict(live)))); turn(.05); p.say(dict(agent=dict(done=7, met='no'))); until("comp.result?.met==='no'"); turn(.1); check('a task that ended without its result is not called completed', js(q('.compstate') + '.textContent') == 'Ended' and 'has ended' in js('announce.textContent'), js(q('.compstate') + '.textContent') + ' ' + js('announce.textContent'))
-T(canwrite=False); check('without speech recognition on this Mac there is no Dictate', js("!document.getElementById('compmic')")); T(canwrite=True); check('and with it there is', js("!!document.getElementById('compmic')"))
-n = len([x for x in A.asked if x['op'] == 'comp']); js("hubState={active:{key:'fresh'}};compSync();1"); turn(.1); check('another model of the app: the panel asks again', len([x for x in A.asked if x['op'] == 'comp']) == n + 1); js('compSync();compSync();1'); turn(.1); check('and only once', len([x for x in A.asked if x['op'] == 'comp']) == n + 1)
-errs = js("(window.errs||[]).join(' | ')"); check('no error on the page', not errs, errs); print(('FAIL' if bad else 'PASS') + ' panel DENBOX CompControl' + (': %d wrong' % bad if bad else '')); sys.stdout.flush(); os._exit(bool(bad))
+home = tempfile.TemporaryDirectory(); d = Desk(home.name); js = d.page.js; starts = lambda: [a for a in d.asked if a[0] == 'start']
+check('there is no button and no panel for it', js("!document.getElementById('compButton')&&!document.querySelector('footer #comp')&&!/Computer use/.test(composerBox.innerText)"))
+# ---- a sentence that names its app
+d.say('Multiply 24 by 7 in Calculator'); d.until("agentUI.live?.guided"); check('the sentence is a message, and its task has begun', d.count() == 1 and starts() == [('start', 'Multiply 24 by 7 in Calculator', 'com.apple.calculator')] and 'Multiply 24 by 7' in d.text(), (d.asked, d.text()))
+d.waiting = dict(ask=1, kind='step', title='Do these steps?', facts=[['App', 'Calculator']], sent='1. Press “2”\n2. Press “4”\n3. Press “Multiply”\n4. Press “7”\n5. Press “Equals”', yes='Allow these steps', always='Ask me at each step instead', note=''); d.push()
+check('the plan is asked about in the message itself', 'Do these steps?' in d.text() and 'Press “Equals”' in d.text() and not [a for a in d.asked if a[0] == 'decide'], d.text()); d.shot('comp-plan')
+check('Pause, Take over and Stop are in sight', js("[...chatguard.querySelectorAll('button')].map(b=>b.innerText.trim()).join()") == 'Pause,Take over' and js("composerState()") == 'GENERATING', js('chatguard.innerText'))
+check('the yes goes to the app once', d.press('Allow these steps') and len([a for a in d.asked if a[0] == 'decide' and a[1]['ok'] is True]) == 1, d.asked[-3:])
+d.press('Take over'); check('Take over pauses it', d.paused and 'Continue' in js('chatguard.innerText') and not js("!!document.getElementById('comptake')"), js('chatguard.innerText'))
+d.end('168\n\nChecked: the display shows 168.'); check('the result stands in the same message, and is announced', d.count() == 1 and '168' in d.text() and 'finished' in js('announce.textContent'), (d.text(), js('announce.textContent'))); d.shot('comp-done')
+check('its words can be used again, without a mode', d.press('Use these words again') and js('q.value') == 'Multiply 24 by 7 in Calculator' and not js('agentFor'))
+# ---- what is missing is asked for in the message, and then it goes on by itself
+d.access = False; d.say('Multiply 3 by 5 in Calculator'); d.until("document.querySelector('.compask')"); check('without the permission of macOS it says so, and nothing starts', 'macOS does not allow DENBOX Control yet' in d.text() and len(starts()) == 1 and d.count() == 2, d.text()); d.shot('comp-access')
+d.press('Ask macOS'); d.until("agentUI.live?.guided"); check('allowed there, it goes on in the place of that message', len(starts()) == 2 and d.count() == 2 and 'macOS does not allow' not in d.text(), (d.asked[-4:], d.text())); d.end('15')
+d.why = 'This model has not been tested for tasks on this Mac.'; d.say('Multiply 4 by 5 in Calculator'); d.until("document.querySelector('.compask')"); check('an untested model says so', 'has not been tested' in d.text() and len(starts()) == 2, d.text())
+d.press('Test it now'); d.until("agentUI.live?.guided"); check('it is tested when asked, and then it goes on', ('test', 'small') in d.asked and len(starts()) == 3 and d.count() == 3, d.asked[-4:]); d.end('20')
+d.route = 'This model is not on this Mac any more.'; d.say('Multiply 4 by 6 in Calculator'); d.until("document.querySelector('.compask')"); check('no model: it leads to the choice', 'not on this Mac any more' in d.text() and js("/Choose a model/.test(document.querySelector('.compask').innerText)"), d.text()); d.route = ''; d.press('Go on'); d.until("agentUI.live?.guided"); d.end('24')
+# ---- no app named: the person chooses it; only apps that are allowed
+d.say('Computer use, make the text bigger'); d.until("document.querySelector('.compask')"); t = d.text(); check('without an app it asks which one, the open ones first, never a browser', 'In which app' in t and 'Notes' in t and 'Calculator' in t and 'Safari' not in t and len(starts()) == 4, t); d.shot('comp-which')
+i = js("+thread.lastElementChild.id.slice(1)"); d.press('Notes'); d.until("agentUI.live?.guided"); check('the chosen app is the one it works in', starts()[-1] == ('start', 'make the text bigger', 'com.apple.Notes'), starts()); d.end('The text is bigger.')
+try: d.g['compgo'](dict(turn=i)); ok = False
+except Problem: ok = True
+check('a button of a message that is gone starts nothing', ok)
+d.say('Computer use, sort the list'); d.until("document.querySelector('.compask')"); i = js("+thread.lastElementChild.id.slice(1)")
+try: d.g['compgo'](dict(turn=i, app='com.apple.Safari')); ok = False
+except Problem: ok = True
+check('an app that is never available cannot be chosen by the page either', ok and len(starts()) == 5)
+d.press('Answer as a message'); check('one button makes it a message after all', d.asked[-1][0] == 'message' and 'sort the list' in d.asked[-1][1] and 'A plain answer.' in d.text(), (d.asked[-1], d.text()))
+n = d.count(); d.say('How do I multiply numbers?'); check('an ordinary question stays one', 'A plain answer.' in d.text() and len(starts()) == 5 and d.count() == n + 1)
+# ---- “Do the rest” opens from its own words
+d.say('Do the rest'); d.until("comp.on&&comp.turn&&document.querySelector('#thread>section:last-of-type #comp')"); check('“Do the rest” opens in its message', 'Choose files' in d.text() and js("compEl.closest('section').id==='t'+comp.turn"), d.text()); d.shot('rest-start')
+d.g['history'](); d.turn(.2); check('it stays there when the chat is drawn again', js("document.querySelectorAll('#comp').length===1&&!!document.querySelector('#thread>section:last-of-type #comp')"))
+d.g['rests'].busy = dict(copying=True); js("document.getElementById('compclose').click();1"); d.turn(.3); check('while copies are made it stays open and says so', 'copies are being made' in d.text() and js('comp.on'), d.text()); d.g['rests'].busy = None; js("document.getElementById('compclose').click();1"); d.turn(.3); check('closed, the message says what came of it', '8 copies are in the folder “receipts, renamed”' in d.text() and not js("!!document.getElementById('comp')"), d.text())
+check('every control has a name', js("[...document.querySelectorAll('#thread button')].every(n=>(n.getAttribute('aria-label')||n.innerText||n.title||'').trim())"))
+errs = js("(window.errs||[]).join(' | ')"); check('no error on the page', not errs, errs); print(('FAIL' if bad else 'PASS') + ' tasks from ordinary messages' + (': %d wrong' % bad if bad else '')); sys.stdout.flush(); os._exit(bool(bad))

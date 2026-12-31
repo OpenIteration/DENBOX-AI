@@ -16,8 +16,11 @@ let path = Array(CommandLine.arguments[1].utf8)
 guard path.count < MemoryLayout.size(ofValue: address.sun_path) else { exit(2) }
 withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: path) }
 guard withUnsafePointer(to: &address, { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(link, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }) == 0 else { exit(3) }
+chdir("/")   // wherever it was started: it works with whole paths, and macOS would ask the owner about a folder such as Documents
 let wire = FileHandle(fileDescriptor: link), outbox = DispatchQueue(label: "send"), work = DispatchQueue(label: "work")
-func emit(_ v: [String: Any]) { outbox.async { if let d = try? JSONSerialization.data(withJSONObject: v) { do { try wire.write(contentsOf: d + Data([10])) } catch { exit(0) } } } }
+let hands = NSLock()   // held while a button of the mouse is down: the app is never left with half a click, however this ends
+func leave() -> Never { hands.lock(); exit(0) }
+func emit(_ v: [String: Any]) { outbox.async { if let d = try? JSONSerialization.data(withJSONObject: v) { do { try wire.write(contentsOf: d + Data([10])) } catch { leave() } } } }
 
 // ---- for whom it works. macOS gives this helper permissions of its own, so it serves DENBOX AI alone. When a program runs it as a part of itself, as the
 // tests do, macOS counts only what that program is allowed already, and nobody gains anything by it.
@@ -174,8 +177,11 @@ func limits(_ e: AXUIElement) -> [String: Any] {
     return d
 }
 /// What the window itself says about pressing it: that a row cannot just be chosen, where a link leads.
+let PRESSES = ["AXPress", "AXPick", "AXConfirm", "AXOpen"]
 func nature(_ e: AXUIElement) -> [String: Any] {
     let role = text(e, "AXRole"); var d: [String: Any] = [:]
+    // A control that the app shows but gives no way to press: a person would click it, and so does DENBOX, and the owner is told.
+    if let k = KINDS[role], !["scroll area", "slider", "stepper", "text field"].contains(k), !(k == "row" && settable(e, "AXSelected")), !PRESSES.contains(where: actions(e).contains) { d["by"] = "mouse" }
     if KINDS[role] == "row" && !settable(e, "AXSelected") { d["acts"] = true }
     if role == "AXLink" { let u = get(e, "AXURL"); d["to"] = squash((u as? URL)?.absoluteString ?? u as? String ?? "", 2000) }
     return d
@@ -273,6 +279,100 @@ func elsewhere(_ e: AXUIElement?, _ f: CGRect) -> Bool {
     return abs(g.minX - f.minX) + abs(g.minY - f.minY) + abs(g.width - f.width) + abs(g.height - f.height) > 8
 }
 /// Where a key would go right now: window, field, and the button that Return presses.
+/// The app the owner was in. It comes back as soon as a click or keys that need the other app in front are done.
+var before: NSRunningApplication?
+func isAhead(_ pid: pid_t) -> Bool { (get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool) == true }
+/// Brings the app to the front for a moment. Returns why not, or nothing. While somebody types or moves something with the mouse nothing is taken from them.
+func ahead(_ pid: pid_t) -> [String: Any]? {
+    if isAhead(pid) { return nil }
+    let kinds: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseDragged, .scrollWheel, .keyDown]
+    if kinds.map({ CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }).min() ?? 99 < 1.5 { return ["inuse": true] }
+    if before == nil { before = NSWorkspace.shared.frontmostApplication }
+    AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), "AXFrontmost" as CFString, kCFBooleanTrue); var n = 0
+    while !isAhead(pid) && n < 30 { Thread.sleep(forTimeInterval: 0.05); n += 1 }
+    Thread.sleep(forTimeInterval: 0.25); return isAhead(pid) ? nil : ["behind": true]
+}
+/// Gives the front back, unless the owner went somewhere else by themself, or a menu is open that would close.
+func back(_ pid: pid_t, _ last: Bool = false) {
+    guard let b = before else { return }
+    let ax = AXUIElementCreateApplication(pid), at = element(get(ax, "AXFocusedUIElement")).map { text($0, "AXRole") } ?? ""
+    if !last && (at.hasPrefix("AXMenu") || list(ax, "AXChildren").contains { text($0, "AXRole") == "AXMenu" }) { return }
+    before = nil; if !b.isTerminated, b.processIdentifier != pid, last || isAhead(pid) { AXUIElementSetAttributeValue(AXUIElementCreateApplication(b.processIdentifier), "AXFrontmost" as CFString, kCFBooleanTrue) }
+}
+/// One click in a window of this app, at a place from its top left. The pointer on the screen stays where it is.
+func knock(_ pid: pid_t, _ id: CGWindowID, _ x: Double, _ y: Double, right: Bool = false, times: Int = 1, to: CGPoint? = nil) -> Bool {
+    // macOS carries the place in the window from its top left. NSEvent reaches that by flipping with the height of the main display
+    // (measured: tests/reach.py with the window in different places), so the height goes in here and cancels out.
+    let high = CGDisplayBounds(CGMainDisplayID()).height; var all: [CGEvent] = []
+    func add(_ kind: NSEvent.EventType, _ p: CGPoint, _ n: Int, _ force: Float) -> Bool {
+        guard let m = NSEvent.mouseEvent(with: kind, location: NSPoint(x: p.x, y: high - p.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: Int(id), context: nil, eventNumber: Int(x * 10), clickCount: n, pressure: force)?.cgEvent else { return false }
+        m.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(id)); m.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(id)); all.append(m); return true
+    }
+    let from = CGPoint(x: x, y: y)
+    for n in 1...times {
+        guard add(right ? .rightMouseDown : .leftMouseDown, from, n, 1) else { return false }
+        if let to { for k in 1...12 { let part = Double(k) / 12; guard add(.leftMouseDragged, CGPoint(x: x + (to.x - x) * part, y: y + (to.y - y) * part), 1, 1) else { return false } } }
+        guard add(right ? .rightMouseUp : .leftMouseUp, to ?? from, n, 0) else { return false }
+    }
+    // A button that went down always comes up again, also when Stop comes in between: the rest is one short burst.
+    hands.lock(); defer { hands.unlock() }
+    for m in all { m.postToPid(pid); Thread.sleep(forTimeInterval: to == nil ? 0.05 : 0.02) }
+    return true
+}
+/// The window of the app with this place on the screen. Needs no picture of it.
+func number(_ pid: pid_t, _ f: CGRect) -> CGWindowID? {
+    let all = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    let mine = all.filter { w in
+        guard w[kCGWindowOwnerPID as String] as? Int == Int(pid), let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b) else { return false }
+        return abs(r.minX - f.minX) + abs(r.minY - f.minY) + abs(r.width - f.width) + abs(r.height - f.height) < 4
+    }
+    // From front to back. What is on top at the place of the click was asked before, and it was this control: so of two full-size windows in one place it is in the first.
+    let w = mine.first { ($0[kCGWindowIsOnscreen as String] as? Bool) == true } ?? (mine.count == 1 ? mine[0] : nil)
+    return (w?[kCGWindowNumber as String] as? Int).map { CGWindowID($0) }
+}
+/// Clicks the middle of a control that has no way to be pressed. Returns why not, or nothing when the click was sent.
+/// Whether what is at a place is this control, or the text or cell of this row. Another control inside the row, such as a button, is not.
+func isPart(_ hit: AXUIElement?, _ e: AXUIElement) -> Bool {
+    if alike(hit, e) { return true }
+    guard var at = hit, KINDS[text(e, "AXRole")] == "row", ["row", "text field"].contains(KINDS[text(at, "AXRole")] ?? "") else { return false }
+    for _ in 0..<5 { guard let up = element(get(at, "AXParent")) else { return false }; if CFEqual(up, e) { return true }; at = up }
+    return false
+}
+/// The part of a control that can be seen: inside its window and every area it scrolls in. One that is out of sight is brought into view first, if the app can do that.
+func visible(_ e: AXUIElement, _ f: CGRect, _ bring: Bool = true) -> CGRect? {
+    var r = frame(e)?.intersection(f) ?? .null, at = e
+    for _ in 0..<12 { guard !r.isNull, let up = element(get(at, "AXParent")) else { break }; at = up; if text(up, "AXRole") == "AXScrollArea", let s = frame(up) { r = r.intersection(s) } }
+    if !r.isNull && r.width > 2 && r.height > 2 && r.height >= min(12, (frame(e)?.height ?? 0) * 0.6) { return r }
+    if !bring { return nil }
+    if actions(e).contains("AXScrollToVisible") { AXUIElementPerformAction(e, "AXScrollToVisible" as CFString); Thread.sleep(forTimeInterval: 0.3); if let r = visible(e, f, false) { return r } }
+    at = e   // by the scroll bar, so that it comes to the middle
+    for _ in 0..<12 {
+        guard let up = element(get(at, "AXParent")) else { return nil }
+        if text(up, "AXRole") == "AXScrollArea", let b = bar(up, false), settable(b, "AXValue"), let s = frame(up), let all = frame(at), let r = frame(e), all.height > s.height + 1 {
+            AXUIElementSetAttributeValue(b, "AXValue" as CFString, NSNumber(value: Double(min(1, max(0, (r.midY - all.minY - s.height / 2) / (all.height - s.height)))))); Thread.sleep(forTimeInterval: 0.3); return visible(e, f, false)
+        }
+        at = up
+    }
+    return nil
+}
+func click(_ pid: pid_t, _ e: AXUIElement, _ was: [String: Any], _ look: () -> [String: Any], right: Bool = false, times: Int = 1, to: AXUIElement? = nil) -> [String: Any]? {
+    if let no = ahead(pid) { return no }
+    guard let w = element(get(e, "AXWindow")), let f = frame(w), let r = visible(e, f) else { return ["unseen": true] }
+    let p = CGPoint(x: r.midX, y: r.midY), (hit, secret) = under(pid, p); if secret { return ["secret": true] }
+    guard isPart(hit, e) else { return ["covered": true] }
+    // Coming to the front can change what is there.
+    guard same(look(), was) else { return ["changed": true] }
+    guard let id = number(pid, f) else { return ["covered": true] }
+    var end: CGPoint? = nil
+    if let to {
+        guard let w2 = element(get(to, "AXWindow")), alike(w, w2), let t = visible(to, f, false) else { return ["unseen": true] }
+        let q = CGPoint(x: t.midX, y: t.midY), (there, private_) = under(pid, q); if private_ { return ["secret": true] }
+        guard isPart(there, to) else { return ["covered": true] }
+        end = CGPoint(x: q.x - f.minX, y: q.y - f.minY)
+    }
+    if ended() { return ["stopped": true] }
+    return knock(pid, id, p.x - f.minX, p.y - f.minY, right: right, times: times, to: end) ? nil : ["ok": false]
+}
 struct Poise {
     let window: AXUIElement?, focus: AXUIElement?, look: [String: Any]
     init(_ w: AXUIElement?, _ f: AXUIElement?, _ d: [String: Any]) { window = w; focus = f; look = d }
@@ -292,6 +392,73 @@ func menus(_ pid: pid_t, _ path: [String]) -> (AXUIElement?, [String]) {
     for p in path { guard let n = items(at).first(where: { text($0, "AXTitle").lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "….")) == p.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " ….")) }) else { return (nil, items(at).map { text($0, "AXTitle") }.filter { !$0.isEmpty }) }; at = n }
     return (at, items(at).map { let t = text($0, "AXTitle"); return t.isEmpty ? "" : t + ((get($0, "AXEnabled") as? Bool) == false ? " (switched off)" : "") }.filter { !$0.isEmpty })
 }
+/// "command+shift+n" as (what the key writes or its number, modifiers). nil: not one key with modifiers.
+func chord(_ t: String) -> (String, CGEventFlags)? {
+    let parts = t.lowercased().components(separatedBy: "+").map { $0.trimmingCharacters(in: .whitespaces) }; guard let key = parts.last, key.count == 1 || KEYS[key] != nil else { return nil }
+    var f: CGEventFlags = []; for p in parts.dropLast() { guard let m = ["command": CGEventFlags.maskCommand, "shift": .maskShift, "option": .maskAlternate, "control": .maskControl][p], !f.contains(m) else { return nil }; f.insert(m) }
+    return (key, f)
+}
+/// The menu item that this shortcut stands for in this app, as its path. An item can be chosen without the app in front, and the owner reads its name instead of a key.
+func meant(_ pid: pid_t, _ key: String, _ f: CGEventFlags) -> [String]? {
+    let app = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(app, 2); guard let bar = element(get(app, "AXMenuBar")) else { return nil }
+    let want = (f.contains(.maskShift) ? 1 : 0) | (f.contains(.maskAlternate) ? 2 : 0) | (f.contains(.maskControl) ? 4 : 0) | (f.contains(.maskCommand) ? 0 : 8), end = Date().addingTimeInterval(4)
+    func look(_ e: AXUIElement, _ path: [String]) -> [String]? {
+        for i in list(e, "AXChildren") where Date() < end {
+            if text(i, "AXRole") == "AXMenu" { if let p = look(i, path) { return p }; continue }
+            let at = path + [text(i, "AXTitle")], c = text(i, "AXMenuItemCmdChar").lowercased(), v = (get(i, "AXMenuItemCmdVirtualKey") as? NSNumber)?.intValue
+            if (!c.isEmpty && c == key || v != nil && v == KEYS[key]) && (get(i, "AXMenuItemCmdModifiers") as? NSNumber)?.intValue == want { return at }
+            if path.count < 4, let p = look(i, at) { return p }
+        }
+        return nil
+    }
+    for top in list(bar, "AXChildren").dropFirst() { if let p = look(top, [text(top, "AXTitle")]) { return p } }   // the first one is the Apple menu
+    return nil
+}
+/// Every item of the menus that can be chosen now, as its path. The first menu, the Apple menu, is left out.
+func paths(_ pid: pid_t) -> [[String]] {
+    let app = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(app, 2); var out: [[String]] = []; let end = Date().addingTimeInterval(5)
+    func walk(_ e: AXUIElement, _ path: [String]) {
+        for i in list(e, "AXChildren") where Date() < end && out.count < 400 {
+            let t = text(i, "AXTitle"); if t.isEmpty || (get(i, "AXEnabled") as? Bool) == false { continue }
+            let below = path.count < 3 ? list(i, "AXChildren").filter { text($0, "AXRole") == "AXMenu" } : []
+            if let m = below.first, !list(m, "AXChildren").isEmpty { walk(m, path + [t]) } else { out.append(path + [t]) }
+        }
+    }
+    if let bar = element(get(app, "AXMenuBar")) { for top in list(bar, "AXChildren").dropFirst() { for m in list(top, "AXChildren") { walk(m, [text(top, "AXTitle")]) } } }
+    return out
+}
+/// The number of the key that writes this letter on the keyboard in use.
+func code(_ c: String) -> Int? {
+    if let k = KEYS[c] { return k }
+    return DispatchQueue.main.sync {
+        guard let at = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(), let raw = TISGetInputSourceProperty(at, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+        return (Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue() as Data).withUnsafeBytes { p in
+            guard let layout = p.bindMemory(to: UCKeyboardLayout.self).baseAddress else { return nil }
+            return (0..<128).first { k in var dead: UInt32 = 0, n = 0, u = [UniChar](repeating: 0, count: 4); return UCKeyTranslate(layout, UInt16(k), UInt16(kUCKeyActionDown), 0, UInt32(LMGetKbdType()), OptionBits(kUCKeyTranslateNoDeadKeysMask), &dead, 4, &n, &u) == noErr && String(utf16CodeUnits: u, count: n).lowercased() == c }
+        }
+    }
+}
+/// Where the app may hang an open list or menu: on the control, on what it is in (a table, for a row of it), or on the app itself.
+func near(_ e: AXUIElement, _ app: AXUIElement) -> [AXUIElement] {
+    var out = list(e, "AXChildren"), at = e
+    for _ in 0..<8 { guard let up = element(get(at, "AXParent")), text(up, "AXRole") != "AXApplication" else { break }; out += list(up, "AXChildren").filter { text($0, "AXRole") == "AXMenu" }; at = up }
+    return out + list(app, "AXChildren")
+}
+/// Opens the list of a control, or the menu a right click would open, and gives its items. nil: there is none. The app answers a press on a list only when the list is closed again, so nobody waits for that.
+func unfold(_ pid: pid_t, _ e: AXUIElement, _ context: Bool) -> [AXUIElement]? {
+    let app = AXUIElementCreateApplication(pid)
+    func open() -> AXUIElement? { near(e, app).first { text($0, "AXRole") == "AXMenu" && !list($0, "AXChildren").isEmpty } }
+    if open() == nil {
+        guard let a = (context ? ["AXShowMenu"] : ["AXPress", "AXShowMenu"]).first(where: actions(e).contains) else { return nil }
+        AXUIElementSetMessagingTimeout(e, 0.4); AXUIElementPerformAction(e, a as CFString); AXUIElementSetMessagingTimeout(e, 2)
+    }
+    for _ in 0..<30 { if let m = open() { return list(m, "AXChildren") }; Thread.sleep(forTimeInterval: 0.05) }
+    return nil
+}
+func fold(_ pid: pid_t, _ e: AXUIElement) {
+    for m in near(e, AXUIElementCreateApplication(pid)) where text(m, "AXRole") == "AXMenu" { AXUIElementPerformAction(m, "AXCancel" as CFString) }
+    Thread.sleep(forTimeInterval: 0.15)
+}
 func locked() -> Bool { ((CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool) == true }
 func same(_ a: [String: Any], _ b: [String: Any]) -> Bool { NSDictionary(dictionary: a).isEqual(to: b) }
 
@@ -299,7 +466,7 @@ func same(_ a: [String: Any], _ b: [String: Any]) -> Bool { NSDictionary(diction
 let guardLock = NSLock(); var halted = false, atWork = false
 func stopAll() { guardLock.lock(); if atWork { halted = true }; guardLock.unlock(); emit(["event": "stop"]) }
 func ended() -> Bool { guardLock.lock(); defer { guardLock.unlock() }; return halted }
-let EFFECTS: Set<String> = ["open", "choose", "key", "press", "fill", "scroll", "adjust", "click"]
+let EFFECTS: Set<String> = ["open", "choose", "key", "press", "fill", "scroll", "adjust", "click", "pick", "double", "context", "drag"]
 
 // ---- the banner that shows while the agent works, and the stop key
 final class Banner: NSObject {
@@ -319,7 +486,9 @@ InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in stopAll(); return 
 let hotkey = RegisterEventHotKey(UInt32(kVK_ANSI_Period), UInt32(cmdKey | optionKey | controlKey), EventHotKeyID(signature: 0x444E4258, id: 1), GetApplicationEventTarget(), 0, &hot) == noErr
 
 let KEYS: [String: Int] = ["return": kVK_Return, "escape": kVK_Escape, "tab": kVK_Tab, "space": kVK_Space, "up": kVK_UpArrow, "down": kVK_DownArrow, "left": kVK_LeftArrow, "right": kVK_RightArrow, "page up": kVK_PageUp, "page down": kVK_PageDown, "home": kVK_Home, "end": kVK_End]
+var took: pid_t = 0
 func take(_ q: [String: Any]) {
+    took = 0; defer { if took != 0 { back(took) } }
     if let s = q["secrets"] as? String, s != secrets { secrets = s; hush = s.isEmpty ? nil : try? NSRegularExpression(pattern: s) }
     let id = q["id"] ?? 0, op = q["op"] as? String ?? "", pid = pid_t(q["pid"] as? Int ?? 0), reply = { (v: [String: Any]) in emit(v.merging(["id": id]) { $1 }) }
     func show(_ a: NSRunningApplication) -> [String: Any] { ["name": a.localizedName ?? "", "bundle": a.bundleIdentifier ?? "", "pid": Int(a.processIdentifier), "path": a.bundleURL?.resolvingSymlinksInPath().path ?? ""] }
@@ -332,7 +501,7 @@ func take(_ q: [String: Any]) {
     case "ask": if q["what"] as? String == "screen" { CGRequestScreenCaptureAccess() } else { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) }; return reply([:])
     case "words": let t = q["value"] as? String ?? ""; return reply(["words": wordsOf(t), "private": looksPrivate(t)])
     case "apps": return reply(["apps": NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.map(show)])
-    case "busy": guardLock.lock(); atWork = !(q["text"] as? String ?? "").isEmpty; guardLock.unlock(); DispatchQueue.main.async { banner.show(q["text"] as? String ?? ""); reply([:]) }; return
+    case "busy": if (q["text"] as? String ?? "").isEmpty, let a = NSWorkspace.shared.frontmostApplication, before != nil { back(a.processIdentifier, true) }; guardLock.lock(); atWork = !(q["text"] as? String ?? "").isEmpty; guardLock.unlock(); DispatchQueue.main.async { banner.show(q["text"] as? String ?? ""); reply([:]) }; return
     case "open":
         let at = URL(fileURLWithPath: q["path"] as? String ?? "").resolvingSymlinksInPath(), about = Bundle(url: at)?.infoDictionary ?? [:], c = NSWorkspace.OpenConfiguration(); c.activates = false; c.addsToRecentItems = false
         if [at.deletingPathExtension().lastPathComponent, about["CFBundleName"] as? String ?? "", about["CFBundleDisplayName"] as? String ?? ""].contains(where: { barred(about["CFBundleIdentifier"] as? String ?? "", $0, at) }) { return reply(["barred": true]) }
@@ -342,12 +511,15 @@ func take(_ q: [String: Any]) {
     if locked() { return reply(["locked": true]) }
     guard let target = NSRunningApplication(processIdentifier: pid), !target.isTerminated else { return reply(["quit": true]) }
     if barred(target.bundleIdentifier ?? "", target.localizedName ?? "", target.bundleURL) { return reply(["barred": true]) }
+    if ["press", "fill", "click", "pick", "double", "context", "drag"].contains(op) { took = pid }
     if op == "shot" { return reply(["ok": picture(pid).map { save($0.0, q["path"] as? String ?? "/dev/null") } ?? false]) }
     guard AXIsProcessTrusted() else { return reply(["noaccess": true]) }
     let want = q["path"] as? [String] ?? []
     switch op {
     case "read": return reply(read(pid))
     case "menu": let (e, items) = menus(pid, want); return reply(["found": e != nil, "items": items])
+    case "paths": return reply(["paths": paths(pid)])
+    case "meant": return reply(["path": chord(q["key"] as? String ?? "").flatMap { meant(pid, $0.0, $0.1) } ?? []])
     case "choose":
         let (e, items) = menus(pid, want); guard let e, want.count > 1 else { return reply(["found": false, "items": items]) }
         if !items.isEmpty { return reply(["submenu": true, "items": items]) }
@@ -357,13 +529,13 @@ func take(_ q: [String: Any]) {
         let p = poise(pid); if (p.look["focus"] as? [String: Any])?["secret"] as? Bool == true { return reply(["secret": true]) }
         poised = p; return reply(["thing": p.look])
     case "key":
-        guard let code = KEYS[q["key"] as? String ?? ""] else { return reply(["unknown": true]) }
+        guard let (name, flags) = chord(q["key"] as? String ?? ""), !(name.count == 1 && flags.isDisjoint(with: [.maskCommand, .maskControl])), let code = code(name) else { return reply(["unknown": true]) }   // a letter by itself would be typed: that is for the text of a field
         // Keys go to the focused field, so never into a private one.
         let p = poise(pid); if (p.look["focus"] as? [String: Any])?["secret"] as? Bool == true { return reply(["secret": true]) }
         // A key acts on whatever is in front, so that must still be what it was when the owner was asked.
         guard let was = poised, alike(was.window, p.window), alike(was.focus, p.focus), same(was.look, p.look) else { poised = nil; return reply(["changed": true]) }
         poised = nil; if ended() { return reply(["stopped": true]) }
-        for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down)?.postToPid(pid) }
+        for down in [true, false] { let k = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down); k?.flags = flags; k?.postToPid(pid) }
         Thread.sleep(forTimeInterval: 0.6); return reply(["ok": true])
     case "seen":
         guard let (i, _, _, title) = picture(pid) else { return reply(["noscreen": true]) }
@@ -402,22 +574,12 @@ func take(_ q: [String: Any]) {
         else {
             // A click sent to this app only. The pointer on the screen stays where it is. macOS drops a click on an app that is not in
             // front, so the app comes to the front first; if it does not, nothing is sent.
-            let ax = AXUIElementCreateApplication(pid); var n = 0
-            func front() -> Bool { (get(ax, "AXFrontmost") as? Bool) == true }
-            if !front() { AXUIElementSetAttributeValue(ax, "AXFrontmost" as CFString, kCFBooleanTrue); while !front() && n < 30 { Thread.sleep(forTimeInterval: 0.05); n += 1 }; Thread.sleep(forTimeInterval: 0.25) }
-            guard front() else { return reply(["behind": true]) }
+            if let no = ahead(pid) { aimed = no["inuse"] != nil ? a : nil; return reply(no) }
             // Coming to the front can bring up something else at that place.
             guard let (j, g, same, _) = picture(pid), same == id, let again = crop(j, a.x, a.y, g, 60, 40), unlike(small(again), a.around) < 48, alike(under(pid, CGPoint(x: g.minX + a.x * g.width, y: g.minY + a.y * g.height)).0, a.thing) else { return reply(["changed": true]) }
             if ended() { return reply(["stopped": true]) }
             before = small(j, 64)   // coming to the front changes the look of a window, which is no proof of anything
-            // macOS carries the place in the window from its top left. NSEvent reaches that by flipping with the height of the main display
-            // (measured: tests/reach.py with the window in different places), so the height goes in here and cancels out.
-            let at = NSPoint(x: a.x * g.width, y: CGDisplayBounds(CGMainDisplayID()).height - a.y * g.height)
-            for (kind, force) in [(NSEvent.EventType.leftMouseDown, Float(1)), (.leftMouseUp, Float(0))] {
-                guard let m = NSEvent.mouseEvent(with: kind, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: Int(id), context: nil, eventNumber: Int(a.x * 10000), clickCount: 1, pressure: force)?.cgEvent else { return reply(["ok": false]) }
-                m.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(id)); m.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(id))
-                m.postToPid(pid); Thread.sleep(forTimeInterval: 0.06)
-            }
+            guard knock(pid, id, a.x * g.width, a.y * g.height) else { return reply(["ok": false]) }
             (way, ok) = ("click", true)
         }
         Thread.sleep(forTimeInterval: 0.7)
@@ -425,20 +587,43 @@ func take(_ q: [String: Any]) {
     default: break
     }
     guard let e = refs[q["ref"] as? Int ?? 0] else { return reply(["gone": true]) }
-    var owner: pid_t = 0; AXUIElementGetPid(e, &owner); var now = describe(e)
-    if now["kind"] as? String != "text field" { now.merge(nature(e)) { $1 } } else if now["secret"] as? Bool != true { now.merge(limits(e)) { $1 } }
+    func whole(_ e: AXUIElement) -> [String: Any] {
+        var d = describe(e)
+        if d["kind"] as? String != "text field" { d.merge(nature(e)) { $1 } } else if d["secret"] as? Bool != true { d.merge(limits(e)) { $1 }; if !settable(e, "AXValue") { d["by"] = "keys" } }
+        return d
+    }
+    var owner: pid_t = 0; AXUIElementGetPid(e, &owner); let now = whole(e), look = { whole(e) }
     if owner != pid || text(e, "AXRole").isEmpty { return reply(["gone": true]) }
     if op == "describe" { return reply(["thing": now]) }
     // What the owner agreed to must still be what is there.
     guard same(now, q["expect"] as? [String: Any] ?? [:]) else { return reply(["changed": true]) }
     if now["enabled"] as? Bool == false { return reply(["off": true]) }
     if ended() { return reply(["stopped": true]) }
-    var r = AXError.actionUnsupported, partly = 0
+    var r = AXError.actionUnsupported, partly = 0, way = "control"
     if op == "press" {
         if now["kind"] as? String == "text field" { return reply(["fixed": true]) }   // its only action is the Return key
         let can = actions(e)
         if now["kind"] as? String == "row" && settable(e, "AXSelected") { r = AXUIElementSetAttributeValue(e, "AXSelected" as CFString, kCFBooleanTrue) }
-        else if let a = ["AXPress", "AXPick", "AXConfirm", "AXOpen"].first(where: can.contains) { r = AXUIElementPerformAction(e, a as CFString); if r == .cannotComplete { r = .success } }
+        else if now["by"] as? String == "mouse" { if let no = click(pid, e, now, look) { return reply(no) }; (r, way) = (.success, "mouse") }
+        else if let a = PRESSES.first(where: can.contains) { r = AXUIElementPerformAction(e, a as CFString); if r == .cannotComplete { r = .success } }
+    } else if op == "pick" || op == "context" {
+        // Without a choice it only tells what there is to choose, and closes the list again.
+        let want = squash(q["choice"] as? String ?? ""), menu = op == "context"
+        if !menu && now["kind"] as? String != "list" { return reply(["fixed": true]) }
+        var items = unfold(pid, e, menu)
+        if items == nil && menu { if let no = click(pid, e, now, look, right: true) { return reply(no) }; Thread.sleep(forTimeInterval: 0.3); items = unfold(pid, e, true); way = "mouse" }
+        guard let items else { return reply(["nolist": true]) }
+        let free = items.filter { !text($0, "AXTitle").isEmpty && (get($0, "AXEnabled") as? Bool) != false }, hit = free.filter { text($0, "AXTitle") == want }
+        if want.isEmpty || hit.count != 1 || ended() { fold(pid, e); return reply(ended() ? ["stopped": true] : ["ok": false, "items": free.prefix(200).map { text($0, "AXTitle") }]) }
+        AXUIElementSetMessagingTimeout(hit[0], 1); r = AXUIElementPerformAction(hit[0], kAXPressAction as CFString); if r == .cannotComplete { r = .success }
+        Thread.sleep(forTimeInterval: 0.2); fold(pid, e)
+    } else if op == "double" {
+        if actions(e).contains("AXOpen") { r = AXUIElementPerformAction(e, "AXOpen" as CFString); if r == .cannotComplete { r = .success } }
+        else { if let no = click(pid, e, now, look, times: 2) { return reply(no) }; (r, way) = (.success, "mouse") }
+    } else if op == "drag" {
+        guard let to = refs[q["to"] as? Int ?? 0], !CFEqual(to, e) else { return reply(["gone": true]) }
+        guard same(whole(to), q["aim"] as? [String: Any] ?? [:]) else { return reply(["changed": true]) }
+        if let no = click(pid, e, now, look, to: to) { return reply(no) }; (r, way) = (.success, "mouse")
     } else if op == "scroll" {
         let dir = q["direction"] as? String ?? "", across = ["left", "right"].contains(dir), back = ["up", "left", "top"].contains(dir)
         guard now["kind"] as? String == "scroll area", let b = bar(e, across), let at = share(b) else { return reply(["fixed": true]) }
@@ -454,16 +639,30 @@ func take(_ q: [String: Any]) {
         for n in 0..<min(20, max(1, q["times"] as? Int ?? 1)) { if ended() { if n == 0 { return reply(["stopped": true]) }; partly = n; break }; r = AXUIElementPerformAction(e, a as CFString); Thread.sleep(forTimeInterval: 0.05) }
     } else if op == "fill" {
         if now["secret"] as? Bool == true { return reply(["secret": true]) }
+        if now["by"] as? String == "keys" {
+            // Typed as a person would, and only into an empty field. No line breaks or tabs: as keys they could send something or leave the field.
+            let t = q["value"] as? String ?? ""; guard (now["value"] as? String ?? "").isEmpty, !t.isEmpty, !t.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) }) else { return reply(["fixed": true]) }
+            if let no = click(pid, e, now, look) { return reply(no) }
+            Thread.sleep(forTimeInterval: 0.2); let ax = AXUIElementCreateApplication(pid); var done = 0
+            for c in t {
+                // Every key goes to the field that has the cursor, so that has to be this one, each time.
+                guard !ended(), (get(ax, "AXFrontmost") as? Bool) == true, alike(element(get(ax, "AXFocusedUIElement")), e) else { break }
+                for down in [true, false] { let k = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down), u = Array(String(c).utf16); k?.flags = []; k?.keyboardSetUnicodeString(stringLength: u.count, unicodeString: u); k?.postToPid(pid) }
+                done += 1; Thread.sleep(forTimeInterval: 0.012)
+            }
+            if done == 0 { return reply(ended() ? ["stopped": true] : ["fixed": true]) }
+            Thread.sleep(forTimeInterval: 0.7); return reply(["ok": true, "way": "keys", "partly": done < t.count ? done : 0])
+        }
         guard settable(e, "AXValue") else { return reply(["fixed": true]) }
         AXUIElementSetAttributeValue(e, "AXFocused" as CFString, kCFBooleanTrue)
         r = AXUIElementSetAttributeValue(e, "AXValue" as CFString, (q["value"] as? String ?? "") as CFString)
     }
-    Thread.sleep(forTimeInterval: 0.7); reply(["ok": r == .success, "partly": partly])
+    Thread.sleep(forTimeInterval: 0.7); reply(["ok": r == .success, "partly": partly, "way": way])
 }
 Thread.detachNewThread {
     var rest = Data()
     while true {
-        let d = wire.availableData; if d.isEmpty { exit(0) }; rest += d
+        let d = wire.availableData; if d.isEmpty { leave() }; rest += d
         while let i = rest.firstIndex(of: 10) { let line = rest[..<i]; rest = Data(rest[(i + 1)...]); if let q = try? JSONSerialization.jsonObject(with: line) as? [String: Any] { work.async { take(q) } } }
     }
 }

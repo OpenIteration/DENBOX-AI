@@ -1,13 +1,13 @@
 # DENBOX CompControl
 
-**Computer use**, beside the message box, opens a small panel: say or write what should be done, see the app and the model, press Start. The model that answers in DENBOX AI works in that one app, step by step, and you agree first.
-New in 0.22.0, a developer preview.
+Write a task for one of your apps as an ordinary message: “Multiply 24 by 7 in Calculator”. The model that answers in DENBOX AI works in that one app, step by step, and you agree first.
+New in 0.22.0 with a button and a panel of its own; since 0.23.0 it begins in the message box ([CHAT_AGENT.md](CHAT_AGENT.md)). A developer preview.
 
 ## Using it
 
-1. Press **Computer use**, or say in voice chat “Computer use”, “Open CompControl” or “DENBOX Skydive”. With a task in the same sentence (“Computer use, multiply 24 by 7 in Calculator”) the panel opens with it, ready to correct. Nothing starts by itself. “Computer science is interesting” stays a message.
-2. Check the task, the **app** and the **model**. An app named in the task is filled in. Another model can be taken for this one task; the model of the app stays as it is.
-3. **Start.** DENBOX reads the window and shows a plan: “Do these steps?”. One yes covers the plain steps in that list, in their order and once each. Sending, deleting, saving, buying, links, controls without a name or with a name that is there twice, and fields that already hold text are asked about by themselves, always. DENBOX knows such steps by their names: a button with a name it does not know, such as “Convert”, counts as plain, so read the list. The yes ends when a step fails, when you pause, and when anything else is done in between.
+1. Write or dictate the message. If it names an app and something to do there, DENBOX shows in the message which app and model it takes. **Answer as a message** makes it a plain question after all.
+2. DENBOX reads the window and shows its steps. One yes covers the plain steps in that list, in their order and once each. Sending, deleting, saving, buying, links, controls without a name or with a name that is there twice, and fields that already hold text are asked about by themselves, always.
+3. Buttons and fields are used in the background where the app allows it. For a real click DENBOX waits until you pause, and gives the pointer back.
 4. **Pause**, **Take over** and **Stop** stay in sight. Clicking or typing in the app yourself pauses the task too. ⌃⌥⌘. stops it from anywhere.
 5. At the end: what the model says, what DENBOX itself recorded, and the steps.
 
@@ -15,7 +15,7 @@ The first time, macOS asks for Accessibility for DENBOX Control. **Dictate** ask
 
 ## Which model
 
-The panel shows the model and where the choice comes from: chosen for this task, the project's, or the model of this app. A model may start if it passed one of two tests on this kind of engine (Preferences, Models):
+The message shows the model and where the choice comes from: chosen for this task, the project's, or the model of this app. A model may start if it passed one of two tests on this kind of engine (Preferences, Models):
 
 | Ability | What it means | Way of working |
 |---|---|---|
@@ -61,8 +61,8 @@ Never available: a shell, AppleScript, other programs, DENBOX AI itself, System 
 
 | File | What it does |
 |---|---|
-| `compcontrol.js`, `studio.html`, `workspace.css` | the button and the panel |
-| `compcontrol.py` | the phrases that open it, the apps to choose from, what is read aloud |
+| `compcontrol.js`, `workspace.css` | the task in the message |
+| `compcontrol.py` | which messages are such a task, the apps to choose from, what is read aloud |
 | `skydive.py` | the command language for smaller models: rules, schema, check, plan, one step at a time |
 | `agentworker.py`, `agent.py`, `control.py` | run it through the same questions, helper, record and stop as before |
 | `studio.py`/`release.py` | model for one task, start, dictation, result |
@@ -101,7 +101,7 @@ The helper ran as a child of the test program, with that program's permission fr
 ## Limits
 
 - While a task runs the microphone is off, so “stop” cannot be said; use Stop, ⌃⌥⌘. or your own click. While DENBOX speaks a result, talking or the button ends it.
-- No dragging, no drawing, one app for each task.
+- No drawing, one app for each task. Dragging goes from one control to another, not to a place on a canvas.
 - A small model can give up or misread a window. It cannot press something you did not agree to, but it can propose something wrong: read the plan.
 - Not verified: dictation with a real voice, more than one monitor, other Macs.
 

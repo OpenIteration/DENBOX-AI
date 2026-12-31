@@ -20,7 +20,7 @@ const STEP={list_files:['folder-open','Looked in','Looking in'],read_file:['file
 const RECEIPT={verified:['badge-check','Done'],unknown:['circle-help','Sent, result not seen'],failed:['circle-x','Did not work'],canceled:['ban','Not done'],declined:['ban','Declined']}
 function receipt(box,r){let [i,t]=RECEIPT[r.state]||RECEIPT.unknown,a=el(box,'small','','receipt came-'+r.state);icon(a,i);el(a,'span',t+': '+r.evidence)}
 // Which engine is at work, where, and how far into its limits. Only real counts.
-function agentGuard(){guardInto($('agentguard'),agentUI.live);guardInto($('chatguard'),agentUI.live?.turn&&!(comp.on&&agentUI.live.guided)?agentUI.live:null)}
+function agentGuard(){guardInto($('agentguard'),agentUI.live);guardInto($('chatguard'),agentUI.live?.turn?agentUI.live:null)}
 function guardInto(box,v){
  let g=v?.guard,at=g?.where?'in '+g.where:'there',on=!!v&&AWAY.includes(v.mode);box.hidden=!on;if(!on){box.replaceChildren();box.dataset.is='';return}
  let says=!v.paused?(g?g.engine+(g.where?' · '+g.where:'')+' · '+g.used+' of at most '+g.of+' actions':'No app or site is in use yet'):(v.byhand?'Paused, because you used '+(g?.where||'the window')+' yourself.':'Paused. You can work '+at+' yourself.')+' Nothing is done until you press Continue. Then the agent goes on '+at+' and asks again.',is=v.paused?'paused':'on'
@@ -98,7 +98,7 @@ function agentReport(box,reply,facts,own,imported){
 }
 // To copy, save or read aloud: the record first, because then everything after CLAIM is the model's, whatever it says.
 const recordFirst=(report,facts,imported)=>[NOTED[+!!imported],...(facts||NO_RECORD).map(f=>'- '+f.text+(f.names.length?': '+f.names.slice(0,20).map(([n,note])=>'“'+n+'”'+(note?' ('+note+')':'')).join(', '):''))].join('\n')+'\n\n'+CLAIM+'\n\n'+report
-const agentTold=(b,kind,stats)=>{let v=stats?JSON.parse(stats):{};return kind==='agent'||v.imported&&v.noted?recordFirst(b,v.noted,v.imported):b}
+function agentTold(b,kind,stats){let v=stats?JSON.parse(stats):{};return kind==='agent'||v.imported&&v.noted?recordFirst(b,v.noted,v.imported):b}
 function agentApproval(box,w){
  let boxes=[],answered=false,yes=[],asks=(t,name,diff)=>boxes.push(askedText(a,t,name,diff))
  w=Object.fromEntries(Object.entries(w).map(([k,v])=>[k,typeof v==='string'&&['title','note','yes','always'].includes(k)?clearText(v):v]))
@@ -156,7 +156,7 @@ async function agentSend(){
  let text=q.value.trim(),mode=agentFor;if(text&&await workModel(false))return
  if(await agentStart('start',{task:text,mode,think:prefs.depth==='Deep'})){clearTimeout(draftTimer);draftSave=null;pickAgent('');if(q.value.trim()===text){q.value='';q.style.height='auto'}composer()}
 }
-function chatLive(){let box=$('agentchat'),v=agentUI.live;if(comp.on)compDraw();if(!box||!v?.turn||box.parentElement.id!=='t'+v.turn)return;if(comp.on&&v.guided){box.replaceChildren();el(box,'p','The steps are shown in DENBOX CompControl.','muted');$('statusText').textContent=v.paused?'Paused':v.status;return}liveInto(box,$('chat'));$('statusText').textContent=v.paused?'Paused':v.status}
+function chatLive(){let box=$('agentchat'),v=agentUI.live;if(!box||!v?.turn||box.parentElement.id!=='t'+v.turn)return;liveInto(box,$('chat'));$('statusText').textContent=v.paused?'Paused':v.status}
 function chatKeep(){let k=agentUI.keep;for(let a of document.querySelectorAll('#thread .tools[data-run]'))if(k&&+a.dataset.run===k.run&&!a.querySelector('.keepsteps')){agentKeep(a);a.lastChild.classList.add('keepsteps');icons()}else if(!k||+a.dataset.run!==k.run)a.querySelector('.keepsteps')?.remove()}
 // What the agent did for a message. Fetched when it is opened.
 function agentTurn(section,answer,stats){
@@ -168,7 +168,7 @@ function agentTurn(section,answer,stats){
 document.addEventListener('toggle',e=>{let d=e.target;if(!d.open||!d.matches('.agentstep,.workresult>details'))return;for(let p of d.querySelectorAll('pre'))if(p.scrollHeight>p.clientHeight+1){p.tabIndex=0;p.setAttribute('role','group');p.setAttribute('aria-label',(d.matches('.agentstep')?'Text of this step':'Text of '+d.querySelector('summary b').textContent)+', scrolls')}},true)
 function agentData(v){
  if(v.done){let was=agentUI.live;if(was?.guided)compDone(v.done,v.met);agentUI.live=null;agentGuard();agentSay();agentLoad().then(r=>{let run=r?.runs.find(x=>x.id===v.done);if(run&&was&&!was.turn)announceText({stopped:'The task was stopped.',failed:'The task has failed.',interrupted:'The task was interrupted.'}[run.state]||'The task is finished.')});if(v.changed||dev.on){recheck();refreshAll()}return}
- if(!v.live)return;let fresh=!agentUI.live;v.live.task=agentUI.live?.task||agentUI.task;let steps=agentUI.live?.steps.length;agentUI.live=v.live;if(fresh&&v.live.guided&&!comp.on)comp.on=true;if(fresh)drawAgent();else drawLive();if(steps!==v.live.steps.length&&v.live.saved.length)recheck()
+ if(!v.live)return;let fresh=!agentUI.live;v.live.task=agentUI.live?.task||agentUI.task;let steps=agentUI.live?.steps.length;agentUI.live=v.live;if(fresh)drawAgent();else drawLive();if(steps!==v.live.steps.length&&v.live.saved.length)recheck()
 }
 $('agentgo').onclick=async()=>{if(agentUI.live)return agentTry('stop');let box=$('agenttask'),task=box.value.trim();if(!task)return;if(task.length>12000)return message('This task is '+task.length.toLocaleString()+' characters long. Shorten it to 12,000, or put the text into a file of the folder.');if(!dev.folder&&!AWAY.includes(agentUI.mode))return message('Open a folder first');if(['Edit','Agent'].includes(agentUI.mode)&&!dev.folder.trusted)return trustBox(()=>$('agentgo').click());agentUI.task=task;let v=await agentTry('start',{task,mode:agentUI.mode,shown:agentRoute()?.key||'',think:prefs.depth==='Deep'});if(v){box.value='';agentTake(v);if(agentUI.live)agentUI.live.task=task;drawAgent()}}
 $('agenttask').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&(e.metaKey||prefs.send!=='Command Enter')){e.preventDefault();if(!agentUI.live)$('agentgo').click()}}

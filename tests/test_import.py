@@ -33,7 +33,7 @@ for c in json.load(open("script.json")):
 print(json.dumps(dict(answer="finished")),flush=True)
 '''
 with tempfile.TemporaryDirectory() as t:
-    t = P(t).resolve(); (t / 'app').mkdir(); shutil.copy('webpage.py', t / 'app'); shutil.copy('flight.py', t / 'app'); server = (here / 'tests/fakemcp.py').read_text(); os.chdir(t / 'app'); P('fake.py').write_text(WORKER); marker = t / 'hook-ran'
+    t = P(t).resolve(); (t / 'app').mkdir(); shutil.copy('webpage.py', t / 'app'); shutil.copy('flight.py', t / 'app'); shutil.copy('online.py', t / 'app'); server = (here / 'tests/fakemcp.py').read_text(); os.chdir(t / 'app'); P('fake.py').write_text(WORKER); marker = t / 'hook-ran'
     db = sqlite3.connect('h.db', check_same_thread=False); vault = Vault(); trash = lambda p: shutil.move(str(p), str(t / ('trash%d' % time.time_ns()))); x = M['Extend'](db, trash, vault); go = threading.Event()
     if x.vault is not vault: sys.exit('FAIL the test passwords were replaced by the Keychain')
     out = queue.Queue(); dev = D['Dev'](db, out.put, trash); one, two = t / 'one', t / 'two'; one.mkdir(); two.mkdir(); (one / 'inner').mkdir()

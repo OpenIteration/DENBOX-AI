@@ -140,7 +140,7 @@ M_store = runpy.run_path('store.py')
 def folder():
     with tempfile.TemporaryDirectory() as t:
         t = P(t).resolve()
-        for f in ('models.py', 'flight.py', 'backends.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py'): shutil.copy(here / f, t)
+        for f in ('models.py', 'flight.py', 'online.py', 'backends.py', 'servers.py', 'tested.py', 'llamacpp.py', 'doctor.py'): shutil.copy(here / f, t)
         os.chdir(t); P('tested.json').write_text('{"rows": []}'); P('modelcheck.py').write_text(CHECK)
         for n in ('mlx', 'mlx-lm', 'transformers'): d = P(M['TESTED']['SITE'], n.replace('-', '_') + '-1.0.dist-info'); d.mkdir(parents=True); (d / 'METADATA').write_text('Metadata-Version: 2.1\nName: %s\nVersion: 1.0\n' % n)
         try: yield t
