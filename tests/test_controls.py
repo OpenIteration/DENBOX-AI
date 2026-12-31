@@ -35,6 +35,11 @@ assert ok('Computer', 'press', dict(number=12)) == ok('Computer', 'press', dict(
 assert ok('Computer', 'type_text', dict(number='3', text='First line\n\tSecond: 5 €, 👩‍🌾')) == dict(number='3', text='First line\n\tSecond: 5 €, 👩‍🌾') and ok('Browse', 'type_text', dict(number=3, text='')) == dict(number='3', text='')
 assert ok('Computer', 'press_place', dict(across=12.5, down='80%', what='the map')) == dict(across='12.5', down='80', what='the map') and ok('Computer', 'press_key', dict(key='Page Down')) == dict(key='page down')
 assert ok('Computer', 'read_app', {}) == ok('Computer', 'list_apps', {}) == {} and ok('Computer', 'adjust', dict(number=1, direction='up', times=20)) == dict(number='1', direction='up', times='20')
+# every key of the list by itself, with shift and with the other keys held, as the model may write it, and shortcuts with a letter, a figure or a sign
+NAMED = ('return', 'escape', 'tab', 'space', 'up', 'down', 'left', 'right', 'page up', 'page down', 'home', 'end'); HELD = ('shift+', 'command+', 'option+', 'control+', 'command+shift+')
+assert G['KEYS'] == NAMED and all(k in str(next(t['function']['parameters']['properties']['key'] for t in W['MODES']['Computer'][0] if t['function']['name'] == 'press_key')) for k in NAMED), 'the keys that the model is told of'
+for k in [h + n for n in NAMED for h in ('', *HELD)] + [h + n for h in ('command+', 'control+', 'command+shift+', 'command+option+') for n in 'anvz09,./;=-[]']: assert ok('Computer', 'press_key', dict(key=k)) == ok('Computer', 'press_key', dict(key=k.upper())) == dict(key=k), k
+said = no('Computer', dict(name='press_key', args=dict(key='delete')), 'key'); assert all(k in said for k in NAMED), said
 BAD = [('press', dict(number=n), 'number') for n in (True, None, 1.0, 1.5, -1, '-1', '1 or 2', '12 button', '[12', '12]', '１２', '12\n', ' 12', '', 'twelve', [12], dict(n=12), 10 ** 7, '1' * 5000)]
 BAD += [('press', {}, 'number'), ('press', dict(ref=12), 'ref'), ('press', dict(number=12, confirm=True), 'confirm'), ('press', [12], 'inputs'), ('press', '12', 'inputs'), ('press', None, 'inputs')]
 BAD += [('type_text', dict(number=1, text=t), 'text') for t in (5, None, True, ['a'], dict(a=1), 'a\x00b', 'a\x1b[2J', 'a\x7f', 'a\rb', 'safe\u202egnihtemos', 'a\u2066b', '\ud800', 'x' * 20001)]
@@ -91,8 +96,10 @@ class Helper:
         if op == 'apps': return dict(apps=[app])
         if op == 'read': return dict(windows=1, text=WINDOW.replace('Garden\n', 'Garden\nSaved %d times\n' % len(self.did)))
         if op == 'describe': return dict(thing=dict(kind='text field' if k['ref'] == 1 else 'button', label={1: 'Title', 2: 'Save', 3: 'Delete all'}[k['ref']], secret=False, value=self.value if k['ref'] == 1 else ''))
+        if op == 'focus': return dict(thing=dict(window='Garden', focus=dict(kind='text field', label='Title'), button='Save', sheets=0))
+        if op == 'meant': return {}
         if op == 'shot': P(k['path']).write_bytes(b'p')
-        if op in ('press', 'fill', 'key', 'choose', 'click', 'scroll', 'adjust'): self.did.append((op, k.get('ref'))); self.value = k.get('value', '')
+        if op in ('press', 'fill', 'key', 'choose', 'click', 'scroll', 'adjust'): self.did.append((op, k.get('key') if op == 'key' else k.get('ref'))); self.value = k.get('value', '')
         return dict(ok=True)
 class Problem(Exception): pass
 with tempfile.TemporaryDirectory(prefix='controls-') as t:
@@ -116,6 +123,9 @@ with tempfile.TemporaryDirectory(prefix='controls-') as t:
         assert not agent.run, ('the task hangs', agent.run); return agent.view()['runs'][-1], hands[-1] if hands else None, asked
     use = [['use_app', dict(app='Garden')]]; press = lambda n: [['press', dict(number=n)]]
     r, h, asked = play([use, [['type_text', dict(number=1, text='Tulips')]], press(2)]); assert r['state'] == 'done' and h.did == [('fill', 1), ('press', 2)] and asked == ['Let the agent use Garden?', 'Type into “Title” in Garden?', 'Press “Save” in Garden?'], (r, h.did, asked)
+    # a whole task presses each key: from the model process over the check of the form and the question to the app
+    for some in (NAMED[:6], NAMED[6:], ('shift+tab', 'shift+return', 'command+n', 'command+return')):
+        r, h, asked = play([use] + [[['press_key', dict(key=k)]] for k in some]); assert r['state'] == 'done' and h.did == [('key', k) for k in some] and asked[1:] == ['Press the %s key in Garden?' % k for k in some], (some, r['steps'], h.did, asked)
     told, names = json.loads(P('told.json').read_text()); assert 'You read text only' in told[0]['content'] and not {'look', 'press_place'} & set(names) and 'read_picture' in names, names
     r, h, asked = play([use, [['look', dict(question='What colour?')]]], 'vision'); told, names = json.loads(P('told.json').read_text()); assert 'You read text only' not in told[0]['content'] and {'look', 'press_place'} <= set(names) and 'shot' in h.asked and 'Seen.' in told[-1]['content'], told[-1]
     # whatever the model process believes, the app decides: no picture is made for a model that reads text only

@@ -338,7 +338,7 @@ PLACES = 5      # the first results of a search, which are opened side by side, 
 ALONE = 5       # results that are opened without a question once the task holds private text: the first of each search, and no more than these
 EACH = dict(signin='sign in', send='send or post something', buy='buy something', delete='delete your files', overwrite='change or replace your files',
             command='run a command outside the sandbox', app='use another app on this Mac', connection='use a connected tool that can change something')
-KEYS = runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('redact.py')))   # what looks like a key or a password: the same for a task, a chat and a report
+SECRET = runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('redact.py')))   # what looks like a key or a password: the same for a task, a chat and a report
 LABELS = runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('labels.py')))   # what words say, in many languages: the common rule with browse.py and control.py
 SAFE = re.compile(LABELS['pattern'](LABELS['PASSWORDS']))
 ENDS = ' .,;:!?\'"()/-–—‘’“”„…'       # around a word
@@ -574,7 +574,7 @@ class Leave:
     earlier, public, keys = '', '', ()
 
     def __init__(self, gate, ask, said, folder=None, secrets=None):
-        self.gate, self.ask, self.folder, self.secrets = gate, ask, folder and P(folder), secrets or KEYS['secrets']   # finds what looks like a key: the same for a task and a chat
+        self.gate, self.ask, self.folder, self.secrets = gate, ask, folder and P(folder), secrets or SECRET['secrets']   # finds what looks like a key: the same for a task and a chat
         self.covered, self.private, self.own, self.addresses, self.made, self.refused = frozenset(), [], set(), {}, set(), set()
         self.typed, self.labels, self.named, self.foreign, self.sent = '', {}, set(), False, ''   # foreign: something from the web was read. sent: the words of the last search as they went out
         self.searches, self.order, self.results, self.opened = 0, {}, [], set()   # order: the owner's words as they typed them, by their plain form. results: of the last search
@@ -627,7 +627,7 @@ class Leave:
         """Something the owner typed for this task: the request, an answer to a question, or what they added."""
         self.own |= set(words(text))
         self.refused = {r for r in self.refused if not bare(text) & bare(r[1] if isinstance(r[1], str) else ' '.join(r[1]))}   # they speak of it again: it is asked about once more
-        self.typed += '\n' + str(text); self.keys += [v for v in KEYS['values'](text) if v not in self.keys]
+        self.typed += '\n' + str(text); self.keys += [v for v in SECRET['values'](text) if v not in self.keys]
         for w in str(text).split():
             if (w := w.strip(ENDS)) and not strange(w): self.order.setdefault(fold(w), w)
         for w in words(text): self.order.setdefault(w, w)
@@ -641,7 +641,7 @@ class Leave:
 
     def hears(self, texts, public=()):
         """What the model reads of the chat before this message, and what of it is known from the web already. Whatever is noted about the chat: only from here a word that the owner did not write now can come."""
-        for t in texts: self.earlier += '\n' + str(t); self.keys += [v for v in KEYS['values'](t) if v not in self.keys]
+        for t in texts: self.earlier += '\n' + str(t); self.keys += [v for v in SECRET['values'](t) if v not in self.keys]
         self.public += ''.join('\n' + str(t) for t in public)
 
     def went(self, text):
@@ -784,7 +784,7 @@ class Leave:
         if odd := strange(text): raise Refused('Nothing was searched for: a search has letters, figures and usual signs only, not %s.' % ', '.join(dict.fromkeys('U+%04X' % ord(c) for c in odd[:5])))
         rules = runpy.run_path(str(P(__file__).with_name('research.py'))); long_number = rules['long_number']   # one rule with the search in a chat
         looks = 'Nothing was searched for: the words look like an address, a long number, a key or a password.'
-        if re.search(rules['UNFIT'], text, re.I) or long_number(text) or rules['handed'](text, bool(SAFE.search(LABELS['words'](text)))) or self.secrets(text) or KEYS['random_words'](text) or KEYS['repeats'](text, self.keys): raise Refused(looks)
+        if re.search(rules['UNFIT'], text, re.I) or long_number(text) or rules['handed'](text, bool(SAFE.search(LABELS['words'](text)))) or self.secrets(text) or SECRET['random_words'](text) or SECRET['repeats'](text, self.keys): raise Refused(looks)
         if self.searches >= SEARCHES: raise Refused('This task has used up its %d searches. Go on with what was found.' % SEARCHES)
         why, self.sent = '', text
         named = self.like(text)
@@ -815,7 +815,7 @@ class Leave:
         """A page, by an address that did not come from the model. again: a page that shows something and had trouble for the moment may be asked for a third time."""
         if 'read' not in self.covered: raise Refused('Reading web pages was not allowed for this task.')
         if address not in self.addresses: raise Refused('That address was neither written by the owner nor found by a search or on a page, so it was not opened.')
-        if self.addresses[address] != 'owner' and KEYS['repeats'](urllib.parse.unquote(address), self.keys): raise Refused('That address holds a key or a password of yours, so it was not opened.')
+        if self.addresses[address] != 'owner' and SECRET['repeats'](urllib.parse.unquote(address), self.keys): raise Refused('That address holds a key or a password of yours, so it was not opened.')
         why = self.doubt(address)
         if not why and address in self.results and address not in self.opened and self.secret() and not again: self.alone += 1   # also if it cannot be read: the site has seen it
         try: page = self._do('read', 'Open this link' if why else 'Read a web page', web.host(address), lambda: web.read(address, self.gate.stop.is_set, lambda to: self.onward(address, to, bool(why))), lambda v: ('verified', 'The page was read.'), why, address, 'The site sees this address and that you visit it.', before='%s %d' % (address, again) if again and not why else '')
@@ -836,7 +836,7 @@ class Leave:
         in it; a question is still asked for one address at a time."""
         out, free = {}, []
         for a in dict.fromkeys(addresses):
-            if 'read' in self.covered and a in self.addresses and not self.doubt(a) and not self.secret() and (self.addresses[a] == 'owner' or not KEYS['repeats'](urllib.parse.unquote(a), self.keys)) and ('read', a, web.host(a)) not in self.refused: free.append(a)
+            if 'read' in self.covered and a in self.addresses and not self.doubt(a) and not self.secret() and (self.addresses[a] == 'owner' or not SECRET['repeats'](urllib.parse.unquote(a), self.keys)) and ('read', a, web.host(a)) not in self.refused: free.append(a)
             else:
                 try: out[a] = self.read(web, a)
                 except Exception as e:
