@@ -280,6 +280,7 @@ class Store:
             return None
         return dict(id=row[0], name=row[1], instructions=row[2] or '', docs=[d for d in records(row[3]) if type(d) is int] if shaped(row[3], list) else None)
 
+    CITED = "extract like '%Numbered passages from the owner''s own documents%' or response like '%**Sources**%- [%' or response like '%*This answer cites no passage.%'"   # how an answer from Knowledge looks
     KEPT = '\n\n*Stayed on this Mac: '   # begins the remark below an answer of another model that was not given everything (also in 0.16.1)
 
     def outside(self, turn):
@@ -307,6 +308,13 @@ class Store:
         rows = [i for i, in self.db.execute('select id from turns where room=? and active=1 and slot<?', (self.current, before if before is not None else 1 << 62))]
         if away and any(self.older(i) for i, in self.db.execute('select id from turns where room=?', (self.current,)).fetchall()): rows = [i for i in rows if self.outside(i)]
         return max(0, len(rows) - limit)
+
+    def owned(self, before=None):
+        """What of the owner's own came into the open chat before a slot, in words, however long ago, as far as past() does not show it: a file that was read or edited here, answers from Knowledge, and what the chat was marked for."""
+        one = lambda test: self.db.execute('select 1 from turns where room=? and active=1 and slot<? and (%s)' % test, (self.current, before if before is not None else 1 << 62)).fetchone()
+        marks = self.db.execute('select local from rooms where id=?', (self.current,)).fetchone()[0].split()
+        return [says for says, yes in (('the files of this chat', one("kind='edit' or kind='import' and question not like 'Read web page %'")), ('your documents in Knowledge', 'knowledge' in marks or one(self.CITED)),
+                                       ('a legal case', 'case' in marks), ('an older chat that was repaired', 'lost' in marks or 'mended' in marks)) if yes]
 
     def past(self, before=None, limit=8, room=None, only=None):
         """Question, answer, files of the active messages before a slot (or all), oldest first. only: the numbers of those that count."""
@@ -558,7 +566,7 @@ class Store:
         """Marks chats that carry no mark yet by what is in them: all, or the given ones (imported, written to since the last start, or read out of a damaged history)."""
         turn = 'exists(select 1 from turns t where t.room=rooms.id and (%s))'
         for why, test in (('case', "project like 'Case: %' or " + turn % "t.response like 'Added to case “%' or t.response like 'Already in case “%'"),
-                          ('knowledge', turn % "t.extract like '%Numbered passages from the owner''s own documents%' or t.response like '%**Sources**%- [%' or t.response like '%*This answer cites no passage.%'"),
+                          ('knowledge', turn % self.CITED.replace('extract', 't.extract').replace('response', 't.response')),
                           ('agent', turn % "t.kind='agent'")):
             self.db.execute("update rooms set local=ltrim(local||' '||?) where local in ('','mended') and (%s)%s" % (test, '' if rooms is None else ' and id in (%s)' % ','.join(map(str, rooms))), (why,))
 

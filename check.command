@@ -137,6 +137,7 @@ vision tests/test_assistants.py
 "$P" -I tests/test_watch.py
 "$P" -I tests/test_netuse.py
 "$P" -I tests/test_turn.py
+"$P" -I tests/test_beforelookup.py
 "$P" -I tests/test_turnpage.py
 "$P" -I tests/test_webforms.py
 "$P" -I tests/test_formpage.py

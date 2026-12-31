@@ -12,6 +12,15 @@ tokens or other private data.
 
 DENBOX AI is in development, and only the newest version on `main` receives fixes. There is no signed public release yet.
 
+## Corrected in 0.23.1
+
+These problems are in 0.23.0 only. Please update.
+
+- **Looking things up from a chat with your files.** Affected: Preferences → Privacy lets DENBOX AI always look things up, and there was a file, an edited file or an answer from Knowledge in the same chat.
+  Words from it could go out with a search without the question that is asked for private things. What was sent cannot be called back.
+- **Access keys in a message.** Affected: you wrote or pasted one into a message that was looked up. It could go out with the search. Make a new key where it came from.
+- **“Do not go online.”** Affected: you wrote this in a message and DENBOX AI looked something up all the same. More wordings are understood now; **Never** in Preferences → Privacy is the sure way.
+
 ## Corrected in 0.18.1
 
 These problems are in 0.17.1 and earlier. Please update. There was no release 0.18.0: its tag is public, but the release was stopped before any download of it was published.

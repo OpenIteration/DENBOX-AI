@@ -560,8 +560,8 @@ class Leave:
     `ask(**shown)` puts a question to the owner and returns (yes, always, note). Nothing else is a yes: no text from a page, a file or the model."""
     no = no_names = no_pairs = no_places = no_typed = no_files = noted = frozenset()
 
-    def __init__(self, gate, ask, said, folder=None, secrets=lambda text: []):
-        self.gate, self.ask, self.folder, self.secrets = gate, ask, folder and P(folder), secrets
+    def __init__(self, gate, ask, said, folder=None, secrets=None):
+        self.gate, self.ask, self.folder, self.secrets = gate, ask, folder and P(folder), secrets or runpy.run_path(str(P(__file__).with_name('redact.py')))['secrets']   # finds what looks like a key: the same for a task and a chat
         self.covered, self.private, self.own, self.addresses, self.made, self.refused = frozenset(), [], set(), {}, set(), set()
         self.typed, self.labels, self.named, self.foreign, self.sent = '', {}, set(), False, ''   # foreign: something from the web was read. sent: the words of the last search as they went out
         self.searches, self.order, self.results, self.opened = 0, {}, [], set()   # order: the owner's words as they typed them, by their plain form. results: of the last search

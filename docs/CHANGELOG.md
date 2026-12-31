@@ -1,4 +1,12 @@
 # Changelog
+## 0.23.1 (developer preview) — 2026-12-31
+
+**Corrected.** Please update from 0.23.0.
+
+- Before a message is looked up, everything of yours in the whole chat counts as private, not only what the last two messages hold: files, edited files, answers from Knowledge.
+- What looks like an access key is never searched for, in a chat as in a task.
+- More ways of saying “do not go online” are understood, in English and German. Questions that only speak of having no internet are no longer taken for it.
+
 ## 0.23.0 (developer preview) — 2026-12-30
 
 **In short.** The message box is the only place to begin. A message can look something up, watch a page, work in an app, fill in a form or name files, and DENBOX asks inside that message.

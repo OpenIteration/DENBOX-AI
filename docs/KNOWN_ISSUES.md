@@ -1,6 +1,6 @@
 # Known issues and release blockers
 
-**Status: previews only.** 0.16.0 to 0.23.0 are developer previews, neither signed nor notarized. Not ready for a stable release.
+**Status: previews only.** 0.16.0 to 0.23.1 are developer previews, neither signed nor notarized. Not ready for a stable release.
 
 Blockers (need the owner; the older record is RELEASE_BLOCKERS.md): signing and notarization, other Macs, cloud token, payment
 links, oMLX permission for Qwen4, licence acceptance, hosting. The app carries its own runtime
@@ -9,7 +9,7 @@ and downloads a model from Hugging Face when you send the first message or press
 Limitations:
 - Looking things up, watching, forms and the Secure Folder (0.23.0) are new. Tried by programs on one Mac with made-up shops and forms, and with one real small
   model (Qwen3-VL 4B); one question and some questions about the weather were looked up on the real web. Of 25 new messages it took the wrong way in four. It cannot buy anything, cannot use your own
-  browser, and without a search service of your own it asks Open-Meteo for the weather and searches only Wikipedia and Crossref for the rest: no prices, scores or news. That a
+  browser. “Do not go online” is recognized by its wording, so an unusual one can be missed, and it holds for its own message; **Never** in Preferences → Privacy is the sure way. What DENBOX remembers about you is not yet counted as private before a search. Without a search service of your own it asks Open-Meteo for the weather and searches only Wikipedia and Crossref for the rest: no prices, scores or news. That a
   model repeats itself, or claims work that was not done, is recognized by its words, so not every case is found. Touch ID was not tried by a finger. See [CHAT_AGENT.md](CHAT_AGENT.md).
 - The local API and the command `denbox` (0.21.0) are new. Tried by programs on one Mac, with the libraries of OpenAI, Anthropic and Ollama and with Claude Code
   (`-p` only, not its conversation in a window), all with one real small model (Qwen3-VL 4B). The example for PowerShell ran only on a Mac of GitHub. Tools cannot be used
